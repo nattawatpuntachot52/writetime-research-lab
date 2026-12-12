@@ -2,7 +2,7 @@
 with full backtest report metrics, stability measurements (Vol / Ulcer / R²),
 human-readable + raw strategy conditions, mini equity curve preview, and direct report links.
 
-100% self-contained / zero-CDN.
+Self-contained catalog and detail views. Compare loads only selected history from the same site.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .compare_data import publish_compare_series
 from .portal_hub import humanize_alpha_model, humanize_beta_model, humanize_beta_signal
 from .stability import stability_from_alpha_series, stability_from_beta_series
 
@@ -329,6 +330,7 @@ def collect_model_library_payload(
     beta_dir: Path,
     alpha_prefix: str = "alpha",
     beta_prefix: str = "beta",
+    compare_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Scan all isolated Alpha & Beta model folders and assemble the complete Library catalog."""
     a_pref = alpha_prefix.strip("/")
@@ -380,17 +382,18 @@ def collect_model_library_payload(
                     "top9_href": f"{a_pref}/daily/{alpha_latest or safe_bdate}/dashboard.html#sym={sym}&tab=ranking" if (alpha_latest or safe_bdate) else f"{a_pref}/index.html",
                     "report_href": f"{a_pref}/daily/{safe_bdate}/daily_summary.md" if safe_bdate else "",
                     **_alpha_series_pack(series),
-                    # Normalized comparison metrics
-                    "primary_return_pct": round(float(metrics.get("oos_return_pct", 0.0)), 2),
-                    "total_return_pct": round(float(metrics.get("total_return_pct", 0.0)), 2),
-                    "cagr_pct": round(float(metrics.get("cagr_pct", 0.0)), 2),
-                    "oos_sharpe_ann": round(float(metrics.get("oos_sharpe_ann", 0.0)), 2),
-                    "is_sharpe_ann": round(float(metrics.get("is_sharpe_ann", 0.0)), 2),
+                    **publish_compare_series(compare_dir, mdir, mid, "alpha", series),
+                    # Keep the stored precision of ranking inputs until display.
+                    "primary_return_pct": float(metrics.get("oos_return_pct", 0.0)),
+                    "total_return_pct": float(metrics.get("total_return_pct", 0.0)),
+                    "cagr_pct": float(metrics.get("cagr_pct", 0.0)),
+                    "oos_sharpe_ann": float(metrics.get("oos_sharpe_ann", 0.0)),
+                    "is_sharpe_ann": float(metrics.get("is_sharpe_ann", 0.0)),
                     "is_return_pct": round(float(metrics.get("is_return_pct", 0.0)), 2),
                     "is_max_drawdown_pct": round(float(metrics.get("is_max_drawdown_pct", 0.0)), 2),
                     "oos_max_drawdown_pct": round(float(metrics.get("oos_max_drawdown_pct", 0.0)), 2),
                     "oos_days": int(metrics.get("oos_days", 0) or 0),
-                    "sharpe_daily_ann": round(float(metrics.get("sharpe_daily_ann", 0.0)), 2),
+                    "sharpe_daily_ann": float(metrics.get("sharpe_daily_ann", 0.0)),
                     "sortino_daily_ann": round(float(metrics.get("sortino_daily_ann", 0.0)), 2),
                     "calmar_ratio": round(float(metrics.get("calmar_ratio", 0.0)), 2),
                     "psr_vs_zero": round(float(metrics.get("psr_vs_zero", 0.0)), 3),
@@ -403,7 +406,7 @@ def collect_model_library_payload(
                     "window_start": str(metrics.get("window_start_utc") or "")[:10],
                     "window_end": str(metrics.get("window_end_utc") or "")[:10],
                     "days_covered": round(float(metrics.get("days_covered", 0.0) or 0.0), 1),
-                    "max_drawdown_pct": round(float(metrics.get("max_drawdown_pct", 0.0)), 2),
+                    "max_drawdown_pct": float(metrics.get("max_drawdown_pct", 0.0)),
                     "ann_vol_pct": stab["ann_vol_pct"],
                     "ulcer_index_pct": stab["ulcer_index_pct"],
                     "equity_r2": stab["equity_r2"],
@@ -458,12 +461,18 @@ def collect_model_library_payload(
                     "top9_href": f"{b_pref}/daily/{beta_latest or safe_bdate}/dashboard.html#mode=top9" if (beta_latest or safe_bdate) else f"{b_pref}/index.html",
                     "report_href": f"{b_pref}/daily/{safe_bdate}/daily_summary.md" if safe_bdate else "",
                     **_beta_series_pack(series),
-                    "primary_return_pct": round(float(metrics.get("cashflow_pct", 0.0)), 2),
-                    "total_return_pct": round(float(metrics.get("mtm_return_pct", 0.0)), 2),
+                    **publish_compare_series(compare_dir, mdir, mid, "beta", series),
+                    "mtm_pnl_usd": metrics.get("mtm_pnl_usd"),
+                    "active_trading_pct": metrics.get("active_trading_pct"),
+                    "buy_volume_eth": metrics.get("buy_volume_eth"),
+                    "sell_volume_eth": metrics.get("sell_volume_eth"),
+                    "initial_capital": metrics.get("initial_capital"),
+                    "primary_return_pct": float(metrics.get("cashflow_pct", 0.0)),
+                    "total_return_pct": float(metrics.get("mtm_return_pct", 0.0)),
                     "cagr_pct": 0.0,
                     "oos_sharpe_ann": 0.0,
                     "is_sharpe_ann": 0.0,
-                    "sharpe_daily_ann": round(float(metrics.get("sharpe_daily_ann", 0.0)), 2),
+                    "sharpe_daily_ann": float(metrics.get("sharpe_daily_ann", 0.0)),
                     "sortino_daily_ann": round(float(metrics.get("sortino_daily_ann", 0.0)), 2),
                     "calmar_ratio": round(float(metrics.get("calmar_ratio", 0.0)), 2),
                     "cashflow_per_30d_usd": round(float(metrics.get("cashflow_per_30d_usd", 0.0)), 2),
@@ -477,7 +486,7 @@ def collect_model_library_payload(
                     "window_start": str(metrics.get("window_start_utc") or "")[:10],
                     "window_end": str(metrics.get("window_end_utc") or "")[:10],
                     "days_covered": round(float(metrics.get("days_covered", 0.0) or 0.0), 1),
-                    "max_drawdown_pct": round(float(metrics.get("max_drawdown_pct", 0.0)), 2),
+                    "max_drawdown_pct": float(metrics.get("max_drawdown_pct", 0.0)),
                     "ann_vol_pct": stab["ann_vol_pct"],
                     "ulcer_index_pct": stab["ulcer_index_pct"],
                     "equity_r2": stab["equity_r2"],
@@ -488,9 +497,9 @@ def collect_model_library_payload(
                     "beta": round(float(metrics.get("beta_to_eth", 0.0)), 2),
                     "corr": round(float(metrics.get("corr_to_eth", 0.0)), 2),
                     "would_liquidate": bool(metrics.get("would_liquidate", False)),
-                    "cashflow_net_usd": round(float(metrics.get("cashflow_net_usd", 0.0)), 2),
-                    "avg_weekly_cf_usd": round(float(metrics.get("avg_weekly_cf_usd", 0.0)), 2),
-                    "cashflow_to_dd_ratio": round(float(metrics.get("cashflow_to_dd_ratio", 0.0)), 2),
+                    "cashflow_net_usd": float(metrics.get("cashflow_net_usd", 0.0)),
+                    "avg_weekly_cf_usd": float(metrics.get("avg_weekly_cf_usd", 0.0)),
+                    "cashflow_to_dd_ratio": float(metrics.get("cashflow_to_dd_ratio", 0.0)),
                     "crash_dd_pct": round(float((metrics.get("crash_stress") or {}).get("max_drawdown_pct", 0.0)), 2)
                     if isinstance(metrics.get("crash_stress"), dict)
                     else None,
@@ -513,7 +522,8 @@ def collect_model_library_payload(
 
 
 def render_model_library_html(payload: dict[str, Any]) -> str:
-    """Render WriteTime Research Lab Model Library (`library.html`) with Catalog + Per-Model Detailed Dashboard."""
+    """Render the catalog, individual dashboards and selection-based ranking in library.html."""
+    assets = Path(__file__).with_name("assets")
     safe_json = _safe_inline_json(payload)
     a_pref = html.escape(str(payload.get("alpha_prefix", "alpha")))
     b_pref = html.escape(str(payload.get("beta_prefix", "beta")))
@@ -764,6 +774,8 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
 
     .detail-2 {{ display: grid; grid-template-columns: 1.2fr 1fr; gap: 14px; }}
     @media (max-width: 1020px) {{ .detail-2 {{ grid-template-columns: 1fr; }} }}
+    {(assets / "library_compare.css").read_text(encoding="utf-8")}
+    {(assets / "compare_charts.css").read_text(encoding="utf-8")}
   </style>
 </head>
 <body>
@@ -781,6 +793,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       <div class="menu">
         <a class="m-link" href="index.html">หน้าหลัก</a>
         <a class="m-link active" href="library.html" id="nav-lib">ห้องสมุดโมเดล</a>
+        <a class="m-link" href="#compare" id="nav-compare">Compare <span class="cmp-number">0</span></a>
         <a class="m-link" href="{a_base}#sym=XAUUSD">ALPHA · ทองคำ (XAUUSD)</a>
         <a class="m-link" href="{a_base}#sym=ETHUSDT">ALPHA · ETH</a>
         <a class="m-link" href="{a_base}#sym=NASDAQ">ALPHA · NASDAQ</a>
@@ -794,7 +807,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
   <main class="wrap" id="catalog-view">
     <div>
       <h1>ห้องสมุดโมเดล (Model Library)</h1>
-      <p class="sub">รวมโมเดลวิจัยทั้งหมดใน WriteTime Research Lab ทั้ง Alpha และ Beta — กดปุ่ม "Dashboard รายตัว" หรือดับเบิลคลิกแถวใดก็ได้เพื่อเปิด Dashboard แบบละเอียดเฉพาะโมเดลนั้น</p>
+      <p class="sub">เลือกโมเดลในตารางเพื่อเปรียบเทียบ หรือกด Dashboard เพื่อดูผลรายตัว</p>
     </div>
 
     <section class="kpis" id="kpis"></section>
@@ -833,12 +846,19 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       </div>
     </section>
 
+    <section id="cmp-tray" class="cmp-tray" aria-label="ชุดเปรียบเทียบ">
+      <b>เลือกเทียบ <span id="cmp-count">0 / 9</span></b>
+      <div id="cmp-picks" class="cmp-picks"></div>
+      <button type="button" class="cmp-clear" data-clear hidden>ล้างทั้งหมด</button>
+      <a class="btn pri" id="cmp-open" href="#compare">Compare →</a>
+    </section>
     <section class="split">
       <div class="card" style="padding:0;overflow:hidden;">
         <div class="tw">
           <table class="lib-tbl">
             <thead>
               <tr>
+                <th class="cmp-col" scope="col">เลือก</th>
                 <th class="l">หมวด</th>
                 <th class="l">โมเดล / กลยุทธ์</th>
                 <th>วันที่</th>
@@ -863,6 +883,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
 
   <!-- VIEW B: PER-MODEL DETAILED DASHBOARD -->
   <main class="wrap hidden" id="detail-view"></main>
+  {(assets / "library_compare.html").read_text(encoding="utf-8")}
 
   <script>
     const DATA = {safe_json};
@@ -883,6 +904,9 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       detailId: "",
       filteredList: []
     }};
+
+    {(assets / "compare_charts.js").read_text(encoding="utf-8")}
+    {(assets / "library_compare.js").read_text(encoding="utf-8")}
 
     function catBadge(m) {{
       if (m.category === "ALPHA_XAUUSD") return `<span class="badge b-xau">ALPHA · XAU</span>`;
@@ -1075,6 +1099,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       try {{ history.replaceState(null, "", window.location.pathname + window.location.search); }} catch (_e) {{ window.location.hash = ""; }}
       $("detail-view").classList.add("hidden");
       $("catalog-view").classList.remove("hidden");
+      Compare.leave();
       render();
     }}
 
@@ -1084,6 +1109,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
         closeModelDetail();
         return;
       }}
+      Compare.leave();
       $("catalog-view").classList.add("hidden");
       $("detail-view").classList.remove("hidden");
 
@@ -1222,6 +1248,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
             ${{nextM ? `<button type="button" class="btn" id="btn-next-m">ถัดไป →</button>` : ""}}
             <a class="btn pri" href="${{esc(m.dashboard_href)}}">เปิด 9-Panel วันทดสอบ</a>
             <a class="btn" href="${{esc(m.top9_href)}}">ดู Top-9</a>
+            ${{Compare.pickButton(m)}}
             ${{repBtn}}
           </div>
         </div>
@@ -1354,6 +1381,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
         <div class="btn-row">
           <button type="button" class="btn pri" id="btn-open-detail" style="flex:1;">เปิด Dashboard ละเอียดรายโมเดล →</button>
           <a class="btn" href="${{esc(m.dashboard_href)}}">9-Panel วันทดสอบ</a>
+          ${{Compare.pickButton(m)}}
         </div>
         <div class="mgrid">${{metricsHtml}}</div>
         ${{specCards}}
@@ -1416,6 +1444,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
           ? `<span class="pos">+$${{num(m.cashflow_net_usd, 0)}}</span>`
           : `<span class="${{m.primary_return_pct >= 0 ? 'pos' : 'neg'}}">${{m.primary_return_pct >= 0 ? '+' : ''}}${{num(m.primary_return_pct, 1)}}% OOS</span>`;
         return `<tr data-id="${{esc(m.model_id)}}" class="${{m.model_id === ST.selectedId ? 'sel' : ''}}">
+          <td class="cmp-col">${{Compare.checkbox(m)}}</td>
           <td class="l">${{catBadge(m)}}</td>
           <td class="l"><div class="lib-name" title="${{esc(m.title)}}"><b>${{esc(m.title)}}</b></div><div class="mut mono lib-name" style="font-size:11px;" title="${{esc(m.model_id)}}">${{esc(m.model_id)}}</div></td>
           <td class="mono">${{esc(m.batch_date)}}</td>
@@ -1426,16 +1455,16 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
           <td><span class="badge ${{g.pass ? 'b-pass' : 'b-fail'}}">${{g.pass ? 'PASS' : 'FAIL'}}</span></td>
           <td><button type="button" class="open-mini" data-open="${{esc(m.model_id)}}">Dashboard</button></td>
         </tr>`;
-      }}).join("") || `<tr><td colspan="9" class="l mut" style="padding:18px;">ไม่พบโมเดลที่ตรงกับตัวกรอง</td></tr>`;
+      }}).join("") || `<tr><td colspan="10" class="l mut" style="padding:18px;">ไม่พบโมเดลที่ตรงกับตัวกรอง</td></tr>`;
 
       tbody.querySelectorAll("tr[data-id]").forEach((tr) => {{
         tr.onclick = (ev) => {{
-          if (ev.target && ev.target.closest && ev.target.closest("button[data-open]")) return;
+          if (ev.target.closest("button[data-open], .cmp-col")) return;
           ST.selectedId = tr.dataset.id;
           tbody.querySelectorAll("tr").forEach((r) => r.classList.toggle("sel", r.dataset.id === ST.selectedId));
           renderDossier(MODELS.find((x) => x.model_id === ST.selectedId));
         }};
-        tr.ondblclick = () => openModelDetail(tr.dataset.id);
+        tr.ondblclick = (ev) => {{ if (!ev.target.closest(".cmp-col")) openModelDetail(tr.dataset.id); }};
       }});
       tbody.querySelectorAll("button[data-open]").forEach((btn) => {{
         btn.onclick = () => openModelDetail(btn.getAttribute("data-open"));
@@ -1446,6 +1475,12 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
     function syncFromHash() {{
       const h = (window.location.hash || "").replace(/^#/, "");
       const params = new URLSearchParams(h);
+      if (params.has("compare")) {{
+        ST.detailId = "";
+        Compare.enter(params);
+        return;
+      }}
+      Compare.leave();
       const mid = params.get("model");
       const cat = params.get("cat");
       if (cat && ["ALL", "ALPHA_XAUUSD", "ALPHA_ETHUSDT", "ALPHA_NASDAQ", "BETA_ETH_GRID"].includes(cat)) {{
@@ -1472,7 +1507,9 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       }};
     }});
     $("nav-lib").addEventListener("click", (ev) => {{
-      if (ST.detailId) {{ ev.preventDefault(); closeModelDetail(); }}
+      ev.preventDefault();
+      if (ST.detailId || Compare.active()) window.location.hash = "library";
+      else window.scrollTo(0, 0);
     }});
     $("q-search").addEventListener("input", (e) => {{ ST.q = e.target.value; render(); }});
     $("q-sort").addEventListener("change", (e) => {{ ST.sort = e.target.value; render(); }});
@@ -1492,12 +1529,14 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
     }};
     $("theme-toggle").addEventListener("click", () => {{
       document.body.classList.toggle("light");
+      Compare.refreshTheme();
       try {{ localStorage.setItem("wt_lab_theme", document.body.classList.contains("light") ? "light" : "dark"); }} catch (_e) {{}}
     }});
     try {{ if (localStorage.getItem("wt_lab_theme") === "light") document.body.classList.add("light"); }} catch (_e) {{}}
     window.addEventListener("hashchange", syncFromHash);
     window.addEventListener("resize", () => {{
-      if (ST.detailId) {{ renderDetailView(); }}
+      if (Compare.active()) {{ Compare.resize(); }}
+      else if (ST.detailId) {{ renderDetailView(); }}
       else {{
         const cur = MODELS.find((x) => x.model_id === ST.selectedId);
         if (cur) renderDossier(cur);

@@ -54,14 +54,15 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     if args.library_out is not None:
+        args.library_out.parent.mkdir(parents=True, exist_ok=True)
         lib_payload = collect_model_library_payload(
             alpha_dir=args.alpha_dir,
             beta_dir=args.beta_dir,
             alpha_prefix=args.alpha_prefix,
             beta_prefix=args.beta_prefix,
+            compare_dir=args.library_out.parent / "compare",
         )
         lib_html = render_model_library_html(lib_payload)
-        args.library_out.parent.mkdir(parents=True, exist_ok=True)
         args.library_out.write_text(lib_html, encoding="utf-8", newline="\n")
         print(
             f"Built model library {args.library_out} "
