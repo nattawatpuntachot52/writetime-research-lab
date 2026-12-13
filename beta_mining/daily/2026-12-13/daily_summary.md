@@ -1,10 +1,10 @@
 # Alpha_mining — Beta Mining Daily Summary (2026-12-13)
 
-- **Generated (UTC):** `2026-12-13T03:42:56Z`
-- **Batch Models Tested Today:** `47` | **Cumulative Total Trials (`N_trials`):** `671`
+- **Generated (UTC):** `2026-12-13T04:49:17Z`
+- **Batch Models Tested Today:** `77` | **Cumulative Total Trials (`N_trials`):** `701`
 - **Top-9 Ranking Rule:** `Net Realized Cashflow DESC -> Max MTM DD % ASC` | **Hard Gate:** `No Liquidation` & `Max DD <= 40%`
 
-## 1. สรุปโมเดลที่ Mine วันนี้ (2026-12-13 — 47 โมเดล)
+## 1. สรุปโมเดลที่ Mine วันนี้ (2026-12-13 — 77 โมเดล)
 
 | Model ID | Signal | Spacing (Avg%) | Realized Cashflow | Wk+ % | Max DD (%) | CF / DD | MTM Return | Crash -46% DD | Trades (Win%) |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|
@@ -55,6 +55,36 @@
 | `beta_669_tf5m_spring_hooke_45_0_5_0_6_atr_60_4_5_0_35_1_40_net_d` | `tf5m:spring_hooke_45_-0.5_0.6` | `atr_60_4.5_0.35_1.40` (0.48%) | +3101.51 (+31.02%) | 66.7% | 27.09% | 1.14x | -6.71% | 7.78% | 5,775 (100.0%) |
 | `beta_670_tf5m_spring_hooke_45_0_5_0_6_atr_60_4_5_0_35_1_40_net_d` | `tf5m:spring_hooke_45_-0.5_0.6` | `atr_60_4.5_0.35_1.40` (0.47%) | +2677.30 (+26.77%) | 90.2% | 21.48% | 1.25x | -3.73% | 5.90% | 7,851 (100.0%) |
 | `beta_671_tf5m_spring_hooke_45_0_5_0_6_atr_60_4_5_0_35_1_40_net_d` | `tf5m:spring_hooke_45_-0.5_0.6` | `atr_60_4.5_0.35_1.40` (0.47%) | +2460.63 (+24.61%) | 90.8% | 20.30% | 1.21x | -3.92% | 5.24% | 8,069 (100.0%) |
+| `beta_672_tf5m_ha_inv_convex_0_3_3_2_4_5_0_3_2_0_net_decay_1_5_0` | `tf5m:ha` | `inv_convex_0.3_3.2_4.5_0.3_2.0` (0.70%) | +2633.31 (+26.33%) | 100.0% | 18.28% | 1.44x | +2.31% | 6.74% | 3,451 (100.0%) |
+| `beta_673_tf15m_ema_20_50_fixed_1_0_net_fixed_3_0_size_usd_35_0_0` | `tf15m:ema_20_50` | `fixed_1.0` (1.00%) | +1018.34 (+10.18%) | 77.8% | 5.76% | 1.77x | +2.69% | 0.72% | 468 (100.0%) |
+| `beta_674_tf30m_rsi_trend_21_50_50_inv_step_0_1_3_0_1_6_0_1_1_5_n` | `tf30m:rsi_trend_21_50_50` | `inv_step_0.1_3.0_1.6_0.1_1.5` (0.36%) | +3772.43 (+37.72%) | 98.7% | 17.14% | 2.20x | +12.37% | 2.97% | 1,565 (100.0%) |
+| `beta_675_tf15m_asym_skew_48_0_20_ewma_logret_60_4_8_1_8_0_1_1_8` | `tf15m:asym_skew_48_0.20` | `ewma_logret_60_4.8_1.8_0.1_1.8` (0.55%) | +2549.70 (+25.50%) | 100.0% | 15.88% | 1.61x | +5.64% | 5.33% | 1,696 (100.0%) |
+| `beta_676_tf5m_vwap_z_90_0_8_0_5_atr_60_4_5_0_1_1_5_net_dyn_size` | `tf5m:vwap_z_90_-0.8_0.5` | `atr_60_4.5_0.1_1.5` (0.44%) | +2121.81 (+21.22%) | 92.8% | 17.00% | 1.25x | -1.32% | 3.45% | 5,372 (100.0%) |
+| `beta_677_tf30m_squeeze_pulse_30_2_0_1_4_asym_vol_45_2_4_5_0_0_2` | `tf30m:squeeze_pulse_30_2.0_1.4` | `asym_vol_45_2.4_5.0_0.2_1.4` (0.26%) | +3295.84 (+32.96%) | 97.4% | 21.27% | 1.55x | +4.58% | 4.20% | 2,974 (100.0%) |
+| `beta_678_tf30m_spring_hooke_45_0_5_0_6_logret_60_3_8_0_1_1_2_net` | `tf30m:spring_hooke_45_-0.5_0.6` | `logret_60_3.8_0.1_1.2` (0.35%) | +1304.33 (+13.04%) | 99.3% | 9.75% | 1.34x | +0.40% | 1.55% | 2,553 (100.0%) |
+| `beta_679_tf15m_hawkes_flow_36_0_88_1_3_parkinson_45_3_5_0_1_1_4` | `tf15m:hawkes_flow_36_0.88_1.3` | `parkinson_45_3.5_0.1_1.4` (0.25%) | +3677.54 (+36.78%) | 54.9% | 33.80% | 1.09x | -9.15% | 7.66% | 2,058 (100.0%) |
+| `beta_680_tf5m_gp_0_12_0_18_sub_fundz_21_min2_wick_4_zs24_wick_12` | `tf5m:gp_0.12_0.18_sub-fundz_21-min2-wick_4-zs24-wick_12` | `fixed_1.5` (1.50%) | +2004.22 (+20.04%) | 99.3% | 15.94% | 1.26x | -0.09% | 3.55% | 1,006 (100.0%) |
+| `beta_681_tf15m_mtf_brake_10_30_8_ewma_logret_30_3_5_1_6_0_1_1_4` | `tf15m:mtf_brake_10_30_8` | `ewma_logret_30_3.5_1.6_0.1_1.4` (0.34%) | +3205.70 (+32.06%) | 70.6% | 29.88% | 1.07x | -9.69% | 4.31% | 3,699 (100.0%) |
+| `beta_682_tf30m_thermo_grid_48_6_0_78_parkinson_60_4_2_0_1_1_8_ne` | `tf30m:thermo_grid_48_6_0.78` | `parkinson_60_4.2_0.1_1.8` (0.30%) | +3497.91 (+34.98%) | 41.2% | 38.70% | 0.90x | -16.01% | 19.39% | 1,317 (100.0%) |
+| `beta_683_tf5m_choppiness_grid_28_54_inv_convex_0_2_2_8_4_0_0_2_1` | `tf5m:choppiness_grid_28_54` | `inv_convex_0.2_2.8_4.0_0.2_1.8` (0.66%) | +3684.91 (+36.85%) | 71.2% | 32.62% | 1.13x | -8.81% | 12.54% | 2,750 (100.0%) |
+| `beta_684_tf5m_rsi_reversion_14_40_60_logret_90_4_8_0_1_1_6_net_d` | `tf5m:rsi_reversion_14_40_60` | `logret_90_4.8_0.1_1.6` (0.38%) | +3481.30 (+34.81%) | 41.8% | 36.15% | 0.96x | -14.48% | 16.07% | 3,564 (100.0%) |
+| `beta_685_tf15m_supertrend_10_3_atr_45_3_2_0_1_1_2_net_decay_1_0` | `tf15m:supertrend_10_3` | `atr_45_3.2_0.1_1.2` (0.38%) | +3903.84 (+39.04%) | 56.9% | 35.18% | 1.11x | -9.25% | 5.12% | 1,236 (100.0%) |
+| `beta_686_tf30m_hurst_vr_6_60_1_10_asym_vol_60_2_8_5_5_0_2_1_6_ne` | `tf30m:hurst_vr_6_60_1.10` | `asym_vol_60_2.8_5.5_0.2_1.6` (0.34%) | +1743.83 (+17.44%) | 100.0% | 15.58% | 1.12x | -2.00% | 2.45% | 3,713 (100.0%) |
+| `beta_687_tf30m_amihud_abs_30_0_35_inv_step_0_2_3_5_2_0_0_1_2_0_n` | `tf30m:amihud_abs_30_0.35` | `inv_step_0.2_3.5_2.0_0.1_2.0` (0.51%) | +2428.57 (+24.29%) | 100.0% | 21.32% | 1.14x | -3.15% | 6.85% | 2,864 (100.0%) |
+| `beta_688_tf15m_kinematic_brake_30_0_20_fixed_0_1_net_fixed_0_6_s` | `tf15m:kinematic_brake_30_0.20` | `fixed_0.1` (0.10%) | +2678.57 (+26.79%) | 22.9% | 15.00% | 1.79x | +12.59% | 4.09% | 341 (100.0%) |
+| `beta_689_tf5m_kalman_er_30_0_55_fixed_0_2_net_fixed_0_5_size_fix` | `tf5m:kalman_er_30_0.55` | `fixed_0.2` (0.20%) | +4323.02 (+43.23%) | 36.6% | 39.24% | 1.10x | -12.75% | 21.27% | 7,356 (100.0%) |
+| `beta_690_tf30m_reynolds_lam_30_0_45_fixed_2_0_net_fixed_5_0_size` | `tf30m:reynolds_lam_30_0.45` | `fixed_2.0` (2.00%) | +2186.72 (+21.87%) | 36.0% | 14.56% | 1.50x | +5.29% | 3.16% | 204 (100.0%) |
+| `beta_691_tf5m_sweep_rev_30_fixed_0_6_net_fixed_1_2_size_usd_75_0` | `tf5m:sweep_rev_30` | `fixed_0.6` (0.60%) | +1922.68 (+19.23%) | 9.8% | 10.48% | 1.83x | +11.34% | 1.79% | 110 (100.0%) |
+| `beta_692_tf15m_gp_0_12_0_18_add_diff4_eff_16_volr_12_48_logret_6` | `tf15m:gp_0.12_0.18_add-diff4-eff_16-volr_12_48` | `logret_60_3.8_0.1_1.2` (0.36%) | +2960.13 (+29.60%) | 100.0% | 18.86% | 1.57x | +4.64% | 4.04% | 3,778 (100.0%) |
+| `beta_693_tf5m_thermo_grid_36_6_0_82_asym_vol_45_2_4_5_0_0_2_1_4` | `tf5m:thermo_grid_36_6_0.82` | `asym_vol_45_2.4_5.0_0.2_1.4` (0.26%) | +3555.97 (+35.56%) | 52.3% | 33.94% | 1.05x | -10.73% | 11.54% | 4,919 (100.0%) |
+| `beta_694_tf30m_supertrend_10_3_ewma_logret_60_4_8_1_8_0_1_1_8_ne` | `tf30m:supertrend_10_3` | `ewma_logret_60_4.8_1.8_0.1_1.8` (0.60%) | +1191.82 (+11.92%) | 93.5% | 9.89% | 1.21x | +0.75% | 1.76% | 953 (100.0%) |
+| `beta_695_tf15m_hurst_vr_4_48_1_15_inv_step_0_2_3_5_2_0_0_1_2_0_n` | `tf15m:hurst_vr_4_48_1.15` | `inv_step_0.2_3.5_2.0_0.1_2.0` (0.53%) | +3527.00 (+35.27%) | 62.1% | 29.92% | 1.18x | -7.00% | 7.12% | 2,350 (100.0%) |
+| `beta_696_tf5m_amihud_abs_45_0_30_inv_convex_0_3_3_2_4_5_0_3_2_0` | `tf5m:amihud_abs_45_0.30` | `inv_convex_0.3_3.2_4.5_0.3_2.0` (0.81%) | +3015.10 (+30.15%) | 98.7% | 22.32% | 1.35x | -0.55% | 8.90% | 4,747 (100.0%) |
+| `beta_697_tf15m_rsi_trend_28_50_50_atr_60_4_5_0_1_1_5_net_decay_1` | `tf15m:rsi_trend_28_50_50` | `atr_60_4.5_0.1_1.5` (0.43%) | +3314.91 (+33.15%) | 94.1% | 17.80% | 1.86x | +5.63% | 1.47% | 1,437 (100.0%) |
+| `beta_698_tf30m_hawkes_flow_36_0_88_1_3_parkinson_60_4_2_0_1_1_8` | `tf30m:hawkes_flow_36_0.88_1.3` | `parkinson_60_4.2_0.1_1.8` (0.31%) | +3523.48 (+35.23%) | 49.7% | 38.12% | 0.92x | -15.16% | 14.51% | 1,040 (100.0%) |
+| `beta_699_tf30m_ema_13_55_fixed_1_2_net_fixed_4_0_size_fixed_0_04` | `tf30m:ema_13_55` | `fixed_1.2` (1.20%) | +2331.91 (+23.32%) | 57.5% | 18.07% | 1.29x | +2.29% | 3.76% | 289 (100.0%) |
+| `beta_700_tf5m_vwap_z_60_0_6_0_4_logret_90_4_8_0_1_1_6_net_dyn_si` | `tf5m:vwap_z_60_-0.6_0.4` | `logret_90_4.8_0.1_1.6` (0.36%) | +3594.36 (+35.94%) | 43.1% | 35.27% | 1.02x | -13.27% | 22.67% | 3,549 (100.0%) |
+| `beta_701_tf15m_rsi_reversion_14_40_60_ewma_logret_30_3_5_1_6_0_1` | `tf15m:rsi_reversion_14_40_60` | `ewma_logret_30_3.5_1.6_0.1_1.4` (0.42%) | +1946.64 (+19.47%) | 100.0% | 15.34% | 1.27x | +1.93% | 4.35% | 4,536 (100.0%) |
 
 Quanta A ตัวอ้างอิง (p = 1.15) · Quanta B ตัวทดสอบ (p = 1.30) · ผลย้อนหลังเท่านั้น ยังรอการประเมินด้วยข้อมูลใหม่
 
@@ -86,6 +116,7 @@ Quanta A ตัวอ้างอิง (p = 1.15) · Quanta B ตัวทด�
 - `beta_138_pure_grid_fixed_0_60_net_fixed_1_5_size_usd_85`: Cashflow `+4354.87`, Max DD `27.42%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_121_pure_grid_fixed_1_0_net_fixed_3_0_size_prog_0_015_0_055`: Cashflow `+4345.18`, Max DD `24.83%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_235_tf5m_squeeze_pulse_20_2_0_1_5_inv_step_0_1_3_0_1_6_0_1`: Cashflow `+4328.59`, Max DD `35.77%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
+- `beta_689_tf5m_kalman_er_30_0_55_fixed_0_2_net_fixed_0_5_size_fix`: Cashflow `+4323.02`, Max DD `39.24%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_136_pure_grid_fixed_0_80_net_fixed_3_0_size_usd_85`: Cashflow `+4313.21`, Max DD `24.65%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_120_pure_grid_fixed_1_0_net_fixed_2_0_size_prog_0_015_0_055`: Cashflow `+4298.05`, Max DD `24.66%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_588_tf30m_thermo_grid_48_6_0_78_fixed_1_2_net_fixed_4_0_siz`: Cashflow `+4286.24`, Max DD `29.48%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
@@ -126,6 +157,7 @@ Quanta A ตัวอ้างอิง (p = 1.15) · Quanta B ตัวทด�
 - `beta_290_tf15m_reynolds_lam_30_0_45_ewma_logret_60_4_8_1_8_0_1_1`: Cashflow `+3913.68`, Max DD `22.54%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_477_tf5m_choppiness_grid_28_54_logret_90_4_8_0_1_1_6_net_dy`: Cashflow `+3909.96`, Max DD `35.98%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_626_tf15m_squeeze_pulse_30_2_0_1_4_atr_45_3_2_0_1_1_2_net_d`: Cashflow `+3904.38`, Max DD `29.78%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
+- `beta_685_tf15m_supertrend_10_3_atr_45_3_2_0_1_1_2_net_decay_1_0`: Cashflow `+3903.84`, Max DD `35.18%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_660_tf15m_thermo_grid_48_6_0_78_parkinson_45_3_5_0_1_1_4_ne`: Cashflow `+3902.40`, Max DD `42.75%` — เหตุผล: `MAX_DD_EXCEEDS_40PCT, ACTIVE_TRADING_BELOW_70PCT`
 - `beta_323_tf15m_ema_20_50_parkinson_60_4_2_0_1_1_8_net_fixed_1_2`: Cashflow `+3898.93`, Max DD `38.62%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_318_tf5m_squeeze_pulse_20_2_0_1_5_parkinson_45_3_5_0_1_1_4`: Cashflow `+3877.85`, Max DD `27.19%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
@@ -159,6 +191,7 @@ Quanta A ตัวอ้างอิง (p = 1.15) · Quanta B ตัวทด�
 - `beta_616_tf15m_gp_0_15_0_22_sub_ret_8_mul_gt05_volr_8_32_neg_fun`: Cashflow `+3683.37`, Max DD `40.55%` — เหตุผล: `MAX_DD_EXCEEDS_40PCT, ACTIVE_TRADING_BELOW_70PCT`
 - `beta_328_tf5m_asym_skew_32_0_25_ewma_logret_30_3_5_1_6_0_1_1_4_n`: Cashflow `+3681.29`, Max DD `33.47%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_161_kalman_er_45_0_50_atr_60_4_5_0_40_1_60_net_dyn_size_usd`: Cashflow `+3679.74`, Max DD `29.43%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
+- `beta_679_tf15m_hawkes_flow_36_0_88_1_3_parkinson_45_3_5_0_1_1_4`: Cashflow `+3677.54`, Max DD `33.80%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_288_tf5m_rsi_trend_21_50_50_fixed_0_1_net_fixed_0_4_size_fi`: Cashflow `+3674.84`, Max DD `46.68%` — เหตุผล: `MAX_DD_EXCEEDS_40PCT, ACTIVE_TRADING_BELOW_70PCT`
 - `beta_650_tf30m_squeeze_pulse_30_2_0_1_4_logret_60_3_8_0_1_1_2_ne`: Cashflow `+3673.54`, Max DD `36.90%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_247_tf5m_thermo_grid_36_6_0_82_fixed_0_4_net_fixed_1_0_size`: Cashflow `+3671.34`, Max DD `34.16%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
@@ -173,9 +206,11 @@ Quanta A ตัวอ้างอิง (p = 1.15) · Quanta B ตัวทด�
 - `beta_314_tf30m_rsi_reversion_14_40_60_fixed_1_0_net_fixed_4_0_si`: Cashflow `+3607.02`, Max DD `33.78%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_489_tf15m_thermo_grid_36_6_0_82_atr_45_3_2_0_1_1_2_net_deca`: Cashflow `+3605.43`, Max DD `40.43%` — เหตุผล: `MAX_DD_EXCEEDS_40PCT, ACTIVE_TRADING_BELOW_70PCT`
 - `beta_570_tf15m_rsi_reversion_14_40_60_inv_step_0_2_3_5_2_0_0_1_2`: Cashflow `+3600.44`, Max DD `28.98%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
+- `beta_700_tf5m_vwap_z_60_0_6_0_4_logret_90_4_8_0_1_1_6_net_dyn_si`: Cashflow `+3594.36`, Max DD `35.27%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_330_tf30m_reynolds_lam_30_0_45_parkinson_45_3_5_0_1_1_4_net`: Cashflow `+3585.58`, Max DD `30.44%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_143_kalman_er_30_0_55_atr_60_4_5_0_40_1_60_net_dyn_size_usd`: Cashflow `+3562.04`, Max DD `29.85%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_596_tf5m_asym_skew_32_0_25_asym_vol_60_2_8_5_5_0_2_1_6_net`: Cashflow `+3559.48`, Max DD `35.20%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
+- `beta_693_tf5m_thermo_grid_36_6_0_82_asym_vol_45_2_4_5_0_0_2_1_4`: Cashflow `+3555.97`, Max DD `33.94%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_276_tf5m_kinematic_brake_20_0_25_ewma_logret_60_4_8_1_8_0_1`: Cashflow `+3548.08`, Max DD `37.12%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_078_rsi_reversion_5_30_70`: Cashflow `+3547.03`, Max DD `32.54%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_387_tf5m_rsi_reversion_14_40_60_parkinson_45_3_5_0_1_1_4_ne`: Cashflow `+3538.25`, Max DD `40.53%` — เหตุผล: `MAX_DD_EXCEEDS_40PCT, ACTIVE_TRADING_BELOW_70PCT`
@@ -183,11 +218,15 @@ Quanta A ตัวอ้างอิง (p = 1.15) · Quanta B ตัวทด�
 - `beta_386_tf15m_squeeze_pulse_20_2_0_1_5_atr_45_3_2_0_1_1_2_net_d`: Cashflow `+3536.04`, Max DD `32.69%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_366_tf5m_spring_hooke_45_0_5_0_6_fixed_0_2_net_fixed_0_5_si`: Cashflow `+3535.98`, Max DD `34.03%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_654_tf5m_mtf_brake_10_30_8_asym_vol_45_2_4_5_0_0_2_1_4_net`: Cashflow `+3533.33`, Max DD `28.64%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
+- `beta_695_tf15m_hurst_vr_4_48_1_15_inv_step_0_2_3_5_2_0_0_1_2_0_n`: Cashflow `+3527.00`, Max DD `29.92%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
+- `beta_698_tf30m_hawkes_flow_36_0_88_1_3_parkinson_60_4_2_0_1_1_8`: Cashflow `+3523.48`, Max DD `38.12%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_405_tf30m_choppiness_grid_20_50_inv_step_0_1_3_0_1_6_0_1_1`: Cashflow `+3507.00`, Max DD `36.68%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_535_tf5m_vwap_z_90_0_8_0_5_fixed_0_1_net_fixed_0_4_size_fix`: Cashflow `+3503.50`, Max DD `35.80%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
+- `beta_682_tf30m_thermo_grid_48_6_0_78_parkinson_60_4_2_0_1_1_8_ne`: Cashflow `+3497.91`, Max DD `38.70%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_079_rsi_reversion_14_45_55`: Cashflow `+3491.53`, Max DD `32.39%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_265_tf30m_kalman_er_45_0_50_inv_step_0_1_3_0_1_6_0_1_1_5_ne`: Cashflow `+3491.29`, Max DD `36.71%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_243_tf30m_kalman_er_30_0_55_logret_90_4_8_0_1_1_6_net_fixed`: Cashflow `+3487.43`, Max DD `40.45%` — เหตุผล: `MAX_DD_EXCEEDS_40PCT, ACTIVE_TRADING_BELOW_70PCT`
+- `beta_684_tf5m_rsi_reversion_14_40_60_logret_90_4_8_0_1_1_6_net_d`: Cashflow `+3481.30`, Max DD `36.15%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_258_tf30m_squeeze_pulse_20_2_0_1_5_ewma_logret_60_4_8_1_8_0`: Cashflow `+3480.68`, Max DD `37.27%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_547_tf5m_hurst_vr_4_48_1_15_asym_vol_45_2_4_5_0_0_2_1_4_net`: Cashflow `+3476.75`, Max DD `36.49%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_076_rsi_reversion_9_35_65`: Cashflow `+3469.95`, Max DD `31.28%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
@@ -244,15 +283,18 @@ Quanta A ตัวอ้างอิง (p = 1.15) · Quanta B ตัวทด�
 - `beta_332_tf5m_rsi_reversion_14_40_60_atr_45_3_2_0_1_1_2_net_dyn`: Cashflow `+2896.67`, Max DD `33.99%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_412_tf30m_reynolds_lam_45_0_40_fixed_0_8_net_fixed_3_0_size`: Cashflow `+2779.23`, Max DD `19.10%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_496_tf30m_reynolds_lam_30_0_45_fixed_1_0_net_fixed_4_0_size`: Cashflow `+2696.25`, Max DD `17.41%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
+- `beta_688_tf15m_kinematic_brake_30_0_20_fixed_0_1_net_fixed_0_6_s`: Cashflow `+2678.57`, Max DD `15.00%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_574_tf15m_kinematic_brake_20_0_25_parkinson_45_3_5_0_1_1_4`: Cashflow `+2606.34`, Max DD `17.67%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_312_tf30m_reynolds_lam_45_0_40_logret_90_4_8_0_1_1_6_net_fi`: Cashflow `+2470.24`, Max DD `25.43%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_324_tf30m_sweep_rev_45_inv_step_0_2_3_5_2_0_0_1_2_0_net_fix`: Cashflow `+2452.28`, Max DD `29.80%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_605_tf30m_reynolds_lam_45_0_40_logret_90_4_8_0_1_1_6_net_fi`: Cashflow `+2316.35`, Max DD `18.91%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_165_sweep_rev_45_fixed_0_60_net_fixed_1_5_size_usd_85`: Cashflow `+2246.66`, Max DD `10.52%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
+- `beta_690_tf30m_reynolds_lam_30_0_45_fixed_2_0_net_fixed_5_0_size`: Cashflow `+2186.72`, Max DD `14.56%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_147_sweep_rev_30_fixed_0_60_net_fixed_1_5_size_usd_85`: Cashflow `+2169.11`, Max DD `10.73%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_414_tf5m_sweep_rev_45_fixed_0_2_net_fixed_0_5_size_prog_0_0`: Cashflow `+2090.41`, Max DD `16.43%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_645_tf15m_sweep_rev_30_fixed_0_4_net_fixed_1_5_size_fixed_0`: Cashflow `+2045.45`, Max DD `18.52%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_167_sweep_rev_45_atr_60_4_5_0_40_1_60_net_dyn_size_usd_85`: Cashflow `+1971.82`, Max DD `8.92%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
+- `beta_691_tf5m_sweep_rev_30_fixed_0_6_net_fixed_1_2_size_usd_75_0`: Cashflow `+1922.68`, Max DD `10.48%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_495_tf15m_kinematic_brake_30_0_20_fixed_0_1_net_fixed_0_6_s`: Cashflow `+1896.35`, Max DD `12.30%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_149_sweep_rev_30_atr_60_4_5_0_40_1_60_net_dyn_size_usd_85`: Cashflow `+1867.51`, Max DD `8.69%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_644_tf30m_kinematic_brake_20_0_25_fixed_1_0_net_fixed_4_0_s`: Cashflow `+1825.40`, Max DD `11.83%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
