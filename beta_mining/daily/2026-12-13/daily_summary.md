@@ -1,10 +1,10 @@
 # Alpha_mining — Beta Mining Daily Summary (2026-12-13)
 
-- **Generated (UTC):** `2026-12-13T00:42:46Z`
-- **Batch Models Tested Today:** `44` | **Cumulative Total Trials (`N_trials`):** `668`
+- **Generated (UTC):** `2026-12-13T03:42:56Z`
+- **Batch Models Tested Today:** `47` | **Cumulative Total Trials (`N_trials`):** `671`
 - **Top-9 Ranking Rule:** `Net Realized Cashflow DESC -> Max MTM DD % ASC` | **Hard Gate:** `No Liquidation` & `Max DD <= 40%`
 
-## 1. สรุปโมเดลที่ Mine วันนี้ (2026-12-13 — 44 โมเดล)
+## 1. สรุปโมเดลที่ Mine วันนี้ (2026-12-13 — 47 โมเดล)
 
 | Model ID | Signal | Spacing (Avg%) | Realized Cashflow | Wk+ % | Max DD (%) | CF / DD | MTM Return | Crash -46% DD | Trades (Win%) |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|
@@ -52,6 +52,9 @@
 | `beta_666_tf5m_vwap_z_90_0_8_0_5_asym_vol_45_2_4_5_0_0_2_1_4_net` | `tf5m:vwap_z_90_-0.8_0.5` | `asym_vol_45_2.4_5.0_0.2_1.4` (0.34%) | +3196.85 (+31.97%) | 64.0% | 32.44% | 0.99x | -7.55% | 7.44% | 3,436 (100.0%) |
 | `beta_667_tf15m_choppiness_grid_20_50_logret_60_3_8_0_1_1_2_net_f` | `tf15m:choppiness_grid_20_50` | `logret_60_3.8_0.1_1.2` (0.28%) | +3338.00 (+33.38%) | 36.6% | 39.40% | 0.85x | -18.67% | 19.98% | 3,006 (100.0%) |
 | `beta_668_tf30m_rsi_trend_28_50_50_inv_step_0_2_3_5_2_0_0_1_2_0_n` | `tf30m:rsi_trend_28_50_50` | `inv_step_0.2_3.5_2.0_0.1_2.0` (0.49%) | +3239.53 (+32.40%) | 79.1% | 18.20% | 1.78x | +8.83% | 3.96% | 778 (100.0%) |
+| `beta_669_tf5m_spring_hooke_45_0_5_0_6_atr_60_4_5_0_35_1_40_net_d` | `tf5m:spring_hooke_45_-0.5_0.6` | `atr_60_4.5_0.35_1.40` (0.48%) | +3101.51 (+31.02%) | 66.7% | 27.09% | 1.14x | -6.71% | 7.78% | 5,775 (100.0%) |
+| `beta_670_tf5m_spring_hooke_45_0_5_0_6_atr_60_4_5_0_35_1_40_net_d` | `tf5m:spring_hooke_45_-0.5_0.6` | `atr_60_4.5_0.35_1.40` (0.47%) | +2677.30 (+26.77%) | 90.2% | 21.48% | 1.25x | -3.73% | 5.90% | 7,851 (100.0%) |
+| `beta_671_tf5m_spring_hooke_45_0_5_0_6_atr_60_4_5_0_35_1_40_net_d` | `tf5m:spring_hooke_45_-0.5_0.6` | `atr_60_4.5_0.35_1.40` (0.47%) | +2460.63 (+24.61%) | 90.8% | 20.30% | 1.21x | -3.92% | 5.24% | 8,069 (100.0%) |
 
 Quanta A ตัวอ้างอิง (p = 1.15) · Quanta B ตัวทดสอบ (p = 1.30) · ผลย้อนหลังเท่านั้น ยังรอการประเมินด้วยข้อมูลใหม่
 
@@ -231,6 +234,7 @@ Quanta A ตัวอ้างอิง (p = 1.15) · Quanta B ตัวทด�
 - `beta_358_tf5m_thermo_grid_36_6_0_82_logret_60_3_8_0_1_1_2_net_dy`: Cashflow `+3173.38`, Max DD `39.33%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_407_tf15m_hurst_vr_4_48_1_15_atr_45_3_2_0_1_1_2_net_decay_1`: Cashflow `+3156.67`, Max DD `40.44%` — เหตุผล: `MAX_DD_EXCEEDS_40PCT, ACTIVE_TRADING_BELOW_70PCT`
 - `beta_492_tf5m_kalman_er_45_0_50_parkinson_60_4_2_0_1_1_8_net_dyn`: Cashflow `+3153.18`, Max DD `45.77%` — เหตุผล: `MAX_DD_EXCEEDS_40PCT, ACTIVE_TRADING_BELOW_70PCT`
+- `beta_669_tf5m_spring_hooke_45_0_5_0_6_atr_60_4_5_0_35_1_40_net_d`: Cashflow `+3101.51`, Max DD `27.09%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_486_tf30m_choppiness_grid_28_54_parkinson_45_3_5_0_1_1_4_ne`: Cashflow `+3094.27`, Max DD `34.88%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_515_tf5m_ha_atr_60_4_5_0_1_1_5_net_dyn_size_prog_0_01_0_05`: Cashflow `+3090.33`, Max DD `27.14%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_534_tf15m_ha_parkinson_45_3_5_0_1_1_4_net_decay_1_2_0_25_24`: Cashflow `+3082.07`, Max DD `39.81%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
