@@ -61,7 +61,10 @@ fn matches_order(eng: &Z1RuntimeEngine, lot: &LotRecord, order: &ExchangeOrder) 
         && order.client_order_id == lot.client_buy_id
         && !order.order_id.is_empty()
         && order.order_id == lot.buy_order_id
-        && order.orig_qty.to_f64() == Some(lot.target_qty)
+        && order
+            .orig_qty
+            .to_f64()
+            .is_some_and(|q| (q - lot.target_qty).abs() < 1e-9)
         && order.executed_qty > Decimal::ZERO
         && order.executed_qty <= order.orig_qty
         && order
@@ -99,9 +102,15 @@ pub(super) fn confirm(
         _ if sum > 0.0 && (sum - qty).abs() < 1e-9 && value > 0.0 => value / sum,
         _ => return Ok(false),
     };
+    let total_fees = eng
+        .ledger
+        .sum_order_commission(&lot.buy_order_id, "BUY")
+        .unwrap_or(fees)
+        .max(fees);
     eng.ledger
-        .mark_buy_filled(lot.lot_id, qty, avg, fees)
+        .mark_buy_filled(lot.lot_id, qty, avg, total_fees)
         .map_err(|e| e.to_string())?;
+    eng.unacked_buy_missing.remove(&lot.lot_id);
     eng.refresh_dynamic_tp();
     eng.partial_cancel_attempt = None;
     let _ = eng.ledger.log_event(
@@ -234,4 +243,100 @@ pub(super) async fn service<V: ExchangeVenue>(
     drop(gate_guard);
     drop(entry);
     Ok(true)
+}
+
+/// Settle an already-marked partial `OPEN_BUY` during `POST /api/stop` while caller holds
+/// `portfolio_book.entry_gate`. Runs even after `running` is set to `false` so any partial fill
+/// is canceled on its remainder, promoted to `HOLDING`, and immediately protected with a TP.
+pub(super) async fn settle_partial_on_stop<V: ExchangeVenue>(
+    engine: &Mutex<Z1RuntimeEngine>,
+    venue: &V,
+    id: i64,
+) -> Result<bool, String> {
+    let gate = engine
+        .lock()
+        .expect("engine mutex")
+        .tp_dispatch_gate
+        .clone();
+    let _gate_guard = gate.write().await;
+    let (lot, symbol) = {
+        let eng = engine.lock().expect("engine mutex");
+        let Some(lot) = eng.ledger.get_lot(id).map_err(|e| e.to_string())? else {
+            return Ok(false);
+        };
+        if matches!(lot.status.as_str(), "HOLDING" | "OPEN_TP") {
+            return Ok(true);
+        }
+        if lot.status != "OPEN_BUY"
+            || lot.filled_buy_qty <= 0.0
+            || lot.buy_order_id.is_empty()
+            || lot.buy_order_id == "0"
+            || !owns_client_order_id(&eng.config.client_prefix, &lot.client_buy_id)
+        {
+            return Ok(false);
+        }
+        (lot, eng.config.symbol.clone())
+    };
+    let lookup =
+        || venue.fetch_order_by_client_id(&symbol, &lot.client_buy_id, Some(&lot.buy_order_id));
+    let Some(mut order) = lookup().await.map_err(|e| e.to_string())? else {
+        return Ok(false);
+    };
+    let mut floor = order.executed_qty;
+    {
+        let mut eng = engine.lock().expect("engine mutex");
+        let Some(current) = eng.ledger.get_lot(id).map_err(|e| e.to_string())? else {
+            return Ok(false);
+        };
+        if matches!(current.status.as_str(), "HOLDING" | "OPEN_TP") {
+            return Ok(true);
+        }
+        if current.status != "OPEN_BUY" || !matches_order(&eng, &current, &order) {
+            return Ok(false);
+        }
+        if order.status == "PARTIALLY_FILLED" && order.executed_qty < order.orig_qty {
+            observe(
+                &mut eng,
+                &order.client_order_id,
+                &order.order_id,
+                order.executed_qty,
+            )?;
+        }
+    }
+    if order.status == "PARTIALLY_FILLED" {
+        let receipt = venue.cancel_owned_order(&symbol, &lot.client_buy_id).await;
+        if let Ok(r) = receipt {
+            if r.order_id != lot.buy_order_id || r.client_order_id != lot.client_buy_id {
+                return Err(format!(
+                    "Partial BUY cancel identity mismatch for lot #{id}"
+                ));
+            }
+            floor = floor.max(r.executed_qty);
+            if floor <= order.orig_qty {
+                let mut eng = engine.lock().expect("engine mutex");
+                observe(&mut eng, &lot.client_buy_id, &lot.buy_order_id, floor)?;
+            }
+        }
+        let Some(fresh) = lookup().await.map_err(|e| e.to_string())? else {
+            return Ok(false);
+        };
+        order = fresh;
+    }
+    if order.executed_qty < floor
+        || !matches!(order.status.as_str(), "FILLED" | "CANCELED" | "EXPIRED")
+    {
+        return Ok(false);
+    }
+    let trades = venue
+        .fetch_user_trades(&symbol, 200)
+        .await
+        .unwrap_or_default();
+    let mut eng = engine.lock().expect("engine mutex");
+    let Some(current) = eng.ledger.get_lot(id).map_err(|e| e.to_string())? else {
+        return Ok(false);
+    };
+    if matches!(current.status.as_str(), "HOLDING" | "OPEN_TP") {
+        return Ok(true);
+    }
+    confirm(&mut eng, &current, &order, &trades)
 }

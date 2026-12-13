@@ -20,7 +20,9 @@ use trading_core::{
     SymbolFilters, TpMode,
 };
 
-use crate::config::{ExecutionMode, RuntimeConfig, StrategyModel};
+use crate::config::{
+    quantize_size_multiplier, valid_size_multiplier, ExecutionMode, RuntimeConfig, StrategyModel,
+};
 use crate::portfolio::PortfolioExposureBook;
 
 pub(crate) const FEED_RECOVERY_MS: i64 = 30_000;
@@ -30,6 +32,10 @@ struct FeedRecovery {
     since_ms: i64,
     last_receipt_ms: i64,
     last_exchange_ms: i64,
+}
+
+fn default_saved_size_multiplier() -> f64 {
+    1.0
 }
 
 // Persist only user controls. Session, credentials, live risk observations, running status,
@@ -42,6 +48,8 @@ struct SavedSettings {
     zone_low: Decimal,
     zone_high: Decimal,
     poll_interval_sec: f64,
+    #[serde(default = "default_saved_size_multiplier")]
+    size_multiplier: f64,
 }
 
 fn profile_key(config: &RuntimeConfig, field: &str) -> String {
@@ -55,11 +63,21 @@ fn profile_key(config: &RuntimeConfig, field: &str) -> String {
 
 impl SavedSettings {
     fn from_config(cfg: &RuntimeConfig) -> Self {
+        let size_multiplier = if StrategyModel::from_signal_spec(&cfg.signal_spec)
+            .is_some_and(StrategyModel::uses_progressive_size)
+        {
+            quantize_size_multiplier(cfg.size_multiplier)
+                .and_then(|d| d.to_f64())
+                .unwrap_or(1.0)
+        } else {
+            1.0
+        };
         Self {
             max_open_qty: (!cfg.is_extra_eth()).then_some(cfg.max_open_qty),
             zone_low: cfg.zone_low,
             zone_high: cfg.zone_high,
             poll_interval_sec: cfg.poll_interval_sec,
+            size_multiplier,
         }
     }
 
@@ -69,8 +87,12 @@ impl SavedSettings {
             || self.zone_low <= Decimal::ZERO
             || self.zone_low >= self.zone_high
             || !(0.15..=10.0).contains(&self.poll_interval_sec)
+            || !valid_size_multiplier(self.size_multiplier)
         {
-            return Err("Invalid bot settings (cap, price zone or polling interval)".into());
+            return Err(
+                "Invalid bot settings (cap, price zone, polling interval or size multiplier)"
+                    .into(),
+            );
         }
         Ok(())
     }
@@ -91,6 +113,17 @@ impl SavedSettings {
         cfg.zone_low = saved.zone_low;
         cfg.zone_high = saved.zone_high;
         cfg.poll_interval_sec = saved.poll_interval_sec;
+        if let Some(model) =
+            StrategyModel::from_signal_spec(&cfg.signal_spec).filter(|m| m.uses_progressive_size())
+        {
+            let mult_dec = quantize_size_multiplier(saved.size_multiplier).unwrap_or(Decimal::ONE);
+            cfg.size_multiplier = mult_dec.to_f64().unwrap_or(1.0);
+            cfg.max_order_qty = model
+                .scaled_progressive_order_range(mult_dec, Decimal::new(1, 3))
+                .map(|r| *r.end());
+        } else {
+            cfg.size_multiplier = 1.0;
+        }
         Ok(true)
     }
 }
@@ -306,6 +339,9 @@ pub struct Z1RuntimeEngine {
     pub telemetry: RuntimeTelemetry,
     pub(crate) buy_submit_error: Option<String>,
     pub(crate) partial_cancel_attempt: Option<(i64, std::time::Instant)>,
+    /// Tracks unacknowledged `OPEN_BUY` lots returning persistent `Ok(None)` (`-2013`):
+    /// `lot_id -> (consecutive_misses, first_miss_ms)`.
+    pub(crate) unacked_buy_missing: BTreeMap<i64, (u32, i64)>,
     pub(crate) tp_submit_errors: BTreeMap<i64, String>,
     pub(crate) tp_check_retry_ms: i64,
     // Reconciliation must not check a just-reserved TP before the submit has returned.
@@ -394,6 +430,15 @@ impl Z1RuntimeEngine {
         } else {
             None
         };
+        if let Some(model) = active_model.filter(|m| m.uses_progressive_size()) {
+            let mult_dec = quantize_size_multiplier(config.size_multiplier).unwrap_or(Decimal::ONE);
+            config.size_multiplier = mult_dec.to_f64().unwrap_or(1.0);
+            config.max_order_qty = model
+                .scaled_progressive_order_range(mult_dec, filters.step_size)
+                .map(|r| *r.end());
+        } else {
+            config.size_multiplier = 1.0;
+        }
         let mut standby = Vec::new();
         if let Some(active) = active_model {
             for m in StrategyModel::ALL.into_iter().filter(|m| *m != active) {
@@ -453,6 +498,7 @@ impl Z1RuntimeEngine {
             last_decay_bucket: None,
             buy_submit_error: None,
             partial_cancel_attempt: None,
+            unacked_buy_missing: BTreeMap::new(),
             tp_submit_errors: BTreeMap::new(),
             tp_check_retry_ms: 0,
             tp_dispatch_gate: Arc::default(),
@@ -637,8 +683,14 @@ impl Z1RuntimeEngine {
     pub fn build_risk_policy(&self) -> RiskPolicy {
         let eff_cap = self.config.effective_max_open_qty();
         let max_order_qty = self
-            .config
-            .max_order_qty
+            .active_model()
+            .and_then(|model| {
+                let mult = quantize_size_multiplier(self.config.size_multiplier)?;
+                model
+                    .scaled_progressive_order_range(mult, self.filters.step_size)
+                    .map(|range| *range.end())
+            })
+            .or(self.config.max_order_qty)
             .unwrap_or_else(|| eff_cap.max(Decimal::new(20, 2)));
         RiskPolicy {
             symbol: self.config.symbol.clone(),
@@ -877,12 +929,23 @@ impl Z1RuntimeEngine {
         let cap = self.config.effective_max_open_qty();
         let cap_f = cap.to_f64().unwrap_or(1.0).max(1e-9);
         let inv_ratio = (bot_open_qty / cap_f).clamp(0.0, 1.0);
-        let raw = size.compute_order_qty(level_px.to_f64().unwrap_or(0.0), inv_ratio);
+        let mult_dec =
+            quantize_size_multiplier(self.config.size_multiplier).unwrap_or(Decimal::ONE);
+        let mult_f = mult_dec.to_f64().unwrap_or(1.0);
+        let raw = size.compute_order_qty(level_px.to_f64().unwrap_or(0.0), inv_ratio) * mult_f;
         let raw_d = Decimal::from_str(&format!("{raw:.6}")).unwrap_or(self.config.base_order_qty);
         let open_d = Decimal::from_str(&format!("{bot_open_qty:.6}")).unwrap_or(Decimal::ZERO);
         let headroom = (cap - open_d).max(Decimal::ZERO);
         let mut q = raw_d.min(headroom);
-        if let Some(max_q) = self.config.max_order_qty {
+        let effective_max_q = self
+            .active_model()
+            .and_then(|model| {
+                model
+                    .scaled_progressive_order_range(mult_dec, self.filters.step_size)
+                    .map(|range| *range.end())
+            })
+            .or(self.config.max_order_qty);
+        if let Some(max_q) = effective_max_q {
             q = q.min(max_q);
         }
         round_down(q, self.filters.step_size).unwrap_or(Decimal::ZERO)
@@ -2154,11 +2217,15 @@ impl Z1RuntimeEngine {
             Err(e) => return LiveBuyAction::NoOp(e.to_string()),
         };
         if let Some(model) = self.active_model() {
+            let mult =
+                quantize_size_multiplier(self.config.size_multiplier).unwrap_or(Decimal::ONE);
             if model
-                .progressive_order_range()
+                .scaled_progressive_order_range(mult, self.filters.step_size)
                 .is_some_and(|range| !range.contains(&qty))
             {
-                return LiveBuyAction::NoOp(format!("{}_SIZE_OUTSIDE_RANGE", model.tag()));
+                let reason = format!("{}_SIZE_OUTSIDE_RANGE", model.tag());
+                self.telemetry.entry_gate_reason = reason.clone();
+                return LiveBuyAction::NoOp(reason);
             }
         }
         self.telemetry.next_order_qty = qty.to_f64().unwrap_or(0.0);
@@ -2238,13 +2305,17 @@ impl Z1RuntimeEngine {
             let (other_qty, other_loss) =
                 match self.portfolio_book.other_eth_risk(&self.exposure_key) {
                     Ok(totals) => totals,
-                    Err(_) => return LiveBuyAction::NoOp("ETH_LEDGER_UNAVAILABLE".into()),
+                    Err(_) => {
+                        self.telemetry.entry_gate_reason = "ETH_LEDGER_UNAVAILABLE".into();
+                        return LiveBuyAction::NoOp("ETH_LEDGER_UNAVAILABLE".into());
+                    }
                 };
             current_loss_usd += other_loss;
             if self.config.mode == ExecutionMode::Canary {
                 let own = Decimal::from_str(&format!("{:.6}", summary.bot_open_qty))
                     .unwrap_or(self.config.canary_max_open_qty);
                 if other_qty + own + pending_dec + qty > self.config.canary_max_open_qty {
+                    self.telemetry.entry_gate_reason = "ETH_CANARY_LIMIT".into();
                     return LiveBuyAction::NoOp("ETH_CANARY_LIMIT".into());
                 }
             }
@@ -2501,8 +2572,11 @@ impl Z1RuntimeEngine {
         {
             if upd.side.eq_ignore_ascii_case("BUY") {
                 if let Ok(Some(lot)) = self.ledger.find_lot_by_client_buy_id(&upd.client_order_id) {
-                    if lot.status == "OPEN_BUY" {
-                        let _ = self.ledger.mark_buy_canceled(lot.lot_id);
+                    if lot.status == "OPEN_BUY" && self.ledger.mark_buy_canceled(lot.lot_id).is_ok()
+                    {
+                        self.portfolio_book
+                            .release(&self.config.symbol, &upd.client_order_id);
+                        self.unacked_buy_missing.remove(&lot.lot_id);
                     }
                 }
             } else if upd.side.eq_ignore_ascii_case("SELL") {
@@ -2521,6 +2595,74 @@ impl Z1RuntimeEngine {
             )));
         }
 
+        let normalized_tid = upd.trade_id.trim();
+        let has_real_trade_id = !normalized_tid.is_empty() && normalized_tid != "0";
+        let eff_avg_price = if upd.avg_price > Decimal::ZERO {
+            upd.avg_price
+        } else {
+            upd.last_filled_price
+        };
+
+        // Record individual partial fills into `seen_trades` so multi-fill WS orders preserve
+        // exact per-trade qty and commission WITHOUT prematurely marking the lot filled.
+        if upd.order_status == "PARTIALLY_FILLED" {
+            if upd.execution_type.eq_ignore_ascii_case("TRADE")
+                && has_real_trade_id
+                && upd.last_filled_qty > Decimal::ZERO
+            {
+                let partial_lot = if upd.side.eq_ignore_ascii_case("BUY") {
+                    self.ledger
+                        .find_lot_by_client_buy_id(&upd.client_order_id)
+                        .ok()
+                        .flatten()
+                        .filter(|lot| {
+                            lot.status == "OPEN_BUY"
+                                && (lot.buy_order_id.is_empty() || lot.buy_order_id == upd.order_id)
+                        })
+                } else if upd.side.eq_ignore_ascii_case("SELL") {
+                    self.ledger
+                        .find_lot_by_client_sell_id(&upd.client_order_id)
+                        .ok()
+                        .flatten()
+                        .filter(|lot| {
+                            matches!(lot.status.as_str(), "HOLDING" | "OPEN_TP")
+                                && (lot.sell_order_id.is_empty()
+                                    || lot.sell_order_id == upd.order_id)
+                        })
+                } else {
+                    None
+                };
+                if let Some(lot) = partial_lot {
+                    let fill_px = if upd.last_filled_price > Decimal::ZERO {
+                        upd.last_filled_price
+                    } else {
+                        eff_avg_price
+                    };
+                    let partial_trade = SeenTradeInput {
+                        trade_id: normalized_tid.to_string(),
+                        order_id: upd.order_id.clone(),
+                        client_order_id: upd.client_order_id.clone(),
+                        lot_id: lot.lot_id,
+                        side: upd.side.clone(),
+                        qty: upd.last_filled_qty.to_f64().unwrap_or(0.0),
+                        price: fill_px.to_f64().unwrap_or(0.0),
+                        quote_qty: self
+                            .filters
+                            .quote_notional(upd.last_filled_qty, fill_px)
+                            .to_f64()
+                            .unwrap_or(0.0),
+                        commission: upd.commission.to_f64().unwrap_or(0.0),
+                        realized_pnl: upd.realized_profit.to_f64().unwrap_or(0.0),
+                        is_maker: upd.is_maker,
+                        trade_time_ms: upd.event_time_ms,
+                    };
+                    let _ = self.ledger.record_seen_trade(&partial_trade);
+                    return Some(EngineDecision::NoAction("WS_PARTIAL_TRADE_RECORDED".into()));
+                }
+            }
+            return None;
+        }
+
         // Accept terminal fill states: FILLED, or CANCELED/EXPIRED carrying a non-zero partial fill.
         let terminal_with_fill =
             matches!(upd.order_status.as_str(), "FILLED" | "CANCELED" | "EXPIRED")
@@ -2528,11 +2670,6 @@ impl Z1RuntimeEngine {
         if !terminal_with_fill {
             return None;
         }
-        let eff_avg_price = if upd.avg_price > Decimal::ZERO {
-            upd.avg_price
-        } else {
-            upd.last_filled_price
-        };
 
         let mut matched_lot = if upd.side.eq_ignore_ascii_case("BUY") {
             self.ledger.find_lot_by_client_buy_id(&upd.client_order_id)
@@ -2541,25 +2678,6 @@ impl Z1RuntimeEngine {
         }
         .ok()
         .flatten();
-        if upd.side.eq_ignore_ascii_case("BUY") && matched_lot.is_none() {
-            // Link the execution to its real lot before recording the trade. In particular,
-            // a replayed fill must decay from its exchange time, not the time of adoption.
-            let created = self.ledger.create_open_buy(
-                &upd.client_order_id,
-                &upd.order_id,
-                eff_avg_price.to_f64().unwrap_or(0.0),
-                upd.cumulative_filled_qty.to_f64().unwrap_or(0.0),
-                self.entry_model_spec(&upd.client_order_id, &self.config.signal_spec),
-            );
-            let id = match created {
-                Ok(id) => id,
-                Err(err) => {
-                    self.telemetry.last_error = format!("Could not adopt BUY: {err}");
-                    return None;
-                }
-            };
-            matched_lot = Some(self.ledger.get_lot(id).ok().flatten()?);
-        }
         if upd.side.eq_ignore_ascii_case("SELL") {
             // The same lot and price can be re-posted. Never apply a delayed fill from
             // an earlier exchange order to its replacement, even if its CID was reused.
@@ -2583,47 +2701,114 @@ impl Z1RuntimeEngine {
                 return Some(EngineDecision::NoAction("TP_CANCEL_AWAITING_FILLS".into()));
             }
         }
-        let matched_lot_id = matched_lot.as_ref().map_or(0, |lot| lot.lot_id);
 
-        let trade = SeenTradeInput {
-            trade_id: if upd.trade_id.is_empty() {
-                format!("WS-{}-{}", upd.order_id, upd.event_time_ms)
-            } else {
-                upd.trade_id.clone()
-            },
-            order_id: upd.order_id.clone(),
-            client_order_id: upd.client_order_id.clone(),
-            lot_id: matched_lot_id,
-            side: upd.side.clone(),
-            qty: upd.cumulative_filled_qty.to_f64().unwrap_or(0.0),
-            price: eff_avg_price.to_f64().unwrap_or(0.0),
-            quote_qty: self
-                .filters
-                .quote_notional(upd.cumulative_filled_qty, eff_avg_price)
-                .to_f64()
-                .unwrap_or(0.0),
-            commission: upd.commission.to_f64().unwrap_or(0.0),
-            realized_pnl: upd.realized_profit.to_f64().unwrap_or(0.0),
-            is_maker: upd.is_maker,
-            trade_time_ms: upd.event_time_ms,
-        };
-        // Strict trade_id idempotency prevents duplicate lot updates on WS reconnect replays.
-        match self.ledger.record_seen_trade(&trade) {
-            Ok(false) => return Some(EngineDecision::NoAction("DUPLICATE_TRADE_IGNORED".into())),
-            Err(e) => {
-                self.telemetry.last_error = e.to_string();
-                return None;
+        // Read-only trade_id dedup check BEFORE FILL_ALREADY_ACCOUNTED or DB mutation so
+        // identical WS replays return DUPLICATE_TRADE_IGNORED cleanly with zero writes.
+        if has_real_trade_id {
+            match self.ledger.has_seen_trade(normalized_tid) {
+                Ok(true) => {
+                    return Some(EngineDecision::NoAction("DUPLICATE_TRADE_IGNORED".into()))
+                }
+                Err(e) => {
+                    self.telemetry.last_error = e.to_string();
+                    return None;
+                }
+                Ok(false) => {}
             }
-            Ok(true) => {}
         }
+
+        // Check FILL_ALREADY_ACCOUNTED BEFORE calling record_seen_trade so a late WS CANCELED
+        // event after REST finalize_canceled_buy_lot NEVER inserts a duplicate/synthetic row.
+        let cum_qty_f = upd.cumulative_filled_qty.to_f64().unwrap_or(0.0);
         if let Some(lot) = &matched_lot {
             if lot.status == "CLOSED"
                 || (upd.side.eq_ignore_ascii_case("BUY")
                     && matches!(lot.status.as_str(), "HOLDING" | "OPEN_TP")
-                    && lot.filled_buy_qty >= upd.cumulative_filled_qty.to_f64().unwrap_or(0.0))
+                    && lot.filled_buy_qty + 1e-9 >= cum_qty_f)
             {
                 return Some(EngineDecision::NoAction("FILL_ALREADY_ACCOUNTED".into()));
             }
+        }
+
+        if upd.side.eq_ignore_ascii_case("BUY") && matched_lot.is_none() {
+            // Link the execution to its real lot before recording the trade. In particular,
+            // a replayed fill must decay from its exchange time, not the time of adoption.
+            let created = self.ledger.create_open_buy(
+                &upd.client_order_id,
+                &upd.order_id,
+                eff_avg_price.to_f64().unwrap_or(0.0),
+                cum_qty_f,
+                self.entry_model_spec(&upd.client_order_id, &self.config.signal_spec),
+            );
+            let id = match created {
+                Ok(id) => id,
+                Err(err) => {
+                    self.telemetry.last_error = format!("Could not adopt BUY: {err}");
+                    return None;
+                }
+            };
+            matched_lot = Some(self.ledger.get_lot(id).ok().flatten()?);
+        }
+        let matched_lot_id = matched_lot.as_ref().map_or(0, |lot| lot.lot_id);
+
+        // If this is a non-trade CANCELED/EXPIRED without a real trade_id and all partial fills
+        // were already recorded into seen_trades, avoid inserting a duplicate synthetic trade row.
+        let skip_synthetic_seen = !has_real_trade_id
+            && !upd.execution_type.eq_ignore_ascii_case("TRADE")
+            && self
+                .ledger
+                .sum_order_qty(&upd.order_id, &upd.side)
+                .unwrap_or(0.0)
+                + 1e-9
+                >= cum_qty_f;
+        if !skip_synthetic_seen {
+            let (trade_qty, trade_px) = if upd.execution_type.eq_ignore_ascii_case("TRADE")
+                && upd.last_filled_qty > Decimal::ZERO
+            {
+                let px = if upd.last_filled_price > Decimal::ZERO {
+                    upd.last_filled_price
+                } else {
+                    eff_avg_price
+                };
+                (upd.last_filled_qty, px)
+            } else {
+                (upd.cumulative_filled_qty, eff_avg_price)
+            };
+            let trade = SeenTradeInput {
+                trade_id: if has_real_trade_id {
+                    normalized_tid.to_string()
+                } else {
+                    format!("WS-{}-{}", upd.order_id, upd.event_time_ms)
+                },
+                order_id: upd.order_id.clone(),
+                client_order_id: upd.client_order_id.clone(),
+                lot_id: matched_lot_id,
+                side: upd.side.clone(),
+                qty: trade_qty.to_f64().unwrap_or(0.0),
+                price: trade_px.to_f64().unwrap_or(0.0),
+                quote_qty: self
+                    .filters
+                    .quote_notional(trade_qty, trade_px)
+                    .to_f64()
+                    .unwrap_or(0.0),
+                commission: upd.commission.to_f64().unwrap_or(0.0),
+                realized_pnl: upd.realized_profit.to_f64().unwrap_or(0.0),
+                is_maker: upd.is_maker,
+                trade_time_ms: upd.event_time_ms,
+            };
+            // Strict trade_id idempotency prevents duplicate lot updates on WS reconnect replays.
+            match self.ledger.record_seen_trade(&trade) {
+                Ok(false) => {
+                    return Some(EngineDecision::NoAction("DUPLICATE_TRADE_IGNORED".into()))
+                }
+                Err(e) => {
+                    self.telemetry.last_error = e.to_string();
+                    return None;
+                }
+                Ok(true) => {}
+            }
+        }
+        if let Some(lot) = &matched_lot {
             if upd.side.eq_ignore_ascii_case("SELL")
                 && lot.sell_order_id.is_empty()
                 && !upd.order_id.is_empty()
@@ -2639,18 +2824,29 @@ impl Z1RuntimeEngine {
             }
         }
 
+        // Preserve total commission across multi-fill WS orders (sum_order_commission >= single frame fee).
+        let upd_fee_f = upd.commission.to_f64().unwrap_or(0.0);
+        let total_fee_f = self
+            .ledger
+            .sum_order_commission(&upd.order_id, &upd.side)
+            .unwrap_or(0.0)
+            .max(upd_fee_f);
+        let total_fee_dec = Decimal::from_str(&format!("{total_fee_f:.8}"))
+            .unwrap_or(upd.commission)
+            .max(upd.commission);
+
         if upd.side.eq_ignore_ascii_case("BUY") {
-            let fill_qty_f = upd.cumulative_filled_qty.to_f64().unwrap_or(0.0);
+            let fill_qty_f = cum_qty_f;
             let avg_px_f = eff_avg_price.to_f64().unwrap_or(0.0);
-            let fee_f = upd.commission.to_f64().unwrap_or(0.0);
             let lot_id = matched_lot_id;
             if let Err(err) = self
                 .ledger
-                .mark_buy_filled(lot_id, fill_qty_f, avg_px_f, fee_f)
+                .mark_buy_filled(lot_id, fill_qty_f, avg_px_f, total_fee_f)
             {
                 self.telemetry.last_error = format!("Could not record BUY lot #{lot_id}: {err}");
                 return None;
             }
+            self.unacked_buy_missing.remove(&lot_id);
             self.refresh_dynamic_tp();
             let qty_unit = self.config.qty_unit();
             let _ = self.ledger.log_event(
@@ -2658,7 +2854,7 @@ impl Z1RuntimeEngine {
                 "BUY_FILLED_WS",
                 &format!(
                     "Lot #{lot_id} BUY filled via WS {:.4} {} @ {:.3} (fee={:.6})",
-                    fill_qty_f, qty_unit, avg_px_f, fee_f
+                    fill_qty_f, qty_unit, avg_px_f, total_fee_f
                 ),
             );
             let _ = self.ledger.record_equity_snapshot(
@@ -2687,7 +2883,7 @@ impl Z1RuntimeEngine {
                 eff_avg_price,
                 upd.cumulative_filled_qty,
                 upd.cumulative_filled_qty,
-                upd.commission,
+                total_fee_dec,
                 lot_tp_pct,
                 self.config.tp_net_pct,
                 self.config.tp_fee_buffer_pct,
@@ -2744,12 +2940,11 @@ impl Z1RuntimeEngine {
         }
 
         if upd.side.eq_ignore_ascii_case("SELL") && matched_lot_id > 0 {
-            let sell_qty_f = upd.cumulative_filled_qty.to_f64().unwrap_or(0.0);
+            let sell_qty_f = cum_qty_f;
             let exit_px_f = eff_avg_price.to_f64().unwrap_or(0.0);
-            let fee_f = upd.commission.to_f64().unwrap_or(0.0);
             if let Ok(realized) =
                 self.ledger
-                    .mark_tp_filled(matched_lot_id, sell_qty_f, exit_px_f, fee_f)
+                    .mark_tp_filled(matched_lot_id, sell_qty_f, exit_px_f, total_fee_f)
             {
                 self.refresh_dynamic_tp();
                 let qty_unit = self.config.qty_unit();

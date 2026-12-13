@@ -27,9 +27,12 @@ use tokio::sync::mpsc;
 use tracing::warn;
 use trading_core::{ProductType, TpMode};
 
-use crate::config::StrategyModel;
+use crate::config::{
+    quantize_size_multiplier, valid_size_multiplier, ExecutionMode, StrategyModel,
+};
 use crate::dispatcher::{
-    cancel_all_owned_with_venue, handle_live_user_ws_event, reconcile_with_venue,
+    cancel_all_owned_with_venue, cancel_open_buys_on_stop_with_venue, handle_live_user_ws_event,
+    reconcile_with_venue, StopCancelReport,
 };
 use crate::engine::Z1RuntimeEngine;
 
@@ -340,6 +343,7 @@ impl EngineSlot {
             "running": eng.telemetry.running,
             "open_qty": open_qty,
             "max_open_qty": max_open_qty,
+            "size_multiplier": eng.config.size_multiplier,
             "last_price": if eng.telemetry.mark_price > 0.0 {
                 eng.telemetry.mark_price
             } else {
@@ -713,6 +717,7 @@ impl AppState {
             "b529_history_ready": model_history_ready,
             "config": {
                 "size_spec": eng.config.size_spec,
+                "size_multiplier": eng.config.size_multiplier,
                 "symbol": eng.config.symbol,
                 "product_type": product_type_label(eng.filters.product_type),
                 "contract_size_usd": contract_size_usd,
@@ -1427,6 +1432,7 @@ struct LoginReq {
     zone_low: Option<f64>,
     zone_high: Option<f64>,
     max_open_qty: Option<f64>,
+    size_multiplier: Option<f64>,
     base_order_qty: Option<f64>,
     auto_min_notional: Option<bool>,
     min_notional_usdc: Option<f64>,
@@ -1465,6 +1471,67 @@ fn validate_model_controls(
         ));
     }
     Ok(())
+}
+
+/// Validate optional `size_multiplier` and return `(next_size_multiplier, next_max_order_qty)`.
+fn validate_size_multiplier_for_engine(
+    eng: &Z1RuntimeEngine,
+    requested: Option<f64>,
+    next_max_open: Decimal,
+) -> Result<(f64, Option<Decimal>), (StatusCode, Json<Value>)> {
+    let progressive_model = eng.active_model().filter(|m| m.uses_progressive_size());
+    let mult_dec = match requested {
+        Some(v) => {
+            let Some(d) = quantize_size_multiplier(v) else {
+                return Err((
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({
+                        "error": "size_multiplier must be finite, in 0.5..=3.0, with step 0.1"
+                    })),
+                ));
+            };
+            if progressive_model.is_none() && d != Decimal::ONE {
+                return Err((
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({
+                        "error": "size_multiplier is only supported on progressive models (B-280, B-529)"
+                    })),
+                ));
+            }
+            d
+        }
+        None => {
+            if progressive_model.is_some() {
+                quantize_size_multiplier(eng.config.size_multiplier).unwrap_or(Decimal::ONE)
+            } else {
+                Decimal::ONE
+            }
+        }
+    };
+    let mult_f = mult_dec.to_f64().unwrap_or(1.0);
+    if !valid_size_multiplier(mult_f) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "Invalid size_multiplier"})),
+        ));
+    }
+    if let Some(model) = progressive_model {
+        if let Some(range) = model.scaled_progressive_order_range(mult_dec, eng.filters.step_size) {
+            if *range.start() > next_max_open {
+                return Err((
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({
+                        "error": format!(
+                            "scaled min order qty ({}) at {mult_f:.1}x exceeds max_open_qty ({next_max_open})",
+                            range.start()
+                        )
+                    })),
+                ));
+            }
+            return Ok((mult_f, Some(*range.end())));
+        }
+    }
+    Ok((1.0, eng.config.max_order_qty))
 }
 
 enum SlotPreflightOutcome {
@@ -1653,6 +1720,16 @@ async fn post_login(
                 cfg.max_open_qty = d;
             }
         }
+        let (next_mult, next_max_ord) = match validate_size_multiplier_for_engine(
+            &eng,
+            req.size_multiplier,
+            cfg.max_open_qty,
+        ) {
+            Ok(pair) => pair,
+            Err(err) => return with_security_headers(err.into_response(), false),
+        };
+        cfg.size_multiplier = next_mult;
+        cfg.max_order_qty = next_max_ord;
         if let Some(v) = req.base_order_qty.filter(|v| v.is_finite() && *v > 0.0) {
             if let Ok(d) = Decimal::from_str(&format!("{v:.6}")) {
                 cfg.base_order_qty = d;
@@ -2079,7 +2156,7 @@ async fn post_logout(
         Ok(id) => id,
         Err(err) => return with_security_headers(err.into_response(), false),
     };
-    let target_slot = match state.configured_slot(q.engine.as_deref(), body_engine.as_deref()) {
+    let target_slot = match state.resolve_slot(q.engine.as_deref(), body_engine.as_deref()) {
         Ok(s) => s,
         Err(err) => return with_security_headers(err.into_response(), false),
     };
@@ -2312,11 +2389,97 @@ async fn post_stop(
         Ok(s) => s,
         Err(err) => return with_security_headers(err.into_response(), false),
     };
-    slot.engine.lock().expect("engine mutex").stop();
-    with_security_headers(
-        (StatusCode::OK, Json(state.snapshot_json_for(&slot))).into_response(),
-        false,
-    )
+
+    // STEP 1 (Synchronous BEFORE any .await!): set running=false immediately regardless of network.
+    let mode = {
+        let mut eng = slot.engine.lock().expect("engine mutex");
+        eng.stop();
+        eng.config.mode
+    };
+
+    // STEP 2: Cancel resting owned BUY limit orders (MANAGED_ONLY, BUY only — NEVER touch TP SELLs).
+    let stop_cancel = if mode.sends_live_orders() {
+        let client_opt = slot.signed_client.lock().expect("client mutex").clone();
+        if let Some(cli) = client_opt {
+            let now_ms = Utc::now().timestamp_millis();
+            let report =
+                cancel_open_buys_on_stop_with_venue(&slot.engine, cli.as_ref(), now_ms).await;
+            let same_session = slot
+                .signed_client
+                .lock()
+                .expect("client mutex")
+                .as_ref()
+                .is_some_and(|cur| Arc::ptr_eq(cur, &cli));
+            if same_session {
+                let now_after = Utc::now().timestamp_millis();
+                if let Ok(rep) = reconcile_with_venue(&slot.engine, cli.as_ref(), now_after).await {
+                    let still_same = slot
+                        .signed_client
+                        .lock()
+                        .expect("client mutex")
+                        .as_ref()
+                        .is_some_and(|cur| Arc::ptr_eq(cur, &cli));
+                    if still_same {
+                        slot.update_exchange_cache(
+                            rep.account.clone(),
+                            rep.owned_open_orders.clone(),
+                        );
+                        if slot.engine_id == state.primary_engine_id {
+                            state.update_exchange_cache(rep.account, rep.owned_open_orders);
+                        }
+                    }
+                }
+            }
+            if report.failed_buys > 0 || report.error.is_some() {
+                let msg = report.error.clone().unwrap_or_else(|| {
+                    format!(
+                        "Failed to cancel {} BUY order(s) on manual stop",
+                        report.failed_buys
+                    )
+                });
+                let mut eng = slot.engine.lock().expect("engine mutex");
+                eng.telemetry.last_error = msg;
+            }
+            report
+        } else {
+            StopCancelReport::default()
+        }
+    } else if mode == ExecutionMode::Paper {
+        let eng = slot.engine.lock().expect("engine mutex");
+        let open_buys = eng
+            .ledger
+            .list_lots(Some(&[LotStatus::OpenBuy]))
+            .unwrap_or_default();
+        let mut canceled_buys = 0usize;
+        for lot in open_buys {
+            if eng.ledger.mark_buy_canceled(lot.lot_id).is_ok() {
+                canceled_buys += 1;
+                let _ = eng.ledger.log_event(
+                    "INFO",
+                    "PAPER_BUY_CANCELED",
+                    &format!("Canceled paper BUY {} (MANUAL_STOP)", lot.client_buy_id),
+                );
+            }
+        }
+        StopCancelReport {
+            canceled_buys,
+            partial_filled_buys: 0,
+            failed_buys: 0,
+            error: None,
+        }
+    } else {
+        // ExecutionMode::Shadow — strictly read-only, zero ledger mutation.
+        StopCancelReport::default()
+    };
+
+    let mut snap = state.snapshot_json_for(&slot);
+    if let Some(obj) = snap.as_object_mut() {
+        obj.insert(
+            "stop_cancel".into(),
+            serde_json::to_value(&stop_cancel).unwrap_or_else(|_| json!({})),
+        );
+    }
+    with_security_headers((StatusCode::OK, Json(snap)).into_response(), false)
 }
 
 #[derive(Deserialize)]
@@ -2426,6 +2589,7 @@ struct SizingReq {
     tp_mode: Option<String>,
     tp_net_pct: Option<f64>,
     max_open_qty: Option<f64>,
+    size_multiplier: Option<f64>,
 }
 
 async fn post_sizing(
@@ -2493,6 +2657,11 @@ async fn post_sizing(
             }
             None => eng.config.max_open_qty,
         };
+        let (next_size_mult, next_max_order_qty) =
+            match validate_size_multiplier_for_engine(&eng, req.size_multiplier, next_max_open) {
+                Ok(pair) => pair,
+                Err(err) => return with_security_headers(err.into_response(), false),
+            };
         if let Some(max_ord) = eng
             .config
             .max_order_qty
@@ -2532,6 +2701,8 @@ async fn post_sizing(
         next.auto_min_notional = next_auto_min;
         next.base_order_qty = next_base_qty;
         next.max_open_qty = next_max_open;
+        next.size_multiplier = next_size_mult;
+        next.max_order_qty = next_max_order_qty;
         if let Some(n) = req.min_notional_usdc.filter(|v| v.is_finite() && *v > 0.0) {
             if let Ok(d) = Decimal::from_str(&format!("{n:.2}")) {
                 next.min_notional_usdc = d;
@@ -2558,11 +2729,12 @@ async fn post_sizing(
             "INFO",
             "SIZING_UPDATED",
             &format!(
-                "Sizing/TP updated: auto_min={} notional={} base={} cap={} tp={:?}",
+                "Sizing/TP updated: auto_min={} notional={} base={} cap={} mult={:.1}x tp={:?}",
                 eng.config.auto_min_notional,
                 eng.config.min_notional_usdc,
                 eng.config.base_order_qty,
                 eng.config.effective_max_open_qty(),
+                eng.config.size_multiplier,
                 eng.config.tp_mode
             ),
         );

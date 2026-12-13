@@ -1,7 +1,34 @@
 use clap::ValueEnum;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
-use trading_core::{ProductType, TpMode};
+use trading_core::{round_down, ProductType, TpMode};
+
+pub const MIN_SIZE_MULTIPLIER: f64 = 0.5;
+pub const MAX_SIZE_MULTIPLIER: f64 = 3.0;
+
+fn default_size_multiplier() -> f64 {
+    1.0
+}
+
+/// True iff `v` is finite, in `0.5..=3.0`, and quantized to a `0.1` step.
+#[must_use]
+pub fn valid_size_multiplier(v: f64) -> bool {
+    if !v.is_finite() || !(MIN_SIZE_MULTIPLIER..=MAX_SIZE_MULTIPLIER).contains(&v) {
+        return false;
+    }
+    let scaled = v * 10.0;
+    (scaled.round() - scaled).abs() < 1e-6
+}
+
+/// Quantize a validated progressive size multiplier to an exact 1-decimal-place `Decimal`.
+#[must_use]
+pub fn quantize_size_multiplier(v: f64) -> Option<Decimal> {
+    if !valid_size_multiplier(v) {
+        return None;
+    }
+    let tenths = (v * 10.0).round() as i64;
+    Some(Decimal::new(tenths, 1))
+}
 
 fn default_tp_spec() -> String {
     "net_dyn".into()
@@ -101,6 +128,24 @@ impl StrategyModel {
         Some(min..=Decimal::new(5, 2))
     }
 
+    /// Scale the model's progressive order range (`base_min..=base_max`) by `mult`, floored to `step_size`.
+    #[must_use]
+    pub fn scaled_progressive_order_range(
+        self,
+        mult: Decimal,
+        step_size: Decimal,
+    ) -> Option<std::ops::RangeInclusive<Decimal>> {
+        let base = self.progressive_order_range()?;
+        let step = if step_size > Decimal::ZERO {
+            step_size
+        } else {
+            Decimal::new(1, 3)
+        };
+        let lo = round_down(*base.start() * mult, step).unwrap_or(*base.start());
+        let hi = round_down(*base.end() * mult, step).unwrap_or(*base.end());
+        Some(lo..=hi)
+    }
+
     /// Identify the model whose signal spec matches (`None` for B-428 / unknown specs).
     #[must_use]
     pub fn from_signal_spec(spec: &str) -> Option<Self> {
@@ -112,12 +157,16 @@ impl StrategyModel {
     pub fn apply(self, cfg: &mut RuntimeConfig) {
         cfg.signal_spec = self.signal_spec().into();
         cfg.tp_mode = TpMode::NetDyn;
-        cfg.max_order_qty = self.progressive_order_range().map(|range| *range.end());
+        let mult = quantize_size_multiplier(cfg.size_multiplier).unwrap_or(Decimal::ONE);
+        cfg.max_order_qty = self
+            .scaled_progressive_order_range(mult, Decimal::new(1, 3))
+            .map(|range| *range.end());
         match self {
             Self::B206 => {
                 cfg.spacing_spec = "atr_60_4.5_0.35_1.40".into();
                 cfg.tp_spec = "net_dyn".into();
                 cfg.size_spec = None;
+                cfg.size_multiplier = 1.0;
             }
             Self::B280 => {
                 cfg.spacing_spec = "ewma_logret_30_3.5_1.6_0.1_1.4".into();
@@ -205,6 +254,10 @@ pub struct RuntimeConfig {
     /// `None` keeps the legacy fixed `base_order_qty` sizing.
     #[serde(default)]
     pub size_spec: Option<String>,
+    /// User-configurable progressive sizing multiplier (`0.5..=3.0`, step `0.1`, default `1.0`)
+    /// for B-280 and B-529. Non-progressive models keep `1.0`.
+    #[serde(default = "default_size_multiplier")]
+    pub size_multiplier: f64,
     /// Number of closed 1m klines fetched at boot to warm signal/spacing/size state.
     #[serde(default = "default_warmup_1m_bars")]
     pub warmup_1m_bars: usize,
@@ -245,6 +298,7 @@ impl Default for RuntimeConfig {
             initial_capital_usdc: 750.0,
             start_paused: false,
             size_spec: None,
+            size_multiplier: 1.0,
             warmup_1m_bars: 1500,
             max_portfolio_gross_leverage: 5.0,
         }
@@ -307,13 +361,15 @@ impl RuntimeConfig {
             client_prefix: "Z1B428".into(),
             poll_interval_sec: 0.25,
             account_refresh_sec: 4.0,
-            max_feed_stale_ms: 5_000,
+            // COIN-M SOLUSD_PERP bookTicker only emits on BBO changes and can stay quiet 5-12s.
+            max_feed_stale_ms: 20_000,
             max_spread_bps: Decimal::from(25),
             max_portfolio_loss_usd: Decimal::from(240),
             enforce_long_put_markup: false,
             initial_capital_usdc: 600.0,
             start_paused: true,
             size_spec: None,
+            size_multiplier: 1.0,
             warmup_1m_bars: 1500,
             max_portfolio_gross_leverage: 5.0,
         }

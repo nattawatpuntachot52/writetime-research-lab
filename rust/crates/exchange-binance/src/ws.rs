@@ -200,8 +200,22 @@ pub fn parse_user_ws_frame(raw: &str) -> Option<UserWsEvent> {
             _ => String::new(),
         };
         let trade_id = match o.get("t") {
-            Some(Value::Number(n)) => n.to_string(),
-            Some(Value::String(s)) => s.clone(),
+            Some(Value::Number(n)) => {
+                let s = n.to_string();
+                if s == "0" {
+                    String::new()
+                } else {
+                    s
+                }
+            }
+            Some(Value::String(s)) => {
+                let trimmed = s.trim();
+                if trimmed.is_empty() || trimmed == "0" {
+                    String::new()
+                } else {
+                    trimmed.to_string()
+                }
+            }
             _ => String::new(),
         };
         return Some(UserWsEvent::OrderTradeUpdate(Box::new(OrderTradeUpdate {

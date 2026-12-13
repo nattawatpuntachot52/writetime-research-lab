@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 use std::time::Instant;
 
@@ -23,6 +23,14 @@ pub struct ReconcileReport {
     pub adopted_orphans: usize,
     pub recovered_fills: usize,
     pub canceled_missing: usize,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct StopCancelReport {
+    pub canceled_buys: usize,
+    pub partial_filled_buys: usize,
+    pub failed_buys: usize,
+    pub error: Option<String>,
 }
 
 impl ReconcileReport {
@@ -295,11 +303,10 @@ pub async fn reconcile_with_venue<V: ExchangeVenue>(
 
         // Backfill order_ids for persisted intents still resting on exchange
         for lot in &open_buys {
-            if lot.buy_order_id.is_empty() {
-                if let Some(ord) = open_by_cid.get(&lot.client_buy_id) {
-                    if !ord.order_id.is_empty() {
-                        let _ = eng.ledger.update_buy_order_id(lot.lot_id, &ord.order_id);
-                    }
+            if let Some(ord) = open_by_cid.get(&lot.client_buy_id) {
+                eng.unacked_buy_missing.remove(&lot.lot_id);
+                if lot.buy_order_id.is_empty() && !ord.order_id.is_empty() {
+                    let _ = eng.ledger.update_buy_order_id(lot.lot_id, &ord.order_id);
                 }
             }
         }
@@ -400,6 +407,7 @@ pub async fn reconcile_with_venue<V: ExchangeVenue>(
                 && current.client_buy_id == lot.client_buy_id
                 && current.buy_order_id == lot.buy_order_id)
         {
+            eng.unacked_buy_missing.remove(&lot.lot_id);
             continue;
         }
         if ord_opt.as_ref().is_some_and(|o| {
@@ -410,8 +418,12 @@ pub async fn reconcile_with_venue<V: ExchangeVenue>(
         }) {
             return Err(format!("Mismatched BUY status for lot #{}", lot.lot_id));
         }
+        if ord_opt.is_some() {
+            eng.unacked_buy_missing.remove(&lot.lot_id);
+        }
         if let Some(current) = eng.ledger.get_lot(lot.lot_id).map_err(|e| e.to_string())? {
             if current.filled_buy_qty > 0.0 {
+                eng.unacked_buy_missing.remove(&lot.lot_id);
                 if let Some(ord) = &ord_opt {
                     if partial_buy::confirm(&mut eng, &current, ord, &trades)? {
                         report.recovered_fills += 1;
@@ -439,11 +451,19 @@ pub async fn reconcile_with_venue<V: ExchangeVenue>(
             .unwrap_or(lot.buy_order_id.as_str());
         let (t_qty, t_px_qty, t_fee) =
             record_order_trades(&eng, &trades, oid, &lot.client_buy_id, lot.lot_id, "BUY");
+        let total_fee = eng
+            .ledger
+            .sum_order_commission(oid, "BUY")
+            .unwrap_or(t_fee)
+            .max(t_fee);
         let exec_qty = ord_opt
             .as_ref()
             .map(|o| o.executed_qty.to_f64().unwrap_or(0.0))
             .unwrap_or(0.0)
             .max(t_qty);
+        if exec_qty > 1e-9 {
+            eng.unacked_buy_missing.remove(&lot.lot_id);
+        }
         let avg_px = ord_opt
             .as_ref()
             .map(|o| o.avg_price.to_f64().unwrap_or(0.0))
@@ -466,10 +486,18 @@ pub async fn reconcile_with_venue<V: ExchangeVenue>(
         {
             if eng
                 .ledger
-                .mark_buy_filled(lot.lot_id, exec_qty, avg_px, t_fee)
+                .mark_buy_filled(lot.lot_id, exec_qty, avg_px, total_fee)
                 .is_ok()
             {
                 report.recovered_fills += 1;
+                eng.unacked_buy_missing.remove(&lot.lot_id);
+                if eng
+                    .buy_submit_error
+                    .as_deref()
+                    .is_some_and(|e| e.contains(&lot.client_buy_id))
+                {
+                    eng.buy_submit_error = None;
+                }
                 eng.refresh_dynamic_tp();
                 let qty_unit = eng.config.qty_unit();
                 let _ = eng.ledger.log_event(
@@ -477,27 +505,67 @@ pub async fn reconcile_with_venue<V: ExchangeVenue>(
                     "BUY_FILL_RECONCILED",
                     &format!(
                         "Reconciled BUY fill for lot #{} ({:.4} {} @ {:.3}, fee={:.6})",
-                        lot.lot_id, exec_qty, qty_unit, avg_px, t_fee
+                        lot.lot_id, exec_qty, qty_unit, avg_px, total_fee
                     ),
                 );
             }
         } else if matches!(status_u.as_str(), "CANCELED" | "EXPIRED" | "REJECTED")
             && eng.ledger.mark_buy_canceled(lot.lot_id).is_ok()
         {
+            eng.portfolio_book.release(&symbol, &lot.client_buy_id);
+            eng.unacked_buy_missing.remove(&lot.lot_id);
+            if eng
+                .buy_submit_error
+                .as_deref()
+                .is_some_and(|e| e.contains(&lot.client_buy_id))
+            {
+                eng.buy_submit_error = None;
+            }
             report.canceled_missing += 1;
             let _ = eng.ledger.log_event(
                 "WARN",
                 "BUY_CANCELED_RECONCILED",
                 &format!(
                     "Marked missing BUY {} as CANCELED (exchange status={})",
-                    lot.client_buy_id,
-                    if status_u.is_empty() {
-                        "NOT_FOUND"
-                    } else {
-                        &status_u
-                    }
+                    lot.client_buy_id, status_u
                 ),
             );
+        } else if ord_opt.is_none()
+            && lot.buy_order_id.is_empty()
+            && lot.filled_buy_qty <= 0.0
+            && exec_qty <= 1e-9
+        {
+            // Bounded fail-closed expiry ONLY for unacknowledged WAL intents that return
+            // confirmed Ok(None) (-2013) across >= 3 consecutive reconciles spanning >= 60s.
+            let entry = eng
+                .unacked_buy_missing
+                .entry(lot.lot_id)
+                .or_insert((0, now_ms));
+            entry.0 = entry.0.saturating_add(1);
+            let (misses, first_ms) = *entry;
+            if misses >= 3
+                && now_ms.saturating_sub(first_ms) >= 60_000
+                && eng.ledger.mark_buy_canceled(lot.lot_id).is_ok()
+            {
+                eng.portfolio_book.release(&symbol, &lot.client_buy_id);
+                eng.unacked_buy_missing.remove(&lot.lot_id);
+                if eng
+                    .buy_submit_error
+                    .as_deref()
+                    .is_some_and(|e| e.contains(&lot.client_buy_id))
+                {
+                    eng.buy_submit_error = None;
+                }
+                report.canceled_missing += 1;
+                let _ = eng.ledger.log_event(
+                    "WARN",
+                    "BUY_CANCELED_RECONCILED",
+                    &format!(
+                        "Marked missing BUY {} as CANCELED (exchange status=NOT_FOUND_EXPIRED)",
+                        lot.client_buy_id
+                    ),
+                );
+            }
         }
     }
 
@@ -911,6 +979,11 @@ async fn finalize_canceled_buy_lot<V: ExchangeVenue>(
             };
             let (t_qty, t_px_qty, t_fee) =
                 record_order_trades(&eng, &trades, oid, client_order_id, lot_id, "BUY");
+            let total_fee = eng
+                .ledger
+                .sum_order_commission(oid, "BUY")
+                .unwrap_or(t_fee)
+                .max(t_fee);
             let final_qty = exec_from_receipt.max(t_qty);
             let fallback_px = receipt
                 .price
@@ -925,9 +998,17 @@ async fn finalize_canceled_buy_lot<V: ExchangeVenue>(
             };
             if eng
                 .ledger
-                .mark_buy_filled(lot_id, final_qty, avg_px, t_fee)
+                .mark_buy_filled(lot_id, final_qty, avg_px, total_fee)
                 .is_ok()
             {
+                eng.unacked_buy_missing.remove(&lot_id);
+                if eng
+                    .buy_submit_error
+                    .as_deref()
+                    .is_some_and(|e| e.contains(client_order_id))
+                {
+                    eng.buy_submit_error = None;
+                }
                 eng.refresh_dynamic_tp();
                 let qty_unit = eng.config.qty_unit();
                 let _ = eng.ledger.log_event(
@@ -948,6 +1029,14 @@ async fn finalize_canceled_buy_lot<V: ExchangeVenue>(
     eng.record_order_cancel_ms(cancel_ms);
     if eng.ledger.mark_buy_canceled(lot_id).is_ok() {
         eng.portfolio_book.release(symbol, client_order_id);
+        eng.unacked_buy_missing.remove(&lot_id);
+        if eng
+            .buy_submit_error
+            .as_deref()
+            .is_some_and(|e| e.contains(client_order_id))
+        {
+            eng.buy_submit_error = None;
+        }
     } else {
         eng.portfolio_book.invalidate();
         return true;
@@ -1352,6 +1441,7 @@ pub async fn handle_live_user_ws_event<V: ExchangeVenue>(
                     if !upd.symbol.eq_ignore_ascii_case(&eng.config.symbol) {
                         return Ok(());
                     }
+                    let _ = eng.on_user_trade_update(&upd, now_ms);
                     partial_buy::observe(
                         &mut eng,
                         &upd.client_order_id,
@@ -1384,8 +1474,9 @@ pub async fn handle_live_user_ws_event<V: ExchangeVenue>(
                                 || upd.avg_price <= Decimal::ZERO
                                 || !upd.cumulative_filled_qty.to_f64().is_some_and(|q| {
                                     q >= current.filled_buy_qty
-                                        && q <= current.target_qty
-                                        && (upd.order_status != "FILLED" || q == current.target_qty)
+                                        && q <= current.target_qty + 1e-9
+                                        && (upd.order_status != "FILLED"
+                                            || (q - current.target_qty).abs() < 1e-9)
                                 }))
                         {
                             return Ok(());
@@ -1405,6 +1496,347 @@ pub async fn handle_live_user_ws_event<V: ExchangeVenue>(
             Ok(())
         }
     }
+}
+
+/// Cancel ONLY bot-owned resting `BUY` (`!reduce_only`) orders on manual stop (`MANAGED_ONLY`).
+/// NEVER cancels any `SELL` / TP orders. Any partial BUY fill encountered on cancel is promoted to
+/// `HOLDING` and immediately protected with a TP sell via `sync_holding_tps_with_venue`.
+pub async fn cancel_open_buys_on_stop_with_venue<V: ExchangeVenue>(
+    engine: &Mutex<Z1RuntimeEngine>,
+    venue: &V,
+    now_ms: i64,
+) -> StopCancelReport {
+    let mut report = StopCancelReport::default();
+    let append_err = |rep: &mut StopCancelReport, msg: String| match &mut rep.error {
+        Some(existing) => {
+            existing.push_str("; ");
+            existing.push_str(&msg);
+        }
+        None => rep.error = Some(msg),
+    };
+
+    let (symbol, prefix, model_spec, book) = {
+        let eng = engine.lock().expect("engine mutex");
+        if !eng.is_configured() || !eng.config.mode.sends_live_orders() {
+            return report;
+        }
+        (
+            eng.config.symbol.clone(),
+            eng.config.client_prefix.clone(),
+            eng.config.signal_spec.clone(),
+            eng.portfolio_book.clone(),
+        )
+    };
+
+    // Serialize against any in-flight live BUY submit/replace cycle.
+    let entry_guard = book.entry_gate.lock().await;
+    if engine.lock().expect("engine mutex").telemetry.running {
+        return report;
+    }
+
+    let mut venue_buys: BTreeMap<String, ExchangeOrder> = BTreeMap::new();
+    match venue.fetch_owned_open_orders(&symbol).await {
+        Ok(orders) => {
+            for ord in orders {
+                if scoped_order(&ord, &symbol, &prefix)
+                    && ord.side.eq_ignore_ascii_case("BUY")
+                    && !ord.reduce_only
+                {
+                    venue_buys.insert(ord.client_order_id.clone(), ord);
+                }
+            }
+        }
+        Err(err) => {
+            warn!(%symbol, %prefix, "Stop BUY fetch_owned_open_orders failed: {err}");
+            append_err(
+                &mut report,
+                format!("fetch_owned_open_orders failed: {err}"),
+            );
+        }
+    }
+
+    let local_buys = {
+        let eng = engine.lock().expect("engine mutex");
+        eng.ledger
+            .list_lots(Some(&[LotStatus::OpenBuy]))
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|lot| owns_client_order_id(&prefix, &lot.client_buy_id))
+            .collect::<Vec<_>>()
+    };
+
+    // Union of local OPEN_BUY lots and venue-resting owned BUY orders (BUY only, never SELL/TP).
+    let mut targets: BTreeMap<String, (Option<ledger_store::LotRecord>, Option<ExchangeOrder>)> =
+        BTreeMap::new();
+    for lot in local_buys {
+        targets.insert(lot.client_buy_id.clone(), (Some(lot), None));
+    }
+    for (cid, ord) in venue_buys {
+        targets
+            .entry(cid)
+            .and_modify(|(_, ex)| *ex = Some(ord.clone()))
+            .or_insert((None, Some(ord)));
+    }
+
+    let mut need_tp_sync = false;
+    for (cid, (lot_opt, ex_opt)) in targets {
+        if engine.lock().expect("engine mutex").telemetry.running {
+            break;
+        }
+        if !owns_client_order_id(&prefix, &cid) {
+            continue;
+        }
+        // If already marked as a partial BUY in local ledger, settle via exact signed confirmation.
+        if let Some(ref lot) = lot_opt {
+            if lot.filled_buy_qty > 0.0 {
+                match partial_buy::settle_partial_on_stop(engine, venue, lot.lot_id).await {
+                    Ok(true) => {
+                        report.partial_filled_buys += 1;
+                        need_tp_sync = true;
+                    }
+                    Ok(false) => {
+                        report.failed_buys += 1;
+                        append_err(
+                            &mut report,
+                            format!(
+                                "Partial BUY {cid} awaiting terminal confirmation; check exchange"
+                            ),
+                        );
+                    }
+                    Err(err) => {
+                        report.failed_buys += 1;
+                        append_err(
+                            &mut report,
+                            format!("Partial BUY settle failed ({cid}): {err}"),
+                        );
+                    }
+                }
+                continue;
+            }
+        }
+
+        let t0 = Instant::now();
+        match venue.cancel_owned_order(&symbol, &cid).await {
+            Ok(receipt) => {
+                let ms = t0.elapsed().as_secs_f64() * 1000.0;
+                if receipt.client_order_id != cid {
+                    report.failed_buys += 1;
+                    append_err(
+                        &mut report,
+                        format!("Cancel response identity mismatch for BUY {cid}"),
+                    );
+                    continue;
+                }
+                let mut resolved_lot_id = lot_opt.as_ref().map(|l| l.lot_id);
+                if resolved_lot_id.is_none() && receipt.executed_qty > Decimal::ZERO {
+                    let eng = engine.lock().expect("engine mutex");
+                    let px = receipt
+                        .price
+                        .to_f64()
+                        .filter(|p| *p > 0.0)
+                        .or_else(|| ex_opt.as_ref().and_then(|o| o.price.to_f64()))
+                        .unwrap_or(0.0);
+                    let qty = receipt
+                        .orig_qty
+                        .to_f64()
+                        .filter(|q| *q > 0.0)
+                        .or_else(|| receipt.executed_qty.to_f64())
+                        .unwrap_or(0.0);
+                    let owner_spec = eng.entry_model_spec(&cid, &model_spec);
+                    resolved_lot_id = eng
+                        .ledger
+                        .adopt_orphan_buy_lot(&cid, &receipt.order_id, px, qty, owner_spec)
+                        .ok()
+                        .flatten()
+                        .or_else(|| {
+                            eng.ledger
+                                .find_lot_by_client_buy_id(&cid)
+                                .ok()
+                                .flatten()
+                                .map(|l| l.lot_id)
+                        });
+                }
+                if let Some(lot_id) = resolved_lot_id {
+                    let partial = finalize_canceled_buy_lot(
+                        engine,
+                        venue,
+                        CanceledBuyContext {
+                            symbol: &symbol,
+                            lot_id,
+                            client_order_id: &cid,
+                            receipt: &receipt,
+                            reason: "MANUAL_STOP",
+                            cancel_ms: ms,
+                            now_ms,
+                        },
+                    )
+                    .await;
+                    if receipt.executed_qty > Decimal::ZERO {
+                        report.partial_filled_buys += 1;
+                        need_tp_sync = true;
+                    } else if !partial {
+                        report.canceled_buys += 1;
+                    } else {
+                        let status = engine
+                            .lock()
+                            .expect("engine mutex")
+                            .ledger
+                            .get_lot(lot_id)
+                            .ok()
+                            .flatten()
+                            .map(|l| l.status)
+                            .unwrap_or_default();
+                        if matches!(status.as_str(), "HOLDING" | "OPEN_TP") {
+                            report.partial_filled_buys += 1;
+                            need_tp_sync = true;
+                        } else if status == "CANCELED" {
+                            report.canceled_buys += 1;
+                        } else {
+                            report.failed_buys += 1;
+                            append_err(
+                                &mut report,
+                                format!("BUY {cid} cancel returned status {}", receipt.status),
+                            );
+                        }
+                    }
+                } else {
+                    let mut eng = engine.lock().expect("engine mutex");
+                    eng.record_order_cancel_ms(ms);
+                    eng.portfolio_book.release(&symbol, &cid);
+                    let _ = eng.ledger.log_event(
+                        "INFO",
+                        "BUY_CANCELED",
+                        &format!("Canceled orphan BUY {cid} (MANUAL_STOP, {ms:.1}ms)"),
+                    );
+                    report.canceled_buys += 1;
+                }
+            }
+            Err(ExchangeError::Api {
+                code: Some(-2011), ..
+            }) => {
+                // -2011 Unknown order sent: already filled/canceled or never rested; inspect signed status.
+                let oid_owned = lot_opt
+                    .as_ref()
+                    .map(|l| l.buy_order_id.as_str())
+                    .filter(|s| !s.is_empty())
+                    .or_else(|| {
+                        ex_opt
+                            .as_ref()
+                            .map(|o| o.order_id.as_str())
+                            .filter(|s| !s.is_empty())
+                    })
+                    .map(ToString::to_string);
+                match venue
+                    .fetch_order_by_client_id(&symbol, &cid, oid_owned.as_deref())
+                    .await
+                {
+                    Ok(Some(ord))
+                        if scoped_order(&ord, &symbol, &prefix)
+                            && ord.side.eq_ignore_ascii_case("BUY")
+                            && matches!(ord.status.as_str(), "CANCELED" | "EXPIRED" | "FILLED") =>
+                    {
+                        let synth_receipt = OrderReceipt {
+                            order_id: ord.order_id.clone(),
+                            client_order_id: ord.client_order_id.clone(),
+                            status: ord.status.clone(),
+                            price: if ord.avg_price > Decimal::ZERO {
+                                ord.avg_price
+                            } else {
+                                ord.price
+                            },
+                            orig_qty: ord.orig_qty,
+                            executed_qty: ord.executed_qty,
+                        };
+                        if let Some(lot) = lot_opt {
+                            let partial = finalize_canceled_buy_lot(
+                                engine,
+                                venue,
+                                CanceledBuyContext {
+                                    symbol: &symbol,
+                                    lot_id: lot.lot_id,
+                                    client_order_id: &cid,
+                                    receipt: &synth_receipt,
+                                    reason: "MANUAL_STOP",
+                                    cancel_ms: 0.0,
+                                    now_ms,
+                                },
+                            )
+                            .await;
+                            if ord.executed_qty > Decimal::ZERO {
+                                report.partial_filled_buys += 1;
+                                need_tp_sync = true;
+                            } else if !partial {
+                                report.canceled_buys += 1;
+                            }
+                        } else if ord.executed_qty == Decimal::ZERO {
+                            report.canceled_buys += 1;
+                        }
+                    }
+                    Ok(None) => {
+                        report.failed_buys += 1;
+                        append_err(
+                            &mut report,
+                            format!("BUY {cid} not found on exchange (-2011); awaiting reconcile"),
+                        );
+                    }
+                    Ok(Some(ord)) => {
+                        report.failed_buys += 1;
+                        append_err(
+                            &mut report,
+                            format!("BUY {cid} unexpected status {} after -2011", ord.status),
+                        );
+                    }
+                    Err(err) => {
+                        report.failed_buys += 1;
+                        append_err(
+                            &mut report,
+                            format!("BUY {cid} status lookup failed after -2011: {err}"),
+                        );
+                    }
+                }
+            }
+            Err(err) => {
+                warn!(%symbol, %cid, "Stop BUY cancel failed: {err}");
+                report.failed_buys += 1;
+                append_err(&mut report, format!("BUY cancel failed ({cid}): {err}"));
+                let eng = engine.lock().expect("engine mutex");
+                let _ = eng.ledger.log_event(
+                    "WARN",
+                    "BUY_STOP_CANCEL_ERR",
+                    &format!("Stop cancel failed for BUY {cid}: {err}"),
+                );
+            }
+        }
+    }
+
+    drop(entry_guard);
+
+    if need_tp_sync {
+        if let Err(err) = sync_holding_tps_with_venue(engine, venue, now_ms).await {
+            append_err(
+                &mut report,
+                format!("TP sync after stop partial failed: {err}"),
+            );
+        }
+    }
+
+    if report.canceled_buys > 0 || report.partial_filled_buys > 0 || report.failed_buys > 0 {
+        let eng = engine.lock().expect("engine mutex");
+        let _ = eng.ledger.log_event(
+            if report.failed_buys > 0 {
+                "WARN"
+            } else {
+                "INFO"
+            },
+            "STOP_CANCEL_BUYS",
+            &format!(
+                "Manual stop BUY cleanup: canceled={} partial_filled={} failed={} (TPs untouched)",
+                report.canceled_buys, report.partial_filled_buys, report.failed_buys
+            ),
+        );
+    }
+
+    report
 }
 
 /// Cancel ONLY bot-owned orders matching `client_prefix` one-by-one (NEVER bulk `cancelAll`).

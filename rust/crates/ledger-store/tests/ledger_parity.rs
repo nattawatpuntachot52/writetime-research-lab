@@ -204,6 +204,54 @@ fn coinm_inverse_lot_lifecycle_pnl_notional_and_analytics_parity() {
 }
 
 #[test]
+fn sum_order_commission_qty_and_has_seen_trade_aggregate_strictly_by_order_and_side() {
+    let dir = tempdir().unwrap();
+    let store = LedgerStore::open(dir.path().join("fees.db"), "Z1B218").unwrap();
+    let lot_id = store
+        .create_open_buy("Z1B218_B529_E1500_1_BUY", "ORD-1", 1500.0, 0.03, "B529")
+        .unwrap();
+
+    assert!(!store.has_seen_trade("T-1").unwrap());
+    assert!(!store.has_seen_trade("").unwrap());
+    assert_eq!(store.sum_order_commission("", "BUY").unwrap(), 0.0);
+    assert_eq!(store.sum_order_commission("ORD-1", "BUY").unwrap(), 0.0);
+    assert_eq!(store.sum_order_qty("ORD-1", "BUY").unwrap(), 0.0);
+
+    for (tid, oid, side, qty, fee) in [
+        ("T-1", "ORD-1", "BUY", 0.010, 0.0030),
+        ("T-2", "ORD-1", "BUY", 0.020, 0.0060),
+        ("T-3", "ORD-1", "SELL", 0.030, 0.0091),
+        ("T-4", "ORD-2", "BUY", 0.015, 0.0045),
+    ] {
+        assert!(store
+            .record_seen_trade(&SeenTradeInput {
+                trade_id: tid.into(),
+                order_id: oid.into(),
+                client_order_id: "Z1B218_B529_E1500_1_BUY".into(),
+                lot_id,
+                side: side.into(),
+                qty,
+                price: 1500.0,
+                quote_qty: qty * 1500.0,
+                commission: fee,
+                realized_pnl: 0.0,
+                is_maker: true,
+                trade_time_ms: 1_796_200_000_000,
+            })
+            .unwrap());
+    }
+
+    assert!(store.has_seen_trade("T-1").unwrap());
+    assert!(!store.has_seen_trade("T-999").unwrap());
+    assert!((store.sum_order_commission("ORD-1", "BUY").unwrap() - 0.0090).abs() < 1e-12);
+    assert!((store.sum_order_commission("ORD-1", "buy").unwrap() - 0.0090).abs() < 1e-12);
+    assert!((store.sum_order_commission("ORD-1", "SELL").unwrap() - 0.0091).abs() < 1e-12);
+    assert!((store.sum_order_commission("ORD-2", "BUY").unwrap() - 0.0045).abs() < 1e-12);
+    assert!((store.sum_order_qty("ORD-1", "BUY").unwrap() - 0.030).abs() < 1e-12);
+    assert!((store.sum_order_qty("ORD-1", "SELL").unwrap() - 0.030).abs() < 1e-12);
+}
+
+#[test]
 #[ignore = "reads temp copy of live data/live_z1/state.db supplied via Z1_PARITY_DB_COPY"]
 fn live_db_copy_parity_summary_prints_json() {
     let db_path = std::env::var("Z1_PARITY_DB_COPY").expect("Z1_PARITY_DB_COPY env var required");

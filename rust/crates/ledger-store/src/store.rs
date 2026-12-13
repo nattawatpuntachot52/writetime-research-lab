@@ -865,6 +865,48 @@ impl LedgerStore {
         Ok(inserted > 0)
     }
 
+    /// Check whether `trade_id` is already present in `seen_trades` without mutating the database.
+    pub fn has_seen_trade(&self, trade_id: &str) -> LedgerResult<bool> {
+        if trade_id.is_empty() {
+            return Ok(false);
+        }
+        let conn = self.conn.lock().expect("ledger mutex poisoned");
+        let exists: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM seen_trades WHERE trade_id=?1)",
+            params![trade_id],
+            |r| r.get(0),
+        )?;
+        Ok(exists)
+    }
+
+    /// Sum recorded commissions in `seen_trades` for `(order_id, side)`.
+    pub fn sum_order_commission(&self, order_id: &str, side: &str) -> LedgerResult<f64> {
+        if order_id.is_empty() {
+            return Ok(0.0);
+        }
+        let conn = self.conn.lock().expect("ledger mutex poisoned");
+        let total: f64 = conn.query_row(
+            "SELECT COALESCE(SUM(commission), 0.0) FROM seen_trades WHERE order_id=?1 AND UPPER(side)=UPPER(?2)",
+            params![order_id, side],
+            |r| r.get(0),
+        )?;
+        Ok(total)
+    }
+
+    /// Sum recorded executed quantities in `seen_trades` for `(order_id, side)`.
+    pub fn sum_order_qty(&self, order_id: &str, side: &str) -> LedgerResult<f64> {
+        if order_id.is_empty() {
+            return Ok(0.0);
+        }
+        let conn = self.conn.lock().expect("ledger mutex poisoned");
+        let total: f64 = conn.query_row(
+            "SELECT COALESCE(SUM(qty), 0.0) FROM seen_trades WHERE order_id=?1 AND UPPER(side)=UPPER(?2)",
+            params![order_id, side],
+            |r| r.get(0),
+        )?;
+        Ok(total)
+    }
+
     pub fn list_lots(&self, statuses: Option<&[LotStatus]>) -> LedgerResult<Vec<LotRecord>> {
         let conn = self.conn.lock().expect("ledger mutex poisoned");
         let sql = match statuses {

@@ -1734,6 +1734,10 @@
 
             <div class="sizing-inline-fields">
               <span id="livePreset" class="pane-sub hidden"></span>
+              <div id="liveSizeMultWrap" class="sz-field hidden">
+                <label for="liveSizeMult">ตัวคูณขนาด (x)</label>
+                <input id="liveSizeMult" class="sz-num-sm" type="number" min="0.5" max="3.0" step="0.1" value="1.0">
+              </div>
               <div class="sz-field">
                 <label id="lblLiveSizeMode" for="liveSizeMode">โหมดไม้</label>
                 <select id="liveSizeMode">
@@ -2001,6 +2005,10 @@
           <div>
             <label for="setTpPct">Fixed TP (%)</label>
             <input id="setTpPct" type="number" step="0.1" value="1.5">
+          </div>
+          <div id="setSizeMultWrap" class="hidden">
+            <label for="setSizeMult">ตัวคูณขนาด (x)</label>
+            <input id="setSizeMult" type="number" min="0.5" max="3.0" step="0.1" value="1.0">
           </div>
         </div>
         <div class="form-grid-2" style="margin-top:10px;">
@@ -3579,7 +3587,7 @@
       $("targetEngineChip").className = "target-engine-chip" + (u.isCoinM ? " coinm" : "");
     }
     if ($("btnStart")) $("btnStart").title = "เริ่มรัน " + sym + (s.engine_id ? (" (" + s.engine_id + ")") : "");
-    if ($("btnStop")) $("btnStop").title = "หยุด " + sym + (s.engine_id ? (" (" + s.engine_id + ")") : "");
+    if ($("btnStop")) $("btnStop").title = "หยุด " + sym + " และยกเลิก BUY Limit (คง TP ไว้)";
     if ($("btnCancelOwned")) $("btnCancelOwned").title = "ถอดออเดอร์ทั้งหมดของ " + sym + " (Prefix " + (cfg.client_prefix || "") + ")";
 
     // Dynamic unit headers & form labels
@@ -3603,7 +3611,7 @@
     if ($("lblRealBeta")) $("lblRealBeta").textContent = "Realized Beta vs " + u.assetLabel;
     if ($("ksGuardDesc")) {
       $("ksGuardDesc").textContent = "RiskGate (" + sym + ") ตรวจเพดาน Exposure, O12 Loss Cap, Prefix Guard (" +
-        (cfg.client_prefix || "Z1B218") + ") และ Stale-Feed (>5s) ก่อนส่งทุกออเดอร์";
+        (cfg.client_prefix || "Z1B218") + ") และ Stale-Feed (" + (u.isCoinM ? ">20s" : ">5s") + ") ก่อนส่งทุกออเดอร์";
     }
 
     var running = !!tel.running;
@@ -3753,11 +3761,13 @@
       var tpModeStr = String(cfg.tp_mode || "net_dyn");
       var tpPctVal = cfg.tp_net_pct != null ? cfg.tp_net_pct : 1.5;
       var spStr = String(cfg.poll_interval_sec || 0.5);
+      var multStr = fmt(cfg.size_multiplier != null ? cfg.size_multiplier : 1.0, 1);
 
       $("liveSizeMode").value = useMin ? "true" : "false";
       $("lblLiveSizeVal").textContent = sizeLbl;
       $("liveSizeVal").step = sizeStep;
       $("liveSizeVal").value = String(useMin ? minVal : baseVal);
+      if ($("liveSizeMult")) $("liveSizeMult").value = multStr;
       $("liveQuickMaxCap").value = String(capQty);
       $("liveTpMode").value = tpModeStr;
       $("liveTpPct").value = String(tpPctVal);
@@ -3770,6 +3780,7 @@
         $("lblSetSizeVal").textContent = sizeLbl;
         $("setSizeVal").step = sizeStep;
         $("setSizeVal").value = String(useMin ? minVal : baseVal);
+        if ($("setSizeMult")) $("setSizeMult").value = multStr;
         $("setTpMode").value = tpModeStr;
         $("setTpPct").value = String(tpPctVal);
         $("setTpPct").disabled = !!preset || tpModeStr !== "fixed";
@@ -4028,13 +4039,37 @@
       : (cfg.base_order_qty != null ? cfg.base_order_qty : (u.isCoinM ? 1 : 0.012));
     $(valInputId).value = String(defVal);
   }
-  ["liveSizeMode", "liveSizeVal", "liveQuickMaxCap", "liveTpMode", "liveTpPct", "liveSpeedSel",
-   "setSizeMode", "setSizeVal", "setTpMode", "setTpPct", "setSpeedSel", "setMaxCapMirror"].forEach(function (id) {
+  ["liveSizeMode", "liveSizeVal", "liveSizeMult", "liveQuickMaxCap", "liveTpMode", "liveTpPct", "liveSpeedSel",
+   "setSizeMode", "setSizeVal", "setSizeMult", "setTpMode", "setTpPct", "setSpeedSel", "setMaxCapMirror"].forEach(function (id) {
     if ($(id)) {
       $(id).addEventListener("input", function () { tuningDirty = true; });
       $(id).addEventListener("change", function () { tuningDirty = true; });
     }
   });
+  function onSizeMultEdit(sourceId, mirrorId) {
+    var src = $(sourceId);
+    if (!src) return;
+    var val = Number(src.value);
+    if ($(mirrorId) && isFinite(val)) $(mirrorId).value = src.value;
+    if (lastState && hasModelSizing(lastState)) {
+      var summary = syncPresetFields(lastState, isFinite(val) ? val : null);
+      if ($("setSizingSummary")) {
+        var cfg = lastState.config || {}, tel = lastState.telemetry || {}, u = engineUnits(lastState);
+        var capQty = Number(cfg.max_open_qty || (u.isCoinM ? 30 : 0.20));
+        $("setSizingSummary").textContent = (cfg.symbol || "ETHUSDC") + " · Order ถัดไป: " +
+          (u.isCoinM ? (fmt(tel.next_order_qty, 0) + " CTS ($" + fmt(Number(tel.next_order_qty || 1) * (u.contractSize || 10), 0) + ")") : (fmt(tel.next_order_qty, 3) + " " + u.qtyUnit)) +
+          " · Max Cap: " + fmt(capQty, u.capDec) + " " + u.qtyUnit + " · " + summary;
+      }
+    }
+  }
+  if ($("liveSizeMult")) {
+    $("liveSizeMult").addEventListener("input", function () { onSizeMultEdit("liveSizeMult", "setSizeMult"); });
+    $("liveSizeMult").addEventListener("change", function () { onSizeMultEdit("liveSizeMult", "setSizeMult"); });
+  }
+  if ($("setSizeMult")) {
+    $("setSizeMult").addEventListener("input", function () { onSizeMultEdit("setSizeMult", "liveSizeMult"); });
+    $("setSizeMult").addEventListener("change", function () { onSizeMultEdit("setSizeMult", "liveSizeMult"); });
+  }
   $("liveSizeMode").addEventListener("change", function () {
     syncSizingFieldMeta("liveSizeMode", "lblLiveSizeVal", "liveSizeVal");
   });
@@ -4127,13 +4162,33 @@
   }
 
   // Never submit the manual quantity/TP fields for a strategy that owns these policies.
-  function syncPresetFields(s) {
+  function formatScaledProgRange(sizeParts, mult, qtyUnit) {
+    var baseMin = Number(sizeParts[2]);
+    var baseMax = Number(sizeParts[3]);
+    if (!isFinite(baseMin) || !isFinite(baseMax)) return "ปรับขนาดตามโมเดล";
+    var clamped = isFinite(mult) ? Math.min(3.0, Math.max(0.5, mult)) : 1.0;
+    var multTenths = Math.round(clamped * 10);
+    var minMilli = Math.round(baseMin * 1000);
+    var maxMilli = Math.round(baseMax * 1000);
+    var scaledMin = Math.floor((minMilli * multTenths) / 10) / 1000;
+    var scaledMax = Math.floor((maxMilli * multTenths) / 10) / 1000;
+    return (multTenths / 10).toFixed(1) + "x (" + scaledMin.toFixed(3) + "–" + scaledMax.toFixed(3) + " " + qtyUnit + ")";
+  }
+  function syncPresetFields(s, overrideMult) {
     var managed = hasModelSizing(s), cfg = s.config || {};
     var size = String(cfg.size_spec || "").split("_");
     var tp = String(cfg.tp_spec || "").split("_");
+    var cfgMult = Number(cfg.size_multiplier != null ? cfg.size_multiplier : 1.0);
+    var effMult = cfgMult;
+    if (overrideMult != null && isFinite(overrideMult) && overrideMult >= 0.5 && overrideMult <= 3.0) {
+      effMult = overrideMult;
+    } else if (tuningDirty && $("liveSizeMult")) {
+      var typed = Number($("liveSizeMult").value);
+      if (isFinite(typed) && typed >= 0.5 && typed <= 3.0) effMult = typed;
+    }
     var summary = "";
     if (managed) {
-      var range = size[1] === "prog" ? size[2] + "–" + size[3] + " " + engineUnits(s).qtyUnit : "ปรับขนาดตามโมเดล";
+      var range = size[1] === "prog" ? formatScaledProgRange(size, effMult, engineUnits(s).qtyUnit) : "ปรับขนาดตามโมเดล";
       var target = "TP ตามโมเดล";
       if (tp[1] === "fixed") target = "TP สุทธิคงที่ " + tp[2] + "%";
       if (tp[1] === "decay") target = "TP " + tp[2] + " → " + tp[3] + "% · ครึ่งชีวิต " + tp[4] + " ชม. · ทบทวนราคาขายทุก 8 ชม.";
@@ -4146,12 +4201,18 @@
       field.disabled = managed || (id === "setTpPct" && $("setTpMode").value !== "fixed");
       field.parentElement.classList.toggle("hidden", managed || (id === "liveTpPct" && $("liveTpMode").value !== "fixed"));
     });
+    ["liveSizeMult", "setSizeMult"].forEach(function (id) {
+      var el = $(id);
+      if (!el) return;
+      el.disabled = !managed;
+      el.parentElement.classList.toggle("hidden", !managed);
+    });
     ["loginPreset", "livePreset"].forEach(function (id) {
       $(id).classList.toggle("hidden", !managed);
       $(id).textContent = summary;
     });
-    $("btnSaveTuning").textContent = managed ? "บันทึกเพดานและความเร็ว" : "บันทึก Size & TP";
-    $("btnSaveSettingsSizing").textContent = managed ? "บันทึกเพดานและความเร็ว" : "บันทึกค่า Sizing & Speed";
+    $("btnSaveTuning").textContent = managed ? "บันทึกตัวคูณ เพดาน & ความเร็ว" : "บันทึก Size & TP";
+    $("btnSaveSettingsSizing").textContent = managed ? "บันทึกตัวคูณ เพดาน & ความเร็ว" : "บันทึกค่า Sizing & Speed";
     return summary;
   }
 
@@ -4273,7 +4334,17 @@
     try {
       var res = await apiPost("/api/stop", null, targetId);
       applyControlState(res, reqEpoch, targetId);
-      showToast(targetLbl + " · หยุดบอทชั่วคราวแล้ว");
+      var sc = res && res.stop_cancel ? res.stop_cancel : null;
+      if (sc && (Number(sc.failed_buys || 0) > 0 || sc.error)) {
+        showErr("dashErr", targetLbl + " · หยุดบอทแล้ว แต่ยกเลิก BUY Limit ไม่สำเร็จ กรุณาตรวจสอบในกระดาน: " + (sc.error || (sc.failed_buys + " ออเดอร์")));
+        showToast(targetLbl + " · หยุดบอทแล้ว (มี BUY ยกเลิกไม่สำเร็จ)");
+      } else if (sc && Number(sc.partial_filled_buys || 0) > 0) {
+        showToast(targetLbl + " · หยุดบอทแล้ว · มี BUY ฟิลล์บางส่วนและส่งวาง TP คุ้มครองแล้ว");
+      } else if (sc && Number(sc.canceled_buys || 0) > 0) {
+        showToast(targetLbl + " · หยุดบอทและยกเลิก BUY Limit เรียบร้อย (" + sc.canceled_buys + ")");
+      } else {
+        showToast(targetLbl + " · หยุดบอทชั่วคราวแล้ว");
+      }
     } catch (e) { showErr("dashErr", e.message); }
   };
   $("btnLogout").onclick = async function () {
@@ -4317,7 +4388,16 @@
       var tpPctVal = Number($(fromSettingsTab ? "setTpPct" : "liveTpPct").value);
       var capVal = Number($(fromSettingsTab ? "setMaxCapMirror" : "liveQuickMaxCap").value);
       var payload = {};
-      if (!hasModelSizing(lastState)) {
+      if (hasModelSizing(lastState)) {
+        var multEl = $(fromSettingsTab ? "setSizeMult" : "liveSizeMult");
+        if (multEl) {
+          var multVal = Number(multEl.value);
+          if (!isFinite(multVal) || multVal < 0.5 || multVal > 3.0 || Math.abs(Math.round(multVal * 10) - multVal * 10) > 1e-6) {
+            throw new Error("ตัวคูณขนาดต้องอยู่ระหว่าง 0.5x – 3.0x (ขั้นละ 0.1x)");
+          }
+          payload.size_multiplier = Math.round(multVal * 10) / 10;
+        }
+      } else {
         payload.auto_min_notional = useMin;
         payload.tp_mode = tpVal;
         if (useMin) payload.min_notional_usdc = val; else payload.base_order_qty = val;
@@ -4331,7 +4411,7 @@
         tuningDirty = false;
         applyControlState(s, reqEpoch, targetId);
       }
-      showToast(targetLbl + (hasModelSizing(s) ? " · บันทึกเพดานและความเร็วแล้ว" : " · บันทึกค่า Sizing, Max Cap & Speed เรียบร้อย"));
+      showToast(targetLbl + (hasModelSizing(s) ? " · บันทึกตัวคูณขนาด เพดาน และความเร็วแล้ว" : " · บันทึกค่า Sizing, Max Cap & Speed เรียบร้อย"));
     } catch (e) { showErr("dashErr", e.message); }
   }
   $("btnSaveTuning").onclick = function () { submitSizingUpdate(false); };

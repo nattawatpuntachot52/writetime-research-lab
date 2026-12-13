@@ -227,10 +227,9 @@ async fn three_paper_bots_trade_the_same_signal_with_independent_order_ids_and_c
             .client_buy_id
             .starts_with(&format!("{prefix}_B280_")));
     }
-    for id in ["eth_02", "eth_03"] {
-        apply(state, "/api/stop", json!({"engine_id":id})).await;
-    }
-    apply(state, "/api/cancel-owned", json!({"engine_id":"eth_03"})).await;
+    let stopped = apply(state, "/api/stop", json!({"engine_id":"eth_03"})).await;
+    assert_eq!(stopped["stop_cancel"]["canceled_buys"], 1);
+    assert_eq!(stopped["bot_ledger"]["open_buy_orders"], 0);
     reject(
         state,
         "/api/model",
@@ -336,7 +335,6 @@ async fn one_account_counts_all_eth_lots_and_deduplicates_overlapping_venue_orde
                     (("ETHUSDC".into(), "manual".into()), Decimal::from(30)),
                 ]
                 .into(),
-                ..Default::default()
             },
             now,
         );
