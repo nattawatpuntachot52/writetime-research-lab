@@ -216,7 +216,13 @@ function drawComparison(host, rows) {
         }
       };
     }
-    if (check) check.onchange = draw;
+    if (check) {
+      check.checked = host.dataset.ethHidden !== "1";
+      check.onchange = () => {
+        host.dataset.ethHidden = check.checked ? "0" : "1";
+        draw();
+      };
+    }
     draw();
   }
 

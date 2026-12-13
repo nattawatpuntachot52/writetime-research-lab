@@ -849,6 +849,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
     <section id="cmp-tray" class="cmp-tray" aria-label="ชุดเปรียบเทียบ">
       <b>เลือกเทียบ <span id="cmp-count">0 / 9</span></b>
       <div id="cmp-picks" class="cmp-picks"></div>
+      <button type="button" class="btn" data-show-all hidden>แสดงทั้งหมด</button>
       <button type="button" class="cmp-clear" data-clear hidden>ล้างทั้งหมด</button>
       <a class="btn pri" id="cmp-open" href="#compare">Compare →</a>
     </section>

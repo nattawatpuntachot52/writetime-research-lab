@@ -3,7 +3,7 @@
 #nav-compare { display:inline-flex; align-items:center; gap:7px }
 .cmp-number { border-radius:6px; min-width:20px; text-align:center; background:var(--blue-soft); color:var(--fg); font:700 12px/19px var(--mono) }
 #nav-compare.active .cmp-number { background:var(--bg); color:var(--fg) }
-.cmp-tray, .cmp-head, .cmp-selection, .cmp-actions, .cmp-picks, #cmp-focus, .cmp-mark, #cmp-colors {
+.cmp-tray, .cmp-head, .cmp-selection, .cmp-actions, .cmp-picks, #cmp-focus, #cmp-colors {
   display:flex; flex-wrap:wrap; align-items:center; gap:10px
 }
 .cmp-tray, .cmp-selection { background:var(--card); border:1px solid var(--bd-hi); padding:10px 14px; border-radius:12px }
@@ -37,11 +37,25 @@ table.lib-tbl tr:has(.cmp-col input:checked) { box-shadow:inset 3px 0 var(--blue
 #cmp-results .mut { padding:10px }
 #cmp-results .cmp-check { font:700 17px var(--mono); color:var(--cyan) }
 #cmp-results button:disabled { opacity:.65; cursor:default }
-.cmp-mark, .cmp-chip { color:var(--fg); font:600 12px var(--mono); gap:7px; white-space:nowrap }
 .cmp-dot { display:inline-block; flex:none; width:10px; height:10px; border-radius:50%; background:var(--series) }
-.cmp-chip { display:inline-flex; align-items:center; padding:7px 9px; border:1px solid var(--bd-hi); background:var(--surf); border-radius:8px; cursor:pointer }
-.cmp-chip:hover { border-color:var(--series) }
-.cmp-chip .mut { font:600 15px/1 var(--sans) }
+.cmp-choice { display:inline-flex; flex:none }
+.cmp-visibility, .cmp-choice [data-unpick] {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px; cursor:pointer; min-height:34px;
+  border:1px solid var(--bd-hi); background:var(--surf); color:var(--fg); border-radius:8px;
+  padding:6px 9px; font:600 12px/1 var(--mono); white-space:nowrap
+}
+.cmp-visibility svg { color:var(--series) }
+.cmp-visibility[data-visible="false"] { background:transparent; color:var(--mut) }
+.cmp-visibility[data-visible="false"] svg { color:inherit }
+.cmp-visibility[data-visible="false"] span { text-decoration:line-through }
+.cmp-visibility:hover, .cmp-visibility:focus-visible { border-color:var(--series); color:var(--fg) }
+.cmp-choice .cmp-visibility { border-radius:8px 0 0 8px }
+.cmp-choice [data-unpick] { border-radius:0 8px 8px 0; border-left:0; min-width:28px; padding:4px; font:500 17px/1 var(--sans); color:var(--mut) }
+.cmp-choice [data-unpick]:hover { background:var(--surf-hi); color:var(--err) }
+.cmp-visibility:focus-visible, .cmp-choice [data-unpick]:focus-visible { outline:2px solid var(--cyan); outline-offset:1px; z-index:1 }
+[data-show-all]:disabled { opacity:.55; cursor:default }
+#cmp-colors { gap:6px; flex:1 1 auto; justify-content:flex-end }
+#cmp-tally { font-variant-numeric:tabular-nums }
 #cmp-empty { padding:30px; display:grid; justify-items:center; gap:12px; text-align:center }
 #cmp-board { display:grid; gap:18px; grid-template-columns:minmax(0,1fr) }
 #cmp-board h2 .mut { font-size:13px; font-weight:500 }
@@ -74,6 +88,11 @@ table.lib-tbl tr:has(.cmp-col input:checked) { box-shadow:inset 3px 0 var(--blue
 .cmp-stats b { display:block; font:600 13px var(--mono); margin-top:2px }
 #cmp-graphs { scroll-margin-top:calc(var(--cmp-nav-height,65px) + 10px) }
 #cmp-graphs .toolbar { margin-bottom:12px }
+@media (min-width:741px) and (min-height:600px) {
+  #cmp-graphs > .toolbar {
+    position:sticky; top:var(--cmp-nav-height,60px); background:var(--bg); padding-block:8px; z-index:4
+  }
+}
 #cmp-loading:not(:empty) { padding-bottom:12px }
 #cmp-status { position:fixed; z-index:50; padding:12px 18px; border:1px solid var(--bd-hi); border-radius:9px; bottom:24px; left:50%; transform:translateX(-50%); background:var(--fg); color:var(--bg); font-weight:600; box-shadow:0 6px 20px #0003; width:max-content; max-width:90vw }
 @media (max-width:1120px) {
@@ -91,6 +110,9 @@ table.lib-tbl tr:has(.cmp-col input:checked) { box-shadow:inset 3px 0 var(--blue
   .cmp-tray .cmp-picks { order:3; flex:1 1 100%; overflow-x:auto; flex-wrap:nowrap }
   .cmp-tray #cmp-open { margin-left:auto }
   .cmp-search { flex:1 1 100%; width:100% }
+  #cmp-colors { order:3; flex-basis:100%; justify-content:flex-start }
+  .cmp-visibility, .cmp-choice [data-unpick] { min-height:38px }
+  .cmp-choice [data-unpick] { min-width:32px }
   #cmp-results { width:100% }
   .cmp-head { gap:6px }
   #cmp-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
