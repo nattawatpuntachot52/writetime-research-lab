@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "updated_at_utc": "2026-12-13T00:42:46Z",
-  "total_trials": 668,
+  "updated_at_utc": "2026-12-13T03:42:51Z",
+  "total_trials": 671,
   "models": {
     "beta_001_ha_1m": {
       "model_id": "beta_001_ha_1m",
@@ -10022,6 +10022,51 @@
       "evidence_status": "reproducible",
       "spec_sha256": "sha256:7eaa85d8a245c5e12983b8b187520addbeb3ff7782175c1bdaaff04c6c062368",
       "updated_at_utc": "2026-12-13T00:42:46Z"
+    },
+    "beta_669_tf5m_spring_hooke_45_0_5_0_6_atr_60_4_5_0_35_1_40_net_d": {
+      "model_id": "beta_669_tf5m_spring_hooke_45_0_5_0_6_atr_60_4_5_0_35_1_40_net_d",
+      "trial_number": 669,
+      "folder": "models/beta_669_tf5m_spring_hooke_45_0_5_0_6_atr_60_4_5_0_35_1_40_net_d",
+      "signal_spec": "tf5m:spring_hooke_45_-0.5_0.6@atr_60_4.5_0.35_1.40@net_dyn@size_prog_0.01_0.05_1.15_35",
+      "signal_name": "tf5m:spring_hooke_45_-0.5_0.6",
+      "symbol": "ETHUSDT",
+      "product_type": "USD_M",
+      "created_batch_date": "2026-12-13",
+      "latest_batch_date": "2026-12-13",
+      "latest_run_id": "2026-12-13_run01",
+      "evidence_status": "reproducible",
+      "spec_sha256": "sha256:4a69371e13421ba672cdb38929f7e53827cf34ada9b1db7c85b3f778c47d06db",
+      "updated_at_utc": "2026-12-13T03:42:51Z"
+    },
+    "beta_670_tf5m_spring_hooke_45_0_5_0_6_atr_60_4_5_0_35_1_40_net_d": {
+      "model_id": "beta_670_tf5m_spring_hooke_45_0_5_0_6_atr_60_4_5_0_35_1_40_net_d",
+      "trial_number": 670,
+      "folder": "models/beta_670_tf5m_spring_hooke_45_0_5_0_6_atr_60_4_5_0_35_1_40_net_d",
+      "signal_spec": "tf5m:spring_hooke_45_-0.5_0.6@atr_60_4.5_0.35_1.40@net_dyn@size_prog_0.01_0.03_1.15_35",
+      "signal_name": "tf5m:spring_hooke_45_-0.5_0.6",
+      "symbol": "ETHUSDT",
+      "product_type": "USD_M",
+      "created_batch_date": "2026-12-13",
+      "latest_batch_date": "2026-12-13",
+      "latest_run_id": "2026-12-13_run01",
+      "evidence_status": "reproducible",
+      "spec_sha256": "sha256:11ae3ae7b619153bb7448b6cc071584d06ec3777b8cf563ce19afdbaa6d4f287",
+      "updated_at_utc": "2026-12-13T03:42:51Z"
+    },
+    "beta_671_tf5m_spring_hooke_45_0_5_0_6_atr_60_4_5_0_35_1_40_net_d": {
+      "model_id": "beta_671_tf5m_spring_hooke_45_0_5_0_6_atr_60_4_5_0_35_1_40_net_d",
+      "trial_number": 671,
+      "folder": "models/beta_671_tf5m_spring_hooke_45_0_5_0_6_atr_60_4_5_0_35_1_40_net_d",
+      "signal_spec": "tf5m:spring_hooke_45_-0.5_0.6@atr_60_4.5_0.35_1.40@net_dyn@size_prog_0.01_0.03_1.15_50",
+      "signal_name": "tf5m:spring_hooke_45_-0.5_0.6",
+      "symbol": "ETHUSDT",
+      "product_type": "USD_M",
+      "created_batch_date": "2026-12-13",
+      "latest_batch_date": "2026-12-13",
+      "latest_run_id": "2026-12-13_run01",
+      "evidence_status": "reproducible",
+      "spec_sha256": "sha256:43f4b1ca46b9a0967c87f5cef173551c1b6b8c70285a1970cf349afc5a3b779a",
+      "updated_at_utc": "2026-12-13T03:42:51Z"
     }
   }
 }
