@@ -37,13 +37,32 @@ function rankSelection(rows, metric, reverse = false) {
   });
 }
 
+// Visibility belongs to the current comparison URL, not the saved selection.
+function comparisonVisibility() {
+  const hidden = new Set();
+  const visible = rows => rows.filter(m => !hidden.has(m.model_id));
+  const hiddenCodes = rows => rows.filter(m => hidden.has(m.model_id)).map(m => m.code);
+  function restore(rows, raw) {
+    const codes = new Set((raw || "").toUpperCase().split(","));
+    hidden.clear();
+    for (const m of rows) if (codes.has(m.code)) hidden.add(m.model_id);
+    if (hidden.size === rows.length) hidden.clear();
+  }
+  function toggle(id) {
+    if (!hidden.delete(id)) hidden.add(id);
+  }
+  return {visible, hiddenCodes, toggle, restore, showAll:() => hidden.clear()};
+}
+
 const Compare = (() => {
   const limit = 9;
   const storageKey = "wt_lab_compare_v1";
   const byId = new Map(MODELS.map(m => [m.model_id, m]));
   const byCode = new Map(MODELS.map(m => [compareCode(m), m]));
   const selected = new Set();
+  const visibility = comparisonVisibility();
   const series = new Map();
+  const pending = new Map();
   const panel = $("compare-view");
   const query = $("cmp-query"), results = $("cmp-results");
   const active = () => !panel.classList.contains("hidden");
@@ -69,7 +88,9 @@ const Compare = (() => {
     try { localStorage.setItem(storageKey, JSON.stringify([...selected])); } catch (_) {}
   }
   function compareHash() {
-    return "#compare=" + codes().join(",") + (sortKey ? "&sort=" + sortKey : "") + (reverse ? "&reverse=1" : "");
+    const hidden = visibility.hiddenCodes(selectedRows());
+    return "#compare=" + codes().join(",") + (hidden.length ? "&hide=" + hidden.join(",") : "") +
+      (sortKey ? "&sort=" + sortKey : "") + (reverse ? "&reverse=1" : "");
   }
   function updateHash() {
     if (active()) history.replaceState(null, "", compareHash());
@@ -97,15 +118,36 @@ const Compare = (() => {
     const on = selected.has(m.model_id);
     return `<button class="btn cmp-toggle" type="button" data-cmp-id="${esc(m.model_id)}" aria-pressed="${on}">${buttonLabel(on)}</button>`;
   }
+  function visibilityButton(m, on) {
+    const action = (on ? "ซ่อน " : "แสดง ") + m.code;
+    const eye = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>
+      ${on ? "" : '<path d="M3 3l18 18" stroke-width="2.5"/>'}</svg>`;
+    return `<button type="button" class="cmp-visibility" style="--series:${m.color}" data-visibility="${esc(m.model_id)}"
+      aria-label="${esc(action)}" data-visible="${on}" title="${esc(action)} · ${esc(m.title)}">
+      ${eye}<span>${esc(m.code)}</span></button>`;
+  }
   function syncPicks() {
     const rows = selectedRows();
-    const chips = rows.map(m => `<button type="button" class="cmp-chip" style="--series:${m.color}" data-unpick="${esc(m.model_id)}" title="${esc(m.title)}" aria-label="นำ ${esc(m.code)} ออก">${dot}${esc(m.code)} <span class="mut">×</span></button>`).join("");
+    const off = visibility.hiddenCodes(rows);
+    const controls = rows.map(m => visibilityButton(m, !off.includes(m.code)));
+    const chips = rows.map((m,i) => `<span class="cmp-choice">${controls[i]}
+      <button type="button" data-unpick="${esc(m.model_id)}" title="นำออกจากชุด" aria-label="นำ ${esc(m.code)} ออก">×</button></span>`).join("");
     $("cmp-picks").innerHTML = chips || '<span class="mut">ติ๊กเลือกโมเดลจากตารางได้เลย</span>';
     $("cmp-legend").innerHTML = chips;
-    $("cmp-count").textContent = $("cmp-tally").textContent = rows.length + " / " + limit;
+    $("cmp-colors").innerHTML = controls.join("");
+    $("cmp-count").textContent = rows.length + " / " + limit;
+    $("cmp-tally").textContent = off.length ? `แสดง ${rows.length - off.length} จาก ${rows.length}` : $("cmp-count").textContent;
+    document.querySelectorAll("[data-show-all]").forEach(btn => {
+      btn.hidden = !off.length && !btn.closest("#cmp-graphs");
+      btn.disabled = !off.length;
+    });
     document.querySelector(".cmp-number").textContent = String(rows.length);
     document.querySelectorAll("[data-clear]").forEach(btn => { btn.hidden = !rows.length; });
-    document.querySelectorAll("input[data-cmp-id]").forEach(input => { input.checked = selected.has(input.dataset.cmpId); });
+    if (!active()) {
+      document.querySelectorAll("input[data-cmp-id]").forEach(input => { input.checked = selected.has(input.dataset.cmpId); });
+    }
     document.querySelectorAll("button.cmp-toggle").forEach(btn => {
       const on = selected.has(btn.dataset.cmpId);
       btn.textContent = buttonLabel(on);
@@ -114,6 +156,9 @@ const Compare = (() => {
     $("cmp-open").href = $("nav-compare").href = compareHash();
   }
   function refreshSelection() {
+    // Purge removed IDs and recover if the only visible model was removed.
+    const rows = selectedRows();
+    visibility.restore(rows, visibility.hiddenCodes(rows).join(","));
     save();
     if (active()) renderBoard();
     else syncPicks();
@@ -224,8 +269,7 @@ const Compare = (() => {
       </tr>`).join("")}</tbody>`;
     inspect(list.find(m => m.model_id === focusId) || list[0]);
   }
-  async function loadSeries(m) {
-    if (series.has(m.model_id) || !/^compare\/[a-f0-9]{64}\.json$/.test(m.compare_src || "")) return;
+  async function fetchSeries(m) {
     const response = await fetch(m.compare_src, {mode:"same-origin", credentials:"omit", redirect:"error"});
     if (!response.ok) throw new Error("Series unavailable");
     const raw = await response.json();
@@ -234,15 +278,24 @@ const Compare = (() => {
     if (!Array.isArray(values) || !values.length) throw new Error("Missing history");
     if (selected.has(m.model_id)) series.set(m.model_id,raw);
   }
+  function loadSeries(m) {
+    const id = m.model_id;
+    if (series.has(id) || !/^compare\/[a-f0-9]{64}\.json$/.test(m.compare_src || "")) return;
+    if (!pending.has(id)) pending.set(id, fetchSeries(m).finally(() => pending.delete(id)));
+    return pending.get(id);
+  }
   async function renderGraphs(rows, version) {
+    const host = $("cmp-charts");
     const missing = rows.filter(m => !m.series);
     if (missing.length) {
-      $("cmp-loading").textContent = "กำลังโหลดข้อมูลรายวันของโมเดลที่เลือก…";
-      $("cmp-charts").replaceChildren();
+      // A shared link may reveal a series for the first time far down the page.
+      if (host.childElementCount) host.style.minHeight = host.offsetHeight + "px";
+      $("cmp-loading").replaceChildren();
+      host.innerHTML = '<div class="mut" role="status">กำลังโหลดข้อมูลรายวันของโมเดลที่แสดง…</div>';
       await Promise.allSettled(missing.map(loadSeries));
     }
     if (version !== renderVersion || !active()) return;
-    chartRows = selectedRows();
+    chartRows = visibility.visible(selectedRows());
     const failed = chartRows.filter(m => !m.series);
     $("cmp-loading").textContent = failed.length ? "ไม่มีข้อมูลกราฟรายวันของ " + failed.map(m=>m.code).join(", ") + " " : "";
     if (failed.some(m => m.compare_src)) {
@@ -253,18 +306,19 @@ const Compare = (() => {
       retry.onclick = renderBoard;
       $("cmp-loading").append(retry);
     }
-    drawComparison($("cmp-charts"),chartRows);
+    drawComparison(host,chartRows);
+    host.style.minHeight = "";
   }
   function renderBoard() {
     const version = ++renderVersion;
     chartRows = [];
-    const rows = selectedRows();
+    const rows = visibility.visible(selectedRows());
     for (const id of series.keys()) if (!selected.has(id)) series.delete(id);
-    $("cmp-board").hidden = rows.length < 2;
-    $("cmp-empty").hidden = rows.length >= 2;
+    $("cmp-board").hidden = selected.size < 2;
+    $("cmp-empty").hidden = selected.size >= 2;
     const track = rows.every(m=>m.track===rows[0].track) ? rows[0]?.track : "mixed";
     $("cmp-context").textContent = track === "beta" ? "Beta · ETH Grid" : track === "alpha" ? "Alpha" : track ? "Alpha + Beta" : "";
-    if (rows.length >= 2) {
+    if (selected.size >= 2) {
       const metrics = comparisonMetrics(track);
       const metric = metrics.find(col => col[0] === sortKey) || metrics[0];
       if (sortKey !== metric[0]) reverse = false;
@@ -276,12 +330,12 @@ const Compare = (() => {
       $("cmp-window").textContent = dateNote + (track === "beta" ? " · จำนวนเงินเป็น USDT" : track === "mixed" ? " · Return ใช้ผลเต็มช่วงและรวมสถานะค้างของ Beta" : "");
       $("cmp-window").classList.toggle("cmp-caution", periods.size > 1);
       $("cmp-note").hidden = track === "beta";
-      $("cmp-colors").innerHTML = rows.map(m => `<span class="cmp-mark" style="--series:${m.color}">${dot}${esc(m.code)}</span>`).join("");
       renderKpis(rows,track,metrics);
       renderTable(rows,metrics,metric);
       renderGraphs(rows,version);
     } else {
       $("cmp-charts").replaceChildren();
+      $("cmp-charts").style.minHeight = "";
       $("cmp-empty").querySelector("h2").textContent = rows.length ? "เลือกเพิ่มอีก 1 โมเดลเพื่อเปรียบเทียบ" : "เลือกโมเดลที่อยากเทียบ";
       sortKey = "";
       reverse = false;
@@ -298,6 +352,7 @@ const Compare = (() => {
       if (group.size > limit || group.size !== tokens.length) notify("โหลดเฉพาะรหัสที่พบและไม่ซ้ำได้สูงสุด 9 โมเดล");
       save();
     }
+    visibility.restore(selectedRows(), params.get("hide"));
     sortKey = params.get("sort") || "";
     reverse = params.get("reverse") === "1";
     $("catalog-view").classList.add("hidden");
@@ -362,6 +417,33 @@ const Compare = (() => {
   document.addEventListener("focusin",e => { if (!e.target.closest(".cmp-search, #cmp-add")) results.hidden = true; });
   document.addEventListener("click",e => {
     if (!e.target.closest(".cmp-search, #cmp-add")) results.hidden = true;
+    const control = e.target.closest("button[data-visibility], button[data-show-all]");
+    if (control) {
+      const id = control.dataset.visibility;
+      const group = control.closest("#cmp-legend, #cmp-picks, #cmp-colors");
+      const graphs = control.closest("#cmp-graphs");
+      const top = graphs?.getBoundingClientRect().top;
+      if (id) {
+        const shown = visibility.visible(selectedRows());
+        if (shown.length === 1 && shown[0].model_id === id) {
+          notify("ต้องแสดงอย่างน้อย 1 โมเดล");
+          return;
+        }
+        visibility.toggle(id);
+      } else visibility.showAll();
+      if (active()) renderBoard();
+      else syncPicks();
+      if (group) {
+        const next = [...group.querySelectorAll("[data-visibility]")].find(b => b.dataset.visibility === id);
+        next?.focus({preventScroll:true});
+      }
+      // Keep the same graph in view as the ranking above it gains or loses rows.
+      if (graphs) {
+        const shift = graphs.getBoundingClientRect().top - top;
+        if (shift) window.scrollBy({top:shift, behavior:"instant"});
+      }
+      return;
+    }
     const button = e.target.closest("button[data-cmp-id], button[data-unpick], button[data-clear]");
     if (!button) return;
     if (button.hasAttribute("data-clear")) { selected.clear(); refreshSelection(); }
