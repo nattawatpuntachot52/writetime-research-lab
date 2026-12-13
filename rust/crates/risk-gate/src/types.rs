@@ -23,6 +23,8 @@ pub enum TimeInForce {
 pub enum OrderInstrument {
     /// Linear USD-M or Portfolio Margin Perpetual / Futures (e.g. Plan Z1 `ETHUSDC`).
     FuturesLinear,
+    /// Inverse COIN-M Perpetual / Futures (e.g. Plan Z1 `SOLUSD_PERP`, `$10`/contract).
+    FuturesInverse { contract_size_usd: Decimal },
     /// Spot asset.
     Spot,
     /// Buying Call or Put (bounded loss = premium paid).

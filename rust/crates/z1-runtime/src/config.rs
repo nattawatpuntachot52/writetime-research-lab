@@ -1,7 +1,138 @@
 use clap::ValueEnum;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
-use trading_core::TpMode;
+use trading_core::{ProductType, TpMode};
+
+fn default_tp_spec() -> String {
+    "net_dyn".into()
+}
+
+fn default_initial_capital_usdc() -> f64 {
+    750.0
+}
+
+fn default_warmup_1m_bars() -> usize {
+    1500
+}
+
+fn default_max_portfolio_gross_leverage() -> f64 {
+    5.0
+}
+
+/// Owner-approved strategy logics selectable for the primary ETHUSDC portfolio slot.
+///
+/// Switching a model only swaps the strategy logic (signal / spacing / TP / sizing); the portfolio
+/// (ledger, `client_prefix`, cap, zone, capital and user sizing settings) stays the same.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ValueEnum)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum StrategyModel {
+    /// B-206: `tf5m:spring_hooke_45_-0.5_0.6` + ATR spacing + NET-dynamic TP + fixed/min-notional size.
+    B206,
+    /// B-280: 30m RSI trend, EWMA spacing, fixed 1.5% net TP and depth-progressive size.
+    B280,
+    /// B-529: `tf5m:ema_13_55` + inventory-convex spacing + NET time-decay TP + depth-progressive size.
+    B529,
+}
+
+impl StrategyModel {
+    pub const ALL: [Self; 3] = [Self::B206, Self::B280, Self::B529];
+
+    /// Ledger model tag used in client order ids (`Z1B218_<TAG>_...`).
+    #[must_use]
+    pub const fn tag(self) -> &'static str {
+        match self {
+            Self::B206 => "B206",
+            Self::B280 => "B280",
+            Self::B529 => "B529",
+        }
+    }
+
+    /// Human label shown in the War Room UI.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::B206 => "B-206",
+            Self::B280 => "B-280",
+            Self::B529 => "B-529",
+        }
+    }
+
+    #[must_use]
+    pub const fn signal_spec(self) -> &'static str {
+        match self {
+            Self::B206 => "tf5m:spring_hooke_45_-0.5_0.6",
+            Self::B280 => "tf30m:rsi_trend_28_50_50",
+            Self::B529 => "tf5m:ema_13_55",
+        }
+    }
+
+    /// Parse a registered tag, label or numeric model id.
+    #[must_use]
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_uppercase().as_str() {
+            "206" | "B206" | "B-206" => Some(Self::B206),
+            "280" | "B280" | "B-280" => Some(Self::B280),
+            "529" | "B529" | "B-529" => Some(Self::B529),
+            _ => None,
+        }
+    }
+
+    /// The entry tag takes precedence over a stale model spec on an adopted order.
+    pub(crate) fn from_entry_id(cid: &str, prefix: &str) -> Option<Self> {
+        let (tag, _) = cid
+            .strip_prefix(prefix)?
+            .strip_prefix('_')?
+            .split_once('_')?;
+        Self::parse(tag)
+    }
+
+    /// Both depth-based presets need a complete rolling high and manage their own sizing.
+    #[must_use]
+    pub const fn uses_progressive_size(self) -> bool {
+        matches!(self, Self::B280 | Self::B529)
+    }
+
+    pub(crate) fn progressive_order_range(self) -> Option<std::ops::RangeInclusive<Decimal>> {
+        let min = match self {
+            Self::B206 => return None,
+            Self::B280 => Decimal::new(10, 3),
+            Self::B529 => Decimal::new(15, 3),
+        };
+        Some(min..=Decimal::new(5, 2))
+    }
+
+    /// Identify the model whose signal spec matches (`None` for B-428 / unknown specs).
+    #[must_use]
+    pub fn from_signal_spec(spec: &str) -> Option<Self> {
+        let sig = spec.split('@').next().unwrap_or("").trim();
+        Self::ALL.into_iter().find(|m| m.signal_spec() == sig)
+    }
+
+    /// Overlay this model's strategy logic onto `cfg`, leaving portfolio/user settings untouched.
+    pub fn apply(self, cfg: &mut RuntimeConfig) {
+        cfg.signal_spec = self.signal_spec().into();
+        cfg.tp_mode = TpMode::NetDyn;
+        cfg.max_order_qty = self.progressive_order_range().map(|range| *range.end());
+        match self {
+            Self::B206 => {
+                cfg.spacing_spec = "atr_60_4.5_0.35_1.40".into();
+                cfg.tp_spec = "net_dyn".into();
+                cfg.size_spec = None;
+            }
+            Self::B280 => {
+                cfg.spacing_spec = "ewma_logret_30_3.5_1.6_0.1_1.4".into();
+                // Use the net-protected policy even if a previous model had a manual TP override.
+                cfg.tp_spec = "net_fixed_1.5".into();
+                cfg.size_spec = Some("size_prog_0.01_0.05".into());
+            }
+            Self::B529 => {
+                cfg.spacing_spec = "inv_convex_0.3_3.2_4.5_0.3_2.0".into();
+                cfg.tp_spec = "net_decay_1.5_0.30_36".into();
+                cfg.size_spec = Some("size_prog_0.015_0.05".into());
+            }
+        }
+    }
+}
 
 /// Safe Deployment Ladder execution modes (Step 2 Shadow -> Step 3 Canary -> Step 4 Live).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ValueEnum)]
@@ -39,15 +170,21 @@ impl ExecutionMode {
 pub struct RuntimeConfig {
     pub mode: ExecutionMode,
     pub symbol: String,
+    #[serde(default)]
+    pub product_type: ProductType,
     pub zone_low: Decimal,
     pub zone_high: Decimal,
     pub max_open_qty: Decimal,
     pub canary_max_open_qty: Decimal,
     pub base_order_qty: Decimal,
+    #[serde(default)]
+    pub max_order_qty: Option<Decimal>,
     pub auto_min_notional: bool,
     pub min_notional_usdc: Decimal,
     pub signal_spec: String,
     pub spacing_spec: String,
+    #[serde(default = "default_tp_spec")]
+    pub tp_spec: String,
     pub tp_mode: TpMode,
     pub tp_net_pct: Decimal,
     pub tp_fee_buffer_pct: Decimal,
@@ -59,6 +196,22 @@ pub struct RuntimeConfig {
     pub max_spread_bps: Decimal,
     pub max_portfolio_loss_usd: Decimal,
     pub enforce_long_put_markup: bool,
+    #[serde(default = "default_initial_capital_usdc")]
+    pub initial_capital_usdc: f64,
+    /// When true, engine boots paused (`running = false`) regardless of execution mode.
+    #[serde(default)]
+    pub start_paused: bool,
+    /// Optional depth/level-aware SizeProvider spec (e.g. `size_prog_0.01_0.05`).
+    /// `None` keeps the legacy fixed `base_order_qty` sizing.
+    #[serde(default)]
+    pub size_spec: Option<String>,
+    /// Number of closed 1m klines fetched at boot to warm signal/spacing/size state.
+    #[serde(default = "default_warmup_1m_bars")]
+    pub warmup_1m_bars: usize,
+    /// Portfolio-wide guard: gross bot exposure (held + pending BUY notional, ALL engines) must stay
+    /// <= this multiple of real account equity. New BUYs are blocked above it (live/canary only).
+    #[serde(default = "default_max_portfolio_gross_leverage")]
+    pub max_portfolio_gross_leverage: f64,
 }
 
 impl Default for RuntimeConfig {
@@ -66,15 +219,18 @@ impl Default for RuntimeConfig {
         Self {
             mode: ExecutionMode::Shadow,
             symbol: "ETHUSDC".into(),
+            product_type: ProductType::UsdM,
             zone_low: Decimal::from(1000),
             zone_high: Decimal::from(2000),
             max_open_qty: Decimal::new(20, 2),        // 0.20 ETH
             canary_max_open_qty: Decimal::new(10, 2), // 0.10 ETH hard ceiling in Canary mode
             base_order_qty: Decimal::new(12, 3),      // 0.012 ETH
+            max_order_qty: None,
             auto_min_notional: true,
             min_notional_usdc: Decimal::new(205, 1), // 20.5 USDC
             signal_spec: "tf5m:spring_hooke_45_-0.5_0.6".into(),
             spacing_spec: "atr_60_4.5_0.35_1.40".into(),
+            tp_spec: "net_dyn".into(),
             tp_mode: TpMode::NetDyn,
             tp_net_pct: Decimal::new(15, 1),       // 1.5%
             tp_fee_buffer_pct: Decimal::new(5, 2), // 0.05%
@@ -86,17 +242,148 @@ impl Default for RuntimeConfig {
             max_spread_bps: Decimal::from(25),
             max_portfolio_loss_usd: Decimal::from(400),
             enforce_long_put_markup: false,
+            initial_capital_usdc: 750.0,
+            start_paused: false,
+            size_spec: None,
+            warmup_1m_bars: 1500,
+            max_portfolio_gross_leverage: 5.0,
         }
     }
 }
 
 impl RuntimeConfig {
+    /// Stable identities for the primary ETH ledger and independent ETH ledgers.
+    /// A symbol alone is never enough to infer ownership.
+    #[must_use]
+    pub fn eth_bot_number(&self) -> Option<u8> {
+        if self.product_type.is_coin_m() || !self.symbol.eq_ignore_ascii_case("ETHUSDC") {
+            return None;
+        }
+        match self.client_prefix.as_bytes() {
+            b"Z1B218" => Some(1),
+            [b'Z', b'1', b'E', b'0', b'0', n @ b'2'..=b'8'] => Some(*n - b'0'),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn is_eth_bot(&self) -> bool {
+        self.eth_bot_number().is_some()
+    }
+
+    #[must_use]
+    pub fn is_extra_eth(&self) -> bool {
+        self.eth_bot_number().is_some_and(|n| n > 1)
+    }
+
+    /// Owner-authorized COIN-M Inverse preset for `SOLUSD_PERP` running `B-428`
+    /// (`tf30m:rsi_trend_21_50_50@asym_vol_45_2.4_5.0_1.5_4.0@net_fixed_1.5`,
+    /// `$10`/contract, `Cap 30`, Capital `$600` = `10 SOL`, `Zone $28–$120`, `L_max $240`).
+    ///
+    /// Always boots paused (`start_paused = true`) so it NEVER auto-trades on startup.
+    #[must_use]
+    pub fn sol_b428_coinm_default() -> Self {
+        Self {
+            mode: ExecutionMode::Shadow,
+            symbol: "SOLUSD_PERP".into(),
+            product_type: ProductType::CoinM {
+                contract_size_usd: Decimal::from(10),
+            },
+            zone_low: Decimal::from(28),
+            zone_high: Decimal::from(120),
+            max_open_qty: Decimal::from(30),
+            canary_max_open_qty: Decimal::from(5),
+            base_order_qty: Decimal::ONE,
+            max_order_qty: Some(Decimal::ONE),
+            auto_min_notional: false,
+            min_notional_usdc: Decimal::from(10),
+            signal_spec: "tf30m:rsi_trend_21_50_50".into(),
+            spacing_spec: "asym_vol_45_2.4_5.0_1.5_4.0".into(),
+            tp_spec: "net_fixed_1.5".into(),
+            tp_mode: TpMode::NetDyn,
+            tp_net_pct: Decimal::new(15, 1),       // 1.5%
+            tp_fee_buffer_pct: Decimal::new(5, 2), // 0.05%
+            time_in_force: "GTX".into(),
+            client_prefix: "Z1B428".into(),
+            poll_interval_sec: 0.25,
+            account_refresh_sec: 4.0,
+            max_feed_stale_ms: 5_000,
+            max_spread_bps: Decimal::from(25),
+            max_portfolio_loss_usd: Decimal::from(240),
+            enforce_long_put_markup: false,
+            initial_capital_usdc: 600.0,
+            start_paused: true,
+            size_spec: None,
+            warmup_1m_bars: 1500,
+            max_portfolio_gross_leverage: 5.0,
+        }
+    }
+
+    /// Select B-280 on the same, initially paused ETHUSDC ledger.
+    #[must_use]
+    pub fn eth_b280_usdm_default() -> Self {
+        let mut cfg = Self {
+            start_paused: true,
+            ..Self::default()
+        };
+        StrategyModel::B280.apply(&mut cfg);
+        cfg
+    }
+
+    /// Owner-selected USD-M preset for `ETHUSDC` running Beta `B-529`
+    /// (`tf5m:ema_13_55@inv_convex_0.3_3.2_4.5_0.3_2.0@net_decay_1.5_0.30_36@size_prog_0.015_0.05`).
+    ///
+    /// Same ETHUSDC portfolio as B-206 (shared `client_prefix = Z1B218` + ledger): inherited lots,
+    /// their TPs and realized CF carry over; new entries are tagged `Z1B218_B529_...`.
+    /// Only the strategy changes. Capital, total position and loss limits match the ETH defaults.
+    /// Always boots paused (`start_paused = true`).
+    #[must_use]
+    pub fn eth_b529_usdm_default() -> Self {
+        let mut cfg = Self {
+            start_paused: true,
+            ..Self::default()
+        };
+        StrategyModel::B529.apply(&mut cfg);
+        cfg
+    }
     /// Effective exposure cap: strictly clamps `max_open_qty <= canary_max_open_qty` in `Canary` mode.
     #[must_use]
     pub fn effective_max_open_qty(&self) -> Decimal {
         match self.mode {
             ExecutionMode::Canary => self.max_open_qty.min(self.canary_max_open_qty),
             _ => self.max_open_qty,
+        }
+    }
+
+    /// Display unit for order/position quantities (`"CTS"` for COIN-M contracts, base asset for USD-M).
+    #[must_use]
+    pub fn qty_unit(&self) -> String {
+        if self.product_type.is_coin_m() {
+            "CTS".into()
+        } else {
+            self.symbol
+                .strip_suffix("USDC")
+                .or_else(|| self.symbol.strip_suffix("USDT"))
+                .unwrap_or("ETH")
+                .to_string()
+        }
+    }
+
+    /// Settlement / fee currency unit (`"SOL"` for `SOLUSD_PERP`, `"USDC"` for `ETHUSDC`).
+    #[must_use]
+    pub fn settlement_unit(&self) -> String {
+        if self.product_type.is_coin_m() {
+            self.symbol
+                .strip_suffix("USD_PERP")
+                .or_else(|| self.symbol.split("USD_").next())
+                .or_else(|| self.symbol.strip_suffix("USD"))
+                .filter(|s| !s.is_empty())
+                .unwrap_or("COIN")
+                .to_string()
+        } else if self.symbol.ends_with("USDT") {
+            "USDT".into()
+        } else {
+            "USDC".into()
         }
     }
 }

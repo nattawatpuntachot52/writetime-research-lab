@@ -8,20 +8,28 @@
 //! - Embedded War Room Web UI served directly via `axum` with zero Python runtime dependency.
 
 #![forbid(unsafe_code)]
+#![recursion_limit = "512"]
 
 pub mod bootstrap;
 pub mod config;
 pub mod dispatcher;
 pub mod engine;
 pub mod options_gate;
+pub mod portfolio;
 pub mod server;
+mod tp_guard;
 
-pub use bootstrap::{start_runtime_server, RunningServer, RuntimeLaunchConfig};
-pub use config::{ExecutionMode, RuntimeConfig};
+pub use bootstrap::{
+    eth_bot_launch_preset, sol_b428_launch_preset, start_runtime_server, ExtraEngineLaunchConfig,
+    RunningServer, RuntimeLaunchConfig, MAX_ETH_BOTS,
+};
+pub use config::{ExecutionMode, RuntimeConfig, StrategyModel};
 pub use dispatcher::{
     cancel_all_owned_with_venue, execute_live_buy_tick, handle_live_user_ws_event,
-    reconcile_with_venue, sync_holding_tps_with_venue, ReconcileReport,
+    reconcile_with_venue, reprice_decayed_tps_with_venue, sync_holding_tps_with_venue,
+    ReconcileReport,
 };
 pub use engine::{EngineDecision, LiveBuyAction, RuntimeTelemetry, Z1RuntimeEngine};
 pub use options_gate::{evaluate_gate_h_options_cycle, GateHOptionsDecision, GateHOptionsInput};
-pub use server::{build_router, AppState};
+pub use portfolio::PortfolioExposureBook;
+pub use server::{build_router, resolve_slot_account_type, AppState, EngineSlot};

@@ -1,11 +1,11 @@
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Instant;
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use exchange_binance::{BookTicker, OrderBookSnapshot, OrderTradeUpdate};
-use ledger_store::{LedgerStore, LotStatus, SeenTradeInput};
+use ledger_store::{LedgerStore, LotRecord, LotStatus, SeenTradeInput};
 use risk_gate::{
     ApprovedOrder, CandidateOrder, KillSwitchState, MarketHealth, OrderInstrument, OrderSide,
     PortfolioState, RiskGate, RiskPolicy, RiskRejection, TimeInForce,
@@ -14,12 +14,86 @@ use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use trading_core::{
-    compute_safe_order_qty, compute_tp_price, create_signal_provider, create_spacing_provider,
-    create_tp_policy, resolve_target_buy_price, Bar, DynamicTpPolicy, SignalProvider, SignalValue,
-    SpacingProvider, SymbolFilters, TpMode,
+    compute_safe_order_qty, compute_tp_price, create_signal_provider, create_size_provider,
+    create_spacing_provider, create_tp_policy, resolve_target_buy_price, round_down, Bar,
+    DynamicTpPolicy, ProductType, SignalProvider, SignalValue, SizeProvider, SpacingProvider,
+    SymbolFilters, TpMode,
 };
 
-use crate::config::{ExecutionMode, RuntimeConfig};
+use crate::config::{ExecutionMode, RuntimeConfig, StrategyModel};
+use crate::portfolio::PortfolioExposureBook;
+
+pub(crate) const FEED_RECOVERY_MS: i64 = 30_000;
+
+#[derive(Default)]
+struct FeedRecovery {
+    since_ms: i64,
+    last_receipt_ms: i64,
+    last_exchange_ms: i64,
+}
+
+// Persist only user controls. Session, credentials, live risk observations, running status,
+// provider state and watchdog pauses must never be copied into a restart profile.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedSettings {
+    // Extra ETH engines keep their existing eth_max_qty allocation as the sole cap source.
+    max_open_qty: Option<Decimal>,
+    zone_low: Decimal,
+    zone_high: Decimal,
+    poll_interval_sec: f64,
+}
+
+fn profile_key(config: &RuntimeConfig, field: &str) -> String {
+    format!(
+        "z1_v1:{}:{}:{}:{field}",
+        config.mode.as_str(),
+        config.symbol,
+        config.client_prefix
+    )
+}
+
+impl SavedSettings {
+    fn from_config(cfg: &RuntimeConfig) -> Self {
+        Self {
+            max_open_qty: (!cfg.is_extra_eth()).then_some(cfg.max_open_qty),
+            zone_low: cfg.zone_low,
+            zone_high: cfg.zone_high,
+            poll_interval_sec: cfg.poll_interval_sec,
+        }
+    }
+
+    fn validate(&self, extra_eth: bool) -> Result<(), String> {
+        if self.max_open_qty.is_some() == extra_eth
+            || self.max_open_qty.is_some_and(|cap| cap <= Decimal::ZERO)
+            || self.zone_low <= Decimal::ZERO
+            || self.zone_low >= self.zone_high
+            || !(0.15..=10.0).contains(&self.poll_interval_sec)
+        {
+            return Err("Invalid bot settings (cap, price zone or polling interval)".into());
+        }
+        Ok(())
+    }
+
+    fn restore(cfg: &mut RuntimeConfig, ledger: &LedgerStore) -> Result<bool, String> {
+        let value = ledger
+            .get_meta(&profile_key(cfg, "settings"), "")
+            .map_err(|e| e.to_string())?;
+        if value.is_empty() {
+            return Ok(false);
+        }
+        let saved: Self = serde_json::from_str(&value)
+            .map_err(|e| format!("Cannot read saved bot settings: {e}"))?;
+        saved.validate(cfg.is_extra_eth())?;
+        if let Some(cap) = saved.max_open_qty {
+            cfg.max_open_qty = cap;
+        }
+        cfg.zone_low = saved.zone_low;
+        cfg.zone_high = saved.zone_high;
+        cfg.poll_interval_sec = saved.poll_interval_sec;
+        Ok(true)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RuntimeTelemetry {
@@ -59,6 +133,18 @@ pub struct RuntimeTelemetry {
     pub shadow_would_buy_count: u64,
     pub shadow_would_tp_count: u64,
     pub risk_rejections_count: u64,
+    /// Active strategy model label (e.g. `B-206`, `B-280`, `B-529`); empty for non-switchable slots.
+    #[serde(default)]
+    pub active_model: String,
+    /// Real account equity (USD) used by the portfolio 5x guard (0 = unknown).
+    #[serde(default)]
+    pub portfolio_equity_usd: f64,
+    /// Gross bot exposure (USD, all engines: held + pending BUY notional).
+    #[serde(default)]
+    pub portfolio_gross_exposure_usd: f64,
+    /// `portfolio_gross_exposure_usd / portfolio_equity_usd` (0 when equity unknown).
+    #[serde(default)]
+    pub portfolio_gross_leverage: f64,
     pub last_error: String,
 }
 
@@ -101,6 +187,10 @@ impl Default for RuntimeTelemetry {
             shadow_would_buy_count: 0,
             shadow_would_tp_count: 0,
             risk_rejections_count: 0,
+            active_model: String::new(),
+            portfolio_equity_usd: 0.0,
+            portfolio_gross_exposure_usd: 0.0,
+            portfolio_gross_leverage: 0.0,
             last_error: String::new(),
         }
     }
@@ -135,6 +225,60 @@ pub enum LiveBuyAction {
     PlaceOrder(Box<ApprovedOrder>),
 }
 
+/// Strategy providers for one model logic (signal + spacing + optional sizing + TP policy).
+struct ModelProviders {
+    signal: Box<dyn SignalProvider>,
+    spacing: Box<dyn SpacingProvider>,
+    size: Option<Box<dyn SizeProvider>>,
+    tp_policy: DynamicTpPolicy,
+}
+
+fn build_model_providers(config: &RuntimeConfig) -> Result<ModelProviders, String> {
+    let signal = create_signal_provider(&config.signal_spec).map_err(|e| e.to_string())?;
+    let spacing = create_spacing_provider(&config.spacing_spec).map_err(|e| e.to_string())?;
+    let tp_spec = if config.tp_spec.trim().is_empty() {
+        "net_dyn"
+    } else {
+        config.tp_spec.as_str()
+    };
+    let tp_policy = create_tp_policy(tp_spec).map_err(|e| e.to_string())?;
+    let size = match config.size_spec.as_deref().map(str::trim) {
+        Some(spec) if !spec.is_empty() => {
+            Some(create_size_provider(spec).map_err(|e| e.to_string())?)
+        }
+        _ => None,
+    };
+    Ok(ModelProviders {
+        signal,
+        spacing,
+        size,
+        tp_policy,
+    })
+}
+
+/// An inactive-but-warm model kept in lock-step with closed bars so switching is instant and
+/// inherited lots of that model keep their own TP logic.
+struct StandbyModel {
+    model: StrategyModel,
+    providers: ModelProviders,
+    last_signal: SignalValue,
+}
+
+/// Time-decay TP repricing cadence (matches the backtest's 8h funding-bucket refresh).
+const DECAY_REPRICE_BUCKET_MS: i64 = 8 * 3_600_000;
+pub(crate) const PROGRESSIVE_HISTORY_BARS: usize =
+    trading_core::DepthProgressiveSize::DEFAULT_LOOKBACK_BARS as usize;
+
+fn valid_minute(bar: &Bar) -> bool {
+    bar.open_time_ms >= 0
+        && bar.open_time_ms.checked_add(59_999) == Some(bar.close_time_ms)
+        && [bar.open, bar.high, bar.low, bar.close]
+            .iter()
+            .all(|v| v.is_finite() && *v > 0.0)
+        && bar.high >= bar.open.max(bar.close)
+        && bar.low <= bar.open.min(bar.close)
+}
+
 /// Core event-driven Plan Z1 engine backed by `trading-core`, `risk-gate`, and `ledger-store`.
 pub struct Z1RuntimeEngine {
     pub config: RuntimeConfig,
@@ -142,33 +286,151 @@ pub struct Z1RuntimeEngine {
     pub ledger: Arc<LedgerStore>,
     signal: Box<dyn SignalProvider>,
     spacing: Box<dyn SpacingProvider>,
+    /// Optional level/depth-aware sizing (e.g. B-529 `size_prog_0.015_0.05`); `None` = fixed `base_order_qty`.
+    size: Option<Box<dyn SizeProvider>>,
     tp_policy: DynamicTpPolicy,
+    /// Active selectable model (`None` for non-switchable slots such as SOL B-428).
+    active_model: Option<StrategyModel>,
+    configured: bool,
+    pub(crate) settings_saved: bool,
+    pub(crate) manual_kill_saved: bool,
+    standby: Vec<StandbyModel>,
+    /// Shared cross-engine exposure book for the portfolio 5x guard.
+    pub portfolio_book: Arc<PortfolioExposureBook>,
+    pub last_account_ms: i64,
+    /// Key under which this engine publishes its exposure (engine id).
+    pub exposure_key: String,
+    /// Last known real account equity (USD) from the venue (0 = unknown).
+    pub portfolio_equity_usd: f64,
+    last_decay_bucket: Option<i64>,
     pub telemetry: RuntimeTelemetry,
+    pub(crate) buy_submit_error: Option<String>,
+    pub(crate) partial_cancel_attempt: Option<(i64, std::time::Instant)>,
+    pub(crate) tp_submit_errors: BTreeMap<i64, String>,
+    pub(crate) tp_check_retry_ms: i64,
+    // Reconciliation must not check a just-reserved TP before the submit has returned.
+    pub(crate) tp_dispatch_gate: Arc<tokio::sync::RwLock<()>>,
     pub portfolio_cash_usd: Decimal,
     pub portfolio_uni_mmr: Decimal,
     pub long_put_coverage_qty: Decimal,
     pub long_put_markup_strike: Option<Decimal>,
     pub surface_sanity_ok: bool,
+    // Present only for a pause raised by the stale-feed watchdog.
+    feed_recovery: Option<FeedRecovery>,
     last_shadow_buy_sig: Option<(Decimal, Decimal)>,
+    last_eq_snap_check_ms: i64,
+    last_eq_snap_price: f64,
     order_send_count: u64,
     order_cancel_count: u64,
     candles_1m: VecDeque<Bar>,
+    // The chart retains only 1,500 bars; the progressive sizing provider retains 30 days.
+    consecutive_closed_1m: usize,
     forming_bar_1m: Option<Bar>,
     pub order_book: OrderBookSnapshot,
 }
 
 impl Z1RuntimeEngine {
     pub fn new(
-        config: RuntimeConfig,
-        filters: SymbolFilters,
+        mut config: RuntimeConfig,
+        mut filters: SymbolFilters,
         ledger: Arc<LedgerStore>,
     ) -> Result<Self, String> {
-        let signal = create_signal_provider(&config.signal_spec).map_err(|e| e.to_string())?;
-        let spacing = create_spacing_provider(&config.spacing_spec).map_err(|e| e.to_string())?;
-        let tp_policy = create_tp_policy("net_dyn").map_err(|e| e.to_string())?;
+        let mut configured = true;
+        if config.is_extra_eth() {
+            if ledger.bot_prefix() != config.client_prefix {
+                return Err("ETH slot and ledger have different owners".into());
+            }
+            config.start_paused = true;
+            let cap = ledger
+                .get_meta("eth_max_qty", "")
+                .map_err(|e| e.to_string())?;
+            configured = !cap.is_empty();
+            if configured {
+                let saved = ledger
+                    .get_meta("active_model", "")
+                    .map_err(|e| e.to_string())?;
+                let model = StrategyModel::parse(&saved).ok_or("Unknown ETH slot model")?;
+                model.apply(&mut config);
+                config.max_open_qty = Decimal::from_str(&cap)
+                    .ok()
+                    .filter(|n| *n > Decimal::ZERO)
+                    .ok_or("Invalid saved ETH cap")?;
+                config.initial_capital_usdc =
+                    ledger.get_capital_base_usdc().map_err(|e| e.to_string())?;
+                if config.initial_capital_usdc < 1.0 {
+                    return Err("Invalid saved capital for ETH bot".into());
+                }
+            } else if ledger.lot_count().map_err(|e| e.to_string())? != 0 {
+                return Err("Unconfigured ETH slot has existing lots".into());
+            }
+        }
+        let settings_saved = configured && SavedSettings::restore(&mut config, &ledger)?;
+        let manual_kill = if configured {
+            let value = ledger
+                .get_meta(&profile_key(&config, "manual_kill"), "")
+                .map_err(|e| e.to_string())?;
+            if value.is_empty() {
+                None
+            } else {
+                Some(
+                    serde_json::from_str::<KillSwitchState>(&value)
+                        .map_err(|e| format!("Cannot read saved manual kill switch: {e}"))?,
+                )
+            }
+        } else {
+            None
+        };
+        if config.product_type.is_coin_m() && !filters.product_type.is_coin_m() {
+            filters.product_type = config.product_type;
+        }
+        let ModelProviders {
+            signal,
+            spacing,
+            size,
+            tp_policy,
+        } = build_model_providers(&config)?;
+        let active_model = if config.is_eth_bot() {
+            StrategyModel::from_signal_spec(&config.signal_spec)
+        } else {
+            None
+        };
+        let mut standby = Vec::new();
+        if let Some(active) = active_model {
+            for m in StrategyModel::ALL.into_iter().filter(|m| *m != active) {
+                let mut cfg = config.clone();
+                m.apply(&mut cfg);
+                standby.push(StandbyModel {
+                    model: m,
+                    providers: build_model_providers(&cfg)?,
+                    last_signal: SignalValue::Neutral,
+                });
+            }
+        }
+        let exposure_key = if config.is_extra_eth() {
+            config.client_prefix.clone()
+        } else {
+            config.symbol.to_ascii_lowercase()
+        };
+        let init_spacing = spacing.current_spacing_pct(0.0);
+        let init_tp_pct = match config.tp_mode {
+            TpMode::NetDyn => tp_policy.target_net_pct(init_spacing, 0.0, 0.0),
+            TpMode::Fixed => config.tp_net_pct.to_f64().unwrap_or(1.5),
+        };
         let telemetry = RuntimeTelemetry {
             mode: config.mode,
-            running: matches!(config.mode, ExecutionMode::Shadow | ExecutionMode::Paper),
+            kill_switch: manual_kill.unwrap_or(KillSwitchState::Normal),
+            running: !config.start_paused
+                && matches!(config.mode, ExecutionMode::Shadow | ExecutionMode::Paper),
+            spacing_pct: init_spacing,
+            effective_tp_pct: init_tp_pct,
+            next_order_qty: if size.is_some() {
+                0.0
+            } else {
+                config.base_order_qty.to_f64().unwrap_or(0.012)
+            },
+            active_model: active_model
+                .map(|m| m.label().to_string())
+                .unwrap_or_default(),
             ..RuntimeTelemetry::default()
         };
         Ok(Self {
@@ -177,17 +439,45 @@ impl Z1RuntimeEngine {
             ledger,
             signal,
             spacing,
+            size,
             tp_policy,
+            active_model,
+            configured,
+            settings_saved,
+            manual_kill_saved: manual_kill.is_some(),
+            standby,
+            portfolio_book: Arc::default(),
+            last_account_ms: 0,
+            exposure_key,
+            portfolio_equity_usd: 0.0,
+            last_decay_bucket: None,
+            buy_submit_error: None,
+            partial_cancel_attempt: None,
+            tp_submit_errors: BTreeMap::new(),
+            tp_check_retry_ms: 0,
+            tp_dispatch_gate: Arc::default(),
+            portfolio_cash_usd: if telemetry.mode.sends_live_orders() {
+                Decimal::ZERO
+            } else {
+                Decimal::from(1000)
+            },
+            portfolio_uni_mmr: if telemetry.mode.sends_live_orders() {
+                Decimal::ZERO
+            } else {
+                Decimal::from(10)
+            },
             telemetry,
-            portfolio_cash_usd: Decimal::from(1000),
-            portfolio_uni_mmr: Decimal::from(10),
             long_put_coverage_qty: Decimal::ZERO,
             long_put_markup_strike: None,
             surface_sanity_ok: true,
+            feed_recovery: None,
             last_shadow_buy_sig: None,
+            last_eq_snap_check_ms: 0,
+            last_eq_snap_price: 0.0,
             order_send_count: 0,
             order_cancel_count: 0,
-            candles_1m: VecDeque::with_capacity(512),
+            candles_1m: VecDeque::with_capacity(1536),
+            consecutive_closed_1m: 0,
             forming_bar_1m: None,
             order_book: OrderBookSnapshot::default(),
         })
@@ -200,12 +490,13 @@ impl Z1RuntimeEngine {
         }
     }
 
-    /// Aggregate stored closed 1m bars + live forming tick bar into `1m`, `5m`, or `15m` OHLCV candles.
+    /// Aggregate stored closed 1m bars + live forming tick bar into `1m`, `5m`, `15m`, or `30m` OHLCV candles.
     #[must_use]
     pub fn aggregated_candles(&self, tf_minutes: i64, limit: usize) -> Vec<Bar> {
         let tf = match tf_minutes {
             5 => 5,
             15 => 15,
+            30 => 30,
             _ => 1,
         };
         let bucket_ms = tf * 60_000;
@@ -304,9 +595,23 @@ impl Z1RuntimeEngine {
         };
     }
 
+    /// A known entry tag survives switching models and recovering an orphan after a restart.
+    pub(crate) fn entry_model_spec<'a>(&self, cid: &str, fallback: &'a str) -> &'a str {
+        StrategyModel::from_entry_id(cid, &self.config.client_prefix)
+            .map(StrategyModel::signal_spec)
+            .unwrap_or(fallback)
+    }
+
+    fn lot_model_tag(&self, lot: &LotRecord) -> String {
+        LedgerStore::model_tag(self.entry_model_spec(&lot.client_buy_id, &lot.model_spec))
+    }
+
     pub fn format_tp_client_id(&self, lot_id: i64, tp_px: Decimal) -> String {
+        let tag = self.ledger.get_lot(lot_id).ok().flatten().map_or_else(
+            || LedgerStore::model_tag(&self.config.signal_spec),
+            |lot| self.lot_model_tag(&lot),
+        );
         let norm = tp_px.normalize().to_string().replace('.', "p");
-        let tag = LedgerStore::model_tag(&self.config.signal_spec);
         let cid = format!("{}_{}_X{norm}_TP{lot_id}", self.config.client_prefix, tag);
         if cid.len() <= 36 {
             cid
@@ -319,15 +624,29 @@ impl Z1RuntimeEngine {
     }
 
     #[must_use]
+    pub fn order_instrument(&self) -> OrderInstrument {
+        match self.filters.product_type {
+            ProductType::UsdM => OrderInstrument::FuturesLinear,
+            ProductType::CoinM { contract_size_usd } => {
+                OrderInstrument::FuturesInverse { contract_size_usd }
+            }
+        }
+    }
+
+    #[must_use]
     pub fn build_risk_policy(&self) -> RiskPolicy {
         let eff_cap = self.config.effective_max_open_qty();
+        let max_order_qty = self
+            .config
+            .max_order_qty
+            .unwrap_or_else(|| eff_cap.max(Decimal::new(20, 2)));
         RiskPolicy {
             symbol: self.config.symbol.clone(),
             client_prefix: self.config.client_prefix.clone(),
             zone_low: self.config.zone_low,
             zone_high: self.config.zone_high,
             max_open_qty: eff_cap,
-            max_order_qty: eff_cap.max(Decimal::new(20, 2)),
+            max_order_qty,
             max_portfolio_loss_usd: self.config.max_portfolio_loss_usd,
             max_carry_wing_loss_usd: Decimal::from(100),
             min_unimmr: Decimal::new(25, 1), // 2.50
@@ -339,7 +658,35 @@ impl Z1RuntimeEngine {
         }
     }
 
+    /// Only the manual dashboard control persists. Automatic safety events use set_kill_switch.
+    pub(crate) fn set_manual_kill_switch(
+        &mut self,
+        state: KillSwitchState,
+        reason: &str,
+    ) -> Result<(), String> {
+        let value = serde_json::to_string(&state).map_err(|e| e.to_string())?;
+        if let Err(err) = self
+            .ledger
+            .set_meta(&profile_key(&self.config, "manual_kill"), &value)
+        {
+            // Never let a storage fault prevent a stronger emergency stop or clear a pause.
+            if state == KillSwitchState::HardKillAll
+                || (state == KillSwitchState::SoftKillCarry
+                    && self.telemetry.kill_switch != KillSwitchState::HardKillAll)
+            {
+                self.set_kill_switch(state, reason);
+            }
+            return Err(format!(
+                "Cannot save manual kill switch. Check current state: {err}"
+            ));
+        }
+        self.manual_kill_saved = true;
+        self.set_kill_switch(state, reason);
+        Ok(())
+    }
+
     pub fn set_kill_switch(&mut self, state: KillSwitchState, reason: &str) {
+        self.feed_recovery = None;
         self.telemetry.kill_switch = state;
         let _ = self.ledger.append_audit_event(
             self.config.mode.as_str(),
@@ -357,18 +704,110 @@ impl Z1RuntimeEngine {
         );
     }
 
-    /// Feed a strictly closed 1-minute bar into causal `Hooke 5m` + `ATR spacing`.
+    /// Allow a 30s delivery delay at a minute boundary. A known gap resets the count immediately.
+    #[must_use]
+    pub fn model_history_ready(&self, now_ms: i64) -> bool {
+        self.consecutive_closed_1m >= PROGRESSIVE_HISTORY_BARS
+            && self
+                .candles_1m
+                .back()
+                .is_some_and(|bar| (1..=90_000).contains(&now_ms.saturating_sub(bar.close_time_ms)))
+    }
+
+    /// Compatibility for clients that predate the shared B-280/B-529 history check.
+    #[must_use]
+    pub fn b529_history_ready(&self, now_ms: i64) -> bool {
+        self.model_history_ready(now_ms)
+    }
+
+    /// Number of consecutive minutes to fetch before the next WS bar or on reconnect.
+    pub(crate) fn missing_history_before(&self, cutoff_ms: i64) -> usize {
+        if self.active_model.is_none() {
+            return 0;
+        }
+        if self.consecutive_closed_1m < PROGRESSIVE_HISTORY_BARS {
+            return PROGRESSIVE_HISTORY_BARS;
+        }
+        let last = self.telemetry.last_bar_open_ms;
+        let missing = cutoff_ms.saturating_sub(last) / 60_000 - 1;
+        missing.clamp(0, PROGRESSIVE_HISTORY_BARS as i64) as usize
+    }
+
+    /// Batch REST ingestion uses the request start time, never the response time: the last
+    /// candle may have been forming on the first page of a multi-page fetch.
+    pub(crate) fn ingest_history(&mut self, bars: &[Bar], cutoff_ms: i64) -> usize {
+        let Some(end) = bars.iter().rposition(|bar| bar.close_time_ms < cutoff_ms) else {
+            return 0;
+        };
+        let mut closed = &bars[..=end];
+        // If the warmup was short or a past gap was already consumed, re-seed both providers
+        // only from a complete, ordered window. Never rewind to a stale REST response.
+        if closed.len() >= PROGRESSIVE_HISTORY_BARS
+            && !self.candles_1m.is_empty()
+            && self.missing_history_before(cutoff_ms) == PROGRESSIVE_HISTORY_BARS
+        {
+            let window = &closed[closed.len() - PROGRESSIVE_HISTORY_BARS..];
+            if bars[end].open_time_ms < self.telemetry.last_bar_open_ms
+                || !window.iter().all(valid_minute)
+                || !window
+                    .windows(2)
+                    .all(|w| w[1].open_time_ms - w[0].open_time_ms == 60_000)
+            {
+                return 0;
+            }
+            closed = window;
+            self.candles_1m.clear();
+            self.consecutive_closed_1m = 0;
+            self.signal.reset();
+            self.spacing.reset();
+            if let Some(size) = self.size.as_mut() {
+                size.reset();
+            }
+            for sb in &mut self.standby {
+                sb.providers.signal.reset();
+                sb.providers.spacing.reset();
+                if let Some(size) = sb.providers.size.as_mut() {
+                    size.reset();
+                }
+            }
+        }
+        let mut fed = 0;
+        for bar in closed {
+            if bar.close_time_ms < cutoff_ms && self.append_closed_bar(bar) {
+                fed += 1;
+            }
+        }
+        if fed > 0 {
+            self.refresh_closed_bar_state();
+        }
+        fed
+    }
+
+    /// Feed active and standby models exactly once for each closed minute.
     pub fn on_closed_bar(&mut self, bar: &Bar) -> SignalValue {
         let started = Instant::now();
-        if self
-            .candles_1m
-            .back()
-            .is_some_and(|last| last.open_time_ms == bar.open_time_ms)
-        {
-            self.candles_1m.pop_back();
+        if self.append_closed_bar(bar) {
+            self.refresh_closed_bar_state();
+            self.record_processing_latency_ms(started.elapsed().as_secs_f64() * 1000.0);
         }
+        self.current_signal_value()
+    }
+
+    fn append_closed_bar(&mut self, bar: &Bar) -> bool {
+        if !valid_minute(bar) {
+            return false;
+        }
+        if let Some(last) = self.candles_1m.back() {
+            if bar.open_time_ms <= last.open_time_ms {
+                return false;
+            }
+            if bar.open_time_ms - last.open_time_ms != 60_000 {
+                self.consecutive_closed_1m = 0;
+            }
+        }
+        self.consecutive_closed_1m = (self.consecutive_closed_1m + 1).min(PROGRESSIVE_HISTORY_BARS);
         self.candles_1m.push_back(*bar);
-        while self.candles_1m.len() > 500 {
+        while self.candles_1m.len() > 1500 {
             self.candles_1m.pop_front();
         }
         if self
@@ -380,6 +819,25 @@ impl Z1RuntimeEngine {
         }
         let sig = self.signal.on_closed_bar(bar);
         self.spacing.on_closed_bar(bar);
+        if let Some(size) = self.size.as_mut() {
+            size.on_closed_bar(bar);
+        }
+        for sb in &mut self.standby {
+            sb.last_signal = sb.providers.signal.on_closed_bar(bar);
+            sb.providers.spacing.on_closed_bar(bar);
+            if let Some(size) = sb.providers.size.as_mut() {
+                size.on_closed_bar(bar);
+            }
+        }
+        self.telemetry.signal_value = sig.as_i8();
+        true
+    }
+
+    fn refresh_closed_bar_state(&mut self) {
+        let bar = self
+            .candles_1m
+            .back()
+            .expect("just appended a closed minute");
         self.telemetry.last_bar_open_ms = bar.open_time_ms;
         self.telemetry.last_bar_open_utc = DateTime::from_timestamp_millis(bar.open_time_ms)
             .map(|dt| dt.to_rfc3339_opts(SecondsFormat::Secs, true))
@@ -388,22 +846,13 @@ impl Z1RuntimeEngine {
         if self.telemetry.mark_price <= 0.0 {
             self.telemetry.mark_price = bar.close;
         }
-        self.telemetry.signal_value = sig.as_i8();
-        self.telemetry.signal_label = match sig {
+        self.telemetry.signal_label = match self.current_signal_value() {
             SignalValue::Armed => "ARMED (+1)".into(),
             SignalValue::Paused => "PAUSED (-1)".into(),
             SignalValue::Neutral => "NEUTRAL (0)".into(),
         };
-        let inv_ratio = self.current_inventory_ratio();
-        let cur_sp = self.spacing.current_spacing_pct(inv_ratio);
-        self.telemetry.spacing_pct = cur_sp;
-        self.telemetry.effective_tp_pct = match self.config.tp_mode {
-            TpMode::NetDyn => self.tp_policy.target_net_pct(cur_sp, inv_ratio, 0.0),
-            TpMode::Fixed => self.config.tp_net_pct.to_f64().unwrap_or(1.5),
-        };
+        self.refresh_dynamic_tp();
         self.telemetry.warmed_up = true;
-        self.record_processing_latency_ms(started.elapsed().as_secs_f64() * 1000.0);
-        sig
     }
 
     fn record_processing_latency_ms(&mut self, elapsed_ms: f64) {
@@ -414,6 +863,464 @@ impl Z1RuntimeEngine {
         } else {
             0.85 * self.telemetry.fast_poll_ms + 0.15 * clamped
         };
+    }
+
+    /// Base (pre-min-notional) entry quantity for a BUY at `level_px`.
+    ///
+    /// - Without a SizeProvider: the fixed `base_order_qty`.
+    /// - With a SizeProvider: `round_down(size.compute(level_px, open/cap), step)`, clipped to the
+    ///   remaining cap headroom and `max_order_qty` (mirrors Python `_place_buy_batch` sizing).
+    fn entry_base_qty(&self, level_px: Decimal, bot_open_qty: f64) -> Decimal {
+        let Some(size) = self.size.as_ref() else {
+            return self.config.base_order_qty;
+        };
+        let cap = self.config.effective_max_open_qty();
+        let cap_f = cap.to_f64().unwrap_or(1.0).max(1e-9);
+        let inv_ratio = (bot_open_qty / cap_f).clamp(0.0, 1.0);
+        let raw = size.compute_order_qty(level_px.to_f64().unwrap_or(0.0), inv_ratio);
+        let raw_d = Decimal::from_str(&format!("{raw:.6}")).unwrap_or(self.config.base_order_qty);
+        let open_d = Decimal::from_str(&format!("{bot_open_qty:.6}")).unwrap_or(Decimal::ZERO);
+        let headroom = (cap - open_d).max(Decimal::ZERO);
+        let mut q = raw_d.min(headroom);
+        if let Some(max_q) = self.config.max_order_qty {
+            q = q.min(max_q);
+        }
+        round_down(q, self.filters.step_size).unwrap_or(Decimal::ZERO)
+    }
+
+    /// Selectable models for this slot (`[]` when switching is not supported).
+    #[must_use]
+    pub fn available_models(&self) -> Vec<StrategyModel> {
+        if self.active_model.is_some() {
+            StrategyModel::ALL.to_vec()
+        } else {
+            Vec::new()
+        }
+    }
+
+    #[must_use]
+    pub const fn active_model(&self) -> Option<StrategyModel> {
+        self.active_model
+    }
+
+    #[must_use]
+    pub const fn is_configured(&self) -> bool {
+        self.configured
+    }
+
+    /// Only the explicit setup action can activate an unused, already-warmed slot.
+    /// The per-engine lock is held throughout and setup never starts the engine.
+    pub(crate) fn configure_eth_bot(
+        &mut self,
+        target: StrategyModel,
+        cap: Decimal,
+        capital: f64,
+    ) -> Result<(), String> {
+        if self.configured || !self.config.is_extra_eth() || self.telemetry.running {
+            return Err("Select an unused ETH bot".into());
+        }
+        if cap <= Decimal::ZERO || !capital.is_finite() || capital < 1.0 {
+            return Err("Invalid cap or capital".into());
+        }
+        let current = self.active_model.ok_or("No ETH strategy loaded")?;
+        let swap = if target != current {
+            Some(
+                self.standby
+                    .iter()
+                    .position(|s| s.model == target)
+                    .ok_or("Strategy unavailable")?,
+            )
+        } else {
+            None
+        };
+        self.ledger
+            .allocate_eth_bot(target.tag(), &cap.to_string(), capital)
+            .map_err(|e| e.to_string())?;
+        self.config.max_open_qty = cap;
+        self.config.initial_capital_usdc = capital;
+        self.configured = true;
+        if let Some(idx) = swap {
+            self.swap_model_providers(current, target, idx);
+        }
+        self.refresh_dynamic_tp();
+        Ok(())
+    }
+
+    /// Validate and save before committing any configuration changes in memory.
+    pub(crate) fn save_settings(&mut self, next: &RuntimeConfig) -> Result<(), String> {
+        if !self.configured || next.max_open_qty <= Decimal::ZERO {
+            return Err("Invalid bot or cap".into());
+        }
+        let saved = SavedSettings::from_config(next);
+        saved.validate(self.config.is_extra_eth())?;
+        let key = profile_key(&self.config, "settings");
+        let value = serde_json::to_string(&saved).map_err(|e| e.to_string())?;
+        let update_cap =
+            self.config.is_extra_eth() && next.max_open_qty != self.config.max_open_qty;
+        let previous = if update_cap {
+            Some(self.ledger.get_meta(&key, "").map_err(|e| e.to_string())?)
+        } else {
+            None
+        };
+        self.ledger
+            .set_meta(&key, &value)
+            .map_err(|e| e.to_string())?;
+        if let Some(previous) = previous {
+            if let Err(err) = self
+                .ledger
+                .set_meta("eth_max_qty", &next.max_open_qty.to_string())
+            {
+                self.ledger.set_meta(&key, &previous).map_err(|rollback| {
+                    format!("Cannot save ETH cap: {err}. Settings rollback failed: {rollback}")
+                })?;
+                return Err(err.to_string());
+            }
+        }
+        self.settings_saved = true;
+        Ok(())
+    }
+
+    /// Swap the strategy logic to `target` on the SAME portfolio (ledger, prefix, cap, zone,
+    /// capital and user sizing settings are kept). Only allowed while the engine is stopped.
+    pub fn switch_model(&mut self, target: StrategyModel) -> Result<(), String> {
+        if !self.configured {
+            return Err("Configure this ETH bot first".into());
+        }
+        let Some(current) = self.active_model else {
+            return Err("model switching is not supported on this engine slot".into());
+        };
+        if current == target {
+            return Ok(());
+        }
+        if self.telemetry.running {
+            return Err("stop the bot before switching model".into());
+        }
+        let Some(idx) = self.standby.iter().position(|s| s.model == target) else {
+            return Err(format!("model {} is not available", target.label()));
+        };
+        // Stopping pauses dispatch but leaves resting and in-flight entries on the ledger.
+        if !self
+            .ledger
+            .list_lots(Some(&[LotStatus::OpenBuy]))
+            .map_err(|e| format!("cannot verify pending BUY orders: {e}"))?
+            .is_empty()
+        {
+            return Err("resolve pending BUY orders and reconcile before switching model".into());
+        }
+        // Persist first so a write failure never leaves a different in-memory strategy active.
+        self.ledger
+            .set_meta("active_model", target.tag())
+            .map_err(|e| format!("cannot save model selection: {e}"))?;
+        self.swap_model_providers(current, target, idx);
+        Ok(())
+    }
+
+    fn swap_model_providers(&mut self, current: StrategyModel, target: StrategyModel, idx: usize) {
+        let incoming = self.standby.remove(idx);
+        let outgoing = StandbyModel {
+            model: current,
+            providers: ModelProviders {
+                signal: std::mem::replace(&mut self.signal, incoming.providers.signal),
+                spacing: std::mem::replace(&mut self.spacing, incoming.providers.spacing),
+                size: std::mem::replace(&mut self.size, incoming.providers.size),
+                tp_policy: std::mem::replace(&mut self.tp_policy, incoming.providers.tp_policy),
+            },
+            last_signal: self.current_signal_value(),
+        };
+        self.standby.push(outgoing);
+        target.apply(&mut self.config);
+        self.active_model = Some(target);
+        self.telemetry.active_model = target.label().to_string();
+        self.telemetry.signal_value = incoming.last_signal.as_i8();
+        self.telemetry.signal_label = match incoming.last_signal {
+            SignalValue::Armed => "ARMED (+1)".into(),
+            SignalValue::Paused => "PAUSED (-1)".into(),
+            SignalValue::Neutral => "NEUTRAL (0)".into(),
+        };
+        self.refresh_dynamic_tp();
+        // The progressive size is only known once the next entry level has been calculated.
+        self.telemetry.next_target_buy_price = 0.0;
+        self.telemetry.next_order_qty = if self.size.is_some() {
+            0.0
+        } else {
+            self.config.base_order_qty.to_f64().unwrap_or(0.0)
+        };
+        let _ = self.ledger.log_event(
+            "WARN",
+            "MODEL_SWITCH",
+            &format!(
+                "Strategy model switched {} -> {} (same portfolio; inherited lots keep their own TP logic)",
+                current.label(),
+                target.label()
+            ),
+        );
+    }
+
+    /// Hours since the lot's first BUY execution (TP time-decay origin).
+    fn lot_hold_hours(&self, lot: &LotRecord, now_ms: i64) -> f64 {
+        let start_ms = self
+            .ledger
+            .first_buy_trade_ms(lot.lot_id)
+            .ok()
+            .flatten()
+            .or_else(|| {
+                DateTime::parse_from_rfc3339(&lot.created_utc)
+                    .ok()
+                    .map(|d| d.timestamp_millis())
+                    .or_else(|| {
+                        chrono::NaiveDateTime::parse_from_str(&lot.created_utc, "%Y-%m-%d %H:%M:%S")
+                            .ok()
+                            .map(|d| d.and_utc().timestamp_millis())
+                    })
+            });
+        match start_ms {
+            Some(s) if s > 0 && now_ms > s => (now_ms - s) as f64 / 3_600_000.0,
+            _ => 0.0,
+        }
+    }
+
+    /// TP policy + NET target % for a specific lot: lots opened by another (standby) model keep
+    /// that model's TP logic; time-decay policies use the lot's own hold time.
+    fn tp_for_lot(&self, lot: &LotRecord, now_ms: i64) -> (TpMode, DynamicTpPolicy, f64) {
+        let lot_tag = self.lot_model_tag(lot);
+        let inv_ratio = self.current_inventory_ratio();
+        if let Some(sb) = self
+            .standby
+            .iter()
+            .find(|s| s.model.tag() == lot_tag && Some(s.model) != self.active_model)
+        {
+            let pol = &sb.providers.tp_policy;
+            let sp = sb.providers.spacing.current_spacing_pct(inv_ratio);
+            let hold = if pol.decay_halflife_hours > 0.0 {
+                self.lot_hold_hours(lot, now_ms)
+            } else {
+                0.0
+            };
+            return (
+                TpMode::NetDyn,
+                pol.clone(),
+                pol.target_net_pct(sp, inv_ratio, hold),
+            );
+        }
+        if self.tp_policy.decay_halflife_hours > 0.0 {
+            let hold = self.lot_hold_hours(lot, now_ms);
+            let pct = self
+                .tp_policy
+                .target_net_pct(self.telemetry.spacing_pct, inv_ratio, hold);
+            return (TpMode::NetDyn, self.tp_policy.clone(), pct);
+        }
+        (
+            self.config.tp_mode,
+            self.tp_policy.clone(),
+            self.telemetry.effective_tp_pct,
+        )
+    }
+
+    /// True once per 8h UTC bucket (and on the first call) — time-decay TP repricing cadence.
+    pub fn decay_reprice_due(&mut self, now_ms: i64) -> bool {
+        let bucket = now_ms.div_euclid(DECAY_REPRICE_BUCKET_MS);
+        if self.last_decay_bucket == Some(bucket) {
+            return false;
+        }
+        self.last_decay_bucket = Some(bucket);
+        true
+    }
+
+    /// Resting TPs (time-decay policies only) whose decayed target is now > 2 ticks below them.
+    /// Returns `(lot_id, client_sell_id)` to cancel; the next TP sync re-posts at the decayed price.
+    pub fn plan_decay_tp_reprices(&self, now_ms: i64) -> Vec<(i64, String)> {
+        let open_tps = self
+            .ledger
+            .list_lots(Some(&[LotStatus::OpenTp]))
+            .unwrap_or_default();
+        let bid =
+            Decimal::from_str(&format!("{:.4}", self.telemetry.best_bid)).unwrap_or(Decimal::ZERO);
+        let two_ticks = (self.filters.tick_size * Decimal::from(2))
+            .to_f64()
+            .unwrap_or(0.0);
+        let mut out = Vec::new();
+        for lot in open_tps {
+            if lot.client_sell_id.is_empty() || lot.tp_price <= 0.0 {
+                continue;
+            }
+            // An untagged legacy order must never be canceled merely because the active
+            // strategy changed to one that uses time decay.
+            if self.active_model.is_some()
+                && !StrategyModel::ALL
+                    .iter()
+                    .any(|model| model.tag() == self.lot_model_tag(&lot))
+            {
+                continue;
+            }
+            let (mode, policy, pct) = self.tp_for_lot(&lot, now_ms);
+            if policy.decay_halflife_hours <= 0.0 {
+                continue;
+            }
+            let rem_f = (lot.filled_buy_qty - lot.filled_sell_qty).max(0.0);
+            let (Ok(avg_entry), Ok(rem_qty), Ok(filled_buy)) = (
+                Decimal::from_str(&format!("{:.4}", lot.avg_entry_price)),
+                Decimal::from_str(&format!("{rem_f:.6}")),
+                Decimal::from_str(&format!("{:.6}", lot.filled_buy_qty)),
+            ) else {
+                continue;
+            };
+            if rem_qty <= Decimal::ZERO || avg_entry <= Decimal::ZERO {
+                continue;
+            }
+            let buy_fee =
+                Decimal::from_str(&format!("{:.6}", lot.buy_fee_usd)).unwrap_or(Decimal::ZERO);
+            let ref_bid = if bid > Decimal::ZERO { bid } else { avg_entry };
+            let Ok(new_px) = compute_tp_price(
+                &self.filters,
+                mode,
+                &policy,
+                avg_entry,
+                rem_qty,
+                filled_buy,
+                buy_fee,
+                pct,
+                self.config.tp_net_pct,
+                self.config.tp_fee_buffer_pct,
+                ref_bid,
+            ) else {
+                continue;
+            };
+            if lot.tp_price > new_px.to_f64().unwrap_or(f64::MAX) + two_ticks {
+                out.push((lot.lot_id, lot.client_sell_id.clone()));
+            }
+        }
+        out
+    }
+
+    /// USD notional of `qty` at `px` (COIN-M: contracts x contract size).
+    pub(crate) fn notional_usd(&self, qty: f64, px: f64) -> f64 {
+        match self
+            .filters
+            .product_type
+            .contract_size_usd()
+            .and_then(|c| c.to_f64())
+        {
+            Some(cs) => qty * cs,
+            None => qty * px,
+        }
+    }
+
+    pub(crate) fn publish_portfolio_exposure(
+        &mut self,
+        lots: &[LotRecord],
+        mark: f64,
+        now_ms: i64,
+    ) {
+        if !self.config.mode.sends_live_orders() {
+            return;
+        }
+        let mut held = 0.0;
+        let mut orders = BTreeMap::new();
+        for lot in lots {
+            match lot.status.as_str() {
+                "OPEN_BUY" => {
+                    orders.insert(
+                        lot.client_buy_id.clone(),
+                        self.notional_usd(lot.target_qty, mark.max(lot.target_buy_price)),
+                    );
+                }
+                "HOLDING" | "OPEN_TP" => {
+                    held += self.notional_usd(
+                        (lot.filled_buy_qty - lot.filled_sell_qty).max(0.0),
+                        mark.max(0.0),
+                    );
+                }
+                _ => {}
+            }
+        }
+        self.portfolio_book
+            .publish(&self.exposure_key, &self.config.symbol, held, orders);
+        let v = self.portfolio_view(now_ms, None);
+        self.telemetry.portfolio_equity_usd = v.equity;
+        self.telemetry.portfolio_gross_exposure_usd = v.gross;
+        self.telemetry.portfolio_gross_leverage = if v.equity > 0.0 {
+            v.gross / v.equity
+        } else {
+            0.0
+        };
+    }
+
+    /// Entry requires BOTH a current all-symbol snapshot and a current signed
+    /// per-slot account check. Neither the dashboard capital nor free cash is equity.
+    pub(crate) fn portfolio_view(
+        &self,
+        now_ms: i64,
+        replace: Option<&str>,
+    ) -> crate::portfolio::RiskView {
+        let mut v = self
+            .portfolio_book
+            .view(now_ms, replace.map(|id| (self.config.symbol.as_str(), id)));
+        let age = now_ms.saturating_sub(self.last_account_ms);
+        v.fresh &= self.last_account_ms > 0
+            && (0..=crate::portfolio::SNAPSHOT_TTL_MS).contains(&age)
+            && self.portfolio_equity_usd.is_finite()
+            && self.portfolio_equity_usd > 0.0
+            && self.portfolio_uni_mmr > Decimal::ZERO;
+        v.equity = v.equity.min(self.portfolio_equity_usd);
+        v.mmr = v.mmr.min(self.portfolio_uni_mmr);
+        v
+    }
+
+    pub(crate) fn entry_block(
+        &self,
+        now_ms: i64,
+        replace: Option<&str>,
+        incoming: f64,
+    ) -> Option<String> {
+        let v = self.portfolio_view(now_ms, replace);
+        let lev = self.config.max_portfolio_gross_leverage;
+        if v.equity <= 0.0 || !v.fresh {
+            return Some("PORTFOLIO_EQUITY_UNKNOWN (missing or stale signed risk data)".into());
+        }
+        if v.mmr < self.build_risk_policy().min_unimmr {
+            return Some(format!("PORTFOLIO_MMR_LOW ({})", v.mmr));
+        }
+        if !lev.is_finite()
+            || !(0.0..=5.0).contains(&lev)
+            || lev == 0.0
+            || !incoming.is_finite()
+            || incoming < 0.0
+            || !v.gross.is_finite()
+            || v.gross + incoming > lev * v.equity
+        {
+            return Some(format!(
+                "PORTFOLIO_{lev}X_LIMIT (gross {:.2} + new {:.2}, equity {:.2})",
+                v.gross, incoming, v.equity
+            ));
+        }
+        if let Some(model) = self.active_model().filter(|m| m.uses_progressive_size()) {
+            if !self.model_history_ready(now_ms) {
+                return Some(format!(
+                    "{}_WARMUP (need 30 days of closed 1m bars)",
+                    model.tag()
+                ));
+            }
+        }
+        None
+    }
+
+    pub fn update_portfolio_equity(
+        &mut self,
+        equity_usd: f64,
+        actual_equity_usd: f64,
+        now_ms: i64,
+    ) {
+        self.portfolio_equity_usd = if equity_usd.is_finite() && actual_equity_usd.is_finite() {
+            equity_usd.min(actual_equity_usd).max(0.0)
+        } else {
+            0.0
+        };
+        self.last_account_ms = now_ms;
+    }
+
+    /// Exchange min-notional floor for level-aware sizing (exchange filter + 2.5% safety buffer).
+    fn size_floor_min_notional(&self) -> Decimal {
+        (self.filters.min_notional * Decimal::new(1025, 3)).max(Decimal::ONE)
     }
 
     fn current_inventory_ratio(&self) -> f64 {
@@ -456,62 +1363,158 @@ impl Z1RuntimeEngine {
                 ),
             );
             self.telemetry.entry_gate_reason = "STALE_FEED_SOFT_KILL".into();
+            self.feed_recovery = Some(FeedRecovery::default());
             return true;
         }
         false
     }
 
-    /// Process a real-time WebSocket `BookTicker` frame through `trading-core` + `risk-gate`.
-    pub fn on_book_ticker(&mut self, bt: &BookTicker, now_ms: i64) -> EngineDecision {
-        let started = Instant::now();
-        let decision = self.evaluate_book_ticker(bt, now_ms);
-        self.record_processing_latency_ms(started.elapsed().as_secs_f64() * 1000.0);
-        decision
+    pub(crate) fn reset_feed_window(&mut self) {
+        if let Some(window) = &mut self.feed_recovery {
+            *window = FeedRecovery::default();
+        }
     }
 
-    fn evaluate_book_ticker(&mut self, bt: &BookTicker, now_ms: i64) -> EngineDecision {
-        self.telemetry.ws_events_total = self.telemetry.ws_events_total.saturating_add(1);
-        self.telemetry.last_tick_ms = now_ms;
-        self.telemetry.last_tick_utc = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
-        self.telemetry.best_bid = bt.bid.to_f64().unwrap_or(0.0);
-        self.telemetry.best_ask = bt.ask.to_f64().unwrap_or(0.0);
-        let mid = (bt.bid + bt.ask) / Decimal::from(2);
-        self.telemetry.mark_price = mid.to_f64().unwrap_or(0.0);
-        self.telemetry.last_price = self.telemetry.mark_price;
-        self.update_forming_bar(self.telemetry.mark_price, now_ms);
+    pub(crate) fn stop(&mut self) {
+        self.telemetry.running = false;
+        self.reset_feed_window();
+    }
 
-        // Always compute live projected target BUY price so the Market Chart HUD displays
-        // the exact pending/projected limit vector even when PAUSED (-1) or read-only.
-        let held_lots_preview = self
-            .ledger
-            .list_lots(Some(&[LotStatus::Holding, LotStatus::OpenTp]))
-            .unwrap_or_default();
-        let held_entries_preview: Vec<Decimal> = held_lots_preview
-            .iter()
-            .filter_map(|l| Decimal::from_str(&format!("{:.2}", l.avg_entry_price)).ok())
-            .filter(|p| *p > Decimal::ZERO)
-            .collect();
-        let sp_preview = Decimal::from_str(&format!("{:.4}", self.telemetry.spacing_pct))
-            .unwrap_or(Decimal::new(35, 2));
-        if let Ok(proj_px) = resolve_target_buy_price(
-            &self.filters,
-            bt.bid,
-            bt.ask,
-            sp_preview,
-            &held_entries_preview,
-        ) {
-            self.telemetry.next_target_buy_price = proj_px.to_f64().unwrap_or(0.0);
+    fn observe_recovery_quote(&mut self, bt: &BookTicker, now_ms: i64) {
+        let Some(window) = &mut self.feed_recovery else {
+            return;
+        };
+        let max_gap = self.config.max_feed_stale_ms;
+        if !self.telemetry.running
+            || bt.symbol != self.config.symbol
+            || bt.bid <= Decimal::ZERO
+            || bt.ask <= bt.bid
+            || bt.event_time_ms <= 0
+            || now_ms.abs_diff(bt.event_time_ms) > max_gap as u64
+        {
+            *window = FeedRecovery::default();
+            return;
         }
-
-        if !self.telemetry.running {
-            self.telemetry.entry_gate_reason = "STOPPED".into();
-            return EngineDecision::NoAction("STOPPED".into());
+        if bt.event_time_ms <= window.last_exchange_ms {
+            return;
         }
+        if window.since_ms == 0
+            || now_ms < window.last_receipt_ms
+            || now_ms - window.last_receipt_ms > max_gap
+            || bt.event_time_ms - window.last_exchange_ms > max_gap
+        {
+            window.since_ms = now_ms;
+        }
+        window.last_receipt_ms = now_ms;
+        window.last_exchange_ms = bt.event_time_ms;
+    }
 
-        // Periodic equity snapshot (every >= 30s or >= 0.25% move) for lifetime Equity vs ETH charts.
-        let _ = self.ledger.record_equity_snapshot(
+    // A live reconciliation must have started after this uninterrupted window qualified.
+    pub(crate) fn feed_ready(&self, checked_at_ms: i64, now_ms: i64) -> bool {
+        self.feed_recovery.as_ref().is_some_and(|w| {
+            self.telemetry.running
+                && self.telemetry.kill_switch == KillSwitchState::SoftKillCarry
+                && w.since_ms > 0
+                && w.last_receipt_ms - w.since_ms >= FEED_RECOVERY_MS
+                && checked_at_ms >= w.since_ms.saturating_add(FEED_RECOVERY_MS)
+                && now_ms >= checked_at_ms
+                && now_ms.abs_diff(checked_at_ms) <= self.config.max_feed_stale_ms as u64
+                && now_ms.abs_diff(w.last_receipt_ms) <= self.config.max_feed_stale_ms as u64
+                && now_ms.abs_diff(w.last_exchange_ms) <= self.config.max_feed_stale_ms as u64
+        })
+    }
+
+    pub(crate) fn entry_gate_label(&self, now_ms: i64) -> &str {
+        if self.telemetry.running && self.feed_recovery.is_some() {
+            if self.feed_ready(now_ms, now_ms) {
+                return "WATCHDOG_WAIT_EXCHANGE_RECONCILIATION";
+            }
+            return "WATCHDOG_WAIT_STABLE_QUOTES";
+        }
+        &self.telemetry.entry_gate_reason
+    }
+
+    pub fn active_error(&self) -> &str {
+        if self.telemetry.last_error.is_empty() {
+            if let Some(error) = self.tp_submit_errors.values().next() {
+                return error;
+            }
+            return self.buy_submit_error.as_deref().unwrap_or("");
+        }
+        &self.telemetry.last_error
+    }
+
+    pub(crate) fn clear_resolved_tp_errors(&mut self) {
+        self.tp_submit_errors.retain(|id, _| {
+            !matches!(self.ledger.get_lot(*id), Ok(Some(lot)) if lot.status == "CLOSED" ||
+                (lot.status == "OPEN_TP" && !lot.sell_order_id.is_empty()))
+        });
+    }
+
+    /// Compute USD worst-case loss from `entry` down to `zone_low` for a long position of `qty`.
+    /// - USD-M linear: `(entry - zone_low).max(0) * qty`
+    /// - COIN-M inverse (`contract_size_usd`): `|qty * cs * (1/entry - 1/zone_low)| * zone_low`
+    ///   `= qty * cs * (entry - zone_low) / entry` (strictly guarded against `entry <= 0`).
+    fn compute_lot_worst_case_loss_usd(&self, entry: Decimal, qty: Decimal) -> Decimal {
+        if entry <= self.config.zone_low || entry <= Decimal::ZERO || qty <= Decimal::ZERO {
+            return Decimal::ZERO;
+        }
+        let drop = entry - self.config.zone_low;
+        match self.filters.product_type {
+            ProductType::UsdM => drop * qty,
+            ProductType::CoinM { contract_size_usd } => (qty * contract_size_usd * drop) / entry,
+        }
+    }
+
+    fn compute_portfolio_worst_case_loss_usd(
+        &self,
+        active_lots: &[LotRecord],
+        exclude_open_buy_lot_id: Option<i64>,
+    ) -> Decimal {
+        let mut total = Decimal::ZERO;
+        for lot in active_lots {
+            match lot.status.as_str() {
+                "HOLDING" | "OPEN_TP" => {
+                    let rem = (lot.filled_buy_qty - lot.filled_sell_qty).max(0.0);
+                    if rem <= 1e-9 || lot.avg_entry_price <= 0.0 {
+                        continue;
+                    }
+                    let entry = Decimal::from_str(&format!("{:.4}", lot.avg_entry_price))
+                        .unwrap_or(Decimal::ZERO);
+                    let qty = Decimal::from_str(&format!("{:.6}", rem)).unwrap_or(Decimal::ZERO);
+                    total += self.compute_lot_worst_case_loss_usd(entry, qty);
+                }
+                "OPEN_BUY" => {
+                    if exclude_open_buy_lot_id == Some(lot.lot_id) || lot.target_qty <= 1e-9 {
+                        continue;
+                    }
+                    let px = Decimal::from_str(&format!("{:.4}", lot.target_buy_price))
+                        .unwrap_or(Decimal::ZERO);
+                    let qty = Decimal::from_str(&format!("{:.6}", lot.target_qty))
+                        .unwrap_or(Decimal::ZERO);
+                    total += self.compute_lot_worst_case_loss_usd(px, qty);
+                }
+                _ => {}
+            }
+        }
+        total
+    }
+
+    fn maybe_record_periodic_equity_snapshot(&mut self, now_ms: i64, mark_price: f64) {
+        if mark_price <= 0.0 || !mark_price.is_finite() {
+            return;
+        }
+        if self.last_eq_snap_check_ms > 0 && self.last_eq_snap_price > 0.0 {
+            let dt = now_ms.saturating_sub(self.last_eq_snap_check_ms);
+            let px_move =
+                (mark_price - self.last_eq_snap_price).abs() / self.last_eq_snap_price.max(1e-9);
+            if dt < 30_000 && px_move < 0.0025 {
+                return;
+            }
+        }
+        if let Ok(true) = self.ledger.record_equity_snapshot(
             now_ms,
-            self.telemetry.mark_price,
+            mark_price,
             self.config
                 .effective_max_open_qty()
                 .to_f64()
@@ -520,7 +1523,80 @@ impl Z1RuntimeEngine {
             self.config.zone_high.to_f64().unwrap_or(2000.0),
             30_000,
             false,
-        );
+        ) {
+            self.last_eq_snap_check_ms = now_ms;
+            self.last_eq_snap_price = mark_price;
+        } else if self.last_eq_snap_check_ms == 0 {
+            self.last_eq_snap_check_ms = now_ms;
+            self.last_eq_snap_price = mark_price;
+        }
+    }
+
+    /// Process a real-time WebSocket `BookTicker` frame through `trading-core` + `risk-gate`.
+    pub fn on_book_ticker(&mut self, bt: &BookTicker, now_ms: i64) -> EngineDecision {
+        let started = Instant::now();
+        self.check_watchdog(now_ms);
+        self.observe_recovery_quote(bt, now_ms);
+        if !self.config.mode.sends_live_orders() && self.feed_ready(now_ms, now_ms) {
+            self.set_kill_switch(KillSwitchState::Normal, "WATCHDOG_RECOVERED: stable quotes");
+        }
+        let decision = self.evaluate_book_ticker(bt, now_ms);
+        if self.telemetry.kill_switch == KillSwitchState::Normal {
+            self.check_watchdog(now_ms);
+        }
+        self.record_processing_latency_ms(started.elapsed().as_secs_f64() * 1000.0);
+        decision
+    }
+
+    fn evaluate_book_ticker(&mut self, bt: &BookTicker, now_ms: i64) -> EngineDecision {
+        self.telemetry.ws_events_total = self.telemetry.ws_events_total.saturating_add(1);
+        let quote_ms = if bt.event_time_ms > 0 {
+            bt.event_time_ms.min(now_ms)
+        } else {
+            now_ms
+        };
+        self.telemetry.last_tick_ms = self.telemetry.last_tick_ms.max(quote_ms);
+        self.telemetry.last_tick_utc = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
+        self.telemetry.best_bid = bt.bid.to_f64().unwrap_or(0.0);
+        self.telemetry.best_ask = bt.ask.to_f64().unwrap_or(0.0);
+        let mid = (bt.bid + bt.ask) / Decimal::from(2);
+        self.telemetry.mark_price = mid.to_f64().unwrap_or(0.0);
+        self.telemetry.last_price = self.telemetry.mark_price;
+        self.update_forming_bar(self.telemetry.mark_price, now_ms);
+        // Single indexed query for active lots serves HUD projection, spacing avoidance, and O12 L_max.
+        let active_lots = self
+            .ledger
+            .list_lots(Some(&[
+                LotStatus::OpenBuy,
+                LotStatus::Holding,
+                LotStatus::OpenTp,
+            ]))
+            .unwrap_or_default();
+        self.publish_portfolio_exposure(&active_lots, self.telemetry.mark_price, now_ms);
+        let held_entries: Vec<Decimal> = active_lots
+            .iter()
+            .filter(|l| matches!(l.status.as_str(), "HOLDING" | "OPEN_TP"))
+            .filter_map(|l| Decimal::from_str(&format!("{:.4}", l.avg_entry_price)).ok())
+            .filter(|p| *p > Decimal::ZERO)
+            .collect();
+        // Inventory-aware spacing (e.g. B-529 inv_convex) must see the live inventory ratio.
+        let inv_now = self.current_inventory_ratio();
+        self.telemetry.spacing_pct = self.spacing.current_spacing_pct(inv_now);
+        let sp_dec = Decimal::from_str(&format!("{:.4}", self.telemetry.spacing_pct))
+            .unwrap_or(Decimal::new(35, 2));
+        let proj_target_px =
+            resolve_target_buy_price(&self.filters, bt.bid, bt.ask, sp_dec, &held_entries).ok();
+        if let Some(proj_px) = proj_target_px {
+            self.telemetry.next_target_buy_price = proj_px.to_f64().unwrap_or(0.0);
+        }
+
+        if !self.telemetry.running {
+            self.telemetry.entry_gate_reason = "STOPPED".into();
+            return EngineDecision::NoAction("STOPPED".into());
+        }
+
+        // Throttled periodic equity snapshot (every >= 30s or >= 0.25% move) without hot-loop DB scans.
+        self.maybe_record_periodic_equity_snapshot(now_ms, self.telemetry.mark_price);
 
         if self.config.mode == ExecutionMode::Paper {
             return self.process_paper_tick(bt, mid, now_ms);
@@ -534,39 +1610,43 @@ impl Z1RuntimeEngine {
             }
         };
 
+        let base_qty = self.entry_base_qty(proj_target_px.unwrap_or(bt.bid), summary.bot_open_qty);
+        let (floor_notional, floor_auto) = if self.size.is_some() {
+            (self.size_floor_min_notional(), true)
+        } else {
+            (self.config.min_notional_usdc, self.config.auto_min_notional)
+        };
         let qty = match compute_safe_order_qty(
             bt.bid,
             &self.filters,
-            self.config.base_order_qty,
-            self.config.min_notional_usdc,
-            self.config.auto_min_notional,
+            base_qty,
+            floor_notional,
+            floor_auto,
         ) {
             Ok(q) => q,
             Err(e) => return EngineDecision::NoAction(e.to_string()),
         };
+        // size_prog: exchange min-notional is a floor, never a cap, on the level-aware size.
+        let qty = if self.size.is_some() {
+            qty.max(base_qty)
+        } else {
+            qty
+        };
         self.telemetry.next_order_qty = qty.to_f64().unwrap_or(0.0);
 
-        let held_lots = self
-            .ledger
-            .list_lots(Some(&[LotStatus::Holding, LotStatus::OpenTp]))
-            .unwrap_or_default();
-        let held_entries: Vec<Decimal> = held_lots
-            .iter()
-            .filter_map(|l| Decimal::from_str(&format!("{:.2}", l.avg_entry_price)).ok())
-            .filter(|p| *p > Decimal::ZERO)
-            .collect();
+        let target_px = match proj_target_px {
+            Some(p) if p > Decimal::ZERO => p,
+            _ => {
+                self.telemetry.entry_gate_reason = "NO_VALID_BUY_PRICE".into();
+                return EngineDecision::NoAction("NO_VALID_BUY_PRICE".into());
+            }
+        };
 
-        let sp_dec = Decimal::from_str(&format!("{:.4}", self.telemetry.spacing_pct))
-            .unwrap_or(Decimal::new(35, 2));
-        let target_px =
-            match resolve_target_buy_price(&self.filters, bt.bid, bt.ask, sp_dec, &held_entries) {
-                Ok(p) if p > Decimal::ZERO => p,
-                _ => {
-                    self.telemetry.entry_gate_reason = "NO_VALID_BUY_PRICE".into();
-                    return EngineDecision::NoAction("NO_VALID_BUY_PRICE".into());
-                }
-            };
-
+        // Only the serialized dispatcher may authorize a live BUY. The WS path
+        // updates quotes, inventory and projections without minting another approval.
+        if self.config.mode.sends_live_orders() {
+            return EngineDecision::NoAction("LIVE_DISPATCHER".into());
+        }
         let (lower_collar, upper_collar) = self
             .filters
             .percent_price_bounds(mid)
@@ -577,6 +1657,7 @@ impl Z1RuntimeEngine {
             Err(e) => return EngineDecision::RejectedByRiskGate(e),
         };
 
+        let current_loss_usd = self.compute_portfolio_worst_case_loss_usd(&active_lots, None);
         let portfolio = PortfolioState {
             bot_open_qty: Decimal::from_str(&format!("{:.6}", summary.bot_open_qty))
                 .unwrap_or(Decimal::ZERO),
@@ -590,7 +1671,7 @@ impl Z1RuntimeEngine {
             ))
             .unwrap_or(Decimal::ZERO),
             uni_mmr: self.portfolio_uni_mmr,
-            current_worst_case_loss_usd: Decimal::ZERO,
+            current_worst_case_loss_usd: current_loss_usd,
             long_put_coverage_qty: self.long_put_coverage_qty,
             long_put_markup_strike: self.long_put_markup_strike,
             kill_switch: self.telemetry.kill_switch,
@@ -598,7 +1679,7 @@ impl Z1RuntimeEngine {
 
         let market = MarketHealth {
             now_ms,
-            last_tick_ms: bt.event_time_ms.max(now_ms),
+            last_tick_ms: bt.event_time_ms.min(now_ms),
             bid: bt.bid,
             ask: bt.ask,
             mark_price: mid,
@@ -609,15 +1690,16 @@ impl Z1RuntimeEngine {
         };
 
         let preview_cid = format!(
-            "{}_B206_E{}_SIM_BUY",
+            "{}_{}_E{}_SIM_BUY",
             self.config.client_prefix,
+            LedgerStore::model_tag(&self.config.signal_spec),
             target_px.normalize().to_string().replace('.', "p")
         );
-        let worst_case_inc = (target_px - self.config.zone_low).max(Decimal::ZERO) * qty;
+        let worst_case_inc = self.compute_lot_worst_case_loss_usd(target_px, qty);
         let candidate = CandidateOrder {
             client_order_id: preview_cid.chars().take(36).collect(),
             symbol: self.config.symbol.clone(),
-            instrument: OrderInstrument::FuturesLinear,
+            instrument: self.order_instrument(),
             side: OrderSide::Buy,
             price: target_px,
             qty,
@@ -674,6 +1756,13 @@ impl Z1RuntimeEngine {
         let maker_fee_rate = 0.0002_f64; // conservative 2 bps simulated maker fee
         let mut inventory_changed = false;
 
+        let qty_unit = self.config.qty_unit();
+        let coinm_cs = self
+            .filters
+            .product_type
+            .contract_size_usd()
+            .and_then(|c| c.to_f64());
+
         // 1. Check resting simulated OPEN_BUY lots for passive maker fill (ask <= target_buy_price)
         let open_buys = self
             .ledger
@@ -683,7 +1772,19 @@ impl Z1RuntimeEngine {
             if ask_f > 0.0 && ask_f <= lot.target_buy_price + 1e-9 {
                 let qty = lot.target_qty;
                 let fill_px = lot.target_buy_price;
-                let fee = (qty * fill_px * maker_fee_rate * 10_000.0).round() / 10_000.0;
+                let (quote_qty, fee) = if let Some(cs) = coinm_cs {
+                    let qv = qty * cs;
+                    let fee_coin = if fill_px > 0.0 {
+                        ((qv / fill_px) * maker_fee_rate * 1_000_000.0).round() / 1_000_000.0
+                    } else {
+                        0.0
+                    };
+                    (qv, fee_coin)
+                } else {
+                    let qv = qty * fill_px;
+                    let fee_usd = (qv * maker_fee_rate * 10_000.0).round() / 10_000.0;
+                    (qv, fee_usd)
+                };
                 let trade = SeenTradeInput {
                     trade_id: format!("PAPER-BUY-{}", lot.lot_id),
                     order_id: lot.buy_order_id.clone(),
@@ -692,7 +1793,7 @@ impl Z1RuntimeEngine {
                     side: "BUY".into(),
                     qty,
                     price: fill_px,
-                    quote_qty: qty * fill_px,
+                    quote_qty,
                     commission: fee,
                     realized_pnl: 0.0,
                     is_maker: true,
@@ -710,8 +1811,8 @@ impl Z1RuntimeEngine {
                         "INFO",
                         "PAPER_BUY_FILLED",
                         &format!(
-                            "Paper Lot #{} BUY filled {:.4} ETH @ {:.2} (fee={:.4})",
-                            lot.lot_id, qty, fill_px, fee
+                            "Paper Lot #{} BUY filled {:.4} {} @ {:.3} (fee={:.6})",
+                            lot.lot_id, qty, qty_unit, fill_px, fee
                         ),
                     );
                     let _ = self.ledger.append_audit_event(
@@ -731,6 +1832,18 @@ impl Z1RuntimeEngine {
         }
 
         // 2. Attach simulated OPEN_TP for any HOLDING lots through RiskGate
+        //    (time-decay TPs: once per 8h bucket, release stale-high resting TPs for repricing first)
+        if self.decay_reprice_due(now_ms) {
+            for (lot_id, cid) in self.plan_decay_tp_reprices(now_ms) {
+                if self.ledger.clear_tp_order(lot_id).is_ok() {
+                    let _ = self.ledger.log_event(
+                        "INFO",
+                        "PAPER_TP_DECAY_REPRICE",
+                        &format!("Paper Lot #{lot_id} TP {cid} released for time-decay reprice"),
+                    );
+                }
+            }
+        }
         for (lot_id, approved_tp) in self.plan_holding_tp_orders(now_ms) {
             let ord = approved_tp.order();
             let tp_px_f = ord.price.to_f64().unwrap_or(0.0);
@@ -763,7 +1876,24 @@ impl Z1RuntimeEngine {
                     continue;
                 }
                 let exit_px = lot.tp_price;
-                let fee = (rem * exit_px * maker_fee_rate * 10_000.0).round() / 10_000.0;
+                let (quote_qty, fee, trade_realized) = if let Some(cs) = coinm_cs {
+                    let qv = rem * cs;
+                    let fee_coin = if exit_px > 0.0 {
+                        ((qv / exit_px) * maker_fee_rate * 1_000_000.0).round() / 1_000_000.0
+                    } else {
+                        0.0
+                    };
+                    let pnl_coin = if lot.avg_entry_price > 0.0 && exit_px > 0.0 {
+                        qv * (1.0 / lot.avg_entry_price - 1.0 / exit_px)
+                    } else {
+                        0.0
+                    };
+                    (qv, fee_coin, pnl_coin)
+                } else {
+                    let qv = rem * exit_px;
+                    let fee_usd = (qv * maker_fee_rate * 10_000.0).round() / 10_000.0;
+                    (qv, fee_usd, (exit_px - lot.avg_entry_price) * rem)
+                };
                 let trade = SeenTradeInput {
                     trade_id: format!("PAPER-TP-{}", lot.lot_id),
                     order_id: lot.sell_order_id.clone(),
@@ -772,9 +1902,9 @@ impl Z1RuntimeEngine {
                     side: "SELL".into(),
                     qty: rem,
                     price: exit_px,
-                    quote_qty: rem * exit_px,
+                    quote_qty,
                     commission: fee,
-                    realized_pnl: (exit_px - lot.avg_entry_price) * rem,
+                    realized_pnl: trade_realized,
                     is_maker: true,
                     trade_time_ms: now_ms,
                 };
@@ -789,8 +1919,8 @@ impl Z1RuntimeEngine {
                             "INFO",
                             "PAPER_TP_FILLED",
                             &format!(
-                                "Paper Lot #{} TP CLOSED {:.4} ETH @ {:.2} -> Net CF {:+.4} USDC",
-                                lot.lot_id, rem, exit_px, realized
+                                "Paper Lot #{} TP CLOSED {:.4} {} @ {:.3} -> Net CF {:+.4} USD",
+                                lot.lot_id, rem, qty_unit, exit_px, realized
                             ),
                         );
                         let _ = self.ledger.append_audit_event(
@@ -887,8 +2017,8 @@ impl Z1RuntimeEngine {
                     "INFO",
                     "PAPER_BUY_PLACED",
                     &format!(
-                        "Paper BUY placed {} ({qty_f:.4} ETH @ {px_f:.2})",
-                        ord.client_order_id
+                        "Paper BUY placed {} ({qty_f:.4} {} @ {px_f:.3})",
+                        ord.client_order_id, qty_unit
                     ),
                 );
                 let _ = self.ledger.append_audit_event(
@@ -912,11 +2042,28 @@ impl Z1RuntimeEngine {
         mid: Decimal,
         now_ms: i64,
     ) -> LiveBuyAction {
-        let open_buys = self
-            .ledger
-            .list_lots(Some(&[LotStatus::OpenBuy]))
-            .unwrap_or_default();
-
+        if !self.configured {
+            return LiveBuyAction::NoOp("UNCONFIGURED".into());
+        }
+        let active = match self.ledger.list_lots(Some(&[
+            LotStatus::OpenBuy,
+            LotStatus::Holding,
+            LotStatus::OpenTp,
+        ])) {
+            Ok(lots) => lots,
+            Err(_) => {
+                self.portfolio_book.invalidate();
+                return LiveBuyAction::NoOp("LEDGER_ERROR".into());
+            }
+        };
+        let mark = mid.to_f64().unwrap_or(0.0);
+        self.publish_portfolio_exposure(&active, mark, now_ms);
+        let (open_buys, held_lots): (Vec<_>, Vec<_>) =
+            active.into_iter().partition(|lot| lot.status == "OPEN_BUY");
+        if open_buys.iter().any(|lot| lot.filled_buy_qty > 0.0) {
+            self.telemetry.entry_gate_reason = "PARTIAL_BUY_PENDING".into();
+            return LiveBuyAction::NoOp("PARTIAL_BUY_PENDING".into());
+        }
         if !self.telemetry.running {
             self.telemetry.entry_gate_reason = "STOPPED".into();
             return LiveBuyAction::NoOp("STOPPED".into());
@@ -949,28 +2096,29 @@ impl Z1RuntimeEngine {
             }
         };
 
-        let qty = match compute_safe_order_qty(
-            bt.bid,
-            &self.filters,
-            self.config.base_order_qty,
-            self.config.min_notional_usdc,
-            self.config.auto_min_notional,
-        ) {
-            Ok(q) => q,
-            Err(e) => return LiveBuyAction::NoOp(e.to_string()),
-        };
-        self.telemetry.next_order_qty = qty.to_f64().unwrap_or(0.0);
-
-        let held_lots = self
-            .ledger
-            .list_lots(Some(&[LotStatus::Holding, LotStatus::OpenTp]))
-            .unwrap_or_default();
+        // Recheck existing BUYs even when their quoted prices would stay unchanged.
+        if self.config.mode.sends_live_orders() {
+            if let Some(reason) = self.entry_block(now_ms, None, 0.0) {
+                self.telemetry.entry_gate_reason = reason.clone();
+                if let Some(lot) = open_buys.first() {
+                    return LiveBuyAction::CancelOrder {
+                        lot_id: lot.lot_id,
+                        client_order_id: lot.client_buy_id.clone(),
+                        reason,
+                    };
+                }
+                return LiveBuyAction::NoOp(reason);
+            }
+        }
         let held_entries: Vec<Decimal> = held_lots
             .iter()
-            .filter_map(|l| Decimal::from_str(&format!("{:.2}", l.avg_entry_price)).ok())
+            .filter_map(|l| Decimal::from_str(&format!("{:.4}", l.avg_entry_price)).ok())
             .filter(|p| *p > Decimal::ZERO)
             .collect();
 
+        // Inventory-aware spacing (e.g. B-529 inv_convex) must see the live inventory ratio.
+        let inv_now = self.current_inventory_ratio();
+        self.telemetry.spacing_pct = self.spacing.current_spacing_pct(inv_now);
         let sp_dec = Decimal::from_str(&format!("{:.4}", self.telemetry.spacing_pct))
             .unwrap_or(Decimal::new(35, 2));
         let target_px =
@@ -988,6 +2136,32 @@ impl Z1RuntimeEngine {
                     return LiveBuyAction::NoOp("NO_VALID_BUY_PRICE".into());
                 }
             };
+
+        let base = self.entry_base_qty(target_px, summary.bot_open_qty);
+        let (notional, auto) = if self.size.is_some() {
+            (self.size_floor_min_notional(), true)
+        } else {
+            (self.config.min_notional_usdc, self.config.auto_min_notional)
+        };
+        let sizing_px = if self.size.is_some() {
+            target_px
+        } else {
+            bt.bid
+        };
+        let qty = match compute_safe_order_qty(sizing_px, &self.filters, base, notional, auto) {
+            Ok(q) if self.size.is_some() => q.max(base),
+            Ok(q) => q,
+            Err(e) => return LiveBuyAction::NoOp(e.to_string()),
+        };
+        if let Some(model) = self.active_model() {
+            if model
+                .progressive_order_range()
+                .is_some_and(|range| !range.contains(&qty))
+            {
+                return LiveBuyAction::NoOp(format!("{}_SIZE_OUTSIDE_RANGE", model.tag()));
+            }
+        }
+        self.telemetry.next_order_qty = qty.to_f64().unwrap_or(0.0);
 
         let reprice_threshold = self.filters.tick_size * Decimal::from(2);
         let mut cancel_existing: Option<(i64, String, Decimal)> = None;
@@ -1008,6 +2182,29 @@ impl Z1RuntimeEngine {
             cancel_existing = Some((existing.lot_id, existing.client_buy_id.clone(), ex_qty));
         }
 
+        if self.config.mode.sends_live_orders() {
+            let new_usd = self.notional_usd(
+                qty.to_f64().unwrap_or(f64::INFINITY),
+                mark.max(target_px.to_f64().unwrap_or(f64::INFINITY)),
+            );
+            let block = self.entry_block(
+                now_ms,
+                cancel_existing.as_ref().map(|(_, cid, _)| cid.as_str()),
+                new_usd,
+            );
+            if let Some(reason) = block {
+                self.telemetry.entry_gate_reason = reason.clone();
+                if let Some((lot_id, client_order_id, _)) = cancel_existing {
+                    return LiveBuyAction::CancelOrder {
+                        lot_id,
+                        client_order_id,
+                        reason,
+                    };
+                }
+                return LiveBuyAction::NoOp(reason);
+            }
+        }
+
         let (lower_collar, upper_collar) = self
             .filters
             .percent_price_bounds(mid)
@@ -1021,7 +2218,8 @@ impl Z1RuntimeEngine {
             }
         };
 
-        // When replacing an existing OPEN_BUY, subtract its pending qty from committed capacity.
+        // When replacing an existing OPEN_BUY, subtract its pending qty and worst-case loss from committed capacity.
+        let replaced_lot_id = cancel_existing.as_ref().map(|(id, _, _)| *id);
         let replaced_qty = cancel_existing
             .as_ref()
             .map(|(_, _, q)| *q)
@@ -1030,6 +2228,27 @@ impl Z1RuntimeEngine {
             .unwrap_or(Decimal::ZERO)
             - replaced_qty)
             .max(Decimal::ZERO);
+        let mut active_for_loss = held_lots;
+        active_for_loss.extend(open_buys);
+        let mut current_loss_usd =
+            self.compute_portfolio_worst_case_loss_usd(&active_for_loss, replaced_lot_id);
+        // The dispatcher serializes all ETH entries. Independent bot caps must not
+        // multiply the symbol loss budget or the account's canary size.
+        if self.config.is_eth_bot() {
+            let (other_qty, other_loss) =
+                match self.portfolio_book.other_eth_risk(&self.exposure_key) {
+                    Ok(totals) => totals,
+                    Err(_) => return LiveBuyAction::NoOp("ETH_LEDGER_UNAVAILABLE".into()),
+                };
+            current_loss_usd += other_loss;
+            if self.config.mode == ExecutionMode::Canary {
+                let own = Decimal::from_str(&format!("{:.6}", summary.bot_open_qty))
+                    .unwrap_or(self.config.canary_max_open_qty);
+                if other_qty + own + pending_dec + qty > self.config.canary_max_open_qty {
+                    return LiveBuyAction::NoOp("ETH_CANARY_LIMIT".into());
+                }
+            }
+        }
 
         let portfolio = PortfolioState {
             bot_open_qty: Decimal::from_str(&format!("{:.6}", summary.bot_open_qty))
@@ -1043,7 +2262,7 @@ impl Z1RuntimeEngine {
             ))
             .unwrap_or(Decimal::ZERO),
             uni_mmr: self.portfolio_uni_mmr,
-            current_worst_case_loss_usd: Decimal::ZERO,
+            current_worst_case_loss_usd: current_loss_usd,
             long_put_coverage_qty: self.long_put_coverage_qty,
             long_put_markup_strike: self.long_put_markup_strike,
             kill_switch: self.telemetry.kill_switch,
@@ -1051,7 +2270,7 @@ impl Z1RuntimeEngine {
 
         let market = MarketHealth {
             now_ms,
-            last_tick_ms: bt.event_time_ms.max(now_ms),
+            last_tick_ms: bt.event_time_ms.min(now_ms),
             bid: bt.bid,
             ask: bt.ask,
             mark_price: mid,
@@ -1071,11 +2290,11 @@ impl Z1RuntimeEngine {
                 return LiveBuyAction::NoOp("CID_GEN_ERROR".into());
             }
         };
-        let worst_case_inc = (target_px - self.config.zone_low).max(Decimal::ZERO) * qty;
+        let worst_case_inc = self.compute_lot_worst_case_loss_usd(target_px, qty);
         let candidate = CandidateOrder {
             client_order_id: cid,
             symbol: self.config.symbol.clone(),
-            instrument: OrderInstrument::FuturesLinear,
+            instrument: self.order_instrument(),
             side: OrderSide::Buy,
             price: target_px,
             qty,
@@ -1122,14 +2341,25 @@ impl Z1RuntimeEngine {
         if holding.is_empty() {
             return Vec::new();
         }
-        let Ok(gate) = RiskGate::new(self.build_risk_policy()) else {
-            return Vec::new();
+        let gate = match RiskGate::new(self.build_risk_policy()) {
+            Ok(g) => g,
+            Err(e) => {
+                self.telemetry.risk_rejections_count =
+                    self.telemetry.risk_rejections_count.saturating_add(1);
+                let msg = format!("TP planning aborted — invalid RiskPolicy: {e}");
+                self.telemetry.last_error = msg.clone();
+                let _ = self.ledger.log_event("WARN", "TP_POLICY_ERR", &msg);
+                return Vec::new();
+            }
         };
         let mut planned = Vec::new();
         let bid_fallback =
-            Decimal::from_str(&format!("{:.2}", self.telemetry.best_bid)).unwrap_or(Decimal::ZERO);
+            Decimal::from_str(&format!("{:.4}", self.telemetry.best_bid)).unwrap_or(Decimal::ZERO);
 
         for lot in holding {
+            if !lot.client_sell_id.is_empty() {
+                continue;
+            }
             let rem_f = (lot.filled_buy_qty - lot.filled_sell_qty).max(0.0);
             if rem_f <= 1e-9 || lot.avg_entry_price <= 0.0 {
                 continue;
@@ -1140,6 +2370,22 @@ impl Z1RuntimeEngine {
             let Ok(rem_qty) = Decimal::from_str(&format!("{:.6}", rem_f)) else {
                 continue;
             };
+            // Never round a residual position up or silently lose a smaller remainder.
+            if rem_qty <= Decimal::ZERO
+                || rem_qty < self.filters.min_qty
+                || self.filters.step_size <= Decimal::ZERO
+                || rem_qty % self.filters.step_size != Decimal::ZERO
+                || !rem_qty.to_f64().is_some_and(|q| (q - rem_f).abs() < 1e-9)
+            {
+                self.tp_submit_errors.insert(
+                    lot.lot_id,
+                    format!(
+                        "TP_QTY_REVIEW: lot #{} remaining {rem_f} is off step or below minimum",
+                        lot.lot_id
+                    ),
+                );
+                continue;
+            }
             let Ok(filled_buy) = Decimal::from_str(&format!("{:.6}", lot.filled_buy_qty)) else {
                 continue;
             };
@@ -1150,22 +2396,30 @@ impl Z1RuntimeEngine {
             } else {
                 avg_entry
             };
-            let Ok(tp_px) = compute_tp_price(
+            let (lot_mode, lot_policy, lot_tp_pct) = self.tp_for_lot(&lot, now_ms);
+            let tp_px = match compute_tp_price(
                 &self.filters,
-                self.config.tp_mode,
-                &self.tp_policy,
+                lot_mode,
+                &lot_policy,
                 avg_entry,
                 rem_qty,
                 filled_buy,
                 buy_fee,
-                self.telemetry.effective_tp_pct,
+                lot_tp_pct,
                 self.config.tp_net_pct,
                 self.config.tp_fee_buffer_pct,
                 bid,
-            ) else {
-                continue;
+            ) {
+                Ok(px) => px,
+                Err(e) => {
+                    let msg = format!("TP price computation failed for lot #{}: {e}", lot.lot_id);
+                    self.telemetry.last_error = msg.clone();
+                    let _ = self.ledger.log_event("WARN", "TP_PRICE_ERR", &msg);
+                    continue;
+                }
             };
             let cid = self.format_tp_client_id(lot.lot_id, tp_px);
+            let cid_log = cid.clone();
             let portfolio = PortfolioState {
                 bot_open_qty: rem_qty,
                 bot_pending_buy_qty: Decimal::ZERO,
@@ -1192,7 +2446,7 @@ impl Z1RuntimeEngine {
             let candidate = CandidateOrder {
                 client_order_id: cid,
                 symbol: self.config.symbol.clone(),
-                instrument: OrderInstrument::FuturesLinear,
+                instrument: self.order_instrument(),
                 side: OrderSide::Sell,
                 price: tp_px,
                 qty: rem_qty,
@@ -1200,8 +2454,27 @@ impl Z1RuntimeEngine {
                 reduce_only: true,
                 incremental_worst_case_loss_usd: Decimal::ZERO,
             };
-            if let Ok(approved) = gate.evaluate_order(candidate, &portfolio, &market) {
-                planned.push((lot.lot_id, approved));
+            match gate.evaluate_order(candidate, &portfolio, &market) {
+                Ok(approved) => planned.push((lot.lot_id, approved)),
+                Err(rej) => {
+                    self.telemetry.risk_rejections_count =
+                        self.telemetry.risk_rejections_count.saturating_add(1);
+                    let msg = format!("TP for lot #{} rejected by RiskGate: {rej}", lot.lot_id);
+                    self.telemetry.last_error = msg.clone();
+                    let _ = self.ledger.append_audit_event(
+                        self.config.mode.as_str(),
+                        "TP_RISK_REJECTED",
+                        &cid_log,
+                        &self.config.symbol,
+                        "REJECTED",
+                        &format!("{rej:?}"),
+                        &format!(
+                            r#"{{"lot_id":{},"price":"{tp_px}","qty":"{rem_qty}"}}"#,
+                            lot.lot_id
+                        ),
+                    );
+                    let _ = self.ledger.log_event("WARN", "TP_RISK_REJECTED", &msg);
+                }
             }
         }
         planned
@@ -1214,7 +2487,11 @@ impl Z1RuntimeEngine {
         upd: &OrderTradeUpdate,
         now_ms: i64,
     ) -> Option<EngineDecision> {
-        if !upd.client_order_id.starts_with(&self.config.client_prefix) {
+        if !self.configured || !upd.symbol.eq_ignore_ascii_case(&self.config.symbol) {
+            return None;
+        }
+        if !exchange_binance::owns_client_order_id(&self.config.client_prefix, &upd.client_order_id)
+        {
             return None;
         }
 
@@ -1231,9 +2508,11 @@ impl Z1RuntimeEngine {
             } else if upd.side.eq_ignore_ascii_case("SELL") {
                 if let Ok(Some(lot)) = self.ledger.find_lot_by_client_sell_id(&upd.client_order_id)
                 {
-                    if lot.status == "OPEN_TP" {
-                        let _ = self.ledger.clear_tp_order(lot.lot_id);
-                    }
+                    let _ = self.ledger.clear_tp_if_current(
+                        lot.lot_id,
+                        &upd.client_order_id,
+                        &upd.order_id,
+                    );
                 }
             }
             return Some(EngineDecision::NoAction(format!(
@@ -1242,25 +2521,69 @@ impl Z1RuntimeEngine {
             )));
         }
 
-        if upd.order_status != "FILLED" || upd.cumulative_filled_qty <= Decimal::ZERO {
+        // Accept terminal fill states: FILLED, or CANCELED/EXPIRED carrying a non-zero partial fill.
+        let terminal_with_fill =
+            matches!(upd.order_status.as_str(), "FILLED" | "CANCELED" | "EXPIRED")
+                && upd.cumulative_filled_qty > Decimal::ZERO;
+        if !terminal_with_fill {
             return None;
         }
-
-        let matched_lot_id = if upd.side.eq_ignore_ascii_case("BUY") {
-            self.ledger
-                .find_lot_by_client_buy_id(&upd.client_order_id)
-                .ok()
-                .flatten()
-                .map(|l| l.lot_id)
-                .unwrap_or(0)
+        let eff_avg_price = if upd.avg_price > Decimal::ZERO {
+            upd.avg_price
         } else {
-            self.ledger
-                .find_lot_by_client_sell_id(&upd.client_order_id)
-                .ok()
-                .flatten()
-                .map(|l| l.lot_id)
-                .unwrap_or(0)
+            upd.last_filled_price
         };
+
+        let mut matched_lot = if upd.side.eq_ignore_ascii_case("BUY") {
+            self.ledger.find_lot_by_client_buy_id(&upd.client_order_id)
+        } else {
+            self.ledger.find_lot_by_client_sell_id(&upd.client_order_id)
+        }
+        .ok()
+        .flatten();
+        if upd.side.eq_ignore_ascii_case("BUY") && matched_lot.is_none() {
+            // Link the execution to its real lot before recording the trade. In particular,
+            // a replayed fill must decay from its exchange time, not the time of adoption.
+            let created = self.ledger.create_open_buy(
+                &upd.client_order_id,
+                &upd.order_id,
+                eff_avg_price.to_f64().unwrap_or(0.0),
+                upd.cumulative_filled_qty.to_f64().unwrap_or(0.0),
+                self.entry_model_spec(&upd.client_order_id, &self.config.signal_spec),
+            );
+            let id = match created {
+                Ok(id) => id,
+                Err(err) => {
+                    self.telemetry.last_error = format!("Could not adopt BUY: {err}");
+                    return None;
+                }
+            };
+            matched_lot = Some(self.ledger.get_lot(id).ok().flatten()?);
+        }
+        if upd.side.eq_ignore_ascii_case("SELL") {
+            // The same lot and price can be re-posted. Never apply a delayed fill from
+            // an earlier exchange order to its replacement, even if its CID was reused.
+            if matched_lot.as_ref().is_none_or(|lot| {
+                !lot.sell_order_id.is_empty() && lot.sell_order_id != upd.order_id
+            }) {
+                return Some(EngineDecision::NoAction("STALE_TP_UPDATE".into()));
+            }
+            if matches!(upd.order_status.as_str(), "CANCELED" | "EXPIRED") {
+                // Cancellation events carry cumulative quantity but may have no trade ID
+                // or commission. Keep the order linked until REST reconciles its fills.
+                if let Some(lot) = &matched_lot {
+                    if lot.sell_order_id.is_empty() && !upd.order_id.is_empty() {
+                        let _ = self.ledger.confirm_tp_submission(
+                            lot.lot_id,
+                            &upd.client_order_id,
+                            &upd.order_id,
+                        );
+                    }
+                }
+                return Some(EngineDecision::NoAction("TP_CANCEL_AWAITING_FILLS".into()));
+            }
+        }
+        let matched_lot_id = matched_lot.as_ref().map_or(0, |lot| lot.lot_id);
 
         let trade = SeenTradeInput {
             trade_id: if upd.trade_id.is_empty() {
@@ -1273,8 +2596,10 @@ impl Z1RuntimeEngine {
             lot_id: matched_lot_id,
             side: upd.side.clone(),
             qty: upd.cumulative_filled_qty.to_f64().unwrap_or(0.0),
-            price: upd.avg_price.to_f64().unwrap_or(0.0),
-            quote_qty: (upd.avg_price * upd.cumulative_filled_qty)
+            price: eff_avg_price.to_f64().unwrap_or(0.0),
+            quote_qty: self
+                .filters
+                .quote_notional(upd.cumulative_filled_qty, eff_avg_price)
                 .to_f64()
                 .unwrap_or(0.0),
             commission: upd.commission.to_f64().unwrap_or(0.0),
@@ -1291,41 +2616,49 @@ impl Z1RuntimeEngine {
             }
             Ok(true) => {}
         }
+        if let Some(lot) = &matched_lot {
+            if lot.status == "CLOSED"
+                || (upd.side.eq_ignore_ascii_case("BUY")
+                    && matches!(lot.status.as_str(), "HOLDING" | "OPEN_TP")
+                    && lot.filled_buy_qty >= upd.cumulative_filled_qty.to_f64().unwrap_or(0.0))
+            {
+                return Some(EngineDecision::NoAction("FILL_ALREADY_ACCOUNTED".into()));
+            }
+            if upd.side.eq_ignore_ascii_case("SELL")
+                && lot.sell_order_id.is_empty()
+                && !upd.order_id.is_empty()
+            {
+                if let Err(e) = self.ledger.confirm_tp_submission(
+                    lot.lot_id,
+                    &upd.client_order_id,
+                    &upd.order_id,
+                ) {
+                    self.telemetry.last_error =
+                        format!("Could not record TP order ID for lot #{}: {e}", lot.lot_id);
+                }
+            }
+        }
 
         if upd.side.eq_ignore_ascii_case("BUY") {
             let fill_qty_f = upd.cumulative_filled_qty.to_f64().unwrap_or(0.0);
-            let avg_px_f = upd.avg_price.to_f64().unwrap_or(0.0);
+            let avg_px_f = eff_avg_price.to_f64().unwrap_or(0.0);
             let fee_f = upd.commission.to_f64().unwrap_or(0.0);
-            let lot_id = if matched_lot_id > 0 {
-                let _ = self
-                    .ledger
-                    .mark_buy_filled(matched_lot_id, fill_qty_f, avg_px_f, fee_f);
-                matched_lot_id
-            } else {
-                // Adopt & immediately transition to HOLDING if fill arrived ahead of REST receipt
-                match self.ledger.create_open_buy(
-                    &upd.client_order_id,
-                    &upd.order_id,
-                    avg_px_f,
-                    fill_qty_f,
-                    &self.config.signal_spec,
-                ) {
-                    Ok(new_id) => {
-                        let _ = self
-                            .ledger
-                            .mark_buy_filled(new_id, fill_qty_f, avg_px_f, fee_f);
-                        new_id
-                    }
-                    Err(_) => 0,
-                }
-            };
+            let lot_id = matched_lot_id;
+            if let Err(err) = self
+                .ledger
+                .mark_buy_filled(lot_id, fill_qty_f, avg_px_f, fee_f)
+            {
+                self.telemetry.last_error = format!("Could not record BUY lot #{lot_id}: {err}");
+                return None;
+            }
             self.refresh_dynamic_tp();
+            let qty_unit = self.config.qty_unit();
             let _ = self.ledger.log_event(
                 "INFO",
                 "BUY_FILLED_WS",
                 &format!(
-                    "Lot #{lot_id} BUY filled via WS {:.4} ETH @ {:.2} (fee={:.4})",
-                    fill_qty_f, avg_px_f, fee_f
+                    "Lot #{lot_id} BUY filled via WS {:.4} {} @ {:.3} (fee={:.6})",
+                    fill_qty_f, qty_unit, avg_px_f, fee_f
                 ),
             );
             let _ = self.ledger.record_equity_snapshot(
@@ -1341,32 +2674,28 @@ impl Z1RuntimeEngine {
                 true,
             );
 
-            let bid = Decimal::from_str(&format!("{:.2}", self.telemetry.best_bid))
+            let bid = Decimal::from_str(&format!("{:.4}", self.telemetry.best_bid))
                 .ok()
                 .filter(|b| *b > Decimal::ZERO)
-                .unwrap_or(upd.avg_price);
+                .unwrap_or(eff_avg_price);
+            let lot = self.ledger.get_lot(lot_id).ok().flatten()?;
+            let (lot_mode, lot_policy, lot_tp_pct) = self.tp_for_lot(&lot, now_ms);
             let tp_px = compute_tp_price(
                 &self.filters,
-                self.config.tp_mode,
-                &self.tp_policy,
-                upd.avg_price,
+                lot_mode,
+                &lot_policy,
+                eff_avg_price,
                 upd.cumulative_filled_qty,
                 upd.cumulative_filled_qty,
                 upd.commission,
-                self.telemetry.effective_tp_pct,
+                lot_tp_pct,
                 self.config.tp_net_pct,
                 self.config.tp_fee_buffer_pct,
                 bid,
             )
             .ok()?;
 
-            let cid = if lot_id > 0 {
-                self.format_tp_client_id(lot_id, tp_px)
-            } else {
-                self.ledger
-                    .next_client_id("TP", &self.config.signal_spec, Some(tp_px))
-                    .ok()?
-            };
+            let cid = self.format_tp_client_id(lot_id, tp_px);
             let gate = RiskGate::new(self.build_risk_policy()).ok()?;
             let portfolio = PortfolioState {
                 bot_open_qty: upd.cumulative_filled_qty,
@@ -1394,7 +2723,7 @@ impl Z1RuntimeEngine {
             let tp_candidate = CandidateOrder {
                 client_order_id: cid,
                 symbol: self.config.symbol.clone(),
-                instrument: OrderInstrument::FuturesLinear,
+                instrument: self.order_instrument(),
                 side: OrderSide::Sell,
                 price: tp_px,
                 qty: upd.cumulative_filled_qty,
@@ -1416,19 +2745,20 @@ impl Z1RuntimeEngine {
 
         if upd.side.eq_ignore_ascii_case("SELL") && matched_lot_id > 0 {
             let sell_qty_f = upd.cumulative_filled_qty.to_f64().unwrap_or(0.0);
-            let exit_px_f = upd.avg_price.to_f64().unwrap_or(0.0);
+            let exit_px_f = eff_avg_price.to_f64().unwrap_or(0.0);
             let fee_f = upd.commission.to_f64().unwrap_or(0.0);
             if let Ok(realized) =
                 self.ledger
                     .mark_tp_filled(matched_lot_id, sell_qty_f, exit_px_f, fee_f)
             {
                 self.refresh_dynamic_tp();
+                let qty_unit = self.config.qty_unit();
                 let _ = self.ledger.log_event(
                     "INFO",
                     "TP_FILLED_WS",
                     &format!(
-                        "Lot #{matched_lot_id} TP CLOSED via WS {:.4} ETH @ {:.2} -> Net CF {:+.4} USDC",
-                        sell_qty_f, exit_px_f, realized
+                        "Lot #{matched_lot_id} TP CLOSED via WS {:.4} {} @ {:.3} -> Net CF {:+.4} USD",
+                        sell_qty_f, qty_unit, exit_px_f, realized
                     ),
                 );
                 let _ = self.ledger.record_equity_snapshot(

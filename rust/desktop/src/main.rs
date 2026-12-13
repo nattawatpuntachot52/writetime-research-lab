@@ -7,7 +7,9 @@ use clap::Parser;
 use exchange_binance::AccountType;
 use tauri::{window::Color, RunEvent, Url, WebviewUrl, WebviewWindowBuilder};
 use tracing::{error, info};
-use z1_runtime::{start_runtime_server, ExecutionMode, RunningServer, RuntimeLaunchConfig};
+use z1_runtime::{
+    sol_b428_launch_preset, start_runtime_server, ExecutionMode, RunningServer, RuntimeLaunchConfig,
+};
 
 #[derive(Parser, Debug)]
 #[command(
@@ -54,6 +56,18 @@ struct Cli {
     /// Periodic read-only mirror sync interval in seconds (Shadow mode only; 0 disables periodic sync)
     #[arg(long, default_value_t = 10)]
     mirror_sync_sec: u64,
+
+    /// Register secondary SOLUSD_PERP COIN-M B-428 engine on the same PAPI account (default: true; boots paused)
+    #[arg(long, default_value_t = true, num_args = 0..=1, default_missing_value = "true")]
+    with_sol_b428: bool,
+
+    /// Disable secondary engines and run primary engine only
+    #[arg(long, default_value_t = false)]
+    single_engine: bool,
+
+    /// Isolated SQLite data directory for SOLUSD_PERP COIN-M B-428 engine
+    #[arg(long)]
+    sol_data_dir: Option<PathBuf>,
 }
 
 fn default_data_dir_for_mode(mode: ExecutionMode) -> PathBuf {
@@ -62,6 +76,15 @@ fn default_data_dir_for_mode(mode: ExecutionMode) -> PathBuf {
         ExecutionMode::Paper => PathBuf::from("data/live_z1_rust_paper"),
         ExecutionMode::Canary => PathBuf::from("data/live_z1_rust_canary"),
         ExecutionMode::Live => PathBuf::from("data/live_z1"),
+    }
+}
+
+fn default_sol_data_dir_for_mode(mode: ExecutionMode) -> PathBuf {
+    match mode {
+        ExecutionMode::Shadow => PathBuf::from("data/live_z1_sol_shadow"),
+        ExecutionMode::Paper => PathBuf::from("data/live_z1_sol_paper"),
+        ExecutionMode::Canary => PathBuf::from("data/live_z1_sol_canary"),
+        ExecutionMode::Live => PathBuf::from("data/live_z1_sol"),
     }
 }
 
@@ -80,6 +103,22 @@ fn main() {
     let data_dir = cli
         .data_dir
         .unwrap_or_else(|| default_data_dir_for_mode(mode));
+    let sol_data_dir = cli
+        .sol_data_dir
+        .unwrap_or_else(|| default_sol_data_dir_for_mode(mode));
+    let enable_sol = cli.with_sol_b428
+        && !cli.single_engine
+        && !cli.symbol.eq_ignore_ascii_case("SOLUSD_PERP");
+    let extra_engines = if enable_sol {
+        vec![sol_b428_launch_preset(
+            mode,
+            account_type,
+            sol_data_dir,
+            cli.offline,
+        )]
+    } else {
+        Vec::new()
+    };
 
     let launch = RuntimeLaunchConfig {
         mode,
@@ -92,6 +131,8 @@ fn main() {
         offline: cli.offline,
         seed_from_db: cli.seed_from_db,
         live_mirror_sync_sec: cli.mirror_sync_sec,
+        extra_engines,
+        primary_config: None,
     };
 
     let rt = tokio::runtime::Builder::new_multi_thread()
@@ -110,7 +151,7 @@ fn main() {
     let ui_url_str = format!("http://{}/", running.addr);
     let ui_url = Url::parse(&ui_url_str).expect("valid localhost URL");
     let window_title = format!(
-        "PLAN Z1 · ORBITAL COMMAND [{} · {}]",
+        "Plan Z1 · Quant Trading Desk [{} · {}]",
         mode.as_str(),
         account_type.as_str()
     );
@@ -124,8 +165,8 @@ fn main() {
             WebviewWindowBuilder::new(app, "main", WebviewUrl::External(ui_url))
                 .title(window_title)
                 .inner_size(1500.0, 940.0)
-                .min_inner_size(1040.0, 680.0)
-                .background_color(Color(4, 7, 14, 255))
+                .min_inner_size(960.0, 680.0)
+                .background_color(Color(11, 14, 20, 255))
                 .center()
                 .build()?;
             Ok(())

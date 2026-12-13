@@ -135,6 +135,161 @@ impl SignalProvider for SpringHookeSignal {
     }
 }
 
+/// Wilder RSI trend-regime gate (`rsi_trend_<period>_<buy_below>_<sell_above>`).
+///
+/// Exact 1:1 streaming parity with Python `lgb154.py::RsiRegimeSignal(..., mode="trend")`:
+/// - Bar 0 initializes `prev_close` and returns `Neutral (0)`.
+/// - Bars `1..period` accumulate gains/losses and return `Neutral (0)`.
+/// - Bar `period` seeds SMA `avg_gain = gain_sum / period`, `avg_loss = loss_sum / period`.
+/// - Subsequent bars update via Wilder RMA `(prev * (period - 1) + val) / period`.
+/// - `rsi > sell_above` -> `Armed (+1)`, `rsi < buy_below` -> `Paused (-1)`, else `Neutral (0)`.
+#[derive(Debug, Clone)]
+pub struct RsiTrendSignal {
+    period: usize,
+    buy_below: f64,
+    sell_above: f64,
+    name: String,
+    prev_close: Option<f64>,
+    count: usize,
+    gain_sum: f64,
+    loss_sum: f64,
+    avg_gain: Option<f64>,
+    avg_loss: Option<f64>,
+    last_rsi: Option<f64>,
+}
+
+impl RsiTrendSignal {
+    pub fn new(
+        period: usize,
+        buy_below: f64,
+        sell_above: f64,
+        name: Option<String>,
+    ) -> CoreResult<Self> {
+        if period < 2 {
+            return Err(CoreError::InvalidParameter(
+                "RsiTrendSignal period must be >= 2".into(),
+            ));
+        }
+        if !(buy_below.is_finite()
+            && sell_above.is_finite()
+            && buy_below > 0.0
+            && buy_below <= sell_above
+            && sell_above < 100.0)
+        {
+            return Err(CoreError::InvalidParameter(format!(
+                "RsiTrendSignal requires 0 < buy_below <= sell_above < 100, got [{buy_below}, {sell_above}]"
+            )));
+        }
+        let label = name.unwrap_or_else(|| format!("rsi_trend_{period}_{buy_below}_{sell_above}"));
+        Ok(Self {
+            period,
+            buy_below,
+            sell_above,
+            name: label,
+            prev_close: None,
+            count: 0,
+            gain_sum: 0.0,
+            loss_sum: 0.0,
+            avg_gain: None,
+            avg_loss: None,
+            last_rsi: None,
+        })
+    }
+
+    #[must_use]
+    pub const fn period(&self) -> usize {
+        self.period
+    }
+
+    #[must_use]
+    pub const fn buy_below(&self) -> f64 {
+        self.buy_below
+    }
+
+    #[must_use]
+    pub const fn sell_above(&self) -> f64 {
+        self.sell_above
+    }
+
+    #[must_use]
+    pub const fn rsi(&self) -> Option<f64> {
+        self.last_rsi
+    }
+}
+
+impl SignalProvider for RsiTrendSignal {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn reset(&mut self) {
+        self.prev_close = None;
+        self.count = 0;
+        self.gain_sum = 0.0;
+        self.loss_sum = 0.0;
+        self.avg_gain = None;
+        self.avg_loss = None;
+        self.last_rsi = None;
+    }
+
+    fn on_closed_bar(&mut self, bar: &Bar) -> SignalValue {
+        let c = bar.close;
+        let Some(prev) = self.prev_close else {
+            self.prev_close = Some(c);
+            return SignalValue::Neutral;
+        };
+        let delta = c - prev;
+        self.prev_close = Some(c);
+        let gain = if delta > 0.0 { delta } else { 0.0 };
+        let loss = if delta < 0.0 { -delta } else { 0.0 };
+        self.count += 1;
+
+        let period_f = self.period as f64;
+        if self.count < self.period {
+            self.gain_sum += gain;
+            self.loss_sum += loss;
+            return SignalValue::Neutral;
+        }
+        let (avg_gain, avg_loss) = if self.count == self.period {
+            self.gain_sum += gain;
+            self.loss_sum += loss;
+            let ag = self.gain_sum / period_f;
+            let al = self.loss_sum / period_f;
+            self.avg_gain = Some(ag);
+            self.avg_loss = Some(al);
+            (ag, al)
+        } else {
+            let prev_ag = self.avg_gain.unwrap_or(0.0);
+            let prev_al = self.avg_loss.unwrap_or(0.0);
+            let ag = (prev_ag * (self.period - 1) as f64 + gain) / period_f;
+            let al = (prev_al * (self.period - 1) as f64 + loss) / period_f;
+            self.avg_gain = Some(ag);
+            self.avg_loss = Some(al);
+            (ag, al)
+        };
+
+        let rsi = if avg_loss == 0.0 {
+            if avg_gain > 0.0 {
+                100.0
+            } else {
+                50.0
+            }
+        } else {
+            let rs = avg_gain / avg_loss;
+            100.0 - (100.0 / (1.0 + rs))
+        };
+        self.last_rsi = Some(rsi);
+
+        if rsi > self.sell_above {
+            SignalValue::Armed
+        } else if rsi < self.buy_below {
+            SignalValue::Paused
+        } else {
+            SignalValue::Neutral
+        }
+    }
+}
+
 /// Supported higher timeframes for causal 1m -> HTF Beta signal aggregation.
 fn timeframe_ms(label: &str) -> CoreResult<i64> {
     match label {
@@ -261,6 +416,84 @@ impl SignalProvider for TimeframeSignalAdapter {
     }
 }
 
+/// Fast/slow EMA crossover regime gate (`ema_<fast>_<slow>`, e.g. B-529 `ema_13_55`).
+///
+/// Exact streaming parity with Python `lgb154.py::EmaCrossSignal`: both EMAs seed on the first
+/// close; returns `Neutral (0)` until `slow_period` bars have been seen, then `Armed (+1)` when
+/// `EMA_fast > EMA_slow`, `Paused (-1)` when below, `Neutral (0)` when equal.
+#[derive(Debug, Clone)]
+pub struct EmaCrossSignal {
+    fast_period: usize,
+    slow_period: usize,
+    name: String,
+    alpha_fast: f64,
+    alpha_slow: f64,
+    count: usize,
+    ema_fast: Option<f64>,
+    ema_slow: Option<f64>,
+}
+
+impl EmaCrossSignal {
+    pub fn new(fast_period: usize, slow_period: usize, name: Option<String>) -> CoreResult<Self> {
+        if fast_period < 1 || slow_period <= fast_period {
+            return Err(CoreError::InvalidParameter(
+                "EmaCrossSignal requires 1 <= fast_period < slow_period".into(),
+            ));
+        }
+        Ok(Self {
+            fast_period,
+            slow_period,
+            name: name.unwrap_or_else(|| format!("ema_{fast_period}_{slow_period}")),
+            alpha_fast: 2.0 / (fast_period as f64 + 1.0),
+            alpha_slow: 2.0 / (slow_period as f64 + 1.0),
+            count: 0,
+            ema_fast: None,
+            ema_slow: None,
+        })
+    }
+
+    #[must_use]
+    pub const fn periods(&self) -> (usize, usize) {
+        (self.fast_period, self.slow_period)
+    }
+}
+
+impl SignalProvider for EmaCrossSignal {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn reset(&mut self) {
+        self.count = 0;
+        self.ema_fast = None;
+        self.ema_slow = None;
+    }
+
+    fn on_closed_bar(&mut self, bar: &Bar) -> SignalValue {
+        let c = bar.close;
+        let (fast, slow) = match (self.ema_fast, self.ema_slow) {
+            (Some(f), Some(s)) => (
+                self.alpha_fast * c + (1.0 - self.alpha_fast) * f,
+                self.alpha_slow * c + (1.0 - self.alpha_slow) * s,
+            ),
+            _ => (c, c),
+        };
+        self.ema_fast = Some(fast);
+        self.ema_slow = Some(slow);
+        self.count += 1;
+        if self.count < self.slow_period {
+            return SignalValue::Neutral;
+        }
+        if fast > slow {
+            SignalValue::Armed
+        } else if fast < slow {
+            SignalValue::Paused
+        } else {
+            SignalValue::Neutral
+        }
+    }
+}
+
 /// Build a `SignalProvider` from a compact Plan Z1 spec (e.g., `tf5m:spring_hooke_45_-0.5_0.6`).
 pub fn create_signal_provider(spec: &str) -> CoreResult<Box<dyn SignalProvider>> {
     let raw = spec.trim();
@@ -293,6 +526,30 @@ pub fn create_signal_provider(spec: &str) -> CoreResult<Box<dyn SignalProvider>>
         return Ok(Box::new(PureGridSignal::new("pure_grid")));
     }
 
+    if sig_part == "ema_cross" {
+        return Ok(Box::new(EmaCrossSignal::new(9, 21, None)?));
+    }
+    if let Some(rest) = sig_part.strip_prefix("ema_") {
+        let parts: Vec<&str> = rest.split('_').collect();
+        if parts.len() == 2
+            && parts
+                .iter()
+                .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+        {
+            let fast: usize = parts[0]
+                .parse()
+                .map_err(|_| CoreError::UnknownSpec(spec.to_string()))?;
+            let slow: usize = parts[1]
+                .parse()
+                .map_err(|_| CoreError::UnknownSpec(spec.to_string()))?;
+            return Ok(Box::new(EmaCrossSignal::new(
+                fast,
+                slow,
+                Some(sig_part.clone()),
+            )?));
+        }
+    }
+
     if let Some(rest) = sig_part.strip_prefix("spring_hooke_") {
         let parts: Vec<&str> = rest.split('_').collect();
         if parts.len() == 3 {
@@ -309,6 +566,36 @@ pub fn create_signal_provider(spec: &str) -> CoreResult<Box<dyn SignalProvider>>
                 period,
                 z_buy,
                 z_sell,
+                Some(sig_part),
+            )?));
+        }
+    }
+
+    if sig_part == "rsi_trend" {
+        return Ok(Box::new(RsiTrendSignal::new(
+            14,
+            50.0,
+            50.0,
+            Some("rsi_trend_14_50_50".into()),
+        )?));
+    }
+
+    if let Some(rest) = sig_part.strip_prefix("rsi_trend_") {
+        let parts: Vec<&str> = rest.split('_').collect();
+        if parts.len() == 3 {
+            let period: usize = parts[0]
+                .parse()
+                .map_err(|_| CoreError::UnknownSpec(spec.to_string()))?;
+            let buy_below: f64 = parts[1]
+                .parse()
+                .map_err(|_| CoreError::UnknownSpec(spec.to_string()))?;
+            let sell_above: f64 = parts[2]
+                .parse()
+                .map_err(|_| CoreError::UnknownSpec(spec.to_string()))?;
+            return Ok(Box::new(RsiTrendSignal::new(
+                period,
+                buy_below,
+                sell_above,
                 Some(sig_part),
             )?));
         }

@@ -13,6 +13,13 @@ fn round_dp(val: f64, decimals: i32) -> f64 {
     (val * factor).round() / factor
 }
 
+fn notional_usd(qty: f64, price: f64, contract_size_usd: Option<f64>) -> f64 {
+    match contract_size_usd {
+        Some(cs) if cs.is_finite() && cs > 0.0 => qty * cs,
+        _ => qty * price,
+    }
+}
+
 fn format_bin_label(low: f64, high: f64) -> String {
     format!("{}-{}", low.round() as i64, high.round() as i64)
 }
@@ -36,6 +43,27 @@ pub fn compute_price_zone_profile(
     current_price: f64,
     zone_low: f64,
     zone_high: f64,
+) -> PriceZoneProfile {
+    compute_price_zone_profile_with_contract(
+        lots,
+        bin_size,
+        current_price,
+        zone_low,
+        zone_high,
+        None,
+    )
+}
+
+/// Compute War Room price-zone combat heatmap supporting both USD-M (`None`) and COIN-M
+/// (`Some(contract_size_usd)`) notional accounting.
+#[must_use]
+pub fn compute_price_zone_profile_with_contract(
+    lots: &[LotRecord],
+    bin_size: f64,
+    current_price: f64,
+    zone_low: f64,
+    zone_high: f64,
+    contract_size_usd: Option<f64>,
 ) -> PriceZoneProfile {
     let step = if bin_size.is_finite() && bin_size > 0.0 {
         bin_size
@@ -105,7 +133,8 @@ pub fn compute_price_zone_profile(
             if let Some(eb) = bins_map.get_mut(&ek) {
                 eb.entry_count += 1;
                 eb.entry_qty += lot.filled_buy_qty;
-                eb.entry_notional_usd += lot.filled_buy_qty * lot.avg_entry_price;
+                eb.entry_notional_usd +=
+                    notional_usd(lot.filled_buy_qty, lot.avg_entry_price, contract_size_usd);
             }
             total_entries += 1;
             min_exec = min_exec.min(lot.avg_entry_price);
@@ -115,7 +144,8 @@ pub fn compute_price_zone_profile(
                 if let Some(eb) = bins_map.get_mut(&ek) {
                     eb.active_hold_count += 1;
                     eb.active_hold_qty += rem;
-                    eb.active_hold_cost_usd += rem * lot.avg_entry_price;
+                    eb.active_hold_cost_usd +=
+                        notional_usd(rem, lot.avg_entry_price, contract_size_usd);
                 }
                 if lot.status == "OPEN_TP" && lot.tp_price > 0.0 {
                     let tk = ensure_bin(&mut bins_map, lot.tp_price);
@@ -131,7 +161,8 @@ pub fn compute_price_zone_profile(
             if let Some(xb) = bins_map.get_mut(&xk) {
                 xb.exit_count += 1;
                 xb.exit_qty += lot.filled_sell_qty;
-                xb.exit_notional_usd += lot.filled_sell_qty * lot.avg_exit_price;
+                xb.exit_notional_usd +=
+                    notional_usd(lot.filled_sell_qty, lot.avg_exit_price, contract_size_usd);
                 xb.realized_cf_usd += lot.realized_pnl_usd;
             }
             total_exits += 1;
@@ -254,6 +285,38 @@ pub fn compute_ledger_analytics(
     zone_high: f64,
     bin_size: f64,
 ) -> LedgerAnalytics {
+    compute_ledger_analytics_with_contract(
+        lots,
+        trades,
+        snaps,
+        capital_events,
+        cap_base_usd,
+        current_price,
+        max_open_qty,
+        zone_low,
+        zone_high,
+        bin_size,
+        None,
+    )
+}
+
+/// Compute full War Room dashboard analytics supporting both USD-M (`None`) and COIN-M
+/// (`Some(contract_size_usd)`) notional and turnover accounting.
+#[allow(clippy::too_many_arguments)]
+#[must_use]
+pub fn compute_ledger_analytics_with_contract(
+    lots: &[LotRecord],
+    trades: &[MatchedTradeRow],
+    snaps: &[EquitySnapshotRow],
+    capital_events: Vec<CapitalEventRow>,
+    cap_base_usd: f64,
+    current_price: f64,
+    max_open_qty: f64,
+    zone_low: f64,
+    zone_high: f64,
+    bin_size: f64,
+    contract_size_usd: Option<f64>,
+) -> LedgerAnalytics {
     let safe_cap = if cap_base_usd.is_finite() && cap_base_usd > 0.0 {
         cap_base_usd
     } else {
@@ -270,12 +333,13 @@ pub fn compute_ledger_analytics(
         match lot.status.as_str() {
             "OPEN_BUY" => {
                 pending_buy_qty += lot.target_qty;
-                pending_buy_usd += lot.target_qty * lot.target_buy_price;
+                pending_buy_usd +=
+                    notional_usd(lot.target_qty, lot.target_buy_price, contract_size_usd);
             }
             "HOLDING" | "OPEN_TP" => {
                 let rem = (lot.filled_buy_qty - lot.filled_sell_qty).max(0.0);
                 open_qty += rem;
-                inv_cost_usd += rem * lot.avg_entry_price;
+                inv_cost_usd += notional_usd(rem, lot.avg_entry_price, contract_size_usd);
             }
             "CLOSED" => closed_lots.push(lot),
             _ => {}
@@ -305,7 +369,10 @@ pub fn compute_ledger_analytics(
         } else {
             cl.filled_buy_qty
         };
-        let vol = qty_s * (cl.avg_entry_price + cl.avg_exit_price);
+        let vol = match contract_size_usd {
+            Some(cs) if cs.is_finite() && cs > 0.0 => 2.0 * qty_s * cs,
+            _ => qty_s * (cl.avg_entry_price + cl.avg_exit_price),
+        };
         let entry = weekly_map.entry(wk).or_insert((0.0, 0, 0.0));
         entry.0 += cf;
         entry.1 += 1;
@@ -350,7 +417,7 @@ pub fn compute_ledger_analytics(
         let turn = if t.quote_qty > 0.0 {
             t.quote_qty
         } else {
-            t.qty * t.price
+            notional_usd(t.qty, t.price, contract_size_usd)
         };
         if t.side.eq_ignore_ascii_case("BUY") {
             buy_vol_eth += t.qty;
@@ -359,7 +426,10 @@ pub fn compute_ledger_analytics(
             sell_vol_eth += t.qty;
             sell_turn_usdc += turn;
         }
-        total_fees += t.commission;
+        total_fees += match contract_size_usd {
+            Some(_) if t.price > 0.0 => t.commission * t.price,
+            _ => t.commission,
+        };
         if t.is_maker != 0 {
             maker_count += 1;
         }
@@ -443,10 +513,10 @@ pub fn compute_ledger_analytics(
         }
     }
 
-    let inst_beta = if current_price > 0.0 {
-        open_qty * current_price / safe_cap
-    } else {
-        0.0
+    let inst_beta = match contract_size_usd {
+        Some(cs) if cs.is_finite() && cs > 0.0 => open_qty * cs / safe_cap,
+        _ if current_price > 0.0 => open_qty * current_price / safe_cap,
+        _ => 0.0,
     };
     let qty_util_pct = ((open_qty + pending_buy_qty) / max_open_qty.max(1e-9)) * 100.0;
     let cost_util_pct = ((inv_cost_usd + pending_buy_usd) / safe_cap) * 100.0;
@@ -466,8 +536,14 @@ pub fn compute_ledger_analytics(
         eq_series
     };
 
-    let price_zone_profile =
-        compute_price_zone_profile(lots, bin_size, current_price, zone_low, zone_high);
+    let price_zone_profile = compute_price_zone_profile_with_contract(
+        lots,
+        bin_size,
+        current_price,
+        zone_low,
+        zone_high,
+        contract_size_usd,
+    );
 
     LedgerAnalytics {
         capital_base_usd: round_dp(safe_cap, 2),

@@ -8,7 +8,7 @@ use rusqlite::{backup::Backup, params, Connection, OpenFlags, OptionalExtension,
 use rust_decimal::Decimal;
 use sha2::{Digest, Sha256};
 
-use crate::analytics::compute_ledger_analytics;
+use crate::analytics::compute_ledger_analytics_with_contract;
 use crate::error::{LedgerError, LedgerResult};
 use crate::models::{
     AuditEvent, CapitalAdjustment, CapitalEventRow, EquitySnapshotRow, EventRow, LedgerAnalytics,
@@ -28,15 +28,54 @@ fn round_dp(val: f64, decimals: i32) -> f64 {
     (val * factor).round() / factor
 }
 
+fn notional_usd(qty: f64, price: f64, contract_size_usd: Option<f64>) -> f64 {
+    match contract_size_usd {
+        Some(cs) if cs.is_finite() && cs > 0.0 => qty * cs,
+        _ => qty * price,
+    }
+}
+
+fn coinm_gross_pnl_coin(
+    qty: f64,
+    entry_price: f64,
+    exit_or_mark_price: f64,
+    contract_size_usd: f64,
+) -> f64 {
+    if qty > 0.0
+        && entry_price > 0.0
+        && exit_or_mark_price > 0.0
+        && contract_size_usd > 0.0
+        && entry_price.is_finite()
+        && exit_or_mark_price.is_finite()
+    {
+        qty * contract_size_usd * (1.0 / entry_price - 1.0 / exit_or_mark_price)
+    } else {
+        0.0
+    }
+}
+
 /// Thread-safe SQLite WAL Ledger matching Python `Z1Ledger` 1:1 + append-only `audit_events`.
 pub struct LedgerStore {
     db_path: PathBuf,
     bot_prefix: String,
+    contract_size_usd: Option<f64>,
+    default_capital_usdc: f64,
     conn: Mutex<Connection>,
 }
 
 impl LedgerStore {
     pub fn open(db_path: impl AsRef<Path>, bot_prefix: impl Into<String>) -> LedgerResult<Self> {
+        Self::open_with_options(db_path, bot_prefix, None, 750.0)
+    }
+
+    /// Open a ledger with explicit COIN-M inverse contract size (`Some(10.0)` for `SOLUSD_PERP`,
+    /// `None` for USD-M linear contracts) and initial capital base default for newly created DBs.
+    pub fn open_with_options(
+        db_path: impl AsRef<Path>,
+        bot_prefix: impl Into<String>,
+        contract_size_usd: Option<f64>,
+        default_capital_usdc: f64,
+    ) -> LedgerResult<Self> {
         let path = db_path.as_ref().to_path_buf();
         if let Some(parent) = path.parent() {
             if !parent.as_os_str().is_empty() {
@@ -49,10 +88,27 @@ impl LedgerStore {
                 "bot_prefix must be non-empty".into(),
             ));
         }
+        if let Some(cs) = contract_size_usd {
+            if !cs.is_finite() || cs <= 0.0 {
+                return Err(LedgerError::InvalidArgument(
+                    "contract_size_usd must be finite and positive".into(),
+                ));
+            }
+        }
+        // An unallocated ETH slot must not receive a copy of the primary capital.
+        let default_cap = if default_capital_usdc == 0.0 && prefix.starts_with("Z1E00") {
+            0.0
+        } else if default_capital_usdc.is_finite() && default_capital_usdc >= 1.0 {
+            default_capital_usdc
+        } else {
+            750.0
+        };
         let conn = Connection::open(&path)?;
         let store = Self {
             db_path: path,
             bot_prefix: prefix,
+            contract_size_usd,
+            default_capital_usdc: default_cap,
             conn: Mutex::new(conn),
         };
         store.init_schema()?;
@@ -69,11 +125,32 @@ impl LedgerStore {
         &self.bot_prefix
     }
 
+    #[must_use]
+    pub const fn contract_size_usd(&self) -> Option<f64> {
+        self.contract_size_usd
+    }
+
+    #[must_use]
+    pub const fn is_coinm(&self) -> bool {
+        self.contract_size_usd.is_some()
+    }
+
     /// Return total row count in `lots` table (used to decide whether to seed an empty paper DB).
     pub fn lot_count(&self) -> LedgerResult<usize> {
         let conn = self.conn.lock().expect("ledger mutex poisoned");
         let count: i64 = conn.query_row("SELECT COUNT(*) FROM lots", [], |r| r.get(0))?;
         Ok(count.max(0) as usize)
+    }
+
+    /// List user-defined secondary index names in the SQLite schema for verification.
+    pub fn index_names(&self) -> LedgerResult<Vec<String>> {
+        let conn = self.conn.lock().expect("ledger mutex poisoned");
+        let mut stmt =
+            conn.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name LIKE 'idx_%' ORDER BY name ASC")?;
+        let rows = stmt
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
     }
 
     /// Safely copy a consistent snapshot from a read-only legacy SQLite DB (e.g. live Python
@@ -114,7 +191,7 @@ impl LedgerStore {
         conn.execute_batch(
             "
             PRAGMA journal_mode=WAL;
-            PRAGMA synchronous=NORMAL;
+            PRAGMA synchronous=FULL;
             PRAGMA busy_timeout=5000;
             CREATE TABLE IF NOT EXISTS meta (
                 key TEXT PRIMARY KEY,
@@ -213,6 +290,10 @@ impl LedgerStore {
                 reason TEXT DEFAULT '',
                 payload_json TEXT DEFAULT '{}'
             );
+            CREATE INDEX IF NOT EXISTS idx_lots_status ON lots(status, lot_id DESC);
+            CREATE INDEX IF NOT EXISTS idx_lots_client_sell_id ON lots(client_sell_id);
+            CREATE INDEX IF NOT EXISTS idx_equity_snapshots_ts_ms ON equity_snapshots(ts_ms DESC);
+            CREATE INDEX IF NOT EXISTS idx_seen_trades_order_id ON seen_trades(order_id);
             ",
         )?;
 
@@ -237,9 +318,15 @@ impl LedgerStore {
             conn.execute("ALTER TABLE lots ADD COLUMN model_spec TEXT DEFAULT ''", [])?;
         }
 
+        let default_cap_str =
+            if (self.default_capital_usdc - self.default_capital_usdc.round()).abs() < 1e-9 {
+                format!("{}", self.default_capital_usdc.round() as i64)
+            } else {
+                format!("{:.2}", self.default_capital_usdc)
+            };
         conn.execute(
-            "INSERT OR IGNORE INTO meta(key, value) VALUES('initial_capital_usdc', '750')",
-            [],
+            "INSERT OR IGNORE INTO meta(key, value) VALUES('initial_capital_usdc', ?1)",
+            params![default_cap_str],
         )?;
         conn.execute(
             "INSERT OR IGNORE INTO meta(key, value) VALUES('next_seq', '1')",
@@ -254,14 +341,37 @@ impl LedgerStore {
         if let Some(rest) = model_spec.strip_prefix("ID:") {
             return rest.to_string();
         }
-        if model_spec == "tf5m:spring_hooke_45_-0.5_0.6" {
+        let signal = model_spec.split('@').next().unwrap_or_default().trim();
+        if matches!(signal, "tf5m:spring_hooke_45_-0.5_0.6" | "B206" | "B-206") {
             return "B206".to_string();
+        }
+        if matches!(signal, "tf5m:ema_13_55" | "B529" | "B-529") {
+            return "B529".to_string();
+        }
+        if matches!(signal, "tf30m:rsi_trend_28_50_50" | "B280" | "B-280") {
+            return "B280".to_string();
+        }
+        if model_spec == "tf30m:rsi_trend_21_50_50"
+            || model_spec.starts_with("tf30m:rsi_trend_21_50_50@")
+        {
+            return "B428".to_string();
         }
         if model_spec.is_empty() || model_spec == "UNKNOWN" {
             return "UNK".to_string();
         }
         let digest = Sha256::digest(model_spec.as_bytes());
         format!("S{}", &hex::encode(digest)[..4])
+    }
+
+    /// Earliest recorded BUY execution time (ms) for a lot, used as the TP time-decay hold origin.
+    pub fn first_buy_trade_ms(&self, lot_id: i64) -> LedgerResult<Option<i64>> {
+        let conn = self.conn.lock().expect("ledger mutex poisoned");
+        let v: Option<i64> = conn.query_row(
+            "SELECT MIN(trade_time_ms) FROM seen_trades WHERE lot_id=?1 AND UPPER(side)='BUY' AND trade_time_ms > 0",
+            params![lot_id],
+            |r| r.get(0),
+        )?;
+        Ok(v)
     }
 
     pub fn get_meta(&self, key: &str, default: &str) -> LedgerResult<String> {
@@ -334,13 +444,66 @@ impl LedgerStore {
         Ok(cid)
     }
 
+    /// Allocate an unused ledger exactly once. No network operations or fund transfers.
+    pub fn allocate_eth_bot(
+        &self,
+        model_tag: &str,
+        max_qty: &str,
+        capital: f64,
+    ) -> LedgerResult<()> {
+        if !self.bot_prefix.starts_with("Z1E00") || !capital.is_finite() || capital < 1.0 {
+            return Err(LedgerError::InvalidArgument(
+                "Invalid ETH allocation".into(),
+            ));
+        }
+        let mut conn = self.conn.lock().expect("ledger mutex poisoned");
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let busy: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM lots) OR EXISTS(SELECT 1 FROM meta WHERE key='eth_max_qty')",
+            [],
+            |row| row.get(0),
+        )?;
+        if busy {
+            return Err(LedgerError::InvalidArgument(
+                "ETH ledger already in use".into(),
+            ));
+        }
+        let amount = format!("{capital:.2}");
+        for (key, value) in [
+            ("active_model", model_tag),
+            ("initial_capital_usdc", amount.as_str()),
+            ("eth_max_qty", max_qty),
+        ] {
+            tx.execute("INSERT INTO meta(key,value) VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", params![key,value])?;
+        }
+        tx.execute(
+            "INSERT INTO capital_events(ts_ms,ts_utc,mode,delta_usdc,capital_before_usdc,capital_after_usdc,note)
+             VALUES(?1,?2,'SET',?3,0,?3,'ETH bot capital base')",
+            params![utc_now_ms(),utc_now_str(),round_dp(capital,2)],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
     pub fn get_capital_base_usdc(&self) -> LedgerResult<f64> {
-        let raw = self.get_meta("initial_capital_usdc", "750")?;
-        let parsed = raw.parse::<f64>().unwrap_or(750.0);
+        let conn = self.conn.lock().expect("ledger mutex poisoned");
+        self.capital_on(&conn)
+    }
+
+    fn capital_on(&self, conn: &Connection) -> LedgerResult<f64> {
+        let raw: String = conn
+            .query_row(
+                "SELECT value FROM meta WHERE key='initial_capital_usdc'",
+                [],
+                |r| r.get(0),
+            )
+            .optional()?
+            .unwrap_or_else(|| format!("{:.2}", self.default_capital_usdc));
+        let parsed = raw.parse::<f64>().unwrap_or(self.default_capital_usdc);
         if parsed.is_finite() && parsed > 0.0 {
             Ok(parsed)
         } else {
-            Ok(750.0)
+            Ok(self.default_capital_usdc)
         }
     }
 
@@ -366,7 +529,10 @@ impl LedgerStore {
         let now_utc = utc_now_str();
         let now_ms = ts_ms.unwrap_or_else(utc_now_ms);
 
-        let before = self.get_capital_base_usdc()?;
+        // Keep the read, balance, history and event in the same durable commit.
+        let mut conn = self.conn.lock().expect("ledger mutex poisoned");
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let before = self.capital_on(&tx)?;
         let (after, delta) = if op == "add" {
             if amount_usdc.abs() < 1e-9 {
                 return Err(LedgerError::InvalidArgument(
@@ -391,37 +557,34 @@ impl LedgerStore {
         let after_r = round_dp(after, 2);
         let delta_r = round_dp(delta, 2);
 
-        {
-            let conn = self.conn.lock().expect("ledger mutex poisoned");
-            conn.execute(
-                "INSERT INTO meta(key, value) VALUES('initial_capital_usdc', ?1) \
+        tx.execute(
+            "INSERT INTO meta(key, value) VALUES('initial_capital_usdc', ?1) \
                  ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                params![format!("{after_r:.2}")],
-            )?;
-            conn.execute(
-                "INSERT INTO capital_events(\
+            params![format!("{after_r:.2}")],
+        )?;
+        tx.execute(
+            "INSERT INTO capital_events(\
                     ts_ms, ts_utc, mode, delta_usdc, capital_before_usdc, capital_after_usdc, note\
                  ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                params![
-                    now_ms,
-                    now_utc,
-                    op.to_ascii_uppercase(),
-                    delta_r,
-                    before_r,
-                    after_r,
-                    clean_note
-                ],
-            )?;
-        }
+            params![
+                now_ms,
+                now_utc,
+                op.to_ascii_uppercase(),
+                delta_r,
+                before_r,
+                after_r,
+                clean_note
+            ],
+        )?;
         let sign = if delta_r >= 0.0 { "+" } else { "" };
-        self.log_event(
-            "INFO",
-            "CAPITAL_UPDATED",
-            &format!(
+        tx.execute(
+            "INSERT INTO events(ts_utc, level, code, message) VALUES(?1, 'INFO', 'CAPITAL_UPDATED', ?2)",
+            params![utc_now_str(), format!(
                 "Bot capital base {}: ${before_r:.2} -> ${after_r:.2} ({sign}{delta_r:.2} USDC)",
                 op.to_ascii_uppercase()
-            ),
+            )],
         )?;
+        tx.commit()?;
         Ok(CapitalAdjustment {
             ts_ms: now_ms,
             ts_utc: now_utc,
@@ -472,6 +635,27 @@ impl LedgerStore {
         Ok(())
     }
 
+    /// Record the cumulative minimum executed quantity without releasing the
+    /// OPEN_BUY reservation. Only an exact terminal status may promote this lot.
+    pub fn observe_partial_buy(
+        &self,
+        lot_id: i64,
+        client_id: &str,
+        order_id: &str,
+        filled_qty: f64,
+    ) -> LedgerResult<bool> {
+        if order_id.is_empty() || !filled_qty.is_finite() || filled_qty <= 0.0 {
+            return Err(LedgerError::InvalidArgument("invalid partial BUY".into()));
+        }
+        let conn = self.conn.lock().expect("ledger mutex poisoned");
+        Ok(conn.execute(
+            "UPDATE lots SET filled_buy_qty=?1, updated_utc=?2
+             WHERE lot_id=?3 AND status='OPEN_BUY' AND client_buy_id=?4 AND buy_order_id=?5
+             AND filled_buy_qty < ?1 AND ?1 <= target_qty",
+            params![filled_qty, utc_now_str(), lot_id, client_id, order_id],
+        )? == 1)
+    }
+
     pub fn mark_buy_filled(
         &self,
         lot_id: i64,
@@ -482,7 +666,8 @@ impl LedgerStore {
         let now = utc_now_str();
         let conn = self.conn.lock().expect("ledger mutex poisoned");
         let n = conn.execute(
-            "UPDATE lots SET filled_buy_qty=?1, avg_entry_price=?2, buy_fee_usd=?3, status='HOLDING', updated_utc=?4 WHERE lot_id=?5",
+            "UPDATE lots SET filled_buy_qty=?1, avg_entry_price=?2, buy_fee_usd=?3, status='HOLDING', updated_utc=?4
+             WHERE lot_id=?5 AND status IN ('OPEN_BUY','CANCELED') AND filled_buy_qty <= ?1",
             params![filled_qty, avg_price, buy_fee_usd, now, lot_id],
         )?;
         if n == 0 {
@@ -495,13 +680,46 @@ impl LedgerStore {
         let now = utc_now_str();
         let conn = self.conn.lock().expect("ledger mutex poisoned");
         let n = conn.execute(
-            "UPDATE lots SET status='CANCELED', updated_utc=?1 WHERE lot_id=?2",
+            "UPDATE lots SET status='CANCELED', updated_utc=?1 WHERE lot_id=?2
+             AND status='OPEN_BUY' AND filled_buy_qty=0",
             params![now, lot_id],
         )?;
         if n == 0 {
             return Err(LedgerError::LotNotFound(lot_id));
         }
         Ok(())
+    }
+
+    /// Reserve the client's TP identifier before sending. A pending request stays HOLDING
+    /// until the venue acknowledges it, including across a process restart.
+    pub fn reserve_tp_submission(
+        &self,
+        lot_id: i64,
+        cid: &str,
+        price: f64,
+        qty: f64,
+    ) -> LedgerResult<bool> {
+        let conn = self.conn.lock().expect("ledger mutex poisoned");
+        Ok(conn.execute(
+            "UPDATE lots SET client_sell_id=?1, sell_order_id='', tp_price=?2, updated_utc=?3
+             WHERE lot_id=?4 AND status='HOLDING' AND COALESCE(client_sell_id,'')=''
+             AND ABS(filled_buy_qty-filled_sell_qty-?5)<0.000000001",
+            params![cid, price, utc_now_str(), lot_id, qty],
+        )? == 1)
+    }
+
+    pub fn confirm_tp_submission(
+        &self,
+        lot_id: i64,
+        cid: &str,
+        order_id: &str,
+    ) -> LedgerResult<bool> {
+        let conn = self.conn.lock().expect("ledger mutex poisoned");
+        Ok(conn.execute(
+            "UPDATE lots SET sell_order_id=?1, status=CASE WHEN status='CLOSED' THEN status ELSE 'OPEN_TP' END, updated_utc=?2
+             WHERE lot_id=?3 AND client_sell_id=?4 AND status IN ('HOLDING','OPEN_TP','CLOSED')",
+            params![order_id, utc_now_str(), lot_id, cid],
+        )? == 1)
     }
 
     pub fn attach_tp_order(
@@ -523,17 +741,37 @@ impl LedgerStore {
         Ok(())
     }
 
-    pub fn clear_tp_order(&self, lot_id: i64) -> LedgerResult<()> {
-        let now = utc_now_str();
-        let conn = self.conn.lock().expect("ledger mutex poisoned");
-        let n = conn.execute(
-            "UPDATE lots SET client_sell_id='', sell_order_id='', status='HOLDING', updated_utc=?1 WHERE lot_id=?2",
-            params![now, lot_id],
-        )?;
-        if n == 0 {
-            return Err(LedgerError::LotNotFound(lot_id));
+    /// A late REST or WS cancellation must never release a replacement or reopen a closed lot.
+    /// An empty exchange ID only matches an outstanding reservation without an acknowledgement.
+    pub fn clear_tp_if_current(
+        &self,
+        lot_id: i64,
+        cid: &str,
+        order_id: &str,
+    ) -> LedgerResult<bool> {
+        if cid.is_empty() {
+            return Ok(false);
         }
-        Ok(())
+        let conn = self.conn.lock().expect("ledger mutex poisoned");
+        Ok(conn.execute(
+            "UPDATE lots SET client_sell_id='', sell_order_id='', status='HOLDING', updated_utc=?1
+             WHERE lot_id=?2 AND client_sell_id=?3 AND COALESCE(sell_order_id,'')=?4
+             AND status IN ('OPEN_TP','HOLDING') AND filled_buy_qty > filled_sell_qty",
+            params![utc_now_str(), lot_id, cid, order_id],
+        )? == 1)
+    }
+
+    pub fn clear_tp_order(&self, lot_id: i64) -> LedgerResult<()> {
+        let lot = self
+            .get_lot(lot_id)?
+            .ok_or(LedgerError::LotNotFound(lot_id))?;
+        if self.clear_tp_if_current(lot_id, &lot.client_sell_id, &lot.sell_order_id)? {
+            Ok(())
+        } else {
+            Err(LedgerError::InvalidArgument(format!(
+                "no current TP for lot {lot_id}"
+            )))
+        }
     }
 
     pub fn mark_tp_filled(
@@ -564,8 +802,20 @@ impl LedgerStore {
             avg_exit_price
         };
         let total_sell_fee = prev_sell_fee + sell_fee_usd;
-        let gross = (weighted_exit - avg_entry) * total_sold;
-        let realized = gross - buy_fee - total_sell_fee;
+        let realized = if let Some(cs) = self.contract_size_usd {
+            // COIN-M inverse: fees (`buy_fee`, `total_sell_fee`) are denominated in base coin (e.g. SOL).
+            // Net realized coin PnL is converted to USD equivalent at `weighted_exit` for `realized_pnl_usd`.
+            let gross_coin = coinm_gross_pnl_coin(total_sold, avg_entry, weighted_exit, cs);
+            let net_coin = gross_coin - buy_fee - total_sell_fee;
+            if weighted_exit > 0.0 && weighted_exit.is_finite() {
+                net_coin * weighted_exit
+            } else {
+                0.0
+            }
+        } else {
+            let gross = (weighted_exit - avg_entry) * total_sold;
+            gross - buy_fee - total_sell_fee
+        };
         let closed = total_sold + 1e-9 >= buy_qty;
         let next_status = if closed { "CLOSED" } else { "HOLDING" };
 
@@ -777,28 +1027,38 @@ impl LedgerStore {
             }
         }
 
-        let lots = self.list_lots(None)?;
-        let mut open_qty = 0.0;
+        let summary = self.summary(eth_price)?;
+        let active = self.list_lots(Some(&[
+            LotStatus::OpenBuy,
+            LotStatus::Holding,
+            LotStatus::OpenTp,
+        ]))?;
         let mut inv_cost_usd = 0.0;
-        let mut pending_buy_qty = 0.0;
         let mut pending_buy_usd = 0.0;
-        let mut realized_cf = 0.0;
-        for lot in &lots {
+        let mut unr_pnl = 0.0;
+        for lot in &active {
             match lot.status.as_str() {
                 "OPEN_BUY" => {
-                    pending_buy_qty += lot.target_qty;
-                    pending_buy_usd += lot.target_qty * lot.target_buy_price;
+                    pending_buy_usd +=
+                        notional_usd(lot.target_qty, lot.target_buy_price, self.contract_size_usd);
                 }
                 "HOLDING" | "OPEN_TP" => {
                     let rem = (lot.filled_buy_qty - lot.filled_sell_qty).max(0.0);
-                    open_qty += rem;
-                    inv_cost_usd += rem * lot.avg_entry_price;
+                    inv_cost_usd += notional_usd(rem, lot.avg_entry_price, self.contract_size_usd);
+                    if let Some(cs) = self.contract_size_usd {
+                        let lot_coin =
+                            coinm_gross_pnl_coin(rem, lot.avg_entry_price, eth_price, cs);
+                        unr_pnl += lot_coin * eth_price;
+                    } else if lot.avg_entry_price > 0.0 {
+                        unr_pnl += (eth_price - lot.avg_entry_price) * rem;
+                    }
                 }
-                "CLOSED" => realized_cf += lot.realized_pnl_usd,
                 _ => {}
             }
         }
-        let unr_pnl = eth_price * open_qty - inv_cost_usd;
+        let open_qty = summary.bot_open_qty;
+        let pending_buy_qty = summary.bot_pending_buy_qty;
+        let realized_cf = summary.bot_realized_cashflow;
         let cap_usd = self.get_capital_base_usdc()?;
         let ts_utc = DateTime::from_timestamp_millis(ts_ms)
             .map(|dt| dt.to_rfc3339_opts(SecondsFormat::Secs, true))
@@ -901,7 +1161,7 @@ impl LedgerStore {
         };
         let cap_base = self.get_capital_base_usdc()?;
         let cap_events = self.list_capital_events(25)?;
-        Ok(compute_ledger_analytics(
+        Ok(compute_ledger_analytics_with_contract(
             &lots,
             &trades,
             &snaps,
@@ -912,22 +1172,50 @@ impl LedgerStore {
             zone_low,
             zone_high,
             bin_size,
+            self.contract_size_usd,
         ))
     }
 
-    /// Exact 1:1 parity with Python `Z1Ledger.summary(current_price)`.
+    /// Exact 1:1 parity with Python `Z1Ledger.summary(current_price)`, using `idx_lots_status`
+    /// so historical `CANCELED` rows are never scanned or heap-allocated on hot market ticks.
     pub fn summary(&self, current_price: f64) -> LedgerResult<LedgerSummary> {
-        let lots = self.list_lots(None)?;
+        let active = self.list_lots(Some(&[
+            LotStatus::OpenBuy,
+            LotStatus::Holding,
+            LotStatus::OpenTp,
+        ]))?;
+        let (closed_count, realized_cf, realized_cf_coin) = {
+            let conn = self.conn.lock().expect("ledger mutex poisoned");
+            if let Some(cs) = self.contract_size_usd {
+                let (cnt, cf, cf_coin): (i64, f64, f64) = conn.query_row(
+                    "SELECT COUNT(*), COALESCE(SUM(realized_pnl_usd), 0.0), \
+                            COALESCE(SUM(CASE WHEN avg_entry_price > 0.0 AND avg_exit_price > 0.0 \
+                            THEN (filled_sell_qty * ?1 * (1.0 / avg_entry_price - 1.0 / avg_exit_price)) - buy_fee_usd - sell_fee_usd \
+                            ELSE 0.0 END), 0.0) \
+                     FROM lots WHERE status='CLOSED'",
+                    params![cs],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )?;
+                (cnt.max(0) as usize, cf, cf_coin)
+            } else {
+                let (cnt, cf): (i64, f64) = conn.query_row(
+                    "SELECT COUNT(*), COALESCE(SUM(realized_pnl_usd), 0.0) FROM lots WHERE status='CLOSED'",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )?;
+                (cnt.max(0) as usize, cf, 0.0)
+            }
+        };
+
         let mut open_qty = 0.0;
         let mut pending_buy_qty = 0.0;
         let mut unr_pnl = 0.0;
-        let mut realized_cf = 0.0;
-        let mut closed_count = 0usize;
+        let mut unr_pnl_coin = 0.0;
         let mut open_buy_count = 0usize;
         let mut open_tp_count = 0usize;
         let mut holding_count = 0usize;
 
-        for lot in &lots {
+        for lot in &active {
             match lot.status.as_str() {
                 "OPEN_BUY" => {
                     pending_buy_qty += lot.target_qty;
@@ -937,17 +1225,20 @@ impl LedgerStore {
                     let rem = (lot.filled_buy_qty - lot.filled_sell_qty).max(0.0);
                     open_qty += rem;
                     if current_price > 0.0 && lot.avg_entry_price > 0.0 {
-                        unr_pnl += (current_price - lot.avg_entry_price) * rem;
+                        if let Some(cs) = self.contract_size_usd {
+                            let lot_coin =
+                                coinm_gross_pnl_coin(rem, lot.avg_entry_price, current_price, cs);
+                            unr_pnl_coin += lot_coin;
+                            unr_pnl += lot_coin * current_price;
+                        } else {
+                            unr_pnl += (current_price - lot.avg_entry_price) * rem;
+                        }
                     }
                     if lot.status == "OPEN_TP" {
                         open_tp_count += 1;
                     } else {
                         holding_count += 1;
                     }
-                }
-                "CLOSED" => {
-                    closed_count += 1;
-                    realized_cf += lot.realized_pnl_usd;
                 }
                 _ => {}
             }
@@ -959,6 +1250,8 @@ impl LedgerStore {
             bot_committed_qty: round_dp(open_qty + pending_buy_qty, 6),
             bot_unrealized_pnl: round_dp(unr_pnl, 4),
             bot_realized_cashflow: round_dp(realized_cf, 4),
+            bot_unrealized_pnl_coin: round_dp(unr_pnl_coin, 6),
+            bot_realized_cf_coin: round_dp(realized_cf_coin, 6),
             closed_trades: closed_count,
             open_buy_orders: open_buy_count,
             open_tp_orders: open_tp_count,

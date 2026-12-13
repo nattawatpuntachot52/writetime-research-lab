@@ -1,5 +1,7 @@
+use std::collections::BTreeMap;
 use std::str::FromStr;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use axum::body::Bytes;
 use axum::extract::{Query, State};
@@ -9,10 +11,11 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::{SecondsFormat, Utc};
 use exchange_binance::{
-    spawn_user_data_stream, AccountSummary, AccountType, BinanceClient, ExchangeOrder, UserWsEvent,
-    ZeroizedCredentials,
+    spawn_diff_depth_accumulator, spawn_shared_user_data_stream, AccountSummary, AccountType,
+    BinanceClient, BinanceEndpoints, ExchangeOrder, ExchangeVenue, MarketKind, OrderBookLevel,
+    OrderBookSnapshot, UserWsDemuxer, UserWsEvent, ZeroizedCredentials,
 };
-use ledger_store::LotStatus;
+use ledger_store::{LedgerStore, LotStatus};
 use rand::RngCore;
 use risk_gate::KillSwitchState;
 use rust_decimal::prelude::ToPrimitive;
@@ -22,50 +25,271 @@ use serde_json::{json, Value};
 use subtle::ConstantTimeEq;
 use tokio::sync::mpsc;
 use tracing::warn;
-use trading_core::TpMode;
+use trading_core::{ProductType, TpMode};
 
+use crate::config::StrategyModel;
 use crate::dispatcher::{
     cancel_all_owned_with_venue, handle_live_user_ws_event, reconcile_with_venue,
 };
 use crate::engine::Z1RuntimeEngine;
-use crate::options_gate::{evaluate_gate_h_options_cycle, GateHOptionsInput};
 
 const WARROOM_HTML_TEMPLATE: &str = include_str!("../assets/warroom_ui.html");
 const CSRF_PLACEHOLDER: &str = "__Z1_CSRF_TOKEN__";
 const MAX_BODY_BYTES: usize = 64 * 1024;
 
-pub struct AppState {
-    pub engine: Mutex<Z1RuntimeEngine>,
-    pub csrf_token: String,
-    pub account_type: Mutex<AccountType>,
-    pub signed_client: Mutex<Option<Arc<BinanceClient>>>,
-    pub session_started_utc: Mutex<String>,
-    pub cached_account: Mutex<Option<AccountSummary>>,
-    pub cached_open_orders: Mutex<Vec<ExchangeOrder>>,
-    user_ws_handle: Mutex<Option<tokio::task::JoinHandle<()>>>,
+struct AbortOnDrop(tokio::task::JoinHandle<()>);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
 }
 
-impl AppState {
+fn product_type_label(pt: ProductType) -> &'static str {
+    match pt {
+        ProductType::UsdM => "USD_M",
+        ProductType::CoinM { .. } => "COIN_M",
+    }
+}
+
+fn product_display_label(pt: ProductType) -> &'static str {
+    match pt {
+        ProductType::UsdM => "USD-M",
+        ProductType::CoinM { .. } => "COIN-M",
+    }
+}
+
+fn market_kind_label(mk: MarketKind) -> &'static str {
+    match mk {
+        MarketKind::UsdM => "USD_M",
+        MarketKind::CoinM => "COIN_M",
+    }
+}
+
+fn default_model_label(signal_spec: &str) -> String {
+    let tag = LedgerStore::model_tag(signal_spec);
+    if tag == "B428" {
+        "B-428".into()
+    } else {
+        StrategyModel::parse(&tag).map_or(tag, |m| m.label().to_string())
+    }
+}
+
+/// Live model label (switchable engines report the currently active model).
+fn live_model_label(static_label: &str, eng: &Z1RuntimeEngine) -> String {
+    eng.active_model()
+        .map_or_else(|| static_label.to_string(), |m| m.label().to_string())
+}
+
+/// Live slot label (switchable engines embed the currently active model).
+fn live_slot_label(static_label: &str, eng: &Z1RuntimeEngine) -> String {
+    if let Some(n) = eng.config.eth_bot_number().filter(|n| *n > 1) {
+        let label = if eng.is_configured() {
+            live_model_label(static_label, eng)
+        } else {
+            "ว่าง".into()
+        };
+        return format!("ETH {n:02} · {label} · USD-M");
+    }
+    eng.active_model().map_or_else(
+        || static_label.to_string(),
+        |m| format!("{} \u{b7} {} \u{b7} USD-M", eng.config.symbol, m.label()),
+    )
+}
+
+fn model_options_json(eng: &Z1RuntimeEngine) -> Value {
+    Value::Array(
+        eng.available_models()
+            .into_iter()
+            .map(|m| json!({"id": m.tag(), "label": m.label(), "signal_spec": m.signal_spec()}))
+            .collect(),
+    )
+}
+
+fn default_engine_id(symbol: &str, pt: ProductType) -> String {
+    if symbol.eq_ignore_ascii_case("ETHUSDC") && !pt.is_coin_m() {
+        "eth_z1".into()
+    } else if symbol.eq_ignore_ascii_case("SOLUSD_PERP") && pt.is_coin_m() {
+        "sol_b428".into()
+    } else {
+        symbol.to_ascii_lowercase()
+    }
+}
+
+struct DeepBookCache {
+    fetched_at: Instant,
+    snapshot: OrderBookSnapshot,
+}
+
+const DEEP_BOOK_CACHE_TTL: Duration = Duration::from_millis(2500);
+
+/// Isolated runtime slot for one strategy engine inside the multi-engine War Room server.
+///
+/// Each slot maintains its own `Z1RuntimeEngine`, SQLite WAL `LedgerStore`, signed UM/CM
+/// `BinanceClient`, and cached account/order snapshots while optionally sharing ONE unified
+/// Binance Portfolio Margin `listenKey` User Data Stream via `UserWsDemuxer`.
+pub struct EngineSlot {
+    pub engine_id: String,
+    pub label: String,
+    pub model_label: String,
+    pub market_kind: MarketKind,
+    pub account_type: Mutex<AccountType>,
+    pub engine: Arc<Mutex<Z1RuntimeEngine>>,
+    pub signed_client: Mutex<Option<Arc<BinanceClient>>>,
+    pub cached_account: Mutex<Option<AccountSummary>>,
+    pub cached_open_orders: Mutex<Vec<ExchangeOrder>>,
+    custom_endpoints: Mutex<Option<BinanceEndpoints>>,
+    public_depth_client: Mutex<Option<Arc<BinanceClient>>>,
+    deep_book_cache: tokio::sync::Mutex<Option<DeepBookCache>>,
+    accumulated_book: Arc<Mutex<(Instant, OrderBookSnapshot)>>,
+    diff_depth_task: Mutex<Option<AbortOnDrop>>,
+}
+
+impl EngineSlot {
     #[must_use]
-    pub fn new(engine: Z1RuntimeEngine) -> Arc<Self> {
-        Self::new_with_account_type(engine, AccountType::PortfolioMargin)
+    pub fn new(
+        engine_id: impl Into<String>,
+        label: impl Into<String>,
+        model_label: impl Into<String>,
+        account_type: AccountType,
+        engine: Z1RuntimeEngine,
+    ) -> Arc<Self> {
+        let market_kind = if engine.config.product_type.is_coin_m() {
+            MarketKind::CoinM
+        } else {
+            MarketKind::UsdM
+        };
+        let resolved_acct = resolve_slot_account_type(market_kind, account_type);
+        Arc::new(Self {
+            engine_id: engine_id.into(),
+            label: label.into(),
+            model_label: model_label.into(),
+            market_kind,
+            account_type: Mutex::new(resolved_acct),
+            engine: Arc::new(Mutex::new(engine)),
+            signed_client: Mutex::new(None),
+            cached_account: Mutex::new(None),
+            cached_open_orders: Mutex::new(Vec::new()),
+            custom_endpoints: Mutex::new(None),
+            public_depth_client: Mutex::new(None),
+            deep_book_cache: tokio::sync::Mutex::new(None),
+            accumulated_book: Arc::new(Mutex::new((Instant::now(), OrderBookSnapshot::default()))),
+            diff_depth_task: Mutex::new(None),
+        })
+    }
+
+    fn ensure_diff_depth_accumulator(&self, symbol: &str, client_prefix: &str) {
+        if self
+            .custom_endpoints
+            .lock()
+            .expect("custom endpoints mutex")
+            .is_some()
+        {
+            return;
+        }
+        let mut task_guard = self.diff_depth_task.lock().expect("diff_depth_task mutex");
+        if task_guard.is_some() {
+            return;
+        }
+        let Some(client) = self.get_or_build_public_depth_client(client_prefix) else {
+            return;
+        };
+        let handle = spawn_diff_depth_accumulator(
+            client,
+            symbol.to_string(),
+            Arc::clone(&self.accumulated_book),
+        );
+        *task_guard = Some(AbortOnDrop(handle));
+    }
+
+    fn get_or_build_public_depth_client(&self, client_prefix: &str) -> Option<Arc<BinanceClient>> {
+        let mut guard = self
+            .public_depth_client
+            .lock()
+            .expect("public depth client mutex");
+        if let Some(existing) = guard.as_ref() {
+            return Some(Arc::clone(existing));
+        }
+        let acct = *self.account_type.lock().expect("account_type mutex");
+        let custom_ep = self
+            .custom_endpoints
+            .lock()
+            .expect("custom endpoints mutex")
+            .clone();
+        let built = match custom_ep {
+            Some(ep) => BinanceClient::with_endpoints(acct, ep, client_prefix, None),
+            None => BinanceClient::new_public(acct, client_prefix),
+        }
+        .ok()
+        .map(Arc::new);
+        if let Some(ref c) = built {
+            *guard = Some(Arc::clone(c));
+        }
+        built
+    }
+
+    async fn fetch_cached_deep_book(
+        &self,
+        symbol: &str,
+        client_prefix: &str,
+    ) -> Option<OrderBookSnapshot> {
+        self.ensure_diff_depth_accumulator(symbol, client_prefix);
+        if let Ok(guard) = self.accumulated_book.lock() {
+            let (ts, ref snap) = *guard;
+            if (!snap.bids.is_empty() || !snap.asks.is_empty())
+                && ts.elapsed() < Duration::from_secs(12)
+            {
+                return Some(snap.clone());
+            }
+        }
+        let mut cache = self.deep_book_cache.lock().await;
+        if let Some(entry) = cache.as_ref() {
+            if entry.fetched_at.elapsed() < DEEP_BOOK_CACHE_TTL {
+                return Some(entry.snapshot.clone());
+            }
+        }
+        let client = self.get_or_build_public_depth_client(client_prefix)?;
+        let fetched = tokio::time::timeout(
+            Duration::from_secs(3),
+            client.fetch_order_book_depth(symbol, 1000),
+        )
+        .await;
+        match fetched {
+            Ok(Ok(snap)) if !snap.bids.is_empty() || !snap.asks.is_empty() => {
+                *cache = Some(DeepBookCache {
+                    fetched_at: Instant::now(),
+                    snapshot: snap.clone(),
+                });
+                Some(snap)
+            }
+            _ => cache.as_ref().map(|e| e.snapshot.clone()),
+        }
+    }
+
+    /// Programmatic endpoint override for deterministic local-TCP integration tests (always `None` in production).
+    pub fn set_custom_endpoints(&self, endpoints: Option<BinanceEndpoints>) {
+        *self
+            .custom_endpoints
+            .lock()
+            .expect("custom endpoints mutex") = endpoints;
     }
 
     #[must_use]
-    pub fn new_with_account_type(engine: Z1RuntimeEngine, account_type: AccountType) -> Arc<Self> {
-        let mut bytes = [0u8; 24];
-        rand::rngs::OsRng.fill_bytes(&mut bytes);
-        let csrf_token = hex::encode(bytes);
-        Arc::new(Self {
-            engine: Mutex::new(engine),
-            csrf_token,
-            account_type: Mutex::new(account_type),
-            signed_client: Mutex::new(None),
-            session_started_utc: Mutex::new(String::new()),
-            cached_account: Mutex::new(None),
-            cached_open_orders: Mutex::new(Vec::new()),
-            user_ws_handle: Mutex::new(None),
-        })
+    pub fn from_engine(engine: Z1RuntimeEngine, account_type: AccountType) -> Arc<Self> {
+        let engine_id = default_engine_id(&engine.config.symbol, engine.config.product_type);
+        let model_label = default_model_label(&engine.config.signal_spec);
+        let label = format!(
+            "{} · {} · {}",
+            engine.config.symbol,
+            model_label,
+            product_display_label(engine.config.product_type)
+        );
+        Self::new(engine_id, label, model_label, account_type, engine)
+    }
+
+    #[must_use]
+    pub const fn effective_account_type(&self, base_account_type: AccountType) -> AccountType {
+        resolve_slot_account_type(self.market_kind, base_account_type)
     }
 
     pub fn update_exchange_cache(
@@ -77,6 +301,229 @@ impl AppState {
             *self.cached_account.lock().expect("acct cache mutex") = Some(acct);
         }
         *self.cached_open_orders.lock().expect("orders cache mutex") = open_orders;
+    }
+
+    #[must_use]
+    pub fn summary_json(&self) -> Value {
+        let eng = self.engine.lock().expect("engine mutex");
+        let logged_in = self.signed_client.lock().expect("client mutex").is_some();
+        let acct_type = *self.account_type.lock().expect("acct mutex");
+        let ledger = eng.ledger.summary(eng.telemetry.mark_price).ok();
+        let open_qty = ledger.as_ref().map_or(0.0, |s| s.bot_open_qty);
+        let max_open_qty = eng.config.effective_max_open_qty().to_f64().unwrap_or(0.0);
+        let contract_size_usd = eng
+            .filters
+            .product_type
+            .contract_size_usd()
+            .and_then(|c| c.to_f64());
+
+        json!({
+            "engine_id": self.engine_id,
+            "configured": eng.is_configured(),
+            "settings_saved": eng.settings_saved,
+            "manual_kill_saved": eng.manual_kill_saved,
+            "eth_number": eng.config.eth_bot_number(),
+            "bot_ledger": ledger,
+            "model_history_ready": eng.model_history_ready(Utc::now().timestamp_millis()),
+            "label": live_slot_label(&self.label, &eng),
+            "symbol": eng.config.symbol,
+            "product_type": product_type_label(eng.filters.product_type),
+            "contract_size_usd": contract_size_usd,
+            "qty_unit": eng.config.qty_unit(),
+            "settlement_unit": eng.config.settlement_unit(),
+            "model_label": live_model_label(&self.model_label, &eng),
+            "active_model": eng.active_model().map(|m| m.tag()),
+            "model_options": model_options_json(&eng),
+            "market_kind": market_kind_label(self.market_kind),
+            "account_type": acct_type.as_str(),
+            "mode": eng.config.mode.as_str(),
+            "running": eng.telemetry.running,
+            "open_qty": open_qty,
+            "max_open_qty": max_open_qty,
+            "last_price": if eng.telemetry.mark_price > 0.0 {
+                eng.telemetry.mark_price
+            } else {
+                eng.telemetry.last_price
+            },
+            "ws_connected": eng.telemetry.ws_connected,
+            "user_ws_connected": eng.telemetry.user_ws_connected,
+            "kill_switch": eng.telemetry.kill_switch,
+            "client_prefix": eng.config.client_prefix,
+            "logged_in": logged_in,
+        })
+    }
+}
+
+#[must_use]
+pub const fn resolve_slot_account_type(
+    market_kind: MarketKind,
+    base_account_type: AccountType,
+) -> AccountType {
+    match market_kind {
+        MarketKind::CoinM => match base_account_type {
+            AccountType::PortfolioMargin | AccountType::PortfolioMarginCoinM => {
+                AccountType::PortfolioMarginCoinM
+            }
+            AccountType::Standard | AccountType::StandardCoinM => AccountType::StandardCoinM,
+            // Fail-closed: NEVER route Binance Testnet onto production dapi.binance.com / dstream.binance.com!
+            AccountType::Testnet => AccountType::Testnet,
+        },
+        MarketKind::UsdM => match base_account_type {
+            AccountType::PortfolioMarginCoinM => AccountType::PortfolioMargin,
+            AccountType::StandardCoinM => AccountType::Standard,
+            other => other,
+        },
+    }
+}
+
+pub struct AppState {
+    /// Primary engine mutex alias preserved for backward compatibility with single-engine callers/tests.
+    pub engine: Arc<Mutex<Z1RuntimeEngine>>,
+    pub primary_engine_id: String,
+    pub engines: Vec<Arc<EngineSlot>>,
+    pub csrf_token: String,
+    pub account_type: Mutex<AccountType>,
+    pub signed_client: Mutex<Option<Arc<BinanceClient>>>,
+    pub session_started_utc: Mutex<String>,
+    pub cached_account: Mutex<Option<AccountSummary>>,
+    pub cached_open_orders: Mutex<Vec<ExchangeOrder>>,
+    /// Serializes login/logout and changes to the config cloned during login preflight.
+    session_lock: tokio::sync::Mutex<()>,
+    user_ws_handle: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    user_ws_clients: Mutex<Vec<Arc<BinanceClient>>>,
+}
+
+impl Drop for AppState {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.user_ws_handle.lock() {
+            if let Some(h) = guard.take() {
+                h.abort();
+            }
+        }
+    }
+}
+
+impl AppState {
+    #[must_use]
+    pub fn new(engine: Z1RuntimeEngine) -> Arc<Self> {
+        Self::new_with_account_type(engine, AccountType::PortfolioMargin)
+    }
+
+    #[must_use]
+    pub fn new_with_account_type(engine: Z1RuntimeEngine, account_type: AccountType) -> Arc<Self> {
+        let slot = EngineSlot::from_engine(engine, account_type);
+        Self::new_multi(vec![slot], account_type)
+    }
+
+    #[must_use]
+    pub fn new_multi(slots: Vec<Arc<EngineSlot>>, account_type: AccountType) -> Arc<Self> {
+        assert!(
+            !slots.is_empty(),
+            "AppState requires at least one EngineSlot"
+        );
+        let mut bytes = [0u8; 24];
+        rand::rngs::OsRng.fill_bytes(&mut bytes);
+        let csrf_token = hex::encode(bytes);
+        let primary_engine_id = slots[0].engine_id.clone();
+        let primary_engine = Arc::clone(&slots[0].engine);
+        Arc::new(Self {
+            engine: primary_engine,
+            primary_engine_id,
+            engines: slots,
+            csrf_token,
+            account_type: Mutex::new(account_type),
+            signed_client: Mutex::new(None),
+            session_started_utc: Mutex::new(String::new()),
+            cached_account: Mutex::new(None),
+            cached_open_orders: Mutex::new(Vec::new()),
+            session_lock: tokio::sync::Mutex::new(()),
+            user_ws_handle: Mutex::new(None),
+            user_ws_clients: Mutex::new(Vec::new()),
+        })
+    }
+
+    #[must_use]
+    pub fn primary_slot(&self) -> Arc<EngineSlot> {
+        Arc::clone(&self.engines[0])
+    }
+
+    #[must_use]
+    pub fn slot(&self, engine_id: &str) -> Option<Arc<EngineSlot>> {
+        let needle = engine_id.trim();
+        if needle.is_empty() {
+            return Some(self.primary_slot());
+        }
+        self.engines
+            .iter()
+            .find(|s| s.engine_id.eq_ignore_ascii_case(needle))
+            .cloned()
+    }
+
+    /// Resolve target engine slot by optional query/body `engine_id`.
+    /// Omitted/empty defaults to primary engine; unknown ID fails closed with HTTP 404.
+    pub fn resolve_slot(
+        &self,
+        query_engine: Option<&str>,
+        body_engine: Option<&str>,
+    ) -> Result<Arc<EngineSlot>, (StatusCode, Json<Value>)> {
+        let q = query_engine.map(str::trim).filter(|s| !s.is_empty());
+        let b = body_engine.map(str::trim).filter(|s| !s.is_empty());
+        if let (Some(qv), Some(bv)) = (q, b) {
+            if !qv.eq_ignore_ascii_case(bv) {
+                return Err((
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({
+                        "error": format!("Conflicting engine selectors: query={qv:?} vs body={bv:?}")
+                    })),
+                ));
+            }
+        }
+        let target = q.or(b);
+        match target {
+            None => Ok(self.primary_slot()),
+            Some(id) => self.slot(id).ok_or_else(|| {
+                (
+                    StatusCode::NOT_FOUND,
+                    Json(json!({
+                        "error": format!("Unknown engine_id: {id}"),
+                        "available_engines": self.engines.iter().map(|s| s.engine_id.as_str()).collect::<Vec<_>>(),
+                    })),
+                )
+            }),
+        }
+    }
+
+    fn configured_slot(
+        &self,
+        query: Option<&str>,
+        body: Option<&str>,
+    ) -> Result<Arc<EngineSlot>, (StatusCode, Json<Value>)> {
+        let slot = self.resolve_slot(query, body)?;
+        if !slot.engine.lock().expect("engine mutex").is_configured() {
+            return Err((
+                StatusCode::CONFLICT,
+                Json(json!({"error":"กรุณาตั้งค่าบอท ETH ก่อน"})),
+            ));
+        }
+        Ok(slot)
+    }
+
+    pub fn update_exchange_cache(
+        &self,
+        account: Option<AccountSummary>,
+        open_orders: Vec<ExchangeOrder>,
+    ) {
+        self.primary_slot()
+            .update_exchange_cache(account.clone(), open_orders.clone());
+        if let Some(acct) = account {
+            *self.cached_account.lock().expect("acct cache mutex") = Some(acct);
+        }
+        *self.cached_open_orders.lock().expect("orders cache mutex") = open_orders;
+    }
+
+    #[must_use]
+    pub fn engines_summary_json(&self) -> Vec<Value> {
+        self.engines.iter().map(|s| s.summary_json()).collect()
     }
 
     fn verify_post_security(&self, headers: &HeaderMap) -> Result<(), (StatusCode, Json<Value>)> {
@@ -119,17 +566,20 @@ impl AppState {
         Ok(())
     }
 
-    fn snapshot_json(&self) -> Value {
-        let eng = self.engine.lock().expect("engine mutex");
-        let logged_in = self.signed_client.lock().expect("client mutex").is_some();
-        let acct_type = *self.account_type.lock().expect("acct mutex");
+    fn snapshot_json_for(&self, slot: &EngineSlot) -> Value {
+        let engines_summary = self.engines_summary_json();
+        let eng = slot.engine.lock().expect("engine mutex");
+        let logged_in = slot.signed_client.lock().expect("client mutex").is_some();
+        let now_ms = Utc::now().timestamp_millis();
+        let risk = eng.portfolio_view(now_ms, None);
+        let acct_type = *slot.account_type.lock().expect("acct mutex");
         let session_started = self.session_started_utc.lock().expect("sess mutex").clone();
-        let cached_acct = self
+        let cached_acct = slot
             .cached_account
             .lock()
             .expect("acct cache mutex")
             .clone();
-        let cached_orders = self
+        let cached_orders = slot
             .cached_open_orders
             .lock()
             .expect("orders cache mutex")
@@ -139,17 +589,31 @@ impl AppState {
         let max_open_f = eng.config.effective_max_open_qty().to_f64().unwrap_or(0.20);
         let zone_low_f = eng.config.zone_low.to_f64().unwrap_or(1000.0);
         let zone_high_f = eng.config.zone_high.to_f64().unwrap_or(2000.0);
+        let bin_size = if (zone_high_f - zone_low_f).abs() <= 200.0 {
+            5.0
+        } else {
+            20.0
+        };
 
         let summary = eng.ledger.summary(ref_px).ok();
+        let bot_realized_cf_coin = summary.as_ref().map_or(0.0, |s| s.bot_realized_cf_coin);
+        let bot_unrealized_pnl_coin = summary.as_ref().map_or(0.0, |s| s.bot_unrealized_pnl_coin);
         let analytics = eng
             .ledger
-            .analytics(ref_px, max_open_f, zone_low_f, zone_high_f, 20.0)
+            .analytics(ref_px, max_open_f, zone_low_f, zone_high_f, bin_size)
             .ok();
         let lots = eng.ledger.list_snapshot_lots(250).unwrap_or_default();
         let matched_trades = eng.ledger.list_matched_trades(120).unwrap_or_default();
         let events = eng.ledger.recent_events(60).unwrap_or_default();
         let audits = eng.ledger.recent_audit_events(40).unwrap_or_default();
         let shadow_readonly = !eng.config.mode.sends_live_orders();
+        let qty_unit = eng.config.qty_unit();
+        let settlement_unit = eng.config.settlement_unit();
+        let contract_size_usd = eng
+            .filters
+            .product_type
+            .contract_size_usd()
+            .and_then(|c| c.to_f64());
 
         let mut merged_events: Vec<Value> = events
             .iter()
@@ -172,6 +636,14 @@ impl AppState {
             merged_events.truncate(60);
         }
 
+        let account_asset_unit = if eng.filters.product_type.is_coin_m() {
+            format!("{settlement_unit} / USD")
+        } else if acct_type == AccountType::PortfolioMargin {
+            "USD / USDC".to_string()
+        } else {
+            settlement_unit.clone()
+        };
+
         let account_json = match cached_acct {
             Some(a) => json!({
                 "account_type": a.account_type,
@@ -182,7 +654,7 @@ impl AppState {
                 "uni_mmr": a.uni_mmr.to_f64().unwrap_or(0.0),
                 "exchange_pos_qty": a.position_qty.to_f64().unwrap_or(0.0),
                 "exchange_unrealized_pnl": a.unrealized_pnl_usd.to_f64().unwrap_or(0.0),
-                "asset_unit": if acct_type == AccountType::PortfolioMargin { "USD / USDC" } else { "USDC" },
+                "asset_unit": account_asset_unit,
             }),
             None => json!({}),
         };
@@ -204,13 +676,48 @@ impl AppState {
             })
             .collect();
 
+        let model_history_ready = eng.model_history_ready(now_ms);
         json!({
+            "engine_id": slot.engine_id,
+            "eth_number": eng.config.eth_bot_number(),
+            "configured": eng.is_configured(),
+            "settings_saved": eng.settings_saved,
+            "manual_kill_saved": eng.manual_kill_saved,
+            "label": live_slot_label(&slot.label, &eng),
+            "model_label": live_model_label(&slot.model_label, &eng),
+            "active_model": eng.active_model().map(|m| m.tag()),
+            "model_options": model_options_json(&eng),
+            "portfolio_guard": {
+                "equity_usd": risk.equity,
+                "gross_exposure_usd": risk.gross,
+                "gross_leverage": if risk.equity > 0.0 {risk.gross/risk.equity} else {0.0},
+                "max_gross_leverage": eng.config.max_portfolio_gross_leverage,
+                "uni_mmr": risk.mmr.to_f64().unwrap_or(0.0),
+                "fresh": logged_in && risk.fresh,
+                "snapshot_error": if logged_in {risk.snapshot_error} else {None},
+                "min_uni_mmr": eng.build_risk_policy().min_unimmr.to_f64().unwrap_or(0.0),
+                "scope":"Portfolio Margin · USDⓈ-M + COIN-M",
+            },
+            "product_type": product_type_label(eng.filters.product_type),
+            "contract_size_usd": contract_size_usd,
+            "qty_unit": qty_unit,
+            "settlement_unit": settlement_unit,
+            "bot_realized_cf_coin": bot_realized_cf_coin,
+            "bot_unrealized_pnl_coin": bot_unrealized_pnl_coin,
+            "engines": engines_summary,
             "logged_in": logged_in,
             "account_type": acct_type.as_str(),
             "session_started_utc": session_started,
             "runtime_engine": "rust-z1-runtime",
+            "model_history_ready": model_history_ready,
+            "b529_history_ready": model_history_ready,
             "config": {
+                "size_spec": eng.config.size_spec,
                 "symbol": eng.config.symbol,
+                "product_type": product_type_label(eng.filters.product_type),
+                "contract_size_usd": contract_size_usd,
+                "qty_unit": qty_unit,
+                "settlement_unit": settlement_unit,
                 "zone_high": eng.config.zone_high,
                 "zone_low": eng.config.zone_low,
                 "max_open_qty": eng.config.effective_max_open_qty(),
@@ -219,6 +726,7 @@ impl AppState {
                 "min_notional_usdc": eng.config.min_notional_usdc,
                 "signal_spec": eng.config.signal_spec,
                 "spacing_spec": eng.config.spacing_spec,
+                "tp_spec": eng.config.tp_spec,
                 "tp_mode": match eng.config.tp_mode { TpMode::NetDyn => "net_dyn", TpMode::Fixed => "fixed" },
                 "tp_net_pct": eng.config.tp_net_pct,
                 "tp_fee_buffer_pct": eng.config.tp_fee_buffer_pct,
@@ -244,7 +752,7 @@ impl AppState {
                 "effective_tp_pct": eng.telemetry.effective_tp_pct,
                 "next_order_qty": eng.telemetry.next_order_qty,
                 "next_target_buy_price": eng.telemetry.next_target_buy_price,
-                "entry_gate_reason": eng.telemetry.entry_gate_reason,
+                "entry_gate_reason": eng.entry_gate_label(Utc::now().timestamp_millis()),
                 "deferred_tp_count": 0,
                 "fast_poll_ms": eng.telemetry.fast_poll_ms,
                 "last_loop_ms": eng.telemetry.last_loop_ms,
@@ -252,9 +760,10 @@ impl AppState {
                 "avg_order_send_ms": eng.telemetry.avg_order_send_ms,
                 "last_order_cancel_ms": eng.telemetry.last_order_cancel_ms,
                 "avg_order_cancel_ms": eng.telemetry.avg_order_cancel_ms,
-                "last_error": eng.telemetry.last_error,
+                "last_error": eng.active_error(),
             },
             "rust_runtime": {
+                "engine_id": slot.engine_id,
                 "mode": eng.config.mode.as_str(),
                 "shadow_readonly": shadow_readonly,
                 "ws_connected": eng.telemetry.ws_connected,
@@ -307,6 +816,24 @@ fn with_security_headers(mut resp: Response, is_html: bool) -> Response {
     resp
 }
 
+#[derive(Deserialize, Default)]
+struct EngineQuery {
+    engine: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+struct OptionalEngineBody {
+    engine_id: Option<String>,
+}
+
+fn parse_optional_engine_body(bytes: &Bytes) -> Result<Option<String>, (StatusCode, Json<Value>)> {
+    if bytes.is_empty() {
+        return Ok(None);
+    }
+    let parsed: OptionalEngineBody = parse_body(bytes)?;
+    Ok(parsed.engine_id)
+}
+
 async fn get_index(State(state): State<Arc<AppState>>) -> Response {
     let html = WARROOM_HTML_TEMPLATE.replace(CSRF_PLACEHOLDER, &state.csrf_token);
     let mut resp = (StatusCode::OK, html).into_response();
@@ -317,8 +844,20 @@ async fn get_index(State(state): State<Arc<AppState>>) -> Response {
     with_security_headers(resp, true)
 }
 
-async fn get_health(State(state): State<Arc<AppState>>) -> Response {
-    let eng = state.engine.lock().expect("engine mutex");
+async fn get_engines(State(state): State<Arc<AppState>>) -> Response {
+    let payload = json!({
+        "primary_engine_id": state.primary_engine_id,
+        "engines": state.engines_summary_json(),
+    });
+    with_security_headers((StatusCode::OK, Json(payload)).into_response(), false)
+}
+
+async fn get_health(State(state): State<Arc<AppState>>, Query(q): Query<EngineQuery>) -> Response {
+    let slot = match state.resolve_slot(q.engine.as_deref(), None) {
+        Ok(s) => s,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let eng = slot.engine.lock().expect("engine mutex");
     let audit_count = eng
         .ledger
         .recent_audit_events(1000)
@@ -327,8 +866,12 @@ async fn get_health(State(state): State<Arc<AppState>>) -> Response {
     let payload = json!({
         "ok": true,
         "engine": "rust-z1-runtime",
+        "engine_id": slot.engine_id,
+        "engines_count": state.engines.len(),
+        "watchdog_recovery_ms": crate::engine::FEED_RECOVERY_MS,
         "mode": eng.config.mode.as_str(),
         "symbol": eng.config.symbol,
+        "product_type": product_type_label(eng.filters.product_type),
         "running": eng.telemetry.running,
         "ws_connected": eng.telemetry.ws_connected,
         "ws_kline_connected": eng.telemetry.ws_kline_connected,
@@ -345,8 +888,12 @@ async fn get_health(State(state): State<Arc<AppState>>) -> Response {
     with_security_headers((StatusCode::OK, Json(payload)).into_response(), false)
 }
 
-async fn get_state(State(state): State<Arc<AppState>>) -> Response {
-    let snap = state.snapshot_json();
+async fn get_state(State(state): State<Arc<AppState>>, Query(q): Query<EngineQuery>) -> Response {
+    let slot = match state.resolve_slot(q.engine.as_deref(), None) {
+        Ok(s) => s,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let snap = state.snapshot_json_for(&slot);
     with_security_headers((StatusCode::OK, Json(snap)).into_response(), false)
 }
 
@@ -354,21 +901,27 @@ async fn get_state(State(state): State<Arc<AppState>>) -> Response {
 struct CandlesQuery {
     tf: Option<String>,
     limit: Option<usize>,
+    engine: Option<String>,
 }
 
 async fn get_candles(
     State(state): State<Arc<AppState>>,
     Query(q): Query<CandlesQuery>,
 ) -> Response {
+    let slot = match state.resolve_slot(q.engine.as_deref(), None) {
+        Ok(s) => s,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
     let tf_str = q.tf.as_deref().unwrap_or("5m").trim().to_ascii_lowercase();
     let tf_min = match tf_str.as_str() {
         "1m" | "1" => 1,
         "15m" | "15" => 15,
+        "30m" | "30" => 30,
         _ => 5,
     };
     let limit = q.limit.unwrap_or(180).clamp(20, 400);
     let payload = {
-        let eng = state.engine.lock().expect("engine mutex");
+        let eng = slot.engine.lock().expect("engine mutex");
         let bars = eng.aggregated_candles(tf_min, limit);
         let candles: Vec<Value> = bars
             .iter()
@@ -431,7 +984,11 @@ async fn get_candles(
             .collect();
 
         json!({
+            "engine_id": slot.engine_id,
             "symbol": eng.config.symbol,
+            "product_type": product_type_label(eng.filters.product_type),
+            "qty_unit": eng.config.qty_unit(),
+            "settlement_unit": eng.config.settlement_unit(),
             "tf": format!("{tf_min}m"),
             "candles": candles,
             "live_price": eng.telemetry.mark_price,
@@ -453,14 +1010,170 @@ async fn get_candles(
     with_security_headers((StatusCode::OK, Json(payload)).into_response(), false)
 }
 
-async fn get_orderbook(State(state): State<Arc<AppState>>) -> Response {
-    let cached_orders = state
+#[derive(Deserialize, Default)]
+struct OrderbookQuery {
+    engine: Option<String>,
+    tick: Option<f64>,
+    mode: Option<String>,
+}
+
+fn group_levels_by_tick(
+    levels: &[OrderBookLevel],
+    tick: f64,
+    is_ask: bool,
+    max_buckets: usize,
+) -> Vec<OrderBookLevel> {
+    let step = tick.max(0.0001);
+    let mut buckets: BTreeMap<i64, f64> = BTreeMap::new();
+    for lv in levels {
+        if !(lv.price.is_finite() && lv.qty.is_finite() && lv.price > 0.0 && lv.qty > 0.0) {
+            continue;
+        }
+        let ratio = lv.price / step;
+        let idx = if is_ask {
+            (ratio - 1e-9).ceil() as i64
+        } else {
+            (ratio + 1e-9).floor() as i64
+        };
+        *buckets.entry(idx).or_insert(0.0) += lv.qty;
+    }
+    let scale = 1e8_f64;
+    let to_level = |(idx, qty): (i64, f64)| -> OrderBookLevel {
+        let px = ((idx as f64 * step) * scale).round() / scale;
+        OrderBookLevel { price: px, qty }
+    };
+    if is_ask {
+        buckets
+            .into_iter()
+            .take(max_buckets)
+            .map(to_level)
+            .collect()
+    } else {
+        buckets
+            .into_iter()
+            .rev()
+            .take(max_buckets)
+            .map(to_level)
+            .collect()
+    }
+}
+
+fn merge_and_group_depth(
+    ws_book: &OrderBookSnapshot,
+    deep_opt: Option<&OrderBookSnapshot>,
+    tick: f64,
+    max_buckets: usize,
+) -> (
+    Vec<OrderBookLevel>,
+    Vec<OrderBookLevel>,
+    &'static str,
+    usize,
+) {
+    let (merged_bids, merged_asks, source, raw_levels) = match deep_opt {
+        Some(deep) if !deep.bids.is_empty() || !deep.asks.is_empty() => {
+            let mut asks = Vec::with_capacity(deep.asks.len().max(ws_book.asks.len()));
+            if !ws_book.asks.is_empty() {
+                let ws_max_ask = ws_book.asks.iter().map(|l| l.price).fold(0.0_f64, f64::max);
+                asks.extend_from_slice(&ws_book.asks);
+                for lv in &deep.asks {
+                    if lv.price > ws_max_ask + 1e-9 {
+                        asks.push(*lv);
+                    }
+                }
+            } else {
+                asks.extend_from_slice(&deep.asks);
+            }
+
+            let mut bids = Vec::with_capacity(deep.bids.len().max(ws_book.bids.len()));
+            if !ws_book.bids.is_empty() {
+                let ws_min_bid = ws_book
+                    .bids
+                    .iter()
+                    .map(|l| l.price)
+                    .fold(f64::INFINITY, f64::min);
+                bids.extend_from_slice(&ws_book.bids);
+                for lv in &deep.bids {
+                    if lv.price < ws_min_bid - 1e-9 {
+                        bids.push(*lv);
+                    }
+                }
+            } else {
+                bids.extend_from_slice(&deep.bids);
+            }
+            let raw = bids.len().max(asks.len());
+            (bids, asks, "l2_deep_1000", raw)
+        }
+        _ => {
+            let raw = ws_book.bids.len().max(ws_book.asks.len());
+            (
+                ws_book.bids.clone(),
+                ws_book.asks.clone(),
+                "ws_depth20",
+                raw,
+            )
+        }
+    };
+    let grouped_bids = group_levels_by_tick(&merged_bids, tick, false, max_buckets);
+    let grouped_asks = group_levels_by_tick(&merged_asks, tick, true, max_buckets);
+    (grouped_bids, grouped_asks, source, raw_levels)
+}
+
+async fn get_orderbook(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<OrderbookQuery>,
+) -> Response {
+    let slot = match state.resolve_slot(q.engine.as_deref(), None) {
+        Ok(s) => s,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let (slot_sym, slot_prefix, extra_eth) = {
+        let eng = slot.engine.lock().expect("engine mutex");
+        (
+            eng.config.symbol.clone(),
+            eng.config.client_prefix.clone(),
+            eng.config.is_extra_eth(),
+        )
+    };
+    // Public depth belongs to the market. Orders and lots below belong to the selected bot only.
+    let public_slot = if extra_eth {
+        state.primary_slot()
+    } else {
+        Arc::clone(&slot)
+    };
+    let depth_prefix = if extra_eth { "Z1B218" } else { &slot_prefix };
+    public_slot.ensure_diff_depth_accumulator(&slot_sym, depth_prefix);
+    let req_tick = q.tick.filter(|t| t.is_finite() && *t > 0.0);
+    let want_deep = q
+        .mode
+        .as_deref()
+        .is_some_and(|m| m.eq_ignore_ascii_case("live"))
+        && req_tick.is_some_and(|t| t >= 0.05);
+    let deep_snapshot = if want_deep {
+        public_slot
+            .fetch_cached_deep_book(&slot_sym, depth_prefix)
+            .await
+    } else {
+        None
+    };
+    let cached_orders = slot
         .cached_open_orders
         .lock()
         .expect("orders cache mutex")
         .clone();
     let payload = {
-        let eng = state.engine.lock().expect("engine mutex");
+        let eng = slot.engine.lock().expect("engine mutex");
+        let coinm_cs = eng
+            .filters
+            .product_type
+            .contract_size_usd()
+            .and_then(|c| c.to_f64());
+        let notional_usd = |price: f64, qty: f64| -> f64 {
+            match coinm_cs {
+                Some(cs) => cs * qty,
+                None => price * qty,
+            }
+        };
+
         let live_px = if eng.telemetry.mark_price > 0.0 {
             eng.telemetry.mark_price
         } else {
@@ -531,7 +1244,7 @@ async fn get_orderbook(State(state): State<Arc<AppState>>) -> Response {
                         "price": l.tp_price,
                         "entry_price": l.avg_entry_price,
                         "qty": q,
-                        "notional_usd": l.tp_price * q,
+                        "notional_usd": notional_usd(l.tp_price, q),
                         "dist_pct": dist_pct,
                         "status": l.status,
                         "source": "ledger",
@@ -553,7 +1266,7 @@ async fn get_orderbook(State(state): State<Arc<AppState>>) -> Response {
                         "cid": l.client_buy_id,
                         "price": l.target_buy_price,
                         "qty": l.target_qty,
-                        "notional_usd": l.target_buy_price * l.target_qty,
+                        "notional_usd": notional_usd(l.target_buy_price, l.target_qty),
                         "dist_pct": dist_pct,
                         "status": l.status,
                         "source": "ledger",
@@ -592,7 +1305,7 @@ async fn get_orderbook(State(state): State<Arc<AppState>>) -> Response {
                             "price": px,
                             "entry_price": 0.0,
                             "qty": qty,
-                            "notional_usd": px * qty,
+                            "notional_usd": notional_usd(px, qty),
                             "dist_pct": dist_pct,
                             "status": o.status,
                             "source": "exchange",
@@ -607,7 +1320,7 @@ async fn get_orderbook(State(state): State<Arc<AppState>>) -> Response {
                         "cid": o.client_order_id,
                         "price": px,
                         "qty": qty,
-                        "notional_usd": px * qty,
+                        "notional_usd": notional_usd(px, qty),
                         "dist_pct": dist_pct,
                         "status": o.status,
                         "source": "exchange",
@@ -627,24 +1340,57 @@ async fn get_orderbook(State(state): State<Arc<AppState>>) -> Response {
             0.0
         };
 
+        let raw_min_bid = deep_snapshot
+            .as_ref()
+            .and_then(|d| d.bids.iter().map(|l| l.price).reduce(f64::min))
+            .or_else(|| eng.order_book.bids.iter().map(|l| l.price).reduce(f64::min))
+            .unwrap_or(0.0);
+        let raw_max_ask = deep_snapshot
+            .as_ref()
+            .and_then(|d| d.asks.iter().map(|l| l.price).reduce(f64::max))
+            .or_else(|| eng.order_book.asks.iter().map(|l| l.price).reduce(f64::max))
+            .unwrap_or(0.0);
+
+        let (out_bids, out_asks, depth_source, depth_levels) = match req_tick {
+            Some(tick) => merge_and_group_depth(&eng.order_book, deep_snapshot.as_ref(), tick, 64),
+            None => {
+                let raw = eng.order_book.bids.len().max(eng.order_book.asks.len());
+                (
+                    eng.order_book.bids.clone(),
+                    eng.order_book.asks.clone(),
+                    "ws_depth20",
+                    raw,
+                )
+            }
+        };
+
         json!({
+            "engine_id": slot.engine_id,
             "symbol": eng.config.symbol,
+            "product_type": product_type_label(eng.filters.product_type),
+            "contract_size_usd": coinm_cs,
+            "qty_unit": eng.config.qty_unit(),
+            "settlement_unit": eng.config.settlement_unit(),
             "event_time_ms": eng.order_book.event_time_ms,
             "ws_depth_connected": eng.telemetry.ws_depth_connected,
+            "depth_source": depth_source,
+            "depth_levels": depth_levels,
+            "min_raw_bid": raw_min_bid,
+            "max_raw_ask": raw_max_ask,
             "live_price": live_px,
             "best_bid": best_bid,
             "best_ask": best_ask,
             "spread_usd": spread_usd,
             "spread_bps": spread_bps,
-            "bids": eng.order_book.bids,
-            "asks": eng.order_book.asks,
+            "bids": out_bids,
+            "asks": out_asks,
             "my_sell_orders": my_sell_orders.into_iter().map(|(_, v)| v).collect::<Vec<_>>(),
             "my_buy_orders": my_buy_orders.into_iter().map(|(_, v)| v).collect::<Vec<_>>(),
             "my_holdings": my_holdings,
             "projected_buy": {
                 "price": proj_px,
                 "qty": proj_qty,
-                "notional_usd": proj_px * proj_qty,
+                "notional_usd": notional_usd(proj_px, proj_qty),
                 "dist_pct": proj_dist,
                 "signal_value": eng.telemetry.signal_value,
                 "signal_label": eng.telemetry.signal_label,
@@ -676,6 +1422,7 @@ struct LoginReq {
     api_key: String,
     api_secret: String,
     account_type: Option<String>,
+    engine_id: Option<String>,
     symbol: Option<String>,
     zone_low: Option<f64>,
     zone_high: Option<f64>,
@@ -690,8 +1437,70 @@ struct LoginReq {
     initial_capital_usdc: Option<f64>,
 }
 
+/// Reject stale overrides for model-managed sizing and TP before changing the shared
+/// portfolio or starting login preflight.
+fn validate_model_controls(
+    eng: &Z1RuntimeEngine,
+    base: Option<f64>,
+    auto_min: Option<bool>,
+    min_notional: Option<f64>,
+    tp_mode: Option<&str>,
+    tp_net: Option<f64>,
+) -> Result<(), (StatusCode, Json<Value>)> {
+    if eng
+        .active_model()
+        .is_some_and(StrategyModel::uses_progressive_size)
+        && (base.is_some()
+            || auto_min.is_some()
+            || min_notional.is_some()
+            || tp_net.is_some()
+            || tp_mode.is_some_and(|m| !m.eq_ignore_ascii_case("net_dyn")))
+    {
+        let label = live_model_label("", eng);
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(
+                json!({"error": format!("{label} controls sizing and TP. Omit manual size, min-notional and TP overrides.")}),
+            ),
+        ));
+    }
+    Ok(())
+}
+
+enum SlotPreflightOutcome {
+    Ready {
+        account_type: AccountType,
+        client: Arc<BinanceClient>,
+        sends_live: bool,
+        report: Option<crate::dispatcher::ReconcileReport>,
+    },
+    Failed {
+        account_type: AccountType,
+        error: String,
+    },
+}
+
+struct PreparedLoginSlot {
+    slot: Arc<EngineSlot>,
+    outcome: SlotPreflightOutcome,
+}
+
+type WsGroupMember = (Arc<EngineSlot>, Arc<BinanceClient>);
+type WsRouteEntry = (
+    Arc<EngineSlot>,
+    Arc<BinanceClient>,
+    mpsc::Receiver<UserWsEvent>,
+);
+
+struct ValidatedWsGroup {
+    ws_client: Arc<BinanceClient>,
+    demux: UserWsDemuxer,
+    routes: Vec<WsRouteEntry>,
+}
+
 async fn post_login(
     State(state): State<Arc<AppState>>,
+    Query(q): Query<EngineQuery>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
@@ -702,6 +1511,13 @@ async fn post_login(
         Ok(r) => r,
         Err(err) => return with_security_headers(err.into_response(), false),
     };
+    let target_slot = match state.configured_slot(q.engine.as_deref(), req.engine_id.as_deref()) {
+        Ok(s) => s,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+
+    // Serialize login & logout so concurrent requests cannot interleave or resurrect zeroized credentials.
+    let _session_guard = state.session_lock.lock().await;
     let default_acct = *state.account_type.lock().expect("acct mutex");
     let acct_type = match req.account_type.as_deref() {
         Some(raw) if !raw.trim().is_empty() => match AccountType::parse(raw) {
@@ -719,6 +1535,23 @@ async fn post_login(
         },
         _ => default_acct,
     };
+    if !acct_type.supports_market_kind(target_slot.market_kind) {
+        return with_security_headers(
+            (
+                StatusCode::BAD_REQUEST,
+                Json(json!({
+                    "error": format!(
+                        "Engine {} ({}) is unsupported on {} (fail-closed; never routed to mainnet dapi)",
+                        target_slot.engine_id,
+                        market_kind_label(target_slot.market_kind),
+                        acct_type.as_str()
+                    )
+                })),
+            )
+                .into_response(),
+            false,
+        );
+    }
     let creds = match ZeroizedCredentials::new(req.api_key, req.api_secret) {
         Ok(c) => c,
         Err(e) => {
@@ -733,158 +1566,552 @@ async fn post_login(
         }
     };
 
-    let (prefix, sends_live) = {
-        let mut eng = state.engine.lock().expect("engine mutex");
+    // Validate ALL optional tuning overrides on a CLONE before touching live engine config or SQLite capital!
+    let candidate_cfg = {
+        let eng = target_slot.engine.lock().expect("engine mutex");
+        if let Err(err) = validate_model_controls(
+            &eng,
+            req.base_order_qty,
+            req.auto_min_notional,
+            req.min_notional_usdc,
+            req.tp_mode.as_deref(),
+            req.tp_net_pct,
+        ) {
+            return with_security_headers(err.into_response(), false);
+        }
+        let mut cfg = eng.config.clone();
         if let Some(sym) = req
             .symbol
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
         {
-            eng.config.symbol = sym.to_ascii_uppercase();
+            let requested = sym.to_ascii_uppercase();
+            if requested != cfg.symbol {
+                return with_security_headers(
+                    (
+                        StatusCode::BAD_REQUEST,
+                        Json(json!({
+                            "error": format!(
+                                "Market streams & filters for {} are bound to symbol {}; switch engine or restart with --symbol {requested}",
+                                target_slot.engine_id, cfg.symbol
+                            )
+                        })),
+                    )
+                        .into_response(),
+                    false,
+                );
+            }
         }
-        if let Some(v) = req.zone_low.filter(|v| *v > 0.0) {
+        if let Some(v) = req.zone_low {
+            if !v.is_finite() || v <= 0.0 {
+                return with_security_headers(
+                    (
+                        StatusCode::BAD_REQUEST,
+                        Json(json!({"error": "zone_low must be finite and positive"})),
+                    )
+                        .into_response(),
+                    false,
+                );
+            }
             if let Ok(d) = Decimal::from_str(&format!("{v:.2}")) {
-                eng.config.zone_low = d;
+                cfg.zone_low = d;
             }
         }
-        if let Some(v) = req.zone_high.filter(|v| *v > 0.0) {
+        if let Some(v) = req.zone_high {
+            if !v.is_finite() || v <= 0.0 {
+                return with_security_headers(
+                    (
+                        StatusCode::BAD_REQUEST,
+                        Json(json!({"error": "zone_high must be finite and positive"})),
+                    )
+                        .into_response(),
+                    false,
+                );
+            }
             if let Ok(d) = Decimal::from_str(&format!("{v:.2}")) {
-                eng.config.zone_high = d;
+                cfg.zone_high = d;
             }
         }
-        if let Some(v) = req.max_open_qty.filter(|v| *v > 0.0) {
+        if cfg.zone_low >= cfg.zone_high {
+            return with_security_headers(
+                (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({
+                        "error": format!(
+                            "Invalid zone bounds: zone_low ({}) must be strictly less than zone_high ({})",
+                            cfg.zone_low, cfg.zone_high
+                        )
+                    })),
+                )
+                    .into_response(),
+                false,
+            );
+        }
+        if let Some(v) = req.max_open_qty.filter(|v| v.is_finite() && *v > 0.0) {
             if let Ok(d) = Decimal::from_str(&format!("{v:.6}")) {
-                eng.config.max_open_qty = d;
+                cfg.max_open_qty = d;
             }
         }
-        if let Some(v) = req.base_order_qty.filter(|v| *v > 0.0) {
+        if let Some(v) = req.base_order_qty.filter(|v| v.is_finite() && *v > 0.0) {
             if let Ok(d) = Decimal::from_str(&format!("{v:.6}")) {
-                eng.config.base_order_qty = d;
+                cfg.base_order_qty = d;
+            }
+        }
+        if let Some(max_ord) = cfg.max_order_qty.filter(|_| cfg.size_spec.is_none()) {
+            if cfg.base_order_qty > max_ord {
+                return with_security_headers(
+                    (
+                        StatusCode::BAD_REQUEST,
+                        Json(json!({
+                            "error": format!(
+                                "base_order_qty ({}) exceeds max_order_qty cap ({max_ord})",
+                                cfg.base_order_qty
+                            )
+                        })),
+                    )
+                        .into_response(),
+                    false,
+                );
             }
         }
         if let Some(v) = req.auto_min_notional {
-            eng.config.auto_min_notional = v;
+            cfg.auto_min_notional = v;
         }
-        if let Some(v) = req.min_notional_usdc.filter(|v| *v > 0.0) {
+        if let Some(v) = req.min_notional_usdc.filter(|v| v.is_finite() && *v > 0.0) {
             if let Ok(d) = Decimal::from_str(&format!("{v:.2}")) {
-                eng.config.min_notional_usdc = d;
+                cfg.min_notional_usdc = d;
             }
         }
         if let Some(ref m) = req.tp_mode {
-            eng.config.tp_mode = if m.eq_ignore_ascii_case("fixed") {
+            cfg.tp_mode = if m.eq_ignore_ascii_case("fixed") {
                 TpMode::Fixed
             } else {
                 TpMode::NetDyn
             };
         }
-        if let Some(v) = req.tp_net_pct.filter(|v| *v > 0.0) {
+        if let Some(v) = req.tp_net_pct.filter(|v| v.is_finite() && *v > 0.0) {
             if let Ok(d) = Decimal::from_str(&format!("{v:.4}")) {
-                eng.config.tp_net_pct = d;
+                cfg.tp_net_pct = d;
             }
         }
-        if let Some(v) = req.tp_fee_buffer_pct.filter(|v| *v >= 0.0) {
+        if let Some(v) = req.tp_fee_buffer_pct.filter(|v| v.is_finite() && *v >= 0.0) {
             if let Ok(d) = Decimal::from_str(&format!("{v:.4}")) {
-                eng.config.tp_fee_buffer_pct = d;
+                cfg.tp_fee_buffer_pct = d;
             }
         }
-        if let Some(v) = req.poll_interval_sec.filter(|v| *v >= 0.15) {
-            eng.config.poll_interval_sec = v.min(10.0);
+        if let Some(v) = req
+            .poll_interval_sec
+            .filter(|v| v.is_finite() && *v >= 0.15)
+        {
+            cfg.poll_interval_sec = v.min(10.0);
         }
-        if let Some(cap) = req.initial_capital_usdc.filter(|v| *v >= 1.0) {
-            let cur = eng.ledger.get_capital_base_usdc().unwrap_or(750.0);
+        cfg
+    };
+
+    if state.engines.iter().any(|slot| {
+        let eng = slot.engine.lock().expect("engine mutex");
+        eng.config.mode.sends_live_orders() && eng.telemetry.running
+    }) {
+        return control_error(
+            StatusCode::CONFLICT,
+            "บัญชีใช้ร่วมกันทุกบอท หยุดบอทที่กำลังรันก่อนเปลี่ยนบัญชี",
+        );
+    }
+
+    // Per-slot isolated preflight BEFORE mutating config, ledger capital, or aborting any active User WS!
+    // Preflight `target_slot` FIRST: if it fails -> fail closed with 400 and ZERO state mutation or
+    // secondary venue calls. Only after `target_slot` succeeds do we preflight secondary slots,
+    // isolating any secondary CM failure (or Testnet unsupported market) strictly to that slot!
+    let mut ordered_indices: Vec<usize> = Vec::with_capacity(state.engines.len());
+    if let Some(target_idx) = state
+        .engines
+        .iter()
+        .position(|s| s.engine_id == target_slot.engine_id)
+    {
+        ordered_indices.push(target_idx);
+        for idx in 0..state.engines.len() {
+            if idx != target_idx {
+                ordered_indices.push(idx);
+            }
+        }
+    } else {
+        ordered_indices.extend(0..state.engines.len());
+    }
+
+    let mut prepared_by_idx: Vec<Option<PreparedLoginSlot>> =
+        (0..state.engines.len()).map(|_| None).collect();
+
+    for idx in ordered_indices {
+        let slot = &state.engines[idx];
+        let is_target = slot.engine_id == target_slot.engine_id;
+        let slot_acct = slot.effective_account_type(acct_type);
+
+        if !acct_type.supports_market_kind(slot.market_kind) {
+            let reason = format!(
+                "Market {} unsupported on {} (fail-closed; never routed to mainnet dapi)",
+                market_kind_label(slot.market_kind),
+                acct_type.as_str()
+            );
+            warn!(engine_id = %slot.engine_id, "{reason}");
+            prepared_by_idx[idx] = Some(PreparedLoginSlot {
+                slot: Arc::clone(slot),
+                outcome: SlotPreflightOutcome::Failed {
+                    account_type: slot_acct,
+                    error: reason,
+                },
+            });
+            continue;
+        }
+
+        let (prefix, sends_live) = {
+            let eng = slot.engine.lock().expect("engine mutex");
+            (
+                eng.config.client_prefix.clone(),
+                eng.config.mode.sends_live_orders(),
+            )
+        };
+        let custom_ep = slot
+            .custom_endpoints
+            .lock()
+            .expect("custom endpoints mutex")
+            .clone();
+        let client_res = match custom_ep {
+            Some(ep) => BinanceClient::with_endpoints(slot_acct, ep, prefix, Some(creds.clone())),
+            None => BinanceClient::new_signed(slot_acct, prefix, creds.clone()),
+        };
+        let client = match client_res {
+            Ok(c) => Arc::new(c),
+            Err(e) => {
+                if is_target {
+                    return with_security_headers(
+                        (
+                            StatusCode::BAD_REQUEST,
+                            Json(json!({"error": e.to_string()})),
+                        )
+                            .into_response(),
+                        false,
+                    );
+                }
+                prepared_by_idx[idx] = Some(PreparedLoginSlot {
+                    slot: Arc::clone(slot),
+                    outcome: SlotPreflightOutcome::Failed {
+                        account_type: slot_acct,
+                        error: e.to_string(),
+                    },
+                });
+                continue;
+            }
+        };
+
+        if sends_live {
+            if let Err(err) = client.sync_server_time(0).await {
+                warn!(engine_id = %slot.engine_id, "sync_server_time warning on login: {err}");
+            }
+            let now_ms = Utc::now().timestamp_millis();
+            match reconcile_with_venue(&slot.engine, client.as_ref(), now_ms).await {
+                Ok(report) => {
+                    prepared_by_idx[idx] = Some(PreparedLoginSlot {
+                        slot: Arc::clone(slot),
+                        outcome: SlotPreflightOutcome::Ready {
+                            account_type: slot_acct,
+                            client,
+                            sends_live,
+                            report: Some(report),
+                        },
+                    });
+                }
+                Err(err) => {
+                    warn!(engine_id = %slot.engine_id, is_target, "Initial login reconcile failed: {err}");
+                    if is_target {
+                        return with_security_headers(
+                            (
+                                StatusCode::BAD_REQUEST,
+                                Json(json!({"error": format!("{}: {err}", slot.engine_id)})),
+                            )
+                                .into_response(),
+                            false,
+                        );
+                    }
+                    prepared_by_idx[idx] = Some(PreparedLoginSlot {
+                        slot: Arc::clone(slot),
+                        outcome: SlotPreflightOutcome::Failed {
+                            account_type: slot_acct,
+                            error: err,
+                        },
+                    });
+                }
+            }
+        } else {
+            prepared_by_idx[idx] = Some(PreparedLoginSlot {
+                slot: Arc::clone(slot),
+                outcome: SlotPreflightOutcome::Ready {
+                    account_type: slot_acct,
+                    client,
+                    sends_live,
+                    report: None,
+                },
+            });
+        }
+    }
+    let prepared: Vec<PreparedLoginSlot> = prepared_by_idx.into_iter().flatten().collect();
+
+    // Group healthy live slots by `user_ws_base` and validate ALL `UserWsDemuxer` route
+    // registrations BEFORE aborting any existing User WS or spawning any background task!
+    let mut ws_groups: BTreeMap<String, Vec<WsGroupMember>> = BTreeMap::new();
+    for item in &prepared {
+        if let SlotPreflightOutcome::Ready {
+            client,
+            sends_live: true,
+            ..
+        } = &item.outcome
+        {
+            ws_groups
+                .entry(client.endpoints().user_ws_base.clone())
+                .or_default()
+                .push((Arc::clone(&item.slot), Arc::clone(client)));
+        }
+    }
+
+    let mut validated_groups: Vec<ValidatedWsGroup> = Vec::with_capacity(ws_groups.len());
+    for (_ws_base, members) in ws_groups {
+        let ws_client = Arc::clone(&members[0].1);
+        let demux = UserWsDemuxer::new();
+        let mut routes: Vec<WsRouteEntry> = Vec::with_capacity(members.len());
+        for (slot, cli) in members {
+            let (sym, pfx) = {
+                let eng = slot.engine.lock().expect("engine mutex");
+                (eng.config.symbol.clone(), eng.config.client_prefix.clone())
+            };
+            let rx = match demux.subscribe(&sym, &pfx, 128) {
+                Ok(rx) => rx,
+                Err(e) => {
+                    return with_security_headers(
+                        (
+                            StatusCode::BAD_REQUEST,
+                            Json(json!({"error": e.to_string()})),
+                        )
+                            .into_response(),
+                        false,
+                    );
+                }
+            };
+            routes.push((slot, cli, rx));
+        }
+        validated_groups.push(ValidatedWsGroup {
+            ws_client,
+            demux,
+            routes,
+        });
+    }
+
+    // === COMMIT PHASE (all validations & preflight succeeded) ===
+    // 1. Commit validated config overrides & optional capital adjustment on target_slot.
+    {
+        let mut eng = target_slot.engine.lock().expect("engine mutex");
+        if let Err(error) = eng.save_settings(&candidate_cfg) {
+            return control_error(StatusCode::CONFLICT, &error);
+        }
+        eng.portfolio_book.invalidate();
+        eng.config = candidate_cfg;
+        if eng.config.is_eth_bot() {
+            eng.portfolio_book.register_eth_ledger(
+                &eng.exposure_key,
+                Arc::clone(&eng.ledger),
+                eng.config.zone_low,
+            );
+        }
+        if let Some(cap) = req
+            .initial_capital_usdc
+            .filter(|v| v.is_finite() && *v >= 1.0)
+        {
+            let cur = eng
+                .ledger
+                .get_capital_base_usdc()
+                .unwrap_or(eng.config.initial_capital_usdc);
             if (cap - cur).abs() >= 0.01 {
                 let _ = eng.ledger.adjust_capital(cap, "set", "login_config", None);
             }
         }
         eng.refresh_dynamic_tp();
-        (
-            eng.config.client_prefix.clone(),
-            eng.config.mode.sends_live_orders(),
-        )
-    };
-
-    let client = match BinanceClient::new_signed(acct_type, prefix, creds) {
-        Ok(c) => Arc::new(c),
-        Err(e) => {
-            return with_security_headers(
-                (
-                    StatusCode::BAD_REQUEST,
-                    Json(json!({"error": e.to_string()})),
-                )
-                    .into_response(),
-                false,
-            )
-        }
-    };
-
-    // Sync Binance server time & perform initial read-only reconcile before enabling User WS
-    if sends_live {
-        if let Err(err) = client.sync_server_time(0).await {
-            warn!("sync_server_time warning on login: {err}");
-        }
-        let now_ms = Utc::now().timestamp_millis();
-        match reconcile_with_venue(&state.engine, client.as_ref(), now_ms).await {
-            Ok(rep) => state.update_exchange_cache(rep.account, rep.owned_open_orders),
-            Err(err) => {
-                warn!("Initial login reconcile failed: {err}");
-                return with_security_headers(
-                    (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
-                    false,
-                );
-            }
-        }
-
-        // Abort previous user WS if re-logging in, then spawn fresh User Data Stream
-        if let Some(prev) = state.user_ws_handle.lock().expect("user_ws mutex").take() {
-            prev.abort();
-        }
-        let (utx, mut urx) = mpsc::channel::<UserWsEvent>(128);
-        let ws_client = Arc::clone(&client);
-        let ws_task = spawn_user_data_stream(ws_client, utx);
-        let state_u = Arc::clone(&state);
-        let disp_client = Arc::clone(&client);
-        let bridge = tokio::spawn(async move {
-            let _ws = ws_task;
-            while let Some(ev) = urx.recv().await {
-                let now_ms = Utc::now().timestamp_millis();
-                if let Err(err) =
-                    handle_live_user_ws_event(&state_u.engine, disp_client.as_ref(), ev, now_ms)
-                        .await
-                {
-                    warn!("User WS event handling error: {err}");
-                }
-            }
-        });
-        *state.user_ws_handle.lock().expect("user_ws mutex") = Some(bridge);
     }
 
+    // 2. Replace previous User Data Stream with validated shared PAPI demuxer stream(s).
+    if let Some(prev) = state.user_ws_handle.lock().expect("user_ws mutex").take() {
+        prev.abort();
+    }
+
+    let mut ws_close_clients: Vec<Arc<BinanceClient>> = Vec::with_capacity(validated_groups.len());
+    if !validated_groups.is_empty() {
+        let mut group_guards: Vec<AbortOnDrop> = Vec::with_capacity(validated_groups.len());
+        for group in validated_groups {
+            ws_close_clients.push(Arc::clone(&group.ws_client));
+            let ws_task = AbortOnDrop(spawn_shared_user_data_stream(group.ws_client, group.demux));
+            let routes = group.routes;
+            let group_coordinator = tokio::spawn(async move {
+                let _ws_guard = ws_task;
+                let mut child_guards: Vec<AbortOnDrop> = Vec::with_capacity(routes.len());
+                for (slot, disp_client, mut rx) in routes {
+                    let handle = tokio::spawn(async move {
+                        while let Some(ev) = rx.recv().await {
+                            let now_ms = Utc::now().timestamp_millis();
+                            if let Err(err) = handle_live_user_ws_event(
+                                &slot.engine,
+                                disp_client.as_ref(),
+                                ev,
+                                now_ms,
+                            )
+                            .await
+                            {
+                                warn!(engine_id = %slot.engine_id, "User WS event handling error: {err}");
+                            }
+                        }
+                    });
+                    child_guards.push(AbortOnDrop(handle));
+                }
+                std::future::pending::<()>().await;
+                drop(child_guards);
+            });
+            group_guards.push(AbortOnDrop(group_coordinator));
+        }
+
+        let master = tokio::spawn(async move {
+            let _guards = group_guards;
+            std::future::pending::<()>().await;
+        });
+        *state.user_ws_handle.lock().expect("user_ws mutex") = Some(master);
+    }
+
+    // 3. Commit per-slot clients, caches, isolated secondary errors, and audit events.
+    let session_utc = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
     *state.account_type.lock().expect("acct mutex") = acct_type;
-    *state.signed_client.lock().expect("client mutex") = Some(client);
-    *state.session_started_utc.lock().expect("sess mutex") =
-        Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
-    let _ = state.engine.lock().expect("engine mutex").ledger.log_event(
-        "INFO",
-        "LOGIN_OK",
-        &format!("Rust RAM-only zeroized login ({})", acct_type.as_str()),
-    );
-    with_security_headers(
-        (StatusCode::OK, Json(state.snapshot_json())).into_response(),
-        false,
-    )
+    *state.session_started_utc.lock().expect("sess mutex") = session_utc;
+    *state.user_ws_clients.lock().expect("user_ws_clients mutex") = ws_close_clients;
+
+    let mut login_results: Vec<Value> = Vec::with_capacity(prepared.len());
+    for (idx, item) in prepared.into_iter().enumerate() {
+        let slot = item.slot;
+        match item.outcome {
+            SlotPreflightOutcome::Ready {
+                account_type: slot_acct,
+                client,
+                report: rep_opt,
+                ..
+            } => {
+                *slot.account_type.lock().expect("acct mutex") = slot_acct;
+                *slot.signed_client.lock().expect("client mutex") = Some(Arc::clone(&client));
+                if let Some(rep) = rep_opt {
+                    slot.update_exchange_cache(rep.account.clone(), rep.owned_open_orders.clone());
+                    if idx == 0 {
+                        state.update_exchange_cache(rep.account, rep.owned_open_orders);
+                    }
+                }
+                if idx == 0 {
+                    *state.signed_client.lock().expect("client mutex") = Some(client);
+                }
+                {
+                    let mut eng = slot.engine.lock().expect("engine mutex");
+                    eng.telemetry.last_error.clear();
+                    let _ = eng.ledger.log_event(
+                        "INFO",
+                        "LOGIN_OK",
+                        &format!("Rust RAM-only zeroized login ({})", slot_acct.as_str()),
+                    );
+                }
+                login_results.push(json!({
+                    "engine_id": slot.engine_id,
+                    "status": "OK",
+                    "account_type": slot_acct.as_str(),
+                }));
+            }
+            SlotPreflightOutcome::Failed {
+                account_type: slot_acct,
+                error,
+            } => {
+                *slot.account_type.lock().expect("acct mutex") = slot_acct;
+                let _ = slot.signed_client.lock().expect("client mutex").take();
+                *slot.cached_account.lock().expect("acct cache mutex") = None;
+                slot.cached_open_orders
+                    .lock()
+                    .expect("orders cache mutex")
+                    .clear();
+                if idx == 0 {
+                    let _ = state.signed_client.lock().expect("client mutex").take();
+                }
+                {
+                    let mut eng = slot.engine.lock().expect("engine mutex");
+                    eng.stop();
+                    eng.telemetry.user_ws_connected = false;
+                    eng.telemetry.last_error = format!("Secondary login skipped/failed: {error}");
+                    let _ = eng.ledger.log_event(
+                        "WARN",
+                        "LOGIN_SECONDARY_FAILED",
+                        &format!("Secondary engine login failed/skipped: {error}"),
+                    );
+                }
+                login_results.push(json!({
+                    "engine_id": slot.engine_id,
+                    "status": "ERROR",
+                    "account_type": slot_acct.as_str(),
+                    "error": error,
+                }));
+            }
+        }
+    }
+
+    let mut snap = state.snapshot_json_for(&target_slot);
+    if let Some(obj) = snap.as_object_mut() {
+        obj.insert("login_results".into(), Value::Array(login_results));
+    }
+    with_security_headers((StatusCode::OK, Json(snap)).into_response(), false)
 }
 
-async fn post_logout(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+async fn post_logout(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<EngineQuery>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
     if let Err(err) = state.verify_post_security(&headers) {
         return with_security_headers(err.into_response(), false);
     }
-    if let Some(h) = state.user_ws_handle.lock().expect("user_ws mutex").take() {
-        h.abort();
+    let body_engine = match parse_optional_engine_body(&body) {
+        Ok(id) => id,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let target_slot = match state.configured_slot(q.engine.as_deref(), body_engine.as_deref()) {
+        Ok(s) => s,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+
+    // Serialize login & logout so no concurrent login can resurrect credentials during logout.
+    let _session_guard = state.session_lock.lock().await;
+
+    // STEP 1 (Synchronous — ZERO awaits before completion!):
+    // Immediately stop EVERY engine and revoke EVERY signed_client so background execution loops
+    // can submit ZERO orders while listenKey cleanup runs over the network.
+    let mut dropped_clients: Vec<Arc<BinanceClient>> = Vec::with_capacity(state.engines.len());
+    for slot in &state.engines {
+        {
+            let mut eng = slot.engine.lock().expect("engine mutex");
+            eng.stop();
+            eng.portfolio_book.invalidate();
+            eng.last_account_ms = 0;
+            eng.telemetry.user_ws_connected = false;
+            let _ = eng
+                .ledger
+                .log_event("INFO", "LOGOUT", "Zeroized RAM API credentials cleared");
+        }
+        if let Some(cli) = slot.signed_client.lock().expect("client mutex").take() {
+            dropped_clients.push(cli);
+        }
+        *slot.cached_account.lock().expect("acct cache mutex") = None;
+        slot.cached_open_orders
+            .lock()
+            .expect("orders cache mutex")
+            .clear();
     }
-    let old_client = state.signed_client.lock().expect("client mutex").take();
-    if let Some(cli) = old_client {
-        let _ = cli.close_listen_key().await;
-    }
+    let primary_old = state.signed_client.lock().expect("client mutex").take();
     *state.cached_account.lock().expect("acct cache mutex") = None;
     state
         .cached_open_orders
@@ -892,28 +2119,164 @@ async fn post_logout(State(state): State<Arc<AppState>>, headers: HeaderMap) -> 
         .expect("orders cache mutex")
         .clear();
     *state.session_started_utc.lock().expect("sess mutex") = String::new();
-    {
-        let mut eng = state.engine.lock().expect("engine mutex");
-        eng.telemetry.running = false;
-        eng.telemetry.user_ws_connected = false;
-        let _ = eng
-            .ledger
-            .log_event("INFO", "LOGOUT", "Zeroized RAM API credentials cleared");
+
+    // STEP 2: Abort shared User Data Stream immediately.
+    if let Some(h) = state.user_ws_handle.lock().expect("user_ws mutex").take() {
+        h.abort();
     }
+
+    // STEP 3: Best-effort bounded listenKey closure before dropping & zeroizing credentials.
+    let ws_clients =
+        std::mem::take(&mut *state.user_ws_clients.lock().expect("user_ws_clients mutex"));
+    if ws_clients.is_empty() {
+        if let Some(cli) = primary_old {
+            let _ = tokio::time::timeout(Duration::from_secs(3), cli.close_listen_key()).await;
+            drop(cli);
+        }
+    } else {
+        for cli in ws_clients {
+            let _ = tokio::time::timeout(Duration::from_secs(3), cli.close_listen_key()).await;
+            drop(cli);
+        }
+        drop(primary_old);
+    }
+    drop(dropped_clients);
+
     with_security_headers(
-        (StatusCode::OK, Json(state.snapshot_json())).into_response(),
+        (StatusCode::OK, Json(state.snapshot_json_for(&target_slot))).into_response(),
         false,
     )
 }
 
-async fn post_start(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+fn control_error(status: StatusCode, message: &str) -> Response {
+    with_security_headers(
+        (status, Json(json!({"error":message}))).into_response(),
+        false,
+    )
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewEthBot {
+    engine_id: String,
+    model: String,
+    max_open_qty: f64,
+    initial_capital_usdc: f64,
+}
+
+/// Allocate an existing warm slot, leaving all signed sessions and running flags untouched.
+async fn post_eth_bot(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<EngineQuery>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
     if let Err(err) = state.verify_post_security(&headers) {
         return with_security_headers(err.into_response(), false);
     }
+    let req: NewEthBot = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    if req.engine_id.trim().is_empty() {
+        return control_error(StatusCode::BAD_REQUEST, "ระบุบอท ETH ที่ต้องการเพิ่ม");
+    }
+    let slot = match state.resolve_slot(q.engine.as_deref(), Some(&req.engine_id)) {
+        Ok(s) => s,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let Some(model) = StrategyModel::parse(&req.model) else {
+        return control_error(StatusCode::BAD_REQUEST, "เลือกโมเดล ETH ที่รองรับ");
+    };
+    let Ok(cap) = Decimal::from_str(&req.max_open_qty.to_string()) else {
+        return control_error(StatusCode::BAD_REQUEST, "เพดาน ETH ไม่ถูกต้อง");
+    };
+    let capital = req.initial_capital_usdc;
+    if cap <= Decimal::ZERO
+        || !capital.is_finite()
+        || capital < 1.0
+        || Decimal::from_str(&capital.to_string()).map_or(true, |d| d.normalize().scale() > 2)
     {
-        let mut eng = state.engine.lock().expect("engine mutex");
+        return control_error(
+            StatusCode::BAD_REQUEST,
+            "กรอกเพดาน ETH และทุนอ้างอิงอย่างน้อย 1 USDC",
+        );
+    }
+    let _session_guard = state.session_lock.lock().await;
+    let live = {
+        let eng = slot.engine.lock().expect("engine mutex");
+        if eng.is_configured() || !eng.config.is_extra_eth() {
+            return control_error(StatusCode::CONFLICT, "ช่องนี้มีบอทอยู่แล้ว กรุณาเลือกช่องว่าง");
+        }
+        let step = eng.filters.step_size;
+        if step <= Decimal::ZERO
+            || cap % step != Decimal::ZERO
+            || cap < eng.filters.min_qty
+            || model
+                .progressive_order_range()
+                .is_some_and(|r| cap < *r.start())
+        {
+            return control_error(
+                StatusCode::BAD_REQUEST,
+                "เพดานไม่ตรงขั้นขนาดสัญญา หรือต่ำกว่าขนาดไม้ขั้นต่ำของโมเดล",
+            );
+        }
+        eng.config.mode.sends_live_orders()
+    };
+    let client = slot.signed_client.lock().expect("client mutex").clone();
+    if let Some(cli) = client.filter(|_| live) {
+        match cli.fetch_owned_open_orders("ETHUSDC").await {
+            Ok(orders) if orders.is_empty() => (),
+            Ok(_) => return control_error(StatusCode::CONFLICT, "พบคำสั่งเดิมในช่องนี้ กรุณาตรวจสอบก่อน"),
+            Err(_) => return control_error(StatusCode::BAD_GATEWAY, "ตรวจสอบคำสั่งของบอทใหม่ไม่ได้"),
+        }
+    }
+    {
+        let mut eng = slot.engine.lock().expect("engine mutex");
+        if let Err(e) = eng.configure_eth_bot(model, cap, capital) {
+            return control_error(StatusCode::CONFLICT, &e);
+        }
+    }
+    with_security_headers(
+        (StatusCode::OK, Json(state.snapshot_json_for(&slot))).into_response(),
+        false,
+    )
+}
+
+async fn post_start(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<EngineQuery>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let body_engine = match parse_optional_engine_body(&body) {
+        Ok(id) => id,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let slot = match state.configured_slot(q.engine.as_deref(), body_engine.as_deref()) {
+        Ok(s) => s,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    // Do not queue a stale Start across a login or strategy change. Stop stays immediate.
+    let Ok(_session_guard) = state.session_lock.try_lock() else {
+        return with_security_headers(
+            (
+                StatusCode::CONFLICT,
+                Json(
+                    json!({"error": "Session or settings are changing. Refresh before starting."}),
+                ),
+            )
+                .into_response(),
+            false,
+        );
+    };
+    {
+        let mut eng = slot.engine.lock().expect("engine mutex");
         if eng.config.mode.sends_live_orders()
-            && state.signed_client.lock().expect("client mutex").is_none()
+            && slot.signed_client.lock().expect("client mutex").is_none()
         {
             return with_security_headers(
                 (
@@ -927,29 +2290,97 @@ async fn post_start(State(state): State<Arc<AppState>>, headers: HeaderMap) -> R
         eng.telemetry.running = true;
     }
     with_security_headers(
-        (StatusCode::OK, Json(state.snapshot_json())).into_response(),
+        (StatusCode::OK, Json(state.snapshot_json_for(&slot))).into_response(),
         false,
     )
 }
 
-async fn post_stop(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+async fn post_stop(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<EngineQuery>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
     if let Err(err) = state.verify_post_security(&headers) {
         return with_security_headers(err.into_response(), false);
     }
-    state.engine.lock().expect("engine mutex").telemetry.running = false;
+    let body_engine = match parse_optional_engine_body(&body) {
+        Ok(id) => id,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let slot = match state.configured_slot(q.engine.as_deref(), body_engine.as_deref()) {
+        Ok(s) => s,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    slot.engine.lock().expect("engine mutex").stop();
     with_security_headers(
-        (StatusCode::OK, Json(state.snapshot_json())).into_response(),
+        (StatusCode::OK, Json(state.snapshot_json_for(&slot))).into_response(),
+        false,
+    )
+}
+
+#[derive(Deserialize)]
+struct ModelReq {
+    engine_id: Option<String>,
+    model: String,
+}
+
+/// Switch the strategy model of a (stopped) switchable engine on the SAME portfolio.
+async fn post_model(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<EngineQuery>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: ModelReq = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let slot = match state.configured_slot(q.engine.as_deref(), req.engine_id.as_deref()) {
+        Ok(s) => s,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let Some(model) = StrategyModel::parse(&req.model) else {
+        let choices = StrategyModel::ALL.map(StrategyModel::label).join(", ");
+        return with_security_headers(
+            (
+                StatusCode::BAD_REQUEST,
+                Json(json!({"error": format!("unknown model {:?}; choose {choices}", req.model)})),
+            )
+                .into_response(),
+            false,
+        );
+    };
+    let _session_guard = state.session_lock.lock().await;
+    let res = slot
+        .engine
+        .lock()
+        .expect("engine mutex")
+        .switch_model(model);
+    if let Err(e) = res {
+        return with_security_headers(
+            (StatusCode::CONFLICT, Json(json!({"error": e}))).into_response(),
+            false,
+        );
+    }
+    with_security_headers(
+        (StatusCode::OK, Json(state.snapshot_json_for(&slot))).into_response(),
         false,
     )
 }
 
 #[derive(Deserialize)]
 struct SpeedReq {
+    engine_id: Option<String>,
     poll_interval_sec: Option<f64>,
 }
 
 async fn post_speed(
     State(state): State<Arc<AppState>>,
+    Query(q): Query<EngineQuery>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
@@ -960,10 +2391,20 @@ async fn post_speed(
         Ok(r) => r,
         Err(err) => return with_security_headers(err.into_response(), false),
     };
+    let slot = match state.configured_slot(q.engine.as_deref(), req.engine_id.as_deref()) {
+        Ok(s) => s,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let _session_guard = state.session_lock.lock().await;
     let sec = req.poll_interval_sec.unwrap_or(0.5).clamp(0.15, 10.0);
     {
-        let mut eng = state.engine.lock().expect("engine mutex");
-        eng.config.poll_interval_sec = sec;
+        let mut eng = slot.engine.lock().expect("engine mutex");
+        let mut next = eng.config.clone();
+        next.poll_interval_sec = sec;
+        if let Err(error) = eng.save_settings(&next) {
+            return control_error(StatusCode::CONFLICT, &error);
+        }
+        eng.config = next;
         let _ = eng.ledger.log_event(
             "INFO",
             "SPEED_UPDATED",
@@ -971,13 +2412,14 @@ async fn post_speed(
         );
     }
     with_security_headers(
-        (StatusCode::OK, Json(state.snapshot_json())).into_response(),
+        (StatusCode::OK, Json(state.snapshot_json_for(&slot))).into_response(),
         false,
     )
 }
 
 #[derive(Deserialize)]
 struct SizingReq {
+    engine_id: Option<String>,
     auto_min_notional: Option<bool>,
     base_order_qty: Option<f64>,
     min_notional_usdc: Option<f64>,
@@ -988,6 +2430,7 @@ struct SizingReq {
 
 async fn post_sizing(
     State(state): State<Arc<AppState>>,
+    Query(q): Query<EngineQuery>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
@@ -998,38 +2441,118 @@ async fn post_sizing(
         Ok(r) => r,
         Err(err) => return with_security_headers(err.into_response(), false),
     };
+    let slot = match state.configured_slot(q.engine.as_deref(), req.engine_id.as_deref()) {
+        Ok(s) => s,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let _session_guard = state.session_lock.lock().await;
     {
-        let mut eng = state.engine.lock().expect("engine mutex");
-        if let Some(b) = req.auto_min_notional {
-            eng.config.auto_min_notional = b;
+        let mut eng = slot.engine.lock().expect("engine mutex");
+        if let Err(err) = validate_model_controls(
+            &eng,
+            req.base_order_qty,
+            req.auto_min_notional,
+            req.min_notional_usdc,
+            req.tp_mode.as_deref(),
+            req.tp_net_pct,
+        ) {
+            return with_security_headers(err.into_response(), false);
         }
-        if let Some(q) = req.base_order_qty.filter(|v| *v > 0.0) {
-            if let Ok(d) = Decimal::from_str(&format!("{q:.6}")) {
-                eng.config.base_order_qty = d;
+        let next_auto_min = req
+            .auto_min_notional
+            .unwrap_or(eng.config.auto_min_notional);
+        let next_base_qty = match req.base_order_qty {
+            Some(q_val) if !q_val.is_finite() || q_val <= 0.0 => {
+                return with_security_headers(
+                    (
+                        StatusCode::BAD_REQUEST,
+                        Json(json!({"error": "base_order_qty must be finite and positive"})),
+                    )
+                        .into_response(),
+                    false,
+                );
+            }
+            Some(q_val) => {
+                Decimal::from_str(&format!("{q_val:.6}")).unwrap_or(eng.config.base_order_qty)
+            }
+            None => eng.config.base_order_qty,
+        };
+        let next_max_open = match req.max_open_qty {
+            Some(c_val) if !c_val.is_finite() || c_val <= 0.0 => {
+                return with_security_headers(
+                    (
+                        StatusCode::BAD_REQUEST,
+                        Json(json!({"error": "max_open_qty must be finite and positive"})),
+                    )
+                        .into_response(),
+                    false,
+                );
+            }
+            Some(c_val) => {
+                Decimal::from_str(&format!("{c_val:.6}")).unwrap_or(eng.config.max_open_qty)
+            }
+            None => eng.config.max_open_qty,
+        };
+        if let Some(max_ord) = eng
+            .config
+            .max_order_qty
+            .filter(|_| eng.config.size_spec.is_none())
+        {
+            if next_base_qty > max_ord {
+                return with_security_headers(
+                    (
+                        StatusCode::BAD_REQUEST,
+                        Json(json!({
+                            "error": format!(
+                                "base_order_qty ({next_base_qty}) exceeds single-order policy cap ({max_ord})"
+                            )
+                        })),
+                    )
+                        .into_response(),
+                    false,
+                );
             }
         }
-        if let Some(n) = req.min_notional_usdc.filter(|v| *v > 0.0) {
+        if eng.config.size_spec.is_none() && !next_auto_min && next_base_qty > next_max_open {
+            return with_security_headers(
+                (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({
+                        "error": format!(
+                            "base_order_qty ({next_base_qty}) exceeds max_open_qty ({next_max_open})"
+                        )
+                    })),
+                )
+                    .into_response(),
+                false,
+            );
+        }
+
+        let mut next = eng.config.clone();
+        next.auto_min_notional = next_auto_min;
+        next.base_order_qty = next_base_qty;
+        next.max_open_qty = next_max_open;
+        if let Some(n) = req.min_notional_usdc.filter(|v| v.is_finite() && *v > 0.0) {
             if let Ok(d) = Decimal::from_str(&format!("{n:.2}")) {
-                eng.config.min_notional_usdc = d;
+                next.min_notional_usdc = d;
             }
         }
         if let Some(ref m) = req.tp_mode {
-            eng.config.tp_mode = if m.eq_ignore_ascii_case("fixed") {
+            next.tp_mode = if m.eq_ignore_ascii_case("fixed") {
                 TpMode::Fixed
             } else {
                 TpMode::NetDyn
             };
         }
-        if let Some(t) = req.tp_net_pct.filter(|v| *v > 0.0) {
+        if let Some(t) = req.tp_net_pct.filter(|v| v.is_finite() && *v > 0.0) {
             if let Ok(d) = Decimal::from_str(&format!("{t:.4}")) {
-                eng.config.tp_net_pct = d;
+                next.tp_net_pct = d;
             }
         }
-        if let Some(c) = req.max_open_qty.filter(|v| *v > 0.0) {
-            if let Ok(d) = Decimal::from_str(&format!("{c:.6}")) {
-                eng.config.max_open_qty = d;
-            }
+        if let Err(error) = eng.save_settings(&next) {
+            return control_error(StatusCode::CONFLICT, &error);
         }
+        eng.config = next;
         eng.refresh_dynamic_tp();
         let _ = eng.ledger.log_event(
             "INFO",
@@ -1045,22 +2568,56 @@ async fn post_sizing(
         );
     }
     with_security_headers(
-        (StatusCode::OK, Json(state.snapshot_json())).into_response(),
+        (StatusCode::OK, Json(state.snapshot_json_for(&slot))).into_response(),
         false,
     )
 }
 
-async fn post_cancel_owned(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+async fn post_cancel_owned(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<EngineQuery>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
     if let Err(err) = state.verify_post_security(&headers) {
         return with_security_headers(err.into_response(), false);
     }
-    let client_opt = state.signed_client.lock().expect("client mutex").clone();
-    let canceled = if let Some(cli) = client_opt {
-        match cancel_all_owned_with_venue(&state.engine, cli.as_ref()).await {
+    let body_engine = match parse_optional_engine_body(&body) {
+        Ok(id) => id,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let slot = match state.configured_slot(q.engine.as_deref(), body_engine.as_deref()) {
+        Ok(s) => s,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let _session_guard = state.session_lock.lock().await;
+    let sends_live = slot
+        .engine
+        .lock()
+        .expect("engine mutex")
+        .config
+        .mode
+        .sends_live_orders();
+    let canceled = if sends_live {
+        let client_opt = slot.signed_client.lock().expect("client mutex").clone();
+        let Some(cli) = client_opt else {
+            return with_security_headers(
+                (
+                    StatusCode::UNAUTHORIZED,
+                    Json(json!({"error": "API login required to cancel live/canary orders"})),
+                )
+                    .into_response(),
+                false,
+            );
+        };
+        match cancel_all_owned_with_venue(&slot.engine, cli.as_ref()).await {
             Ok(n) => {
                 let now_ms = Utc::now().timestamp_millis();
-                if let Ok(rep) = reconcile_with_venue(&state.engine, cli.as_ref(), now_ms).await {
-                    state.update_exchange_cache(rep.account, rep.owned_open_orders);
+                if let Ok(rep) = reconcile_with_venue(&slot.engine, cli.as_ref(), now_ms).await {
+                    slot.update_exchange_cache(rep.account.clone(), rep.owned_open_orders.clone());
+                    if slot.engine_id == state.primary_engine_id {
+                        state.update_exchange_cache(rep.account, rep.owned_open_orders);
+                    }
                 }
                 n
             }
@@ -1073,7 +2630,7 @@ async fn post_cancel_owned(State(state): State<Arc<AppState>>, headers: HeaderMa
         }
     } else {
         // Paper / Shadow safe local cancel (zero exchange mutation)
-        let eng = state.engine.lock().expect("engine mutex");
+        let eng = slot.engine.lock().expect("engine mutex");
         let open_buys = eng
             .ledger
             .list_lots(Some(&[LotStatus::OpenBuy]))
@@ -1089,30 +2646,60 @@ async fn post_cancel_owned(State(state): State<Arc<AppState>>, headers: HeaderMa
 
     let payload = json!({
         "cancel_result": { "canceled_count": canceled },
-        "state": state.snapshot_json(),
+        "state": state.snapshot_json_for(&slot),
     });
     with_security_headers((StatusCode::OK, Json(payload)).into_response(), false)
 }
 
-async fn post_refresh(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+async fn post_refresh(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<EngineQuery>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
     if let Err(err) = state.verify_post_security(&headers) {
         return with_security_headers(err.into_response(), false);
     }
-    let client_opt = state.signed_client.lock().expect("client mutex").clone();
+    let body_engine = match parse_optional_engine_body(&body) {
+        Ok(id) => id,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let slot = match state.configured_slot(q.engine.as_deref(), body_engine.as_deref()) {
+        Ok(s) => s,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let _session_guard = state.session_lock.lock().await;
+    let client_opt = slot.signed_client.lock().expect("client mutex").clone();
     if let Some(cli) = client_opt {
         let now_ms = Utc::now().timestamp_millis();
-        if let Ok(rep) = reconcile_with_venue(&state.engine, cli.as_ref(), now_ms).await {
-            state.update_exchange_cache(rep.account, rep.owned_open_orders);
+        match reconcile_with_venue(&slot.engine, cli.as_ref(), now_ms).await {
+            Ok(rep) if rep.account.is_some() => {
+                slot.update_exchange_cache(rep.account.clone(), rep.owned_open_orders.clone());
+                if slot.engine_id == state.primary_engine_id {
+                    state.update_exchange_cache(rep.account, rep.owned_open_orders);
+                }
+            }
+            _ => {
+                return with_security_headers(
+                    (
+                        StatusCode::BAD_GATEWAY,
+                        Json(json!({"error":"Signed account or order refresh failed"})),
+                    )
+                        .into_response(),
+                    false,
+                )
+            }
         }
     }
     with_security_headers(
-        (StatusCode::OK, Json(state.snapshot_json())).into_response(),
+        (StatusCode::OK, Json(state.snapshot_json_for(&slot))).into_response(),
         false,
     )
 }
 
 #[derive(Deserialize)]
 struct CapitalReq {
+    engine_id: Option<String>,
     amount_usdc: Option<f64>,
     mode: Option<String>,
     note: Option<String>,
@@ -1121,6 +2708,7 @@ struct CapitalReq {
 
 async fn post_capital(
     State(state): State<Arc<AppState>>,
+    Query(q): Query<EngineQuery>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
@@ -1131,9 +2719,14 @@ async fn post_capital(
         Ok(r) => r,
         Err(err) => return with_security_headers(err.into_response(), false),
     };
+    let slot = match state.configured_slot(q.engine.as_deref(), req.engine_id.as_deref()) {
+        Ok(s) => s,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let _session_guard = state.session_lock.lock().await;
     let mut cap_res = json!({});
     {
-        let mut eng = state.engine.lock().expect("engine mutex");
+        let mut eng = slot.engine.lock().expect("engine mutex");
         if let Some(amt) = req.amount_usdc {
             match eng.ledger.adjust_capital(
                 amt,
@@ -1157,24 +2750,31 @@ async fn post_capital(
         if let Some(cap) = req.max_open_qty {
             if let Ok(d) = Decimal::from_str(&format!("{cap:.6}")) {
                 if d > Decimal::ZERO {
-                    eng.config.max_open_qty = d;
+                    let mut next = eng.config.clone();
+                    next.max_open_qty = d;
+                    if let Err(error) = eng.save_settings(&next) {
+                        return control_error(StatusCode::CONFLICT, &error);
+                    }
+                    eng.config = next;
                     eng.refresh_dynamic_tp();
                 }
             }
         }
     }
-    let payload = json!({ "capital_result": cap_res, "state": state.snapshot_json() });
+    let payload = json!({ "capital_result": cap_res, "state": state.snapshot_json_for(&slot) });
     with_security_headers((StatusCode::OK, Json(payload)).into_response(), false)
 }
 
 #[derive(Deserialize)]
 struct KillSwitchReq {
+    engine_id: Option<String>,
     state: KillSwitchState,
     reason: Option<String>,
 }
 
 async fn post_kill_switch(
     State(state): State<Arc<AppState>>,
+    Query(q): Query<EngineQuery>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
@@ -1185,37 +2785,22 @@ async fn post_kill_switch(
         Ok(r) => r,
         Err(err) => return with_security_headers(err.into_response(), false),
     };
-    state
+    let slot = match state.configured_slot(q.engine.as_deref(), req.engine_id.as_deref()) {
+        Ok(s) => s,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    if let Err(error) = slot
         .engine
         .lock()
         .expect("engine mutex")
-        .set_kill_switch(req.state, req.reason.as_deref().unwrap_or("manual_api"));
+        .set_manual_kill_switch(req.state, req.reason.as_deref().unwrap_or("manual_api"))
+    {
+        return control_error(StatusCode::CONFLICT, &error);
+    }
     with_security_headers(
-        (StatusCode::OK, Json(state.snapshot_json())).into_response(),
+        (StatusCode::OK, Json(state.snapshot_json_for(&slot))).into_response(),
         false,
     )
-}
-
-async fn post_options_evaluate(
-    State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Response {
-    if let Err(err) = state.verify_post_security(&headers) {
-        return with_security_headers(err.into_response(), false);
-    }
-    let req: GateHOptionsInput = match parse_body(&body) {
-        Ok(r) => r,
-        Err(err) => return with_security_headers(err.into_response(), false),
-    };
-    let decision = evaluate_gate_h_options_cycle(&req);
-    if !decision.approved {
-        state.engine.lock().expect("engine mutex").set_kill_switch(
-            decision.recommended_kill_switch,
-            "gate_h_options_invariant_breach",
-        );
-    }
-    with_security_headers((StatusCode::OK, Json(decision)).into_response(), false)
 }
 
 /// Build the complete Axum router with embedded War Room UI and CSRF-protected control routes.
@@ -1224,6 +2809,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/", get(get_index))
         .route("/index.html", get(get_index))
         .route("/api/health", get(get_health))
+        .route("/api/engines", get(get_engines))
         .route("/api/state", get(get_state))
         .route("/api/candles", get(get_candles))
         .route("/api/orderbook", get(get_orderbook))
@@ -1231,12 +2817,328 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/logout", post(post_logout))
         .route("/api/start", post(post_start))
         .route("/api/stop", post(post_stop))
+        .route("/api/model", post(post_model))
+        .route("/api/eth-bots", post(post_eth_bot))
         .route("/api/speed", post(post_speed))
         .route("/api/sizing", post(post_sizing))
         .route("/api/cancel-owned", post(post_cancel_owned))
         .route("/api/refresh", post(post_refresh))
         .route("/api/capital", post(post_capital))
         .route("/api/kill-switch", post(post_kill_switch))
-        .route("/api/options/evaluate", post(post_options_evaluate))
         .with_state(state)
+}
+
+#[cfg(test)]
+mod restart_profile_tests {
+    use super::*;
+    use crate::config::{ExecutionMode, RuntimeConfig};
+    use axum::body::Body;
+    use axum::http::Request;
+    use std::path::Path;
+    use tower::ServiceExt;
+    use trading_core::SymbolFilters;
+
+    // In-process router with an isolated SQLite ledger. No listener, login or exchange tasks.
+    fn open(dir: &Path, cfg: RuntimeConfig) -> Arc<AppState> {
+        let ledger = LedgerStore::open(dir.join("state.db"), &cfg.client_prefix).unwrap();
+        let filters = SymbolFilters {
+            symbol: cfg.symbol.clone(),
+            tick_size: Decimal::new(1, 2),
+            step_size: Decimal::new(1, 3),
+            min_qty: Decimal::new(1, 3),
+            min_notional: Decimal::from(20),
+            pct_up: Decimal::new(105, 2),
+            pct_down: Decimal::new(95, 2),
+            quote_asset: cfg.settlement_unit(),
+            product_type: cfg.product_type,
+        };
+        AppState::new(Z1RuntimeEngine::new(cfg, filters, Arc::new(ledger)).unwrap())
+    }
+
+    async fn post_ok(state: &Arc<AppState>, uri: &str, body: Value) {
+        let request = Request::post(uri)
+            .header("host", "127.0.0.1:8789")
+            .header("origin", "http://127.0.0.1:8789")
+            .header("x-z1-csrf", &state.csrf_token)
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let response = build_router(Arc::clone(state))
+            .oneshot(request)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK, "{uri}");
+    }
+
+    #[tokio::test]
+    async fn fresh_primary_keeps_defaults_and_restores_only_saved_controls() {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = RuntimeConfig {
+            mode: ExecutionMode::Live,
+            ..RuntimeConfig::eth_b280_usdm_default()
+        };
+        let state = open(dir.path(), cfg.clone());
+        let row = state.engines[0].summary_json();
+        assert_eq!(row["settings_saved"], false);
+        assert_eq!(row["max_open_qty"], 0.2);
+        post_ok(&state, "/api/sizing", json!({"max_open_qty":1})).await;
+        assert_eq!(state.engines[0].summary_json()["settings_saved"], true);
+        drop(state);
+
+        let state = open(dir.path(), cfg.clone());
+        assert_eq!(state.engines[0].summary_json()["max_open_qty"], 1.0);
+        {
+            let mut eng = state.engine.lock().unwrap();
+            let mut next = eng.config.clone();
+            next.zone_low = Decimal::from(1200);
+            next.zone_high = Decimal::from(2150);
+            eng.save_settings(&next).unwrap();
+            eng.config = next;
+        }
+        post_ok(&state, "/api/speed", json!({"poll_interval_sec":0.5})).await;
+        post_ok(&state, "/api/capital", json!({"max_open_qty":0.81})).await;
+        {
+            let mut eng = state.engine.lock().unwrap();
+            eng.telemetry.running = true;
+            eng.telemetry.last_tick_ms = 1;
+            assert!(eng.check_watchdog(8_000));
+            assert_eq!(eng.telemetry.kill_switch, KillSwitchState::SoftKillCarry);
+            let mut invalid = eng.config.clone();
+            invalid.zone_low = invalid.zone_high;
+            assert!(eng.save_settings(&invalid).is_err());
+        }
+        drop(state);
+
+        let state = open(dir.path(), cfg.clone());
+        let row = state.engines[0].summary_json();
+        assert_eq!(row["manual_kill_saved"], false);
+        assert_eq!(row["kill_switch"], "Normal");
+        assert_eq!(row["running"], false);
+        assert_eq!(row["logged_in"], false);
+        assert_eq!(row["settings_saved"], true);
+        assert_eq!(row["max_open_qty"], 0.81);
+        {
+            let eng = state.engine.lock().unwrap();
+            assert_eq!(eng.config.zone_low, Decimal::from(1200));
+            assert_eq!(eng.config.zone_high, Decimal::from(2150));
+            assert_eq!(eng.config.poll_interval_sec, 0.5);
+        }
+        drop(state);
+        let paper = open(
+            dir.path(),
+            RuntimeConfig {
+                mode: ExecutionMode::Paper,
+                ..cfg
+            },
+        );
+        assert_eq!(paper.engines[0].summary_json()["settings_saved"], false);
+    }
+
+    #[tokio::test]
+    async fn manual_sol_pause_and_explicit_reset_survive_restarts_independently() {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = RuntimeConfig {
+            mode: ExecutionMode::Live,
+            ..RuntimeConfig::sol_b428_coinm_default()
+        };
+        for choice in ["SoftKillCarry", "HardKillAll", "Normal"] {
+            let state = open(dir.path(), cfg.clone());
+            post_ok(&state, "/api/kill-switch", json!({"state":choice})).await;
+            drop(state);
+            let state = open(dir.path(), cfg.clone());
+            let row = state.engines[0].summary_json();
+            assert_eq!(row["manual_kill_saved"], true);
+            assert_eq!(row["settings_saved"], false);
+            assert_eq!(row["kill_switch"], choice);
+            assert_eq!(row["running"], false);
+            assert_eq!(row["logged_in"], false);
+        }
+    }
+
+    #[tokio::test]
+    async fn secondary_eth_keeps_legacy_cap_and_model_with_saved_polling() {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = RuntimeConfig {
+            mode: ExecutionMode::Live,
+            client_prefix: "Z1E002".into(),
+            ..RuntimeConfig::eth_b280_usdm_default()
+        };
+        let ledger = LedgerStore::open(dir.path().join("state.db"), &cfg.client_prefix).unwrap();
+        ledger.allocate_eth_bot("B529", "0.50", 300.0).unwrap();
+        drop(ledger);
+        let state = open(dir.path(), cfg.clone());
+        assert_eq!(state.engines[0].summary_json()["max_open_qty"], 0.50);
+        post_ok(&state, "/api/speed", json!({"poll_interval_sec":1})).await;
+        post_ok(&state, "/api/sizing", json!({"max_open_qty":0.47})).await;
+        drop(state);
+        let state = open(dir.path(), cfg);
+        let eng = state.engine.lock().unwrap();
+        assert_eq!(eng.active_model(), Some(StrategyModel::B529));
+        assert_eq!(eng.config.poll_interval_sec, 1.0);
+        assert_eq!(eng.config.max_open_qty, Decimal::new(47, 2));
+        assert_eq!(eng.ledger.get_capital_base_usdc().unwrap(), 300.0);
+        assert!(!eng.telemetry.running);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn merge_and_group_depth_combines_ws_inner_with_deep_outer_and_respects_ticks() {
+        let ws = OrderBookSnapshot {
+            symbol: "ETHUSDC".into(),
+            event_time_ms: 1000,
+            bids: vec![
+                OrderBookLevel {
+                    price: 1476.00,
+                    qty: 2.0,
+                },
+                OrderBookLevel {
+                    price: 1475.90,
+                    qty: 3.0,
+                },
+            ],
+            asks: vec![
+                OrderBookLevel {
+                    price: 1476.01,
+                    qty: 1.5,
+                },
+                OrderBookLevel {
+                    price: 1476.30,
+                    qty: 2.5,
+                },
+            ],
+        };
+        let deep = OrderBookSnapshot {
+            symbol: "ETHUSDC".into(),
+            event_time_ms: 900,
+            bids: vec![
+                OrderBookLevel {
+                    price: 1476.00,
+                    qty: 99.0,
+                }, // overridden by WS inner band
+                OrderBookLevel {
+                    price: 1475.00,
+                    qty: 4.0,
+                },
+                OrderBookLevel {
+                    price: 1470.00,
+                    qty: 6.0,
+                },
+                OrderBookLevel {
+                    price: 1464.50,
+                    qty: 8.0,
+                },
+            ],
+            asks: vec![
+                OrderBookLevel {
+                    price: 1476.10,
+                    qty: 99.0,
+                }, // overridden by WS inner band
+                OrderBookLevel {
+                    price: 1477.20,
+                    qty: 5.0,
+                },
+                OrderBookLevel {
+                    price: 1481.00,
+                    qty: 7.0,
+                },
+                OrderBookLevel {
+                    price: 1486.00,
+                    qty: 9.0,
+                },
+            ],
+        };
+
+        // Tick $0.10: exact multiple 1476.30 must stay at 1476.30 (no IEEE-754 ceil drift)
+        let (_bids_01, asks_01, src, _raw) = merge_and_group_depth(&ws, Some(&deep), 0.10, 24);
+        assert_eq!(src, "l2_deep_1000");
+        assert_eq!(asks_01[0].price, 1476.10);
+        assert!((asks_01[0].qty - 1.5).abs() < 1e-9); // WS inner overrides deep 99.0
+        assert_eq!(asks_01[1].price, 1476.30);
+        assert!((asks_01[1].qty - 2.5).abs() < 1e-9);
+
+        // Tick $5.00: must span multiple buckets instead of collapsing into 1 row
+        let (bids_5, asks_5, _, _) = merge_and_group_depth(&ws, Some(&deep), 5.0, 24);
+        assert_eq!(asks_5.len(), 3); // 1480, 1485, 1490
+        assert_eq!(asks_5[0].price, 1480.0);
+        assert_eq!(asks_5[1].price, 1485.0);
+        assert_eq!(asks_5[2].price, 1490.0);
+        assert_eq!(bids_5.len(), 3); // 1475, 1470, 1460
+        assert_eq!(bids_5[0].price, 1475.0);
+        assert_eq!(bids_5[1].price, 1470.0);
+        assert_eq!(bids_5[2].price, 1460.0);
+    }
+
+    #[test]
+    fn diff_depth_accumulator_extends_outer_10_and_20_tick_buckets_and_preserves_on_inner_refresh()
+    {
+        use exchange_binance::{parse_diff_depth_frame, LocalOrderBookAccumulator};
+
+        let mut acc = LocalOrderBookAccumulator::new();
+        let seed = OrderBookSnapshot {
+            symbol: "ETHUSDC".into(),
+            event_time_ms: 1000,
+            bids: vec![
+                OrderBookLevel {
+                    price: 1488.40,
+                    qty: 4.0,
+                },
+                OrderBookLevel {
+                    price: 1475.00,
+                    qty: 6.0,
+                },
+            ],
+            asks: vec![
+                OrderBookLevel {
+                    price: 1488.50,
+                    qty: 3.0,
+                },
+                OrderBookLevel {
+                    price: 1502.00,
+                    qty: 5.0,
+                },
+            ],
+        };
+        acc.seed_full(&seed, 500);
+
+        let raw_diff = r#"{"stream":"ethusdc@depth@500ms","data":{"e":"depthUpdate","E":1500,"U":501,"u":505,"pu":500,"b":[["1455.00","12.0"],["1432.00","18.0"],["1410.00","25.0"]],"a":[["1524.00","9.0"],["1548.00","14.0"],["1582.00","22.0"]]}}"#;
+        let frame = parse_diff_depth_frame(raw_diff).expect("valid diff frame");
+        assert!(acc.apply_diff(&frame));
+
+        // Refreshing inner 1,000-level band must keep outer $10/$20 levels (< 1475 and > 1502) intact
+        let inner_refresh = OrderBookSnapshot {
+            symbol: "ETHUSDC".into(),
+            event_time_ms: 2000,
+            bids: vec![
+                OrderBookLevel {
+                    price: 1488.45,
+                    qty: 4.5,
+                },
+                OrderBookLevel {
+                    price: 1475.00,
+                    qty: 7.0,
+                },
+            ],
+            asks: vec![
+                OrderBookLevel {
+                    price: 1488.55,
+                    qty: 3.5,
+                },
+                OrderBookLevel {
+                    price: 1502.00,
+                    qty: 5.5,
+                },
+            ],
+        };
+        acc.refresh_inner_band(&inner_refresh, 510);
+
+        let wide = acc.snapshot("ETHUSDC");
+        let (bids_20, asks_20, _, _) = merge_and_group_depth(&inner_refresh, Some(&wide), 20.0, 64);
+        let ask_prices: Vec<f64> = asks_20.iter().map(|l| l.price).collect();
+        let bid_prices: Vec<f64> = bids_20.iter().map(|l| l.price).collect();
+        assert_eq!(ask_prices, vec![1500.0, 1520.0, 1540.0, 1560.0, 1600.0]);
+        assert_eq!(bid_prices, vec![1480.0, 1460.0, 1440.0, 1420.0, 1400.0]);
+    }
 }
