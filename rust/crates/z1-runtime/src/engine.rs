@@ -1009,6 +1009,82 @@ impl Z1RuntimeEngine {
         Ok(())
     }
 
+    /// Safely archive and recycle a configured secondary ETH slot back to an unused warm slot.
+    /// Keeps warmed 1m candles and strategy providers in memory so re-allocation is instant.
+    pub(crate) fn retire_eth_bot(
+        &mut self,
+        archive_label: &str,
+    ) -> Result<std::path::PathBuf, String> {
+        if !self.config.is_extra_eth() {
+            return Err("ไม่สามารถปลดระวางบอทหลักได้".into());
+        }
+        if !self.configured {
+            return Err("บอท ETH ช่องนี้ยังไม่ได้ตั้งค่า".into());
+        }
+        if self.telemetry.running {
+            return Err("กรุณาหยุดบอทก่อนปลดระวาง".into());
+        }
+        let backup_path = self
+            .ledger
+            .retire_eth_bot(archive_label)
+            .map_err(|e| e.to_string())?;
+
+        let defaults = RuntimeConfig::eth_b280_usdm_default();
+        self.config.zone_low = defaults.zone_low;
+        self.config.zone_high = defaults.zone_high;
+        self.config.max_open_qty = defaults.max_open_qty;
+        self.config.base_order_qty = defaults.base_order_qty;
+        self.config.auto_min_notional = defaults.auto_min_notional;
+        self.config.min_notional_usdc = defaults.min_notional_usdc;
+        self.config.tp_mode = defaults.tp_mode;
+        self.config.tp_net_pct = defaults.tp_net_pct;
+        self.config.tp_fee_buffer_pct = defaults.tp_fee_buffer_pct;
+        self.config.poll_interval_sec = defaults.poll_interval_sec;
+        self.config.initial_capital_usdc = 0.0;
+        self.config.size_multiplier = 1.0;
+        self.config.start_paused = true;
+        if let Some(model) = self.active_model {
+            model.apply(&mut self.config);
+        }
+
+        self.configured = false;
+        self.settings_saved = false;
+        self.manual_kill_saved = false;
+        self.telemetry.running = false;
+        self.telemetry.kill_switch = KillSwitchState::Normal;
+        self.telemetry.entry_gate_reason = "UNCONFIGURED".into();
+        self.telemetry.next_target_buy_price = 0.0;
+        self.telemetry.next_order_qty = 0.0;
+        self.telemetry.last_error.clear();
+        self.telemetry.shadow_would_buy_count = 0;
+        self.telemetry.shadow_would_tp_count = 0;
+        self.telemetry.risk_rejections_count = 0;
+        self.buy_submit_error = None;
+        self.partial_cancel_attempt = None;
+        self.unacked_buy_missing.clear();
+        self.tp_submit_errors.clear();
+        self.tp_check_retry_ms = 0;
+        self.feed_recovery = None;
+        self.last_decay_bucket = None;
+        self.last_shadow_buy_sig = None;
+        self.last_eq_snap_check_ms = 0;
+        self.last_eq_snap_price = 0.0;
+
+        self.portfolio_book.publish(
+            &self.exposure_key,
+            &self.config.symbol,
+            0.0,
+            BTreeMap::new(),
+        );
+        self.portfolio_book.register_eth_ledger(
+            &self.exposure_key,
+            Arc::clone(&self.ledger),
+            self.config.zone_low,
+        );
+        self.refresh_dynamic_tp();
+        Ok(backup_path)
+    }
+
     /// Validate and save before committing any configuration changes in memory.
     pub(crate) fn save_settings(&mut self, next: &RuntimeConfig) -> Result<(), String> {
         if !self.configured || next.max_open_qty <= Decimal::ZERO {

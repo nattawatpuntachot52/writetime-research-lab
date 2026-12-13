@@ -512,3 +512,379 @@ async fn ambiguous_or_mirrored_launch_cannot_start_a_duplicate_eth_bot() {
         );
     }
 }
+
+#[tokio::test]
+async fn retire_eth_bot_endpoint_enforces_guards_archives_recycles_and_survives_restart() {
+    let dir = tempdir().unwrap();
+    let mut srv = start_runtime_server(fleet(dir.path(), ExecutionMode::Paper))
+        .await
+        .unwrap();
+
+    // Allocate eth_02 as B529, update zone/sizing, record closed trade, and advance next_seq.
+    let alloc = json!({
+        "engine_id": "eth_02",
+        "model": "B529",
+        "max_open_qty": 0.30,
+        "initial_capital_usdc": 400.0
+    });
+    apply(&srv.state, "/api/eth-bots", alloc).await;
+    apply(
+        &srv.state,
+        "/api/sizing",
+        json!({
+            "engine_id": "eth_02",
+            "max_open_qty": 0.35,
+            "size_multiplier": 1.5,
+            "zone_low": 1150.0,
+            "zone_high": 2150.0,
+            "poll_interval_sec": 1.0
+        }),
+    )
+    .await;
+
+    let slot2 = srv.state.slot("eth_02").unwrap();
+    let (closed_lot_id, active_lot_id) = {
+        let eng = slot2.engine.lock().unwrap();
+        let c1 = eng.ledger.next_client_id("BUY", "B529", None).unwrap();
+        let l1 = eng
+            .ledger
+            .create_open_buy(&c1, "2001", 1500.0, 0.02, "B529")
+            .unwrap();
+        eng.ledger.mark_buy_filled(l1, 0.02, 1500.0, 0.01).unwrap();
+        eng.ledger
+            .attach_tp_order(l1, "Z1E002_B529_X1530_TP1", "2002", 1530.0)
+            .unwrap();
+        eng.ledger.mark_tp_filled(l1, 0.02, 1530.0, 0.01).unwrap();
+
+        let c2 = eng.ledger.next_client_id("BUY", "B529", None).unwrap();
+        let l2 = eng
+            .ledger
+            .create_open_buy(&c2, "2003", 1450.0, 0.02, "B529")
+            .unwrap();
+        (l1, l2)
+    };
+    assert!(closed_lot_id > 0);
+
+    // Guards: primary/SOL/unconfigured/unknown/running/active-lot MUST be rejected.
+    let (st_primary, _) = request(
+        &srv.state,
+        "/api/eth-bots/retire",
+        Some(json!({"engine_id": "eth_z1"})),
+    )
+    .await;
+    assert_eq!(st_primary, StatusCode::BAD_REQUEST);
+
+    let (st_sol, _) = request(
+        &srv.state,
+        "/api/eth-bots/retire",
+        Some(json!({"engine_id": "sol_b428"})),
+    )
+    .await;
+    assert_eq!(st_sol, StatusCode::BAD_REQUEST);
+
+    let (st_unconf, _) = request(
+        &srv.state,
+        "/api/eth-bots/retire",
+        Some(json!({"engine_id": "eth_03"})),
+    )
+    .await;
+    assert_eq!(st_unconf, StatusCode::CONFLICT);
+
+    let (st_unknown, _) = request(
+        &srv.state,
+        "/api/eth-bots/retire",
+        Some(json!({"engine_id": "eth_99"})),
+    )
+    .await;
+    assert_eq!(st_unknown, StatusCode::NOT_FOUND);
+
+    // Running bot -> 409 CONFLICT.
+    slot2.engine.lock().unwrap().telemetry.running = true;
+    let (st_running, _) = request(
+        &srv.state,
+        "/api/eth-bots/retire",
+        Some(json!({"engine_id": "eth_02"})),
+    )
+    .await;
+    assert_eq!(st_running, StatusCode::CONFLICT);
+    slot2.engine.lock().unwrap().telemetry.running = false;
+
+    // Active OPEN_BUY lot -> 409 CONFLICT.
+    let (st_active_buy, _) = request(
+        &srv.state,
+        "/api/eth-bots/retire",
+        Some(json!({"engine_id": "eth_02"})),
+    )
+    .await;
+    assert_eq!(st_active_buy, StatusCode::CONFLICT);
+
+    // Cancel active BUY lot (closed history remains) -> retire succeeds!
+    slot2
+        .engine
+        .lock()
+        .unwrap()
+        .ledger
+        .mark_buy_canceled(active_lot_id)
+        .unwrap();
+
+    let (st_ok, resp) = request(
+        &srv.state,
+        "/api/eth-bots/retire",
+        Some(json!({"engine_id": "eth_02"})),
+    )
+    .await;
+    assert_eq!(st_ok, StatusCode::OK, "{resp}");
+    assert_eq!(resp["retired_engine_id"], "eth_02");
+    assert_eq!(resp["state"]["engine_id"], "eth_z1");
+    let backup_path = std::path::PathBuf::from(resp["backup_path"].as_str().unwrap());
+    assert!(backup_path.is_file(), "missing archive {:?}", backup_path);
+    let archived = ledger_store::LedgerStore::open(&backup_path, "Z1E002").unwrap();
+    assert_eq!(archived.lot_count().unwrap(), 2); // closed + canceled preserved
+    assert_eq!(archived.get_capital_base_usdc().unwrap(), 400.0);
+    drop(archived);
+
+    // eth_02 is now cleanly recycled back to unconfigured spare slot with preserved next_seq & prefix.
+    assert_eq!(read(&srv.state, "eth_02").await["configured"], false);
+    {
+        let eng = slot2.engine.lock().unwrap();
+        assert_eq!(
+            eng.ledger.get_meta("eth_slot_prefix", "").unwrap(),
+            "Z1E002"
+        );
+        assert_eq!(eng.ledger.get_meta("next_seq", "").unwrap(), "3");
+    }
+
+    // Immediate re-allocation without restart works & keeps monotonic clientOrderId sequence!
+    let re = apply(
+        &srv.state,
+        "/api/eth-bots",
+        json!({"engine_id": "eth_02", "model": "B280", "max_open_qty": 0.22, "initial_capital_usdc": 250.0}),
+    )
+    .await;
+    assert_eq!(re["configured"], true);
+    assert_eq!(re["active_model"], "B280");
+    let next_cid = slot2
+        .engine
+        .lock()
+        .unwrap()
+        .ledger
+        .next_client_id("BUY", "B280", None)
+        .unwrap();
+    assert!(next_cid.starts_with("Z1E002_000003_"), "got {next_cid}");
+
+    // Retire a second time, shutdown, and verify clean cold restart with unconfigured eth_02.
+    let (st_ok2, resp2) = request(
+        &srv.state,
+        "/api/eth-bots/retire",
+        Some(json!({"engine_id": "eth_02"})),
+    )
+    .await;
+    assert_eq!(st_ok2, StatusCode::OK, "{resp2}");
+    srv.shutdown().await;
+
+    let mut restarted = start_runtime_server(fleet(dir.path(), ExecutionMode::Paper))
+        .await
+        .unwrap();
+    assert_eq!(read(&restarted.state, "eth_02").await["configured"], false);
+    let eng_after = restarted.state.slot("eth_02").unwrap();
+    assert_eq!(
+        eng_after
+            .engine
+            .lock()
+            .unwrap()
+            .ledger
+            .get_meta("eth_slot_prefix", "")
+            .unwrap(),
+        "Z1E002"
+    );
+    assert_eq!(
+        eng_after
+            .engine
+            .lock()
+            .unwrap()
+            .ledger
+            .get_meta("next_seq", "")
+            .unwrap(),
+        "4"
+    );
+    restarted.shutdown().await;
+}
+
+#[tokio::test]
+async fn retire_eth_bot_live_mode_requires_login_and_zero_exchange_open_orders() {
+    use axum::routing::get;
+    use exchange_binance::{AccountType, BinanceClient, ZeroizedCredentials};
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let dir = tempdir().unwrap();
+    let mut srv = start_runtime_server(fleet(dir.path(), ExecutionMode::Live))
+        .await
+        .unwrap();
+    apply(&srv.state, "/api/eth-bots", setup("eth_02")).await;
+
+    // 1. Not logged in in Live mode -> fail-closed 401 UNAUTHORIZED.
+    let (st_unauth, _) = request(
+        &srv.state,
+        "/api/eth-bots/retire",
+        Some(json!({"engine_id": "eth_02"})),
+    )
+    .await;
+    assert_eq!(st_unauth, StatusCode::UNAUTHORIZED);
+
+    // 2. Attach local mock Binance server returning openOrders controlled by an atomic flag.
+    let has_open_order = Arc::new(AtomicBool::new(true));
+    let flag = Arc::clone(&has_open_order);
+    let mock_app = axum::Router::new().route(
+        "/papi/v1/um/openOrders",
+        get(move || {
+            let f = Arc::clone(&flag);
+            async move {
+                if f.load(Ordering::SeqCst) {
+                    axum::Json(json!([{
+                        "orderId": 777001,
+                        "clientOrderId": "Z1E002_B280_E1400_1_BUY",
+                        "symbol": "ETHUSDC",
+                        "side": "BUY",
+                        "status": "NEW",
+                        "price": "1400.00",
+                        "origQty": "0.020",
+                        "executedQty": "0.000",
+                        "avgPrice": "0.00",
+                        "reduceOnly": false
+                    }]))
+                } else {
+                    axum::Json(json!([]))
+                }
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let mock_task = tokio::spawn(async move {
+        let _ = axum::serve(listener, mock_app).await;
+    });
+
+    let mut ep = BinanceEndpoints::for_account_type(AccountType::PortfolioMargin);
+    let base = format!("http://{addr}");
+    ep.market_rest_base = base.clone();
+    ep.trade_rest_base = base;
+    let creds = ZeroizedCredentials::new("test_key_123456", "test_secret_123456").unwrap();
+    let cli = Arc::new(
+        BinanceClient::with_endpoints(AccountType::PortfolioMargin, ep, "Z1E002", Some(creds))
+            .unwrap(),
+    );
+    let slot2 = srv.state.slot("eth_02").unwrap();
+    *slot2.signed_client.lock().unwrap() = Some(cli);
+
+    // Resting order on Binance -> 409 CONFLICT, slot stays configured.
+    let (st_open, _) = request(
+        &srv.state,
+        "/api/eth-bots/retire",
+        Some(json!({"engine_id": "eth_02"})),
+    )
+    .await;
+    assert_eq!(st_open, StatusCode::CONFLICT);
+    assert_eq!(read(&srv.state, "eth_02").await["configured"], true);
+
+    // Clear exchange open order -> 200 OK & archive verified.
+    has_open_order.store(false, Ordering::SeqCst);
+    let (st_ok, resp) = request(
+        &srv.state,
+        "/api/eth-bots/retire",
+        Some(json!({"engine_id": "eth_02"})),
+    )
+    .await;
+    assert_eq!(st_ok, StatusCode::OK, "{resp}");
+    assert_eq!(read(&srv.state, "eth_02").await["configured"], false);
+
+    mock_task.abort();
+    srv.shutdown().await;
+}
+
+#[tokio::test]
+async fn atomic_sizing_updates_zone_poll_and_capital_validates_max_open_qty() {
+    let dir = tempdir().unwrap();
+    let mut srv = start_runtime_server(fleet(dir.path(), ExecutionMode::Live))
+        .await
+        .unwrap();
+
+    // Invalid zone bounds & invalid poll_interval_sec rejected cleanly.
+    reject(
+        &srv.state,
+        "/api/sizing",
+        json!({"engine_id": "eth_z1", "zone_low": 2200.0, "zone_high": 2000.0}),
+    )
+    .await;
+    reject(
+        &srv.state,
+        "/api/sizing",
+        json!({"engine_id": "eth_z1", "zone_low": -10.0, "zone_high": 2000.0}),
+    )
+    .await;
+    reject(
+        &srv.state,
+        "/api/sizing",
+        json!({"engine_id": "eth_z1", "poll_interval_sec": 0.05}),
+    )
+    .await;
+    reject(
+        &srv.state,
+        "/api/sizing",
+        json!({"engine_id": "eth_z1", "poll_interval_sec": 25.0}),
+    )
+    .await;
+
+    // Atomic update of zone_low, zone_high, poll_interval_sec, max_open_qty & size_multiplier in ONE call.
+    let updated = apply(
+        &srv.state,
+        "/api/sizing",
+        json!({
+            "engine_id": "eth_z1",
+            "max_open_qty": 0.60,
+            "size_multiplier": 1.5,
+            "zone_low": 1250.0,
+            "zone_high": 2350.0,
+            "poll_interval_sec": 1.0
+        }),
+    )
+    .await;
+    assert_eq!(updated["config"]["zone_low"], "1250");
+    assert_eq!(updated["config"]["zone_high"], "2350");
+    assert_eq!(updated["config"]["poll_interval_sec"], 1.0);
+    assert_eq!(updated["config"]["size_multiplier"], 1.5);
+    assert_eq!(updated["config"]["max_open_qty"], "0.600000");
+
+    // POST /api/capital must reject invalid max_open_qty (negative, zero, or below scaled progressive min).
+    // At 1.5x B-280, scaled min order qty = 0.015 ETH -> cap 0.010 must be rejected!
+    reject(
+        &srv.state,
+        "/api/capital",
+        json!({"engine_id": "eth_z1", "max_open_qty": -1.0}),
+    )
+    .await;
+    reject(
+        &srv.state,
+        "/api/capital",
+        json!({"engine_id": "eth_z1", "max_open_qty": 0.0}),
+    )
+    .await;
+    reject(
+        &srv.state,
+        "/api/capital",
+        json!({"engine_id": "eth_z1", "max_open_qty": 0.010}),
+    )
+    .await;
+
+    // Shutdown and restart to confirm zone_low/zone_high/poll_interval_sec/size_multiplier persist cleanly.
+    srv.shutdown().await;
+    let mut restarted = start_runtime_server(fleet(dir.path(), ExecutionMode::Live))
+        .await
+        .unwrap();
+    let restored = read(&restarted.state, "eth_z1").await;
+    assert_eq!(restored["config"]["zone_low"], "1250");
+    assert_eq!(restored["config"]["zone_high"], "2350");
+    assert_eq!(restored["config"]["poll_interval_sec"], 1.0);
+    assert_eq!(restored["config"]["size_multiplier"], 1.5);
+    assert_eq!(restored["config"]["max_open_qty"], "0.600000");
+    restarted.shutdown().await;
+}

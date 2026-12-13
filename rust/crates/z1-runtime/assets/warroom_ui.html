@@ -444,7 +444,7 @@
     gap: var(--desk-gap);
   }
   .desk-grid > aside { position: relative; }
-  .pane, .sizing-strip, .risk-strip {
+  .pane, .risk-strip {
     background: var(--bg-panel);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
@@ -474,81 +474,10 @@
   .pane-ledger .seg-group .seg-btn.active { color: var(--accent-text); }
   .pane-ledger .seg-group { max-width: 100%; overflow-x: auto; }
   .desk-col .pane-title { font-size: 14px; }
-  .pane-ob { position: absolute; inset: 0; padding-inline: 11px; }
-  .sizing-strip #livePreset { font: 12px/1.55 var(--font-ui); color: var(--text-secondary); }
-  .sizing-strip .sizing-inline-fields { flex: 1 1 360px; gap: 8px; }
-  .sizing-strip .sz-field { gap: 8px; min-height: 32px; }
-  .sizing-strip .sz-field label { font-size: 11px; }
-  .sizing-strip select { color-scheme: dark; }
-  .sizing-strip select option { background: var(--bg-elevated); }
-
-  /* Persistent Inline Bot Sizing & Execution Strip on Trading Desk */
-  .sizing-strip {
-    padding: 11px 14px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: wrap;
-    flex-shrink: 0;
-  }
-  .sizing-strip-title {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 11px;
-    font-weight: 700;
-    color: var(--text-primary);
-    white-space: nowrap;
-  }
-  .sizing-inline-fields {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-    flex: 1 1 auto;
-  }
-  .sz-field {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    background: var(--bg-inset);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm);
-    padding: 2px 7px;
-  }
-  .sz-field label {
-    margin: 0;
-    font-size: 10px;
-    font-weight: 600;
-    color: var(--text-muted);
-    white-space: nowrap;
-  }
-  .sz-field input,
-  .sz-field select {
-    width: auto;
-    min-width: 68px;
-    border: none;
-    background: transparent;
-    padding: 2px 4px;
-    font-size: 11.5px;
-    font-weight: 600;
-    height: 22px;
-  }
-  .sz-field input.sz-num { width: 74px; }
-  .sz-field input.sz-num-sm { width: 58px; }
-  .sz-field input:focus,
-  .sz-field select:focus {
-    outline: none;
-    box-shadow: inset 0 -1px 0 var(--accent);
-  }
-  .sizing-inline-actions {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    flex-shrink: 0;
-  }
   .pane-ob {
+    position: absolute;
+    inset: 0;
+    padding-inline: 11px;
     flex: 1 1 0;
     height: 100%;
     min-height: 0;
@@ -1174,7 +1103,7 @@
   }
   .login-card {
     width: 100%;
-    max-width: 780px;
+    max-width: 560px;
     background: var(--bg-panel);
     border: 1px solid var(--border-default);
     border-radius: var(--radius-lg);
@@ -1245,16 +1174,12 @@
   .desk-grid table td, .desk-grid table th { padding-block: 8px; }
   .login-card { box-shadow: 0 18px 60px rgba(0,0,0,.2); }
   .login-card .brand-title { margin-bottom: 3px; font-size: 19px; }
-  .login-card .brand-sub, #loginPreset { font: 12px/1.5 var(--font-ui); }
+  .login-card .brand-sub, #setPreset { font: 12px/1.5 var(--font-ui); }
   .login-card input, .login-card select:not(#modelSelect), .modal-card input, .modal-card select,
   .card input, .card select { min-height: 36px; min-width: 0; }
   .login-card label, .modal-card label, .card label { font-size: 13px; }
   #loginModePill, #rtModeTag { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-  #loginPreset { padding: 9px 12px; background: var(--accent-soft); color: var(--accent-text); border-radius: 6px; }
-  .login-card > .form-grid-3:has(> .hidden) { grid-template-columns: 2fr 1fr; }
-  .login-card > .form-grid-4:has(> .hidden) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .login-card > .form-grid-4:has(> .hidden) > div:first-child { grid-column: 1 / -1; }
-  .login-card > .form-grid-4:has(> .hidden) > div:first-child > input { max-width: 200px; }
+  #setPreset { padding: 9px 12px; background: var(--accent-soft); color: var(--accent-text); border-radius: 6px; margin: 4px 0 10px; }
   .risk-actions { margin-top: 12px; padding: 15px 16px; flex-direction: row; align-items: center;
     gap: 10px; justify-content: space-between; flex-wrap: wrap; border-color: rgba(255,112,130,.28); }
   .risk-actions p { margin: 4px 0 0; font-size: 12px; color: var(--text-secondary); }
@@ -1332,11 +1257,6 @@
     .topbar-inner .action-group { flex-wrap: wrap; }
     .engine-toolbar { justify-content: space-between; }
     .pane-chart .seg-group .seg-btn { min-height: 29px; }
-    .sizing-strip { padding: 12px; }
-    .sizing-strip .sz-field { min-width: 0; max-width: 100%; flex: 1 1 136px; justify-content: space-between; }
-    .sizing-strip .sz-field input { min-width: 42px; }
-    .sizing-inline-actions { width: 100%; }
-    #btnSaveTuning { flex: 1; }
     .ob-col-head, .ob-row { grid-template-columns: 62px 47px 56px minmax(0, 1fr); }
     .pane-ledger .seg-group .seg-btn { padding-inline: 9px; min-height: 32px; }
     .pane-ledger .pane-sub { overflow-wrap: anywhere; }
@@ -1352,7 +1272,6 @@
     .nav-btn { font-size: 12px; padding-inline: 5px; }
     .form-grid-4 { grid-template-columns: minmax(0,1fr); }
     .topbar-right .btn { font-size: 11px; padding-inline: 7px; }
-    .sizing-strip .sizing-inline-fields { flex-basis: 100%; }
     .ob-row > span:last-child { overflow: hidden; }
     .risk-strip .risk-cell { padding: 9px; }
   }
@@ -1366,7 +1285,6 @@
     *, *::before, *::after { animation: none !important; transition: none !important; }
   }
   /* Account-wide ETH commitments, followed by one control surface per bot. */
-  #engineSwitcher { display:none }
   #fleetMount { width:100%; max-width:1840px; margin:0 auto; padding:14px var(--desk-gutter) 0 }
   .fleet-line,.fleet-metrics,.fc-top,.fc-bottom,.fc-asset,.fc-state,.alloc-head,.alloc-foot,.allocation-strip {
     display:flex; align-items:center; gap:10px;
@@ -1448,40 +1366,17 @@
     </div>
 
     <div id="loginErr" class="err-banner hidden" style="margin:0 0 12px;"></div>
-    <div id="loginModelRow" class="engine-strip-left hidden" style="gap:10px;margin-bottom:12px;flex-wrap:wrap">
-      <label for="modelSelect" style="margin:0">ETHUSDC</label>
-      <span id="loginModelMount" class="engine-strip-left"></span>
-    </div>
-    <div id="loginPreset" class="pane-sub hidden" style="margin-bottom:12px;"></div>
 
-    <div class="form-grid-3" style="margin-bottom:10px;">
-      <div>
-        <label for="accountType">ประเภทบัญชี</label>
-        <select id="accountType">
-          <option value="PORTFOLIO_MARGIN">Portfolio Margin (PAPI)</option>
-          <option value="STANDARD">Standard USD-M (FAPI)</option>
-          <option value="TESTNET">USD-M Testnet</option>
-        </select>
-      </div>
-      <div>
-        <label for="loginSizeMode">ขนาดต่อไม้</label>
-        <select id="loginSizeMode">
-          <option value="true">Min Notional (USDC)</option>
-          <option value="false">Fixed Base Lot (ETH)</option>
-        </select>
-      </div>
-      <div>
-        <label for="loginSpeed">รอบตรวจตลาด</label>
-        <select id="loginSpeed">
-          <option value="0.25">0.25 วินาที</option>
-          <option value="0.5" selected>0.50 วินาที</option>
-          <option value="1">1 วินาที</option>
-          <option value="2">2 วินาที</option>
-        </select>
-      </div>
+    <div style="margin-bottom:10px;">
+      <label for="accountType">ประเภทบัญชี</label>
+      <select id="accountType">
+        <option value="PORTFOLIO_MARGIN">Portfolio Margin (PAPI)</option>
+        <option value="STANDARD">Standard USD-M (FAPI)</option>
+        <option value="TESTNET">USD-M Testnet</option>
+      </select>
     </div>
 
-    <div class="form-grid-2" style="margin-bottom:10px;">
+    <div class="form-grid-2" style="margin-bottom:12px;">
       <div>
         <label for="apiKey">API Key · เก็บในหน่วยความจำเท่านั้น</label>
         <input id="apiKey" type="password" autocomplete="off" placeholder="กรอก Binance API Key">
@@ -1492,25 +1387,9 @@
       </div>
     </div>
 
-    <div class="form-grid-4" style="margin-bottom:10px;">
-      <div><label for="loginSymbol">Symbol</label><input id="loginSymbol" value="ETHUSDC" readonly></div>
-      <div><label for="loginZoneLow">Zone Low ($)</label><input id="loginZoneLow" type="number" step="10" value="1000"></div>
-      <div><label for="loginZoneHigh">Zone High ($)</label><input id="loginZoneHigh" type="number" step="10" value="2000"></div>
-      <div><label id="lblLoginMaxCap" for="loginMaxCap">Max Bot Cap (ETH)</label><input id="loginMaxCap" type="number" step="0.01" value="0.20"></div>
-    </div>
-
-    <div class="form-grid-4" style="margin-bottom:16px;">
-      <div><label for="loginCapitalUsdc">Capital Base ($)</label><input id="loginCapitalUsdc" type="number" step="0.01" placeholder="ตามค่าบอท"></div>
-      <div><label for="loginMinNotional">Min Notional ($)</label><input id="loginMinNotional" type="number" step="0.5" value="20.5"></div>
-      <div>
-        <label for="loginTpMode">TP Policy</label>
-        <select id="loginTpMode">
-          <option value="net_dyn">Dyn TP (net_dyn)</option>
-          <option value="fixed">Fixed TP (%)</option>
-        </select>
-      </div>
-      <div><label for="loginTpPct">Fixed TP (%)</label><input id="loginTpPct" type="number" step="0.1" value="1.5"></div>
-    </div>
+    <p class="muted" style="margin:0 0 16px;font-size:12px;line-height:1.5;">
+      บอททุกตัวใช้บัญชีเดียวกันแต่แยกคำสั่งตามรหัสบอท · ปรับขนาดไม้ โซนราคา เพดาน และความเร็วแยกแต่ละบอทได้ที่หน้า <b>ตั้งค่าและความเสี่ยง</b>
+    </p>
 
     <div class="connection-controls">
       <button id="btnLogin" class="btn btn-primary" style="flex:1;" type="button">เชื่อมต่อและเปิดแดชบอร์ด</button>
@@ -1593,7 +1472,6 @@
     </form>
   </dialog>
   <section id="engineSwitcherRow" class="engine-strip hidden" aria-label="บอทที่เลือก">
-    <div id="engineSwitcher" class="engine-switcher" role="tablist" aria-label="เลือกบอท"></div>
     <div class="engine-toolbar">
       <div class="engine-ident">
         <div class="brand-text">
@@ -1613,6 +1491,7 @@
         <button id="btnStop" class="btn btn-amber btn-sm" type="button" disabled>
           <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="4" height="12" rx=".8"/><rect x="9" y="2" width="4" height="12" rx=".8"/></svg>หยุด
         </button>
+        <button id="btnRefreshNow" class="btn btn-sm" type="button" title="ซิงก์ข้อมูลและออเดอร์ล่าสุดของบอทนี้">Sync</button>
       </div>
       <div class="engine-risk">
         <span id="portGuardPill" class="pill hidden"></span>
@@ -1636,7 +1515,6 @@
             </div>
             <div class="risk-cell-top" style="margin-top:2px;">
               <span id="heroSpread" class="risk-sub" style="margin-top:0;">Bid - / Ask -</span>
-              <span id="heroTickTime" class="risk-sub" style="margin-top:0;flex-shrink:0;">--:--:--</span>
             </div>
           </div>
 
@@ -1725,68 +1603,7 @@
             </div>
           </div>
 
-          <!-- แถบตั้งค่าขนาดไม้บอท & ความเร็ว (แสดงบนหน้าเทรดตลอดเวลา ไม่ต้องกดซ่อนในแท็บย่อย) -->
-          <div id="quickSizingBar" class="sizing-strip" aria-label="ตั้งค่าขนาดไม้บอท">
-            <div class="sizing-strip-title">
-              <span>ขนาดไม้</span>
-              <span id="capBaseTag" class="pill" style="padding:1.5px 6px;font-size:10px;">Base —</span>
-            </div>
-
-            <div class="sizing-inline-fields">
-              <span id="livePreset" class="pane-sub hidden"></span>
-              <div id="liveSizeMultWrap" class="sz-field hidden">
-                <label for="liveSizeMult">ตัวคูณขนาด (x)</label>
-                <input id="liveSizeMult" class="sz-num-sm" type="number" min="0.5" max="3.0" step="0.1" value="1.0">
-              </div>
-              <div class="sz-field">
-                <label id="lblLiveSizeMode" for="liveSizeMode">โหมดไม้</label>
-                <select id="liveSizeMode">
-                  <option id="optSizeMin" value="true">Notional (USDC)</option>
-                  <option id="optSizeFixed" value="false">Fixed ETH</option>
-                </select>
-              </div>
-
-              <div class="sz-field">
-                <label id="lblLiveSizeVal" for="liveSizeVal">ขนาดต่อไม้ ($)</label>
-                <input id="liveSizeVal" class="sz-num" type="number" step="0.5" value="20.5">
-              </div>
-
-              <div class="sz-field">
-                <label id="lblQuickMaxCap" for="liveQuickMaxCap">Max Cap (ETH)</label>
-                <input id="liveQuickMaxCap" class="sz-num" type="number" step="0.01" value="0.20">
-              </div>
-
-              <div class="sz-field">
-                <label for="liveTpMode">TP</label>
-                <select id="liveTpMode">
-                  <option value="net_dyn">Dyn (net_dyn)</option>
-                  <option value="fixed">Fixed (%)</option>
-                </select>
-              </div>
-
-              <div id="liveTpPctWrap" class="sz-field hidden">
-                <label for="liveTpPct">TP %</label>
-                <input id="liveTpPct" class="sz-num-sm" type="number" step="0.1" value="1.5">
-              </div>
-
-              <div class="sz-field">
-                <label for="liveSpeedSel">รอบตรวจ</label>
-                <select id="liveSpeedSel">
-                  <option value="0.25">0.25s</option>
-                  <option value="0.5">0.50s</option>
-                  <option value="1">1.00s</option>
-                  <option value="2">2.00s</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="sizing-inline-actions">
-              <button id="btnSaveTuning" class="btn btn-primary btn-sm" type="button">บันทึก Size &amp; TP</button>
-              <button id="btnRefreshNow" class="btn btn-sm" type="button">Sync</button>
-            </div>
-          </div>
-
-          <!-- ตารางออเดอร์ (อยู่ใต้แถบตั้งค่าขนาดไม้บอท) -->
+          <!-- ตารางออเดอร์ของบอทที่เลือก (ตั้งค่าขนาดไม้/โซน/เพดานรวมศูนย์ไว้ที่หน้า "ตั้งค่าและความเสี่ยง") -->
           <div class="pane pane-ledger">
             <div class="pane-head" style="margin-bottom:6px;">
               <div class="seg-group" role="tablist">
@@ -1978,12 +1795,17 @@
       <div class="card" style="margin-bottom:12px;">
         <div class="pane-head">
           <div>
-            <h2 class="pane-title" style="font-size:14px;">ขนาดไม้ เป้าทำกำไร และความเร็ว</h2>
+            <h2 class="pane-title" style="font-size:14px;">ขนาดไม้ โซนราคา เพดาน และความเร็ว</h2>
             <div id="setSizingSummary" class="pane-sub">มีผลเฉพาะบอทที่เลือก</div>
           </div>
-          <button id="btnSaveSettingsSizing" class="btn btn-primary" type="button">บันทึกค่า Sizing &amp; Speed</button>
+          <button id="btnSaveSettingsSizing" class="btn btn-primary" type="button">บันทึกการตั้งค่า</button>
         </div>
+        <div id="setPreset" class="hidden"></div>
         <div class="form-grid-4" style="margin-top:6px;">
+          <div id="setSizeMultWrap" class="hidden">
+            <label for="setSizeMult">ตัวคูณขนาดไม้ (0.5x – 3.0x)</label>
+            <input id="setSizeMult" type="number" min="0.5" max="3.0" step="0.1" value="1.0">
+          </div>
           <div>
             <label for="setSizeMode">โหมดขนาดไม้ (Sizing Mode)</label>
             <select id="setSizeMode">
@@ -2006,12 +1828,20 @@
             <label for="setTpPct">Fixed TP (%)</label>
             <input id="setTpPct" type="number" step="0.1" value="1.5">
           </div>
-          <div id="setSizeMultWrap" class="hidden">
-            <label for="setSizeMult">ตัวคูณขนาด (x)</label>
-            <input id="setSizeMult" type="number" min="0.5" max="3.0" step="0.1" value="1.0">
-          </div>
         </div>
-        <div class="form-grid-2" style="margin-top:10px;">
+        <div class="form-grid-4" style="margin-top:10px;">
+          <div>
+            <label id="lblSetMaxCap" for="setMaxCap">เพดานสะสมสูงสุด (Max Bot Cap)</label>
+            <input id="setMaxCap" type="number" step="0.001" value="0.20">
+          </div>
+          <div>
+            <label for="setZoneLow">โซนราคาต่ำสุด · Zone Low ($)</label>
+            <input id="setZoneLow" type="number" step="10" value="1000">
+          </div>
+          <div>
+            <label for="setZoneHigh">โซนราคาสูงสุด · Zone High ($)</label>
+            <input id="setZoneHigh" type="number" step="10" value="2000">
+          </div>
           <div>
             <label for="setSpeedSel">รอบตรวจตลาด</label>
             <select id="setSpeedSel">
@@ -2021,17 +1851,13 @@
               <option value="2">2.00s (Relaxed)</option>
             </select>
           </div>
-          <div>
-            <label id="lblSetMaxCapMirror" for="setMaxCapMirror">เพดานสะสมสูงสุด (Max Bot Cap)</label>
-            <input id="setMaxCapMirror" type="number" step="0.01" value="0.20">
-          </div>
         </div>
       </div>
 
       <div class="charts-grid-2">
         <div class="card">
           <div class="pane-head">
-            <h2 class="pane-title" style="font-size:14px;">เงินทุนและเพดานของบอท</h2>
+            <h2 class="pane-title" style="font-size:14px;">ฐานต้นทุนอ้างอิงของบอท (Capital Base)</h2>
             <span id="capCostUtilBadge" class="pill">Cost Util: 0.0%</span>
           </div>
           <div id="capSummaryLine" class="pane-sub" style="margin-bottom:12px;">-</div>
@@ -2043,11 +1869,7 @@
             <button id="btnAddCapital" class="btn btn-bull" type="button">+ เพิ่มต้นทุนบอท</button>
             <button id="btnSetCapital" class="btn" type="button">ตั้งฐานต้นทุนใหม่</button>
           </div>
-          <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border-subtle);display:flex;gap:8px;align-items:flex-end;">
-            <div style="flex:1;"><label id="lblLiveCap" for="liveCapInput">Max Bot Cap (ETH)</label><input id="liveCapInput" type="number" step="0.01" value="0.20"></div>
-            <button id="btnSaveCapQty" class="btn btn-primary" type="button">อัปเดต Max Cap</button>
-          </div>
-          <div id="capLogBox" class="event-feed" style="margin-top:12px;max-height:160px;"></div>
+          <div id="capLogBox" class="event-feed" style="margin-top:12px;max-height:190px;"></div>
         </div>
 
         <div class="card">
@@ -2088,6 +1910,13 @@
         </div>
         <button id="btnCancelOwned" class="btn btn-danger" type="button" title="ยกเลิกออเดอร์ของบอทที่เลือก" disabled>ยกเลิก BUY และ TP ทั้งหมด</button>
       </div>
+      <div id="retireEthCard" class="card risk-actions hidden">
+        <div>
+          <h2 class="pane-title">ปลดระวางบอท ETH นี้ (Archive &amp; คืนช่องว่าง)</h2>
+          <p id="retireEthDesc">ระบบจะสำรองประวัติและฐานข้อมูลทั้งหมดลง backups/archived/ อัตโนมัติ แล้วคืนช่องนี้เป็นช่องว่างให้สร้างบอทใหม่ได้ทันที</p>
+        </div>
+        <button id="btnRetireEth" class="btn btn-danger" type="button" disabled>ปลดระวางบอท ETH นี้</button>
+      </div>
     </section>
   </main>
 </div>
@@ -2107,17 +1936,13 @@
       <div><label for="mApiKey">Binance API Key</label><input id="mApiKey" type="password" autocomplete="off"></div>
       <div><label for="mApiSecret">Binance API Secret</label><input id="mApiSecret" type="password" autocomplete="off"></div>
     </div>
-    <div class="form-grid-modal" style="margin-bottom:14px;">
-      <div>
-        <label for="mAccountType">ประเภทบัญชี</label>
-        <select id="mAccountType">
-          <option value="PORTFOLIO_MARGIN">Portfolio Margin (PAPI)</option>
-          <option value="STANDARD">Standard USD-M (FAPI)</option>
-          <option value="TESTNET">Testnet</option>
-        </select>
-      </div>
-      <div><label id="lblModalMaxCap" for="mMaxCap">Max Cap (ETH)</label><input id="mMaxCap" type="number" step="0.01" value="0.20"></div>
-      <div><label for="mCapital">Capital Base ($)</label><input id="mCapital" type="number" step="0.01" placeholder="ตามค่าบอท"></div>
+    <div style="margin-bottom:14px;">
+      <label for="mAccountType">ประเภทบัญชี</label>
+      <select id="mAccountType">
+        <option value="PORTFOLIO_MARGIN">Portfolio Margin (PAPI)</option>
+        <option value="STANDARD">Standard USD-M (FAPI)</option>
+        <option value="TESTNET">Testnet</option>
+      </select>
     </div>
     <div style="display:flex;gap:8px;justify-content:flex-end;">
       <button id="btnModalCancel" class="btn" type="button">ยกเลิก</button>
@@ -2224,11 +2049,12 @@
   setInterval(tickClock, 1000);
 
   var ENGINE_CONTROL_IDS = [
-    "btnOpenConnect", "btnStart", "btnStop", "btnCancelOwned",
+    "btnOpenConnect", "btnStart", "btnStop", "btnCancelOwned", "btnRetireEth",
     "modelSelect",
-    "btnSaveTuning", "btnSaveSettingsSizing", "btnRefreshNow", "btnAddCapital", "btnSetCapital",
-    "btnSaveCapQty", "btnKsNormal", "btnKsSoft", "btnKsHard"
+    "btnSaveSettingsSizing", "btnRefreshNow", "btnAddCapital", "btnSetCapital",
+    "btnKsNormal", "btnKsSoft", "btnKsHard"
   ];
+  var retiringBot = false;
   function setControlsDisabled(disabled) {
     for (var i = 0; i < ENGINE_CONTROL_IDS.length; i++) {
       var el = $(ENGINE_CONTROL_IDS[i]);
@@ -2278,32 +2104,14 @@
   }
   function syncLoginForm(s) {
     var cfg = s.config || {};
-    var ana = s.analytics || {};
     var u = engineUnits(s);
     syncTickGroupOptions(u.isCoinM, false);
     var engKey = s.engine_id || "__single__";
     if ($("loginModePill")) {
       $("loginModePill").textContent = (s.label || cfg.symbol || s.engine_id || "Z1") + " · RAM-Only Keys";
     }
-    if ($("lblLoginMaxCap")) $("lblLoginMaxCap").textContent = "Max Bot Cap (" + u.qtyUnit + ")";
-    if ($("loginMaxCap")) $("loginMaxCap").step = u.isCoinM ? "1" : "0.001";
-    if ($("loginZoneLow")) $("loginZoneLow").step = u.isCoinM ? "1" : "10";
-    if ($("loginZoneHigh")) $("loginZoneHigh").step = u.isCoinM ? "1" : "10";
     if (loginFormDirty && loginSyncedEngineId === engKey) return;
     loginSyncedEngineId = engKey;
-    if ($("loginSymbol") && cfg.symbol) $("loginSymbol").value = String(cfg.symbol);
-    if ($("loginZoneLow") && cfg.zone_low != null) $("loginZoneLow").value = String(cfg.zone_low);
-    if ($("loginZoneHigh") && cfg.zone_high != null) $("loginZoneHigh").value = String(cfg.zone_high);
-    if ($("loginMaxCap") && cfg.max_open_qty != null) $("loginMaxCap").value = String(cfg.max_open_qty);
-    if ($("loginCapitalUsdc") && ana.capital_base_usd != null) $("loginCapitalUsdc").value = String(ana.capital_base_usd);
-    if ($("loginMinNotional") && cfg.min_notional_usdc != null) $("loginMinNotional").value = String(cfg.min_notional_usdc);
-    if ($("loginSizeMode")) $("loginSizeMode").value = cfg.auto_min_notional ? "true" : "false";
-    if ($("loginTpMode") && cfg.tp_mode) $("loginTpMode").value = String(cfg.tp_mode);
-    if ($("loginTpPct") && cfg.tp_net_pct != null) $("loginTpPct").value = String(cfg.tp_net_pct);
-    if ($("loginSpeed") && cfg.poll_interval_sec != null) {
-      var spStr = String(cfg.poll_interval_sec);
-      if (["0.25", "0.5", "1", "2"].indexOf(spStr) >= 0) $("loginSpeed").value = spStr;
-    }
     if ($("accountType") && s.account_type) {
       var at = String(s.account_type).toUpperCase();
       if (at.indexOf("PORTFOLIO_MARGIN") === 0) $("accountType").value = "PORTFOLIO_MARGIN";
@@ -3557,11 +3365,7 @@
     $("loginWrap").classList.toggle("hidden", showDash);
     $("dashWrap").classList.toggle("hidden", !showDash);
     var preset = syncPresetFields(s);
-    var mount = $(showDash ? "dashModelMount" : "loginModelMount");
-    if ($("modelSelect").parentElement !== mount) mount.append($("modelSelect"), $("modelHint"));
-    $("loginModelRow").classList.toggle("hidden", showDash || !(s.model_options || []).length);
     if (!showDash) {
-      syncModelSelect(s);
       syncLoginForm(s);
       return;
     }
@@ -3595,18 +3399,12 @@
     if ($("thHistQty")) $("thHistQty").textContent = "Qty (" + u.qtyUnit + ")";
     if ($("thHistFees")) $("thHistFees").textContent = u.isCoinM ? ("Fees (" + u.settleUnit + ")") : "Fees ($)";
     $("lblSpacingTp").textContent = preset ? "Grid · TP เริ่มต้น" : (u.isCoinM ? "Asym · TP" : "ATR · TP");
-    if ($("optSizeMin")) $("optSizeMin").textContent = u.isCoinM ? ("Notional ($" + fmt(u.contractSize || 10, 0) + "/CT)") : ("Notional (" + u.settleUnit + ")");
-    if ($("optSizeFixed")) $("optSizeFixed").textContent = u.isCoinM ? "Fixed CTS" : ("Fixed " + u.qtyUnit);
     if ($("optSetSizeMin")) $("optSetSizeMin").textContent = u.isCoinM ? ("Notional ($" + fmt(u.contractSize || 10, 0) + "/CT)") : ("Notional (" + u.settleUnit + ")");
     if ($("optSetSizeFixed")) $("optSetSizeFixed").textContent = u.isCoinM ? "Fixed CTS" : ("Fixed " + u.qtyUnit);
-    if ($("lblQuickMaxCap")) $("lblQuickMaxCap").textContent = "Max Cap (" + u.qtyUnit + ")";
-    if ($("liveQuickMaxCap")) $("liveQuickMaxCap").step = u.isCoinM ? "1" : "0.001";
-    if ($("lblSetMaxCapMirror")) $("lblSetMaxCapMirror").textContent = "เพดานสะสมสูงสุด (" + u.qtyUnit + ")";
-    if ($("setMaxCapMirror")) $("setMaxCapMirror").step = u.isCoinM ? "1" : "0.001";
-    if ($("lblLiveCap")) $("lblLiveCap").textContent = "Max Bot Cap (" + u.qtyUnit + ")";
-    if ($("liveCapInput")) $("liveCapInput").step = u.isCoinM ? "1" : "0.001";
-    if ($("lblModalMaxCap")) $("lblModalMaxCap").textContent = "Max Cap (" + u.qtyUnit + ")";
-    if ($("mMaxCap")) $("mMaxCap").step = u.isCoinM ? "1" : "0.001";
+    if ($("lblSetMaxCap")) $("lblSetMaxCap").textContent = "เพดานสะสมสูงสุด (" + u.qtyUnit + ")";
+    if ($("setMaxCap")) $("setMaxCap").step = u.isCoinM ? "1" : "0.001";
+    if ($("setZoneLow")) $("setZoneLow").step = u.isCoinM ? "1" : "10";
+    if ($("setZoneHigh")) $("setZoneHigh").step = u.isCoinM ? "1" : "10";
     if ($("hdrEqAsset")) $("hdrEqAsset").textContent = "Equity Returns vs " + u.assetLabel;
     if ($("lblRealBeta")) $("lblRealBeta").textContent = "Realized Beta vs " + u.assetLabel;
     if ($("ksGuardDesc")) {
@@ -3670,7 +3468,6 @@
 
     $("heroMarkPx").textContent = "$" + fmtComma(markPx, u.pxDec);
     $("heroSpread").textContent = "Bid " + fmt(tel.best_bid, u.pxDec) + " / Ask " + fmt(tel.best_ask, u.pxDec);
-    $("heroTickTime").textContent = fmtTs(tel.last_tick_utc).slice(11) + " UTC";
     $("heroGate").textContent = "Gate: " + (tel.entry_gate_reason || "-") +
       (rr ? (" · Rej " + Number(rr.risk_rejections_count || 0)) : "");
 
@@ -3715,7 +3512,6 @@
 
     $("botQty").textContent = fmt(openQty, u.qtyDec) + " / " + fmt(capQty, u.capDec) + " " + u.qtyUnit;
     $("botUtilLine").textContent = "Inv $" + fmtComma(capU.inventory_cost_usd || 0, 2) + " · Cost Util " + fmt(capU.cost_util_pct || 0, 1) + "%";
-    $("capBaseTag").textContent = "Base $" + fmtComma(capBase, 0);
 
     var rcf = Number(bot.bot_realized_cashflow || 0);
     var upnl = Number(bot.bot_unrealized_pnl || 0);
@@ -3763,18 +3559,6 @@
       var spStr = String(cfg.poll_interval_sec || 0.5);
       var multStr = fmt(cfg.size_multiplier != null ? cfg.size_multiplier : 1.0, 1);
 
-      $("liveSizeMode").value = useMin ? "true" : "false";
-      $("lblLiveSizeVal").textContent = sizeLbl;
-      $("liveSizeVal").step = sizeStep;
-      $("liveSizeVal").value = String(useMin ? minVal : baseVal);
-      if ($("liveSizeMult")) $("liveSizeMult").value = multStr;
-      $("liveQuickMaxCap").value = String(capQty);
-      $("liveTpMode").value = tpModeStr;
-      $("liveTpPct").value = String(tpPctVal);
-      $("liveTpPctWrap").classList.toggle("hidden", !!preset || tpModeStr !== "fixed");
-      if (["0.25", "0.5", "1", "2"].indexOf(spStr) >= 0) $("liveSpeedSel").value = spStr;
-      $("liveCapInput").value = String(capQty);
-
       if ($("setSizeMode")) {
         $("setSizeMode").value = useMin ? "true" : "false";
         $("lblSetSizeVal").textContent = sizeLbl;
@@ -3785,13 +3569,29 @@
         $("setTpPct").value = String(tpPctVal);
         $("setTpPct").disabled = !!preset || tpModeStr !== "fixed";
         if (["0.25", "0.5", "1", "2"].indexOf(spStr) >= 0) $("setSpeedSel").value = spStr;
-        $("setMaxCapMirror").value = String(capQty);
+        $("setMaxCap").value = String(capQty);
+        if (cfg.zone_low != null) $("setZoneLow").value = String(cfg.zone_low);
+        if (cfg.zone_high != null) $("setZoneHigh").value = String(cfg.zone_high);
       }
     }
     if ($("setSizingSummary")) {
-      $("setSizingSummary").textContent = sym + " · Order ถัดไป: " +
+      $("setSizingSummary").textContent = sym + " · Zone $" + fmtComma(cfg.zone_low, 0) + "–$" + fmtComma(cfg.zone_high, 0) +
+        " · Order ถัดไป: " +
         (u.isCoinM ? (fmt(tel.next_order_qty, 0) + " CTS ($" + fmt(Number(tel.next_order_qty || 1) * (u.contractSize || 10), 0) + ")") : (fmt(tel.next_order_qty, 3) + " " + u.qtyUnit)) +
         " · Max Cap: " + fmt(capQty, u.capDec) + " " + u.qtyUnit + " · " + (preset || ("TP " + (cfg.tp_mode || "net_dyn")));
+    }
+    var isExtraEth = Number(s.eth_number || 0) > 1;
+    if ($("retireEthCard")) {
+      $("retireEthCard").classList.toggle("hidden", !isExtraEth);
+      if (isExtraEth) {
+        var retireReason = "";
+        if (running) retireReason = "ต้องกดหยุดบอทก่อน จึงจะปลดระวางได้";
+        else if (activeLots.length > 0) retireReason = "ยังมีออเดอร์หรือโพซิชันค้างอยู่ " + activeLots.length + " รายการ กรุณาปิดหรือยกเลิกให้หมดก่อนปลดระวาง";
+        else if (!isShadowReadOnly && !s.logged_in) retireReason = "กรุณาเชื่อมต่อ API Key ก่อน เพื่อยืนยันว่าไม่มีออเดอร์ค้างบน Binance";
+        $("btnRetireEth").disabled = retiringBot || !!retireReason;
+        $("retireEthDesc").textContent = retireReason ||
+          "ระบบจะสำรองประวัติและฐานข้อมูลทั้งหมดลง backups/archived/ อัตโนมัติ แล้วคืนช่องนี้เป็นช่องว่างให้สร้างบอทใหม่ได้ทันที";
+      }
     }
 
     $("cntActive").textContent = String(activeLots.length);
@@ -4039,43 +3839,32 @@
       : (cfg.base_order_qty != null ? cfg.base_order_qty : (u.isCoinM ? 1 : 0.012));
     $(valInputId).value = String(defVal);
   }
-  ["liveSizeMode", "liveSizeVal", "liveSizeMult", "liveQuickMaxCap", "liveTpMode", "liveTpPct", "liveSpeedSel",
-   "setSizeMode", "setSizeVal", "setSizeMult", "setTpMode", "setTpPct", "setSpeedSel", "setMaxCapMirror"].forEach(function (id) {
+  ["setSizeMode", "setSizeVal", "setSizeMult", "setTpMode", "setTpPct", "setMaxCap", "setZoneLow", "setZoneHigh", "setSpeedSel"].forEach(function (id) {
     if ($(id)) {
       $(id).addEventListener("input", function () { tuningDirty = true; });
       $(id).addEventListener("change", function () { tuningDirty = true; });
     }
   });
-  function onSizeMultEdit(sourceId, mirrorId) {
-    var src = $(sourceId);
+  function onSizeMultEdit() {
+    var src = $("setSizeMult");
     if (!src) return;
     var val = Number(src.value);
-    if ($(mirrorId) && isFinite(val)) $(mirrorId).value = src.value;
     if (lastState && hasModelSizing(lastState)) {
       var summary = syncPresetFields(lastState, isFinite(val) ? val : null);
       if ($("setSizingSummary")) {
         var cfg = lastState.config || {}, tel = lastState.telemetry || {}, u = engineUnits(lastState);
         var capQty = Number(cfg.max_open_qty || (u.isCoinM ? 30 : 0.20));
-        $("setSizingSummary").textContent = (cfg.symbol || "ETHUSDC") + " · Order ถัดไป: " +
+        $("setSizingSummary").textContent = (cfg.symbol || "ETHUSDC") + " · Zone $" + fmtComma(cfg.zone_low, 0) + "–$" + fmtComma(cfg.zone_high, 0) +
+          " · Order ถัดไป: " +
           (u.isCoinM ? (fmt(tel.next_order_qty, 0) + " CTS ($" + fmt(Number(tel.next_order_qty || 1) * (u.contractSize || 10), 0) + ")") : (fmt(tel.next_order_qty, 3) + " " + u.qtyUnit)) +
           " · Max Cap: " + fmt(capQty, u.capDec) + " " + u.qtyUnit + " · " + summary;
       }
     }
   }
-  if ($("liveSizeMult")) {
-    $("liveSizeMult").addEventListener("input", function () { onSizeMultEdit("liveSizeMult", "setSizeMult"); });
-    $("liveSizeMult").addEventListener("change", function () { onSizeMultEdit("liveSizeMult", "setSizeMult"); });
-  }
   if ($("setSizeMult")) {
-    $("setSizeMult").addEventListener("input", function () { onSizeMultEdit("setSizeMult", "liveSizeMult"); });
-    $("setSizeMult").addEventListener("change", function () { onSizeMultEdit("setSizeMult", "liveSizeMult"); });
+    $("setSizeMult").addEventListener("input", onSizeMultEdit);
+    $("setSizeMult").addEventListener("change", onSizeMultEdit);
   }
-  $("liveSizeMode").addEventListener("change", function () {
-    syncSizingFieldMeta("liveSizeMode", "lblLiveSizeVal", "liveSizeVal");
-  });
-  $("liveTpMode").addEventListener("change", function () {
-    if ($("liveTpPctWrap")) $("liveTpPctWrap").classList.toggle("hidden", $("liveTpMode").value !== "fixed");
-  });
   if ($("setSizeMode")) {
     $("setSizeMode").addEventListener("change", function () {
       syncSizingFieldMeta("setSizeMode", "lblSetSizeVal", "setSizeVal");
@@ -4086,17 +3875,13 @@
       if ($("setTpPct")) $("setTpPct").disabled = ($("setTpMode").value !== "fixed");
     });
   }
-  ["accountType", "loginSizeMode", "loginSpeed", "loginZoneLow", "loginZoneHigh", "loginMaxCap", "loginCapitalUsdc", "loginMinNotional", "loginTpMode", "loginTpPct"].forEach(function (id) {
-    if ($(id)) {
-      $(id).addEventListener("input", function () { loginFormDirty = true; });
-      $(id).addEventListener("change", function () { loginFormDirty = true; });
-    }
-  });
+  if ($("accountType")) {
+    $("accountType").addEventListener("change", function () { loginFormDirty = true; });
+  }
 
   $("btnPreviewRadar").onclick = function () { previewBypass = true; if (lastState) renderState(lastState); fetchCandles(); fetchOrderBook(); };
   $("btnLogin").onclick = async function () {
     showErr("loginErr", "");
-    if (modelRequests.has(activeEngineId)) { showErr("loginErr", "กรุณารอให้เปลี่ยนโมเดลเสร็จ"); return; }
     if (!loginSyncedEngineId) {
       showErr("loginErr", "กำลังซิงค์ค่าคอนฟิกจากเครื่องยนต์ กรุณารอสักครู่แล้วกดเชื่อมต่อใหม่");
       return;
@@ -4104,20 +3889,11 @@
     var targetId = loginSyncedEngineId;
     var reqEpoch = engineSwitchEpoch;
     try {
-      var payload = {
-        api_key: $("apiKey").value, api_secret: $("apiSecret").value,
-        account_type: $("accountType").value, symbol: $("loginSymbol").value,
-        zone_low: Number($("loginZoneLow").value), zone_high: Number($("loginZoneHigh").value),
-        max_open_qty: Number($("loginMaxCap").value), initial_capital_usdc: Number($("loginCapitalUsdc").value),
-        poll_interval_sec: Number($("loginSpeed").value)
-      };
-      if (!hasModelSizing(lastState)) {
-        payload.auto_min_notional = $("loginSizeMode").value === "true";
-        payload.min_notional_usdc = Number($("loginMinNotional").value);
-        payload.tp_mode = $("loginTpMode").value;
-        payload.tp_net_pct = Number($("loginTpPct").value);
-      }
-      var res = await apiPost("/api/login", payload, targetId);
+      var res = await apiPost("/api/login", {
+        api_key: $("apiKey").value,
+        api_secret: $("apiSecret").value,
+        account_type: $("accountType").value
+      }, targetId);
       $("apiKey").value = ""; $("apiSecret").value = "";
       loginFormDirty = false;
       applyControlState(res, reqEpoch, targetId);
@@ -4130,11 +3906,11 @@
   $("btnOpenConnect").onclick = function () {
     showErr("modalErr", "");
     modalTargetEngineId = (lastState && lastState.engine_id) || activeEngineId || primaryEngineId;
-    if (lastState) {
-      var cfg = lastState.config || {};
-      var ana = lastState.analytics || {};
-      if (cfg.max_open_qty != null) $("mMaxCap").value = String(cfg.max_open_qty);
-      if (ana.capital_base_usd != null) $("mCapital").value = String(ana.capital_base_usd);
+    if (lastState && lastState.account_type && $("mAccountType")) {
+      var at = String(lastState.account_type).toUpperCase();
+      if (at.indexOf("PORTFOLIO_MARGIN") === 0) $("mAccountType").value = "PORTFOLIO_MARGIN";
+      else if (at.indexOf("STANDARD") === 0) $("mAccountType").value = "STANDARD";
+      else if (at === "TESTNET") $("mAccountType").value = "TESTNET";
     }
     $("connectModal").classList.remove("hidden");
   };
@@ -4145,9 +3921,9 @@
     var reqEpoch = engineSwitchEpoch;
     try {
       var res = await apiPost("/api/login", {
-        api_key: $("mApiKey").value, api_secret: $("mApiSecret").value,
-        account_type: $("mAccountType").value, max_open_qty: Number($("mMaxCap").value),
-        initial_capital_usdc: Number($("mCapital").value)
+        api_key: $("mApiKey").value,
+        api_secret: $("mApiSecret").value,
+        account_type: $("mAccountType").value
       }, targetId);
       $("mApiKey").value = ""; $("mApiSecret").value = "";
       $("connectModal").classList.add("hidden");
@@ -4182,8 +3958,8 @@
     var effMult = cfgMult;
     if (overrideMult != null && isFinite(overrideMult) && overrideMult >= 0.5 && overrideMult <= 3.0) {
       effMult = overrideMult;
-    } else if (tuningDirty && $("liveSizeMult")) {
-      var typed = Number($("liveSizeMult").value);
+    } else if (tuningDirty && $("setSizeMult")) {
+      var typed = Number($("setSizeMult").value);
       if (isFinite(typed) && typed >= 0.5 && typed <= 3.0) effMult = typed;
     }
     var summary = "";
@@ -4194,25 +3970,23 @@
       if (tp[1] === "decay") target = "TP " + tp[2] + " → " + tp[3] + "% · ครึ่งชีวิต " + tp[4] + " ชม. · ทบทวนราคาขายทุก 8 ชม.";
       summary = range + " · " + target;
     }
-    ["loginSizeMode", "loginMinNotional", "loginTpMode", "loginTpPct",
-     "liveSizeMode", "liveSizeVal", "liveTpMode", "liveTpPct",
-     "setSizeMode", "setSizeVal", "setTpMode", "setTpPct"].forEach(function (id) {
+    ["setSizeMode", "setSizeVal", "setTpMode", "setTpPct"].forEach(function (id) {
       var field = $(id);
+      if (!field) return;
       field.disabled = managed || (id === "setTpPct" && $("setTpMode").value !== "fixed");
-      field.parentElement.classList.toggle("hidden", managed || (id === "liveTpPct" && $("liveTpMode").value !== "fixed"));
+      field.parentElement.classList.toggle("hidden", managed);
     });
-    ["liveSizeMult", "setSizeMult"].forEach(function (id) {
-      var el = $(id);
-      if (!el) return;
-      el.disabled = !managed;
-      el.parentElement.classList.toggle("hidden", !managed);
-    });
-    ["loginPreset", "livePreset"].forEach(function (id) {
-      $(id).classList.toggle("hidden", !managed);
-      $(id).textContent = summary;
-    });
-    $("btnSaveTuning").textContent = managed ? "บันทึกตัวคูณ เพดาน & ความเร็ว" : "บันทึก Size & TP";
-    $("btnSaveSettingsSizing").textContent = managed ? "บันทึกตัวคูณ เพดาน & ความเร็ว" : "บันทึกค่า Sizing & Speed";
+    if ($("setSizeMult")) {
+      $("setSizeMult").disabled = !managed;
+      $("setSizeMult").parentElement.classList.toggle("hidden", !managed);
+    }
+    if ($("setPreset")) {
+      $("setPreset").classList.toggle("hidden", !managed);
+      $("setPreset").textContent = summary;
+    }
+    if ($("btnSaveSettingsSizing")) {
+      $("btnSaveSettingsSizing").textContent = managed ? "บันทึกตัวคูณ โซน เพดาน & ความเร็ว" : "บันทึกการตั้งค่า";
+    }
     return summary;
   }
 
@@ -4378,18 +4152,32 @@
     } catch (e) { showErr("dashErr", e.message); }
   };
 
-  async function submitSizingUpdate(fromSettingsTab) {
+  async function submitSizingUpdate() {
     var targetId = activeEngineId, targetLbl = activeEngineLabel(), reqEpoch = engineSwitchEpoch;
+    showErr("dashErr", "");
     try {
-      var useMin = $(fromSettingsTab ? "setSizeMode" : "liveSizeMode").value === "true";
-      var val = Number($(fromSettingsTab ? "setSizeVal" : "liveSizeVal").value);
-      var speedVal = Number($(fromSettingsTab ? "setSpeedSel" : "liveSpeedSel").value);
-      var tpVal = $(fromSettingsTab ? "setTpMode" : "liveTpMode").value;
-      var tpPctVal = Number($(fromSettingsTab ? "setTpPct" : "liveTpPct").value);
-      var capVal = Number($(fromSettingsTab ? "setMaxCapMirror" : "liveQuickMaxCap").value);
-      var payload = {};
+      var useMin = $("setSizeMode").value === "true";
+      var val = Number($("setSizeVal").value);
+      var speedVal = Number($("setSpeedSel").value);
+      var tpVal = $("setTpMode").value;
+      var tpPctVal = Number($("setTpPct").value);
+      var capVal = Number($("setMaxCap").value);
+      var zoneLow = Number($("setZoneLow").value);
+      var zoneHigh = Number($("setZoneHigh").value);
+      if (!isFinite(capVal) || capVal <= 0) {
+        throw new Error("เพดานสะสมสูงสุด (Max Cap) ต้องมากกว่า 0");
+      }
+      if (!isFinite(zoneLow) || !isFinite(zoneHigh) || zoneLow <= 0 || zoneLow >= zoneHigh) {
+        throw new Error("โซนราคาไม่ถูกต้อง: Zone Low ต้องมากกว่า 0 และน้อยกว่า Zone High");
+      }
+      var payload = {
+        max_open_qty: capVal,
+        zone_low: zoneLow,
+        zone_high: zoneHigh,
+        poll_interval_sec: speedVal
+      };
       if (hasModelSizing(lastState)) {
-        var multEl = $(fromSettingsTab ? "setSizeMult" : "liveSizeMult");
+        var multEl = $("setSizeMult");
         if (multEl) {
           var multVal = Number(multEl.value);
           if (!isFinite(multVal) || multVal < 0.5 || multVal > 3.0 || Math.abs(Math.round(multVal * 10) - multVal * 10) > 1e-6) {
@@ -4403,20 +4191,17 @@
         if (useMin) payload.min_notional_usdc = val; else payload.base_order_qty = val;
         if (tpVal === "fixed" && isFinite(tpPctVal) && tpPctVal > 0) payload.tp_net_pct = tpPctVal;
       }
-      if (isFinite(capVal) && capVal > 0) payload.max_open_qty = capVal;
-      await apiPost("/api/speed", { poll_interval_sec: speedVal }, targetId);
-      if (reqEpoch !== engineSwitchEpoch || targetId !== activeEngineId) return;
       var s = await apiPost("/api/sizing", payload, targetId);
       if (reqEpoch === engineSwitchEpoch && targetId === activeEngineId) {
         tuningDirty = false;
         applyControlState(s, reqEpoch, targetId);
+        fetchCandles();
       }
-      showToast(targetLbl + (hasModelSizing(s) ? " · บันทึกตัวคูณขนาด เพดาน และความเร็วแล้ว" : " · บันทึกค่า Sizing, Max Cap & Speed เรียบร้อย"));
+      showToast(targetLbl + (hasModelSizing(s) ? " · บันทึกตัวคูณ โซน เพดาน และความเร็วแล้ว" : " · บันทึกการตั้งค่าเรียบร้อย"));
     } catch (e) { showErr("dashErr", e.message); }
   }
-  $("btnSaveTuning").onclick = function () { submitSizingUpdate(false); };
   if ($("btnSaveSettingsSizing")) {
-    $("btnSaveSettingsSizing").onclick = function () { submitSizingUpdate(true); };
+    $("btnSaveSettingsSizing").onclick = function () { submitSizingUpdate(); };
   }
 
   $("btnAddCapital").onclick = async function () {
@@ -4437,14 +4222,51 @@
       showToast(targetLbl + " · อัปเดตฐานต้นทุนเรียบร้อย");
     } catch (e) { showErr("dashErr", e.message); }
   };
-  $("btnSaveCapQty").onclick = async function () {
-    var targetId = activeEngineId, targetLbl = activeEngineLabel(), reqEpoch = engineSwitchEpoch;
-    try {
-      var r = await apiPost("/api/capital", { max_open_qty: Number($("liveCapInput").value) }, targetId);
-      if (r.state) applyControlState(r.state, reqEpoch, targetId);
-      showToast(targetLbl + " · อัปเดต Max Cap เรียบร้อย");
-    } catch (e) { showErr("dashErr", e.message); }
-  };
+  if ($("btnRetireEth")) {
+    $("btnRetireEth").onclick = async function () {
+      if (retiringBot || !lastState || !(Number(lastState.eth_number || 0) > 1)) return;
+      var targetId = lastState.engine_id, targetLbl = activeEngineLabel();
+      if (!window.confirm(
+        "ยืนยันปลดระวาง " + targetLbl + " หรือไม่?\n" +
+        "• ระบบจะสำรองประวัติและฐานข้อมูลทั้งหมดลง backups/archived/ อัตโนมัติ\n" +
+        "• ช่องนี้จะกลับเป็นช่องว่างให้กด \"+ เพิ่มบอท ETH\" ใหม่ได้ทันที"
+      )) return;
+      retiringBot = true;
+      $("btnRetireEth").disabled = true;
+      showErr("dashErr", "");
+      try {
+        var r = await apiPost("/api/eth-bots/retire", { engine_id: targetId }, targetId);
+        var nextState = r && r.state ? r.state : null;
+        if (nextState && Array.isArray(nextState.engines)) {
+          enginesList = nextState.engines;
+        }
+        var nextId = (nextState && nextState.engine_id) || primaryEngineId ||
+          ((enginesList.find(function (b) { return b.configured !== false && b.engine_id !== targetId; }) || {}).engine_id);
+        tuningDirty = false;
+        if (nextId) {
+          activeEngineId = nextId;
+          try { sessionStorage.setItem("z1_active_engine", activeEngineId); } catch (_) {}
+          engineSwitchEpoch += 1;
+        }
+        renderEngineSwitcher(enginesList);
+        if (nextState) {
+          renderState(nextState);
+          fetchCandles();
+          fetchOrderBook();
+        } else {
+          await fetchEngines();
+          await pollState();
+        }
+        setView("market");
+        showToast("ปลดระวาง " + targetLbl + " แล้ว · สำรองไว้ที่ " + (r.backup_file || "backups/archived/"));
+      } catch (e) {
+        showErr("dashErr", e.message);
+      } finally {
+        retiringBot = false;
+        if (lastState) renderState(lastState);
+      }
+    };
+  }
 
   $("btnKsNormal").onclick = async function () {
     var targetId = activeEngineId, targetLbl = activeEngineLabel(), reqEpoch = engineSwitchEpoch;

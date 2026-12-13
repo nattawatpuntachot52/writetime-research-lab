@@ -122,3 +122,71 @@ fn failed_capital_event_rolls_back_balance_and_history() {
     assert_eq!(store.get_capital_base_usdc().unwrap(), 780.0);
     assert_eq!(store.list_capital_events(1).unwrap().len(), 1);
 }
+
+#[test]
+fn retire_eth_bot_archives_verified_snapshot_and_preserves_prefix_and_next_seq() {
+    let dir = tempdir().unwrap();
+
+    // Primary ETH bot must NEVER be retired.
+    let primary_db = dir.path().join("primary.db");
+    let primary = LedgerStore::open(&primary_db, "Z1B218").unwrap();
+    assert!(primary.retire_eth_bot("eth_z1").is_err());
+
+    // Secondary ETH bot lifecycle: allocate -> trade -> block while active -> archive & recycle.
+    let db = dir.path().join("state.db");
+    let store = LedgerStore::open_with_options(&db, "Z1E002", None, 0.0).unwrap();
+    store.set_meta("eth_slot_prefix", "Z1E002").unwrap();
+    assert!(store.retire_eth_bot("eth_02").is_err()); // unconfigured
+
+    store.allocate_eth_bot("B529", "0.50", 300.0).unwrap();
+    let cid1 = store.next_client_id("BUY", "B529", None).unwrap();
+    let lot1 = store
+        .create_open_buy(&cid1, "1001", 1500.0, 0.02, "B529")
+        .unwrap();
+    // Active OPEN_BUY blocks retirement.
+    assert!(store.retire_eth_bot("eth_02").is_err());
+    store.mark_buy_filled(lot1, 0.02, 1500.0, 0.01).unwrap();
+    // Active HOLDING blocks retirement.
+    assert!(store.retire_eth_bot("eth_02").is_err());
+    store
+        .attach_tp_order(lot1, "Z1E002_B529_X1530_TP1", "1002", 1530.0)
+        .unwrap();
+    // Active OPEN_TP blocks retirement.
+    assert!(store.retire_eth_bot("eth_02").is_err());
+    store.mark_tp_filled(lot1, 0.02, 1530.0, 0.01).unwrap();
+
+    // Advance next_seq once more to verify exact high-water mark preservation.
+    let _cid2 = store.next_client_id("BUY", "B529", None).unwrap();
+    let seq_before = store.get_meta("next_seq", "").unwrap();
+    assert_eq!(seq_before, "3");
+
+    let archive_path = store.retire_eth_bot("eth_02").unwrap();
+    assert!(archive_path.is_file());
+    assert_eq!(
+        archive_path.parent().unwrap(),
+        dir.path().join("backups").join("archived")
+    );
+    assert_eq!(snapshot_capital(&archive_path), 300.0);
+    // Archived DB retains the historical closed lot.
+    let archived_store = LedgerStore::open(&archive_path, "Z1E002").unwrap();
+    assert_eq!(archived_store.lot_count().unwrap(), 1);
+    assert_eq!(archived_store.get_meta("active_model", "").unwrap(), "B529");
+    drop(archived_store);
+
+    // Live DB is cleanly recycled while preserving eth_slot_prefix & next_seq!
+    assert_eq!(store.lot_count().unwrap(), 0);
+    assert_eq!(store.get_meta("eth_max_qty", "").unwrap(), "");
+    assert_eq!(store.get_meta("active_model", "").unwrap(), "");
+    assert_eq!(store.get_meta("initial_capital_usdc", "").unwrap(), "0");
+    assert_eq!(store.get_meta("eth_slot_prefix", "").unwrap(), "Z1E002");
+    assert_eq!(store.get_meta("next_seq", "").unwrap(), "3");
+
+    // Re-allocation succeeds immediately and continues monotonic clientOrderId sequence.
+    store.allocate_eth_bot("B280", "0.25", 200.0).unwrap();
+    let cid_after = store.next_client_id("BUY", "B280", None).unwrap();
+    assert!(
+        cid_after.starts_with("Z1E002_000003_"),
+        "expected next_seq=3 after recycle, got {cid_after}"
+    );
+    assert_ne!(cid_after, cid1);
+}

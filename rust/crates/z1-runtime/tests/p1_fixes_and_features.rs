@@ -1485,13 +1485,32 @@ async fn feature_a_stop_aborts_cancel_if_restarted_before_entry_gate() {
 fn p1_and_feature_b_warroom_ui_exposes_size_multiplier_and_stop_cancel_feedback() {
     let html = include_str!("../assets/warroom_ui.html");
     for needle in [
-        "liveSizeMult",
         "setSizeMult",
+        "setMaxCap",
+        "setZoneLow",
+        "setZoneHigh",
+        "setPreset",
+        "btnRetireEth",
+        "/api/eth-bots/retire",
         "size_multiplier",
         "stop_cancel",
         "formatScaledProgRange",
         "หยุดบอทและยกเลิก BUY Limit เรียบร้อย",
     ] {
         assert!(html.contains(needle), "warroom_ui.html missing {needle}");
+    }
+    for removed in [
+        "quickSizingBar",
+        "liveSizeMult",
+        "liveCapInput",
+        "btnSaveCapQty",
+        "mMaxCap",
+        "mCapital",
+        "id=\"engineSwitcher\"",
+    ] {
+        assert!(
+            !html.contains(removed),
+            "warroom_ui.html should not contain removed redundant element {removed}"
+        );
     }
 }

@@ -80,6 +80,41 @@ pub fn rolling(source: &Path, extra_eth: bool) -> LedgerResult<Option<PathBuf>> 
     Ok(Some(target))
 }
 
+/// Create a permanent, self-contained verified archive snapshot of a retired bot ledger
+/// under `<db_dir>/backups/archived/<clean_label>-<YYYYMMDDTHHMMSSmmmZ>.db` before wiping.
+pub fn archive_retired(source: &Path, label: &str) -> LedgerResult<PathBuf> {
+    if !source.try_exists()? {
+        return Err(invalid("source ledger does not exist"));
+    }
+    let clean: String = label
+        .trim()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+        .take(32)
+        .collect();
+    let stem = if clean.is_empty() {
+        "eth_bot".to_string()
+    } else {
+        clean
+    };
+    let dir = source.with_file_name("backups").join("archived");
+    let ts = chrono::Utc::now().format("%Y%m%dT%H%M%S%3fZ");
+    let mut target = dir.join(format!("{stem}-{ts}.db"));
+    if target.try_exists()? {
+        let mut found = None;
+        for suffix in 1..=100u32 {
+            let candidate = dir.join(format!("{stem}-{ts}-{suffix}.db"));
+            if !candidate.try_exists()? {
+                found = Some(candidate);
+                break;
+            }
+        }
+        target = found.ok_or_else(|| invalid("archive filename collision"))?;
+    }
+    copy_ledger(source, &target, false)?;
+    Ok(target)
+}
+
 /// Remove only the private staging files created by this call on failure.
 struct Staging(PathBuf);
 impl Drop for Staging {

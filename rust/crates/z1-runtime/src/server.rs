@@ -2320,6 +2320,142 @@ async fn post_eth_bot(
     )
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RetireEthBotReq {
+    engine_id: String,
+}
+
+/// Safely archive and recycle a configured secondary ETH slot (`eth_02..eth_08`) back into an
+/// unused spare slot. Fail-closed: forbids primary/SOL slots, running bots, active local lots,
+/// and (in Live/Canary) unauthenticated sessions or resting Binance open orders.
+async fn post_retire_eth_bot(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<EngineQuery>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: RetireEthBotReq = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    if req.engine_id.trim().is_empty() {
+        return control_error(StatusCode::BAD_REQUEST, "ระบุบอท ETH ที่ต้องการปลดระวาง");
+    }
+    let slot = match state.resolve_slot(q.engine.as_deref(), Some(&req.engine_id)) {
+        Ok(s) => s,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let _session_guard = state.session_lock.lock().await;
+    let book = {
+        let eng = slot.engine.lock().expect("engine mutex");
+        Arc::clone(&eng.portfolio_book)
+    };
+    let _entry_guard = book.entry_gate.lock().await;
+
+    let (sends_live, symbol) = {
+        let eng = slot.engine.lock().expect("engine mutex");
+        if !eng.config.is_extra_eth() {
+            return control_error(
+                StatusCode::BAD_REQUEST,
+                "ไม่สามารถปลดระวางบอทหลักได้ (ปลดระวางได้เฉพาะบอท ETH สำรอง)",
+            );
+        }
+        if !eng.is_configured() {
+            return control_error(
+                StatusCode::CONFLICT,
+                "บอท ETH ช่องนี้ยังไม่ได้ตั้งค่า หรือถูกปลดระวางไปแล้ว",
+            );
+        }
+        if eng.telemetry.running {
+            return control_error(StatusCode::CONFLICT, "กรุณาหยุดบอทก่อนปลดระวาง");
+        }
+        match eng.ledger.list_lots(Some(&[
+            LotStatus::OpenBuy,
+            LotStatus::Holding,
+            LotStatus::OpenTp,
+        ])) {
+            Ok(lots) if lots.is_empty() => (),
+            Ok(lots) => {
+                return control_error(
+                    StatusCode::CONFLICT,
+                    &format!(
+                        "ยังมีออเดอร์หรือโพซิชันค้างอยู่ {} รายการ กรุณาปิดหรือยกเลิกให้หมดก่อนปลดระวาง",
+                        lots.len()
+                    ),
+                );
+            }
+            Err(_) => {
+                return control_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "ไม่สามารถตรวจสอบรายการค้างในฐานข้อมูลของบอทได้",
+                );
+            }
+        }
+        (
+            eng.config.mode.sends_live_orders(),
+            eng.config.symbol.clone(),
+        )
+    };
+
+    if sends_live {
+        let client_opt = slot.signed_client.lock().expect("client mutex").clone();
+        let Some(cli) = client_opt else {
+            return control_error(
+                StatusCode::UNAUTHORIZED,
+                "กรุณาเชื่อมต่อ API Key ก่อนปลดระวางบอท เพื่อยืนยันว่าไม่มีออเดอร์ค้างบน Binance",
+            );
+        };
+        match cli.fetch_owned_open_orders(&symbol).await {
+            Ok(orders) if orders.is_empty() => (),
+            Ok(orders) => {
+                return control_error(
+                    StatusCode::CONFLICT,
+                    &format!(
+                        "พบออเดอร์ของบอทนี้ค้างอยู่บน Binance {} รายการ กรุณายกเลิกก่อนปลดระวาง",
+                        orders.len()
+                    ),
+                );
+            }
+            Err(_) => {
+                return control_error(
+                    StatusCode::BAD_GATEWAY,
+                    "ตรวจสอบออเดอร์บน Binance ไม่สำเร็จ จึงยังไม่ปลดระวางเพื่อความปลอดภัย",
+                );
+            }
+        }
+    }
+
+    let backup_path = {
+        let mut eng = slot.engine.lock().expect("engine mutex");
+        match eng.retire_eth_bot(&slot.engine_id) {
+            Ok(path) => path,
+            Err(err) => return control_error(StatusCode::CONFLICT, &err),
+        }
+    };
+    slot.cached_open_orders
+        .lock()
+        .expect("orders cache mutex")
+        .clear();
+
+    let backup_file = backup_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default()
+        .to_string();
+    let primary_slot = state.primary_slot();
+    let payload = json!({
+        "retired_engine_id": slot.engine_id,
+        "backup_file": backup_file,
+        "backup_path": backup_path.display().to_string(),
+        "state": state.snapshot_json_for(&primary_slot),
+    });
+    with_security_headers((StatusCode::OK, Json(payload)).into_response(), false)
+}
+
 async fn post_start(
     State(state): State<Arc<AppState>>,
     Query(q): Query<EngineQuery>,
@@ -2590,6 +2726,9 @@ struct SizingReq {
     tp_net_pct: Option<f64>,
     max_open_qty: Option<f64>,
     size_multiplier: Option<f64>,
+    zone_low: Option<f64>,
+    zone_high: Option<f64>,
+    poll_interval_sec: Option<f64>,
 }
 
 async fn post_sizing(
@@ -2657,6 +2796,86 @@ async fn post_sizing(
             }
             None => eng.config.max_open_qty,
         };
+        let next_zone_low = match req.zone_low {
+            Some(v) if !v.is_finite() || v <= 0.0 => {
+                return with_security_headers(
+                    (
+                        StatusCode::BAD_REQUEST,
+                        Json(json!({"error": "zone_low must be finite and positive"})),
+                    )
+                        .into_response(),
+                    false,
+                );
+            }
+            Some(v) => match Decimal::from_str(&format!("{v:.2}")) {
+                Ok(d) if d > Decimal::ZERO => d.normalize(),
+                _ => {
+                    return with_security_headers(
+                        (
+                            StatusCode::BAD_REQUEST,
+                            Json(json!({"error": "zone_low must be finite and positive"})),
+                        )
+                            .into_response(),
+                        false,
+                    );
+                }
+            },
+            None => eng.config.zone_low,
+        };
+        let next_zone_high = match req.zone_high {
+            Some(v) if !v.is_finite() || v <= 0.0 => {
+                return with_security_headers(
+                    (
+                        StatusCode::BAD_REQUEST,
+                        Json(json!({"error": "zone_high must be finite and positive"})),
+                    )
+                        .into_response(),
+                    false,
+                );
+            }
+            Some(v) => match Decimal::from_str(&format!("{v:.2}")) {
+                Ok(d) if d > Decimal::ZERO => d.normalize(),
+                _ => {
+                    return with_security_headers(
+                        (
+                            StatusCode::BAD_REQUEST,
+                            Json(json!({"error": "zone_high must be finite and positive"})),
+                        )
+                            .into_response(),
+                        false,
+                    );
+                }
+            },
+            None => eng.config.zone_high,
+        };
+        if next_zone_low >= next_zone_high {
+            return with_security_headers(
+                (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({
+                        "error": format!(
+                            "Invalid zone bounds: zone_low ({next_zone_low}) must be strictly less than zone_high ({next_zone_high})"
+                        )
+                    })),
+                )
+                    .into_response(),
+                false,
+            );
+        }
+        let next_poll_sec = match req.poll_interval_sec {
+            Some(v) if !v.is_finite() || !(0.15..=10.0).contains(&v) => {
+                return with_security_headers(
+                    (
+                        StatusCode::BAD_REQUEST,
+                        Json(json!({"error": "poll_interval_sec must be between 0.15 and 10.0"})),
+                    )
+                        .into_response(),
+                    false,
+                );
+            }
+            Some(v) => v,
+            None => eng.config.poll_interval_sec,
+        };
         let (next_size_mult, next_max_order_qty) =
             match validate_size_multiplier_for_engine(&eng, req.size_multiplier, next_max_open) {
                 Ok(pair) => pair,
@@ -2703,6 +2922,9 @@ async fn post_sizing(
         next.max_open_qty = next_max_open;
         next.size_multiplier = next_size_mult;
         next.max_order_qty = next_max_order_qty;
+        next.zone_low = next_zone_low;
+        next.zone_high = next_zone_high;
+        next.poll_interval_sec = next_poll_sec;
         if let Some(n) = req.min_notional_usdc.filter(|v| v.is_finite() && *v > 0.0) {
             if let Ok(d) = Decimal::from_str(&format!("{n:.2}")) {
                 next.min_notional_usdc = d;
@@ -2723,18 +2945,30 @@ async fn post_sizing(
         if let Err(error) = eng.save_settings(&next) {
             return control_error(StatusCode::CONFLICT, &error);
         }
+        let zone_low_changed = next.zone_low != eng.config.zone_low;
         eng.config = next;
+        if zone_low_changed && eng.config.is_eth_bot() {
+            eng.portfolio_book.register_eth_ledger(
+                &eng.exposure_key,
+                Arc::clone(&eng.ledger),
+                eng.config.zone_low,
+            );
+            eng.portfolio_book.invalidate();
+        }
         eng.refresh_dynamic_tp();
         let _ = eng.ledger.log_event(
             "INFO",
             "SIZING_UPDATED",
             &format!(
-                "Sizing/TP updated: auto_min={} notional={} base={} cap={} mult={:.1}x tp={:?}",
+                "Sizing/Zone/Speed updated: auto_min={} notional={} base={} cap={} mult={:.1}x zone=[{}..{}] poll={:.2}s tp={:?}",
                 eng.config.auto_min_notional,
                 eng.config.min_notional_usdc,
                 eng.config.base_order_qty,
                 eng.config.effective_max_open_qty(),
                 eng.config.size_multiplier,
+                eng.config.zone_low,
+                eng.config.zone_high,
+                eng.config.poll_interval_sec,
                 eng.config.tp_mode
             ),
         );
@@ -2899,6 +3133,45 @@ async fn post_capital(
     let mut cap_res = json!({});
     {
         let mut eng = slot.engine.lock().expect("engine mutex");
+        let validated_cap = match req.max_open_qty {
+            Some(cap) => {
+                if !cap.is_finite() || cap <= 0.0 {
+                    return control_error(
+                        StatusCode::BAD_REQUEST,
+                        "max_open_qty must be finite and positive",
+                    );
+                }
+                let Ok(d) = Decimal::from_str(&format!("{cap:.6}")) else {
+                    return control_error(
+                        StatusCode::BAD_REQUEST,
+                        "max_open_qty must be finite and positive",
+                    );
+                };
+                if d <= Decimal::ZERO {
+                    return control_error(
+                        StatusCode::BAD_REQUEST,
+                        "max_open_qty must be finite and positive",
+                    );
+                }
+                if let Err(err) = validate_size_multiplier_for_engine(&eng, None, d) {
+                    return with_security_headers(err.into_response(), false);
+                }
+                if eng.config.size_spec.is_none()
+                    && !eng.config.auto_min_notional
+                    && eng.config.base_order_qty > d
+                {
+                    return control_error(
+                        StatusCode::BAD_REQUEST,
+                        &format!(
+                            "base_order_qty ({}) exceeds max_open_qty ({d})",
+                            eng.config.base_order_qty
+                        ),
+                    );
+                }
+                Some(d)
+            }
+            None => None,
+        };
         if let Some(amt) = req.amount_usdc {
             match eng.ledger.adjust_capital(
                 amt,
@@ -2919,18 +3192,14 @@ async fn post_capital(
                 }
             }
         }
-        if let Some(cap) = req.max_open_qty {
-            if let Ok(d) = Decimal::from_str(&format!("{cap:.6}")) {
-                if d > Decimal::ZERO {
-                    let mut next = eng.config.clone();
-                    next.max_open_qty = d;
-                    if let Err(error) = eng.save_settings(&next) {
-                        return control_error(StatusCode::CONFLICT, &error);
-                    }
-                    eng.config = next;
-                    eng.refresh_dynamic_tp();
-                }
+        if let Some(d) = validated_cap {
+            let mut next = eng.config.clone();
+            next.max_open_qty = d;
+            if let Err(error) = eng.save_settings(&next) {
+                return control_error(StatusCode::CONFLICT, &error);
             }
+            eng.config = next;
+            eng.refresh_dynamic_tp();
         }
     }
     let payload = json!({ "capital_result": cap_res, "state": state.snapshot_json_for(&slot) });
@@ -2991,6 +3260,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/stop", post(post_stop))
         .route("/api/model", post(post_model))
         .route("/api/eth-bots", post(post_eth_bot))
+        .route("/api/eth-bots/retire", post(post_retire_eth_bot))
         .route("/api/speed", post(post_speed))
         .route("/api/sizing", post(post_sizing))
         .route("/api/cancel-owned", post(post_cancel_owned))

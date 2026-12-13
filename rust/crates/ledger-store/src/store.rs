@@ -485,6 +485,83 @@ impl LedgerStore {
         Ok(())
     }
 
+    /// Safely archive a retired secondary ETH ledger (`Z1E00*`) into `backups/archived/` and
+    /// reset the slot back to an empty, unallocated ledger while preserving `eth_slot_prefix`
+    /// and `next_seq` so future recycled orders never collide with historical `clientOrderId`s.
+    ///
+    /// Fail-closed: refuses primary/non-ETH ledgers, unallocated slots, and any ledger with
+    /// active lots (`OPEN_BUY`, `HOLDING`, `OPEN_TP`).
+    pub fn retire_eth_bot(&self, archive_label: &str) -> LedgerResult<PathBuf> {
+        if !self.bot_prefix.starts_with("Z1E00") {
+            return Err(LedgerError::InvalidArgument(
+                "Only secondary ETH bots (Z1E00*) can be retired".into(),
+            ));
+        }
+        let mut conn = self.conn.lock().expect("ledger mutex poisoned");
+        let allocated: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM meta WHERE key='eth_max_qty' AND value<>'')",
+            [],
+            |row| row.get(0),
+        )?;
+        if !allocated {
+            return Err(LedgerError::InvalidArgument(
+                "ETH ledger is not configured".into(),
+            ));
+        }
+        let active_lots: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM lots WHERE status IN ('OPEN_BUY','HOLDING','OPEN_TP')",
+            [],
+            |row| row.get(0),
+        )?;
+        if active_lots > 0 {
+            return Err(LedgerError::InvalidArgument(format!(
+                "Cannot retire ETH bot with {active_lots} active lot(s)"
+            )));
+        }
+
+        // Archive a self-contained verified snapshot BEFORE mutating any table.
+        // Holding `self.conn` with no active write transaction lets SQLite WAL's reader
+        // capture a consistent snapshot while preventing concurrent writers on this store.
+        let backup_path = crate::backup::archive_retired(&self.db_path, archive_label)?;
+
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let active_recheck: i64 = tx.query_row(
+            "SELECT COUNT(*) FROM lots WHERE status IN ('OPEN_BUY','HOLDING','OPEN_TP')",
+            [],
+            |row| row.get(0),
+        )?;
+        if active_recheck > 0 {
+            return Err(LedgerError::InvalidArgument(format!(
+                "Cannot retire ETH bot with {active_recheck} active lot(s)"
+            )));
+        }
+        for table in [
+            "lots",
+            "seen_trades",
+            "equity_snapshots",
+            "events",
+            "guardian_transfers",
+            "capital_events",
+            "audit_events",
+        ] {
+            tx.execute(&format!("DELETE FROM {table}"), [])?;
+        }
+        tx.execute(
+            "DELETE FROM meta WHERE key NOT IN ('eth_slot_prefix', 'next_seq')",
+            [],
+        )?;
+        tx.execute(
+            "INSERT OR IGNORE INTO meta(key, value) VALUES('next_seq', '1')",
+            [],
+        )?;
+        tx.execute(
+            "INSERT INTO meta(key, value) VALUES('initial_capital_usdc', '0') ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            [],
+        )?;
+        tx.commit()?;
+        Ok(backup_path)
+    }
+
     pub fn get_capital_base_usdc(&self) -> LedgerResult<f64> {
         let conn = self.conn.lock().expect("ledger mutex poisoned");
         self.capital_on(&conn)
