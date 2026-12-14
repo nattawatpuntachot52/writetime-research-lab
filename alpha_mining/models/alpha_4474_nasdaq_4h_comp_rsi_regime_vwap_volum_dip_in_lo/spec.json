@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_4474_nasdaq_4h_comp_rsi_regime_vwap_volum_dip_in_lo",
+  "trial_number": 4474,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"dip_in_regime\",\"entry_family\":\"vwap_volume_dislocation\",\"entry_params\":{\"max_hold\":8,\"mode\":\"absorption_reversion\",\"vol_mult\":1.25,\"window\":24,\"z_vwap\":1.6},\"gate_family\":\"rsi_regime\",\"gate_params\":{\"lower\":46,\"mid\":50,\"period\":14,\"upper\":54}},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "4h",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "rsi_regime",
+    "gate_params": {
+      "period": 14,
+      "upper": 54,
+      "mid": 50,
+      "lower": 46
+    },
+    "entry_family": "vwap_volume_dislocation",
+    "entry_params": {
+      "window": 24,
+      "z_vwap": 1.6,
+      "vol_mult": 1.25,
+      "mode": "absorption_reversion",
+      "max_hold": 8
+    },
+    "combine": "dip_in_regime"
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_compositional_signal",
+  "hypothesis": "Compositional Signal (rsi_regime [dip_in_regime] vwap_volume_dislocation) on NASDAQ 4h — pure Signal innovation.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-14",
+  "updated_at_utc": "2026-12-14T12:35:58Z",
+  "spec_sha256": "sha256:e902213b8fbd4da4ad8ffc3d2afef6fe2d330f520da70c8e72f527891bb8b3ba"
+}
