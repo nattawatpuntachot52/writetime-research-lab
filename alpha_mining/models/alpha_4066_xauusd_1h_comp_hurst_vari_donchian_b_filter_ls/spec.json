@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_4066_xauusd_1h_comp_hurst_vari_donchian_b_filter_ls",
+  "trial_number": 4066,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"filter\",\"entry_family\":\"donchian_breakout\",\"entry_params\":{\"entry\":24,\"exit\":10},\"gate_family\":\"hurst_variance_regime\",\"gate_params\":{\"lag_q\":4,\"vr_band\":0.12,\"window\":48,\"z_entry\":1.6}},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"1h\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "1h",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "hurst_variance_regime",
+    "gate_params": {
+      "lag_q": 4,
+      "window": 48,
+      "vr_band": 0.12,
+      "z_entry": 1.6
+    },
+    "entry_family": "donchian_breakout",
+    "entry_params": {
+      "entry": 24,
+      "exit": 10
+    },
+    "combine": "filter"
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_compositional_signal",
+  "hypothesis": "Compositional Signal (hurst_variance_regime [filter] donchian_breakout) on XAUUSD 1h — pure Signal innovation.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-14",
+  "updated_at_utc": "2026-12-14T00:35:27Z",
+  "spec_sha256": "sha256:50e3dba22ed36afb553c7418cd964a0cc2d4f64ac00a0c80022bc4844ff070a0"
+}

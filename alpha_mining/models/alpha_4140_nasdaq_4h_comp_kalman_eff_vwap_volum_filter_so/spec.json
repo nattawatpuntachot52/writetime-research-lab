@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_4140_nasdaq_4h_comp_kalman_eff_vwap_volum_filter_so",
+  "trial_number": 4140,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"filter\",\"entry_family\":\"vwap_volume_dislocation\",\"entry_params\":{\"max_hold\":10,\"mode\":\"thrust_breakout\",\"vol_mult\":1.3,\"window\":24,\"z_vwap\":1.5},\"gate_family\":\"kalman_efficiency_trend\",\"gate_params\":{\"er_period\":16,\"slope_atr_thresh\":0.25,\"slope_bars\":4}},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "4h",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "kalman_efficiency_trend",
+    "gate_params": {
+      "er_period": 16,
+      "slope_bars": 4,
+      "slope_atr_thresh": 0.25
+    },
+    "entry_family": "vwap_volume_dislocation",
+    "entry_params": {
+      "window": 24,
+      "z_vwap": 1.5,
+      "vol_mult": 1.3,
+      "mode": "thrust_breakout",
+      "max_hold": 10
+    },
+    "combine": "filter"
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_compositional_signal",
+  "hypothesis": "Compositional Signal (kalman_efficiency_trend [filter] vwap_volume_dislocation) on NASDAQ 4h — pure Signal innovation.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-14",
+  "updated_at_utc": "2026-12-14T00:35:44Z",
+  "spec_sha256": "sha256:bda13abb56555bf683387e45cce9085071c5fd2ab73284eea40c0bd80ef7d892"
+}
