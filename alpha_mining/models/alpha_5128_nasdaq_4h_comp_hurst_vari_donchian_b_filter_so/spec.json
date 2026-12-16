@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_5128_nasdaq_4h_comp_hurst_vari_donchian_b_filter_so",
+  "trial_number": 5128,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"filter\",\"entry_family\":\"donchian_breakout\",\"entry_params\":{\"entry\":24,\"exit\":10},\"gate_family\":\"hurst_variance_regime\",\"gate_params\":{\"lag_q\":4,\"vr_band\":0.12,\"window\":48,\"z_entry\":1.6}},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "4h",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "hurst_variance_regime",
+    "gate_params": {
+      "lag_q": 4,
+      "window": 48,
+      "vr_band": 0.12,
+      "z_entry": 1.6
+    },
+    "entry_family": "donchian_breakout",
+    "entry_params": {
+      "entry": 24,
+      "exit": 10
+    },
+    "combine": "filter"
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_compositional_signal",
+  "hypothesis": "Compositional Signal (hurst_variance_regime [filter] donchian_breakout) on NASDAQ 4h — pure Signal innovation.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-16",
+  "updated_at_utc": "2026-12-16T00:36:10Z",
+  "spec_sha256": "sha256:dff743991f572da5a49827d1bd72ade85c58b094ce270f809ab70918945f74ae"
+}
