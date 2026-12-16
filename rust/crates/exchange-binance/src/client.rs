@@ -232,6 +232,8 @@ pub struct BinanceClient {
     client_prefix: String,
     recv_window_ms: u64,
     time_offset_ms: Arc<AtomicI64>,
+    /// Unbiased `exchange_server_ms - local_utc_ms` used for market WS freshness validation.
+    clock_offset_ms: Arc<AtomicI64>,
     credentials: Option<ZeroizedCredentials>,
 }
 
@@ -258,6 +260,7 @@ impl BinanceClient {
             client_prefix: prefix,
             recv_window_ms: 15_000,
             time_offset_ms: Arc::new(AtomicI64::new(0)),
+            clock_offset_ms: Arc::new(AtomicI64::new(0)),
             credentials: None,
         })
     }
@@ -303,6 +306,37 @@ impl BinanceClient {
     #[must_use]
     pub fn client_prefix(&self) -> &str {
         &self.client_prefix
+    }
+
+    /// Shared unbiased `exchange_ms - local_ms` clock offset handle for WS freshness checks.
+    #[must_use]
+    pub fn clock_offset_handle(&self) -> Arc<AtomicI64> {
+        Arc::clone(&self.clock_offset_ms)
+    }
+
+    /// Synchronize unbiased `exchange_server_ms - local_utc_ms` from `/fapi/v1/time` or `/dapi/v1/time`.
+    /// Ignores samples with RTT > 5000ms so a stalled network call cannot poison WS freshness.
+    pub async fn sync_clock_offset(&self) -> ExchangeResult<i64> {
+        let time_path = format!("{}/time", self.endpoints.market_api_prefix);
+        let t0 = Utc::now().timestamp_millis();
+        let data = self.get_public_json(&time_path, &[]).await?;
+        let t1 = Utc::now().timestamp_millis();
+        let rtt = t1.saturating_sub(t0);
+        if !(0..=5_000).contains(&rtt) {
+            return Err(ExchangeError::InvalidConfig(format!(
+                "clock sync RTT {rtt}ms out of bounds for {time_path}"
+            )));
+        }
+        let srv = data
+            .get("serverTime")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| {
+                ExchangeError::InvalidConfig(format!("missing serverTime in {time_path}"))
+            })?;
+        let local_mid = t0.saturating_add(rtt / 2);
+        let raw_offset = srv.saturating_sub(local_mid);
+        self.clock_offset_ms.store(raw_offset, Ordering::Relaxed);
+        Ok(raw_offset)
     }
 
     /// Fetch up to `total` most recent 1m klines by paging backwards with `endTime`
@@ -385,8 +419,13 @@ impl BinanceClient {
             .ok_or_else(|| {
                 ExchangeError::InvalidConfig(format!("missing serverTime in {time_path}"))
             })?;
-        let local_mid = (t0 + t1) / 2;
-        let offset = (srv - local_mid) - 250 - extra_lag_ms;
+        let rtt = t1.saturating_sub(t0);
+        let local_mid = t0.saturating_add(rtt / 2);
+        let raw_offset = srv.saturating_sub(local_mid);
+        if (0..=5_000).contains(&rtt) {
+            self.clock_offset_ms.store(raw_offset, Ordering::Relaxed);
+        }
+        let offset = raw_offset - 250 - extra_lag_ms;
         self.time_offset_ms.store(offset, Ordering::Relaxed);
         Ok(offset)
     }

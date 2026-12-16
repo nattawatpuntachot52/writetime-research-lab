@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::str::FromStr;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
@@ -239,83 +239,7 @@ pub fn parse_user_ws_frame(raw: &str) -> Option<UserWsEvent> {
     None
 }
 
-async fn run_market_ws_loop(ws_url: String, tx: mpsc::Sender<MarketWsEvent>) {
-    let mut backoff_ms = 500u64;
-    loop {
-        match connect_async(&ws_url).await {
-            Ok((mut ws_stream, _)) => {
-                backoff_ms = 500;
-                info!(url = %ws_url, "Binance market WebSocket connected");
-                if tx
-                    .send(MarketWsEvent::Connected {
-                        url: ws_url.clone(),
-                    })
-                    .await
-                    .is_err()
-                {
-                    break;
-                }
-                while let Some(msg_res) = ws_stream.next().await {
-                    match msg_res {
-                        Ok(Message::Text(txt)) => {
-                            if let Some(ev) = parse_market_ws_frame(&txt) {
-                                match ev {
-                                    MarketWsEvent::BookTicker(_)
-                                    | MarketWsEvent::DepthSnapshot(_) => {
-                                        if let Err(mpsc::error::TrySendError::Closed(_)) =
-                                            tx.try_send(ev)
-                                        {
-                                            return;
-                                        }
-                                    }
-                                    _ => {
-                                        if tx.send(ev).await.is_err() {
-                                            return;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        Ok(Message::Ping(payload)) => {
-                            if let Err(err) = ws_stream.send(Message::Pong(payload)).await {
-                                let reason = format!("{ws_url}: pong error: {err}");
-                                warn!("{reason}");
-                                let _ = tx.send(MarketWsEvent::Disconnected { reason }).await;
-                                break;
-                            }
-                        }
-                        Ok(Message::Close(frame)) => {
-                            let reason = format!("{ws_url}: server closed: {frame:?}");
-                            warn!("{reason}");
-                            let _ = tx.send(MarketWsEvent::Disconnected { reason }).await;
-                            break;
-                        }
-                        Ok(_) => {}
-                        Err(err) => {
-                            let reason = format!("{ws_url}: ws read error: {err}");
-                            warn!("{reason}");
-                            let _ = tx.send(MarketWsEvent::Disconnected { reason }).await;
-                            break;
-                        }
-                    }
-                }
-            }
-            Err(err) => {
-                let reason = format!("{ws_url}: ws connect error: {err}");
-                warn!("{reason}");
-                if tx
-                    .send(MarketWsEvent::Disconnected { reason })
-                    .await
-                    .is_err()
-                {
-                    break;
-                }
-            }
-        }
-        tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
-        backoff_ms = (backoff_ms * 2).min(15_000);
-    }
-}
+mod liveness;
 
 /// Resolved Binance WebSocket URLs for a symbol across USD-M (`fstream`) and COIN-M (`dstream`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -363,12 +287,18 @@ pub fn spawn_public_market_stream(
 ) -> tokio::task::JoinHandle<()> {
     let urls = build_market_stream_urls(endpoints, symbol);
 
-    tokio::spawn(async move {
-        let book_task = tokio::spawn(run_market_ws_loop(urls.book_url, tx.clone()));
-        let kline_task = tokio::spawn(run_market_ws_loop(urls.kline_url, tx.clone()));
-        let depth_task = tokio::spawn(run_market_ws_loop(urls.depth_url, tx));
-        let _ = tokio::join!(book_task, kline_task, depth_task);
-    })
+    liveness::spawn(
+        urls,
+        symbol,
+        liveness::default_idle(endpoints.market_kind),
+        Arc::new(AtomicI64::new(0)),
+        liveness::Output {
+            control: tx,
+            book: None,
+            depth: None,
+            count: Arc::new(AtomicU64::new(0)),
+        },
+    )
 }
 
 /// Latest-quote coalesced market stream receivers preventing TCP receive-buffer queue buildup.
@@ -380,109 +310,27 @@ pub struct CoalescedMarketStreams {
     pub handle: tokio::task::JoinHandle<()>,
 }
 
-async fn run_coalesced_ws_loop(
-    ws_url: String,
-    book_tx: Option<watch::Sender<Option<BookTicker>>>,
-    depth_tx: Option<watch::Sender<Option<OrderBookSnapshot>>>,
-    control_tx: mpsc::Sender<MarketWsEvent>,
-    raw_book_frames: Arc<AtomicU64>,
-) {
-    let mut backoff_ms = 500u64;
-    loop {
-        match connect_async(&ws_url).await {
-            Ok((mut ws_stream, _)) => {
-                backoff_ms = 500;
-                info!(url = %ws_url, "Binance market WebSocket connected");
-                if control_tx
-                    .send(MarketWsEvent::Connected {
-                        url: ws_url.clone(),
-                    })
-                    .await
-                    .is_err()
-                {
-                    break;
-                }
-                while let Some(msg_res) = ws_stream.next().await {
-                    match msg_res {
-                        Ok(Message::Text(txt)) => {
-                            if let Some(ev) = parse_market_ws_frame(&txt) {
-                                match ev {
-                                    MarketWsEvent::BookTicker(bt) => {
-                                        raw_book_frames.fetch_add(1, Ordering::Relaxed);
-                                        if let Some(ref tx) = book_tx {
-                                            if tx.send(Some(bt)).is_err() {
-                                                return;
-                                            }
-                                        }
-                                    }
-                                    MarketWsEvent::DepthSnapshot(ob) => {
-                                        if let Some(ref tx) = depth_tx {
-                                            if tx.send(Some(ob)).is_err() {
-                                                return;
-                                            }
-                                        }
-                                    }
-                                    other => {
-                                        if control_tx.send(other).await.is_err() {
-                                            return;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        Ok(Message::Ping(payload)) => {
-                            if let Err(err) = ws_stream.send(Message::Pong(payload)).await {
-                                let reason = format!("{ws_url}: pong error: {err}");
-                                warn!("{reason}");
-                                let _ = control_tx
-                                    .send(MarketWsEvent::Disconnected { reason })
-                                    .await;
-                                break;
-                            }
-                        }
-                        Ok(Message::Close(frame)) => {
-                            let reason = format!("{ws_url}: server closed: {frame:?}");
-                            warn!("{reason}");
-                            let _ = control_tx
-                                .send(MarketWsEvent::Disconnected { reason })
-                                .await;
-                            break;
-                        }
-                        Ok(_) => {}
-                        Err(err) => {
-                            let reason = format!("{ws_url}: ws read error: {err}");
-                            warn!("{reason}");
-                            let _ = control_tx
-                                .send(MarketWsEvent::Disconnected { reason })
-                                .await;
-                            break;
-                        }
-                    }
-                }
-            }
-            Err(err) => {
-                let reason = format!("{ws_url}: ws connect error: {err}");
-                warn!("{reason}");
-                if control_tx
-                    .send(MarketWsEvent::Disconnected { reason })
-                    .await
-                    .is_err()
-                {
-                    break;
-                }
-            }
-        }
-        tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
-        backoff_ms = (backoff_ms * 2).min(15_000);
-    }
-}
-
 /// Spawn latest-value coalesced WebSocket streams (`watch` for `@bookTicker` and `@depth20`,
 /// reliable `mpsc` for `@kline_1m` closed bars and connection lifecycle events).
 #[must_use]
 pub fn spawn_coalesced_market_stream(
     endpoints: &BinanceEndpoints,
     symbol: &str,
+) -> CoalescedMarketStreams {
+    spawn_market_with_quote_timeout(
+        endpoints,
+        symbol,
+        liveness::default_idle(endpoints.market_kind),
+        Arc::new(AtomicI64::new(0)),
+    )
+}
+
+#[must_use]
+pub fn spawn_market_with_quote_timeout(
+    endpoints: &BinanceEndpoints,
+    symbol: &str,
+    idle: Duration,
+    clock_offset_ms: Arc<AtomicI64>,
 ) -> CoalescedMarketStreams {
     let urls = build_market_stream_urls(endpoints, symbol);
 
@@ -491,37 +339,18 @@ pub fn spawn_coalesced_market_stream(
     let (control_tx, control_rx) = mpsc::channel(256);
     let raw_book_frames = Arc::new(AtomicU64::new(0));
 
-    let raw_clone = Arc::clone(&raw_book_frames);
-    let ctrl_book = control_tx.clone();
-    let ctrl_kline = control_tx.clone();
-    let ctrl_depth = control_tx;
-    let raw_kline = Arc::clone(&raw_book_frames);
-    let raw_depth = Arc::clone(&raw_book_frames);
-
-    let handle = tokio::spawn(async move {
-        let book_task = tokio::spawn(run_coalesced_ws_loop(
-            urls.book_url,
-            Some(book_tx),
-            None,
-            ctrl_book,
-            raw_clone,
-        ));
-        let kline_task = tokio::spawn(run_coalesced_ws_loop(
-            urls.kline_url,
-            None,
-            None,
-            ctrl_kline,
-            raw_kline,
-        ));
-        let depth_task = tokio::spawn(run_coalesced_ws_loop(
-            urls.depth_url,
-            None,
-            Some(depth_tx),
-            ctrl_depth,
-            raw_depth,
-        ));
-        let _ = tokio::join!(book_task, kline_task, depth_task);
-    });
+    let handle = liveness::spawn(
+        urls,
+        symbol,
+        idle,
+        clock_offset_ms,
+        liveness::Output {
+            control: control_tx,
+            book: Some(book_tx),
+            depth: Some(depth_tx),
+            count: Arc::clone(&raw_book_frames),
+        },
+    );
 
     CoalescedMarketStreams {
         book_rx,
@@ -549,8 +378,8 @@ async fn run_user_data_stream_loop(client: Arc<BinanceClient>, tx: mpsc::Sender<
             }
         };
         let ws_url = format!("{}/{listen_key}", client.endpoints().user_ws_base);
-        match connect_async(&ws_url).await {
-            Ok((mut ws_stream, _)) => {
+        match liveness::connect(&ws_url).await {
+            Ok(mut ws_stream) => {
                 backoff_ms = 1_000;
                 info!(
                     account_type = client.account_type().as_str(),
@@ -561,16 +390,29 @@ async fn run_user_data_stream_loop(client: Arc<BinanceClient>, tx: mpsc::Sender<
                     break;
                 }
                 let mut keepalive = tokio::time::interval(Duration::from_secs(30 * 60));
-                keepalive.tick().await; // consume immediate initial tick
-                loop {
+                keepalive.tick().await;
+                // A quiet account may have no fills for days. Probe the transport itself.
+                let mut last_inbound = tokio::time::Instant::now();
+                let mut probing = false;
+                let reason = loop {
+                    let due = last_inbound + Duration::from_secs(if probing { 10 } else { 30 });
                     tokio::select! {
+                        _ = tx.closed() => return,
+                        _ = tokio::time::sleep_until(due) => {
+                            if probing || !matches!(tokio::time::timeout(liveness::WRITE,ws_stream.send(Message::Ping(Vec::new()))).await, Ok(Ok(()))) {
+                                break "user WS heartbeat timeout";
+                            }
+                            probing = true;
+                            last_inbound = tokio::time::Instant::now();
+                        }
                         _ = keepalive.tick() => {
-                            if let Err(err) = client.keepalive_listen_key().await {
-                                warn!("listenKey keepalive failed: {err}; reconnecting user WS");
-                                break;
+                            if client.keepalive_listen_key().await.is_err() {
+                                break "listenKey keepalive failed";
                             }
                         }
                         msg_opt = ws_stream.next() => {
+                            last_inbound = tokio::time::Instant::now();
+                            probing = false;
                             match msg_opt {
                                 Some(Ok(Message::Text(txt))) => {
                                     if let Some(ev) = parse_user_ws_frame(&txt) {
@@ -579,43 +421,34 @@ async fn run_user_data_stream_loop(client: Arc<BinanceClient>, tx: mpsc::Sender<
                                             let _ = client.close_listen_key().await;
                                             return;
                                         }
-                                        if expired {
-                                            warn!("listenKey expired; rotating user WS");
-                                            break;
-                                        }
+                                        if expired { break "listenKey expired"; }
                                     }
                                 }
                                 Some(Ok(Message::Ping(p))) => {
-                                    if ws_stream.send(Message::Pong(p)).await.is_err() {
-                                        break;
+                                    if !matches!(tokio::time::timeout(liveness::WRITE,ws_stream.send(Message::Pong(p))).await,Ok(Ok(()))) {
+                                        break "user WS pong failed";
                                     }
                                 }
-                                Some(Ok(Message::Close(frame))) => {
-                                    let reason = format!("user WS closed: {frame:?}");
-                                    warn!("{reason}");
-                                    let _ = tx.send(UserWsEvent::Disconnected { reason }).await;
-                                    break;
-                                }
+                                Some(Ok(Message::Close(_))) | None => break "user WS stream ended",
                                 Some(Ok(_)) => {}
-                                Some(Err(err)) => {
-                                    let reason = format!("user WS read error: {err}");
-                                    warn!("{reason}");
-                                    let _ = tx.send(UserWsEvent::Disconnected { reason }).await;
-                                    break;
-                                }
-                                None => {
-                                    let _ = tx.send(UserWsEvent::Disconnected {
-                                        reason: "user WS stream ended".into(),
-                                    }).await;
-                                    break;
-                                }
+                                Some(Err(_)) => break "user WS read error",
                             }
                         }
                     }
+                };
+                warn!("{reason}; reconnecting user WS");
+                if tx
+                    .send(UserWsEvent::Disconnected {
+                        reason: reason.into(),
+                    })
+                    .await
+                    .is_err()
+                {
+                    return;
                 }
             }
-            Err(err) => {
-                let reason = format!("user WS connect failed: {err}");
+            Err(_) => {
+                let reason = "user WS connect failed".to_string();
                 warn!("{reason}");
                 if tx.send(UserWsEvent::Disconnected { reason }).await.is_err() {
                     break;
@@ -1151,8 +984,8 @@ pub fn spawn_diff_depth_accumulator(
                 }
             }
 
-            match connect_async(&ws_url).await {
-                Ok((mut ws_stream, _)) => {
+            match liveness::connect(&ws_url).await {
+                Ok(mut ws_stream) => {
                     backoff_ms = 500;
                     if let Ok(Ok((snap, uid))) = tokio::time::timeout(
                         Duration::from_secs(3),
@@ -1173,12 +1006,31 @@ pub fn spawn_diff_depth_accumulator(
                     }
 
                     let mut last_inner_refresh = Instant::now();
-                    while let Some(msg_res) = ws_stream.next().await {
+                    let idle = Duration::from_secs(20);
+                    let mut deadline = tokio::time::Instant::now() + idle;
+                    let mut last_update = 0;
+                    while tokio::time::Instant::now() < deadline {
+                        let Ok(Some(msg_res)) =
+                            tokio::time::timeout_at(deadline, ws_stream.next()).await
+                        else {
+                            break;
+                        };
                         match msg_res {
                             Ok(Message::Text(txt)) => {
                                 let Some(frame) = parse_diff_depth_frame(&txt) else {
                                     continue;
                                 };
+                                if frame.final_update_id <= last_update
+                                    || frame.event_time_ms <= 0
+                                    || chrono::Utc::now()
+                                        .timestamp_millis()
+                                        .abs_diff(frame.event_time_ms)
+                                        > 20_000
+                                {
+                                    continue;
+                                }
+                                last_update = frame.final_update_id;
+                                deadline = tokio::time::Instant::now() + idle;
                                 if !book.apply_diff(&frame) {
                                     if let Ok(Ok((snap, uid))) = tokio::time::timeout(
                                         Duration::from_secs(3),
@@ -1207,7 +1059,16 @@ pub fn spawn_diff_depth_accumulator(
                                 }
                             }
                             Ok(Message::Ping(payload)) => {
-                                let _ = ws_stream.send(Message::Pong(payload)).await;
+                                if !matches!(
+                                    tokio::time::timeout(
+                                        liveness::WRITE,
+                                        ws_stream.send(Message::Pong(payload))
+                                    )
+                                    .await,
+                                    Ok(Ok(()))
+                                ) {
+                                    break;
+                                }
                             }
                             Ok(Message::Close(_)) | Err(_) => break,
                             _ => {}

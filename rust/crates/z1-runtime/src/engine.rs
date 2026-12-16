@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::str::FromStr;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -25,7 +26,11 @@ use crate::config::{
 };
 use crate::portfolio::PortfolioExposureBook;
 
+mod dashboard;
+
 pub(crate) const FEED_RECOVERY_MS: i64 = 30_000;
+/// Tolerance for exchange event timestamp slightly ahead of synced clock (jitter / NTP step).
+const FUTURE_QUOTE_SKEW_MS: i64 = 2_500;
 
 #[derive(Default)]
 struct FeedRecovery {
@@ -134,6 +139,10 @@ pub struct RuntimeTelemetry {
     pub warmed_up: bool,
     pub mode: ExecutionMode,
     pub ws_connected: bool,
+    #[serde(default)]
+    pub quote_disconnects: u64,
+    #[serde(default)]
+    pub awaiting_quote: bool,
     pub ws_kline_connected: bool,
     pub ws_depth_connected: bool,
     pub user_ws_connected: bool,
@@ -188,6 +197,8 @@ impl Default for RuntimeTelemetry {
             warmed_up: false,
             mode: ExecutionMode::Shadow,
             ws_connected: false,
+            quote_disconnects: 0,
+            awaiting_quote: false,
             ws_kline_connected: false,
             ws_depth_connected: false,
             user_ws_connected: false,
@@ -330,6 +341,8 @@ pub struct Z1RuntimeEngine {
     standby: Vec<StandbyModel>,
     /// Shared cross-engine exposure book for the portfolio 5x guard.
     pub portfolio_book: Arc<PortfolioExposureBook>,
+    /// Shared unbiased `exchange_server_ms - local_utc_ms` offset for clock-skew-safe freshness checks.
+    pub(crate) clock_offset_ms: Arc<AtomicI64>,
     pub last_account_ms: i64,
     /// Key under which this engine publishes its exposure (engine id).
     pub exposure_key: String,
@@ -343,6 +356,7 @@ pub struct Z1RuntimeEngine {
     /// `lot_id -> (consecutive_misses, first_miss_ms)`.
     pub(crate) unacked_buy_missing: BTreeMap<i64, (u32, i64)>,
     pub(crate) tp_submit_errors: BTreeMap<i64, String>,
+    pub(crate) tp_retry_after_ms: BTreeMap<i64, i64>,
     pub(crate) tp_check_retry_ms: i64,
     // Reconciliation must not check a just-reserved TP before the submit has returned.
     pub(crate) tp_dispatch_gate: Arc<tokio::sync::RwLock<()>>,
@@ -492,6 +506,7 @@ impl Z1RuntimeEngine {
             manual_kill_saved: manual_kill.is_some(),
             standby,
             portfolio_book: Arc::default(),
+            clock_offset_ms: Arc::new(AtomicI64::new(0)),
             last_account_ms: 0,
             exposure_key,
             portfolio_equity_usd: 0.0,
@@ -500,6 +515,7 @@ impl Z1RuntimeEngine {
             partial_cancel_attempt: None,
             unacked_buy_missing: BTreeMap::new(),
             tp_submit_errors: BTreeMap::new(),
+            tp_retry_after_ms: BTreeMap::new(),
             tp_check_retry_ms: 0,
             tp_dispatch_gate: Arc::default(),
             portfolio_cash_usd: if telemetry.mode.sends_live_orders() {
@@ -1063,6 +1079,7 @@ impl Z1RuntimeEngine {
         self.partial_cancel_attempt = None;
         self.unacked_buy_missing.clear();
         self.tp_submit_errors.clear();
+        self.tp_retry_after_ms.clear();
         self.tp_check_retry_ms = 0;
         self.feed_recovery = None;
         self.last_decay_bucket = None;
@@ -1485,12 +1502,19 @@ impl Z1RuntimeEngine {
         }
     }
 
+    /// Convert a local UTC millisecond timestamp to the Binance server clock domain.
+    #[must_use]
+    pub(crate) fn exchange_now_ms(&self, local_now_ms: i64) -> i64 {
+        local_now_ms.saturating_add(self.clock_offset_ms.load(Ordering::Relaxed))
+    }
+
     /// Watchdog Dead-Man's Switch: engages `SoftKillCarry` automatically if market feed stalls.
     pub fn check_watchdog(&mut self, now_ms: i64) -> bool {
         if !self.telemetry.running || self.telemetry.last_tick_ms <= 0 {
             return false;
         }
-        let age = now_ms.saturating_sub(self.telemetry.last_tick_ms);
+        let ex_now = self.exchange_now_ms(now_ms);
+        let age = ex_now.saturating_sub(self.telemetry.last_tick_ms);
         if age > self.config.max_feed_stale_ms
             && self.telemetry.kill_switch == KillSwitchState::Normal
         {
@@ -1520,6 +1544,7 @@ impl Z1RuntimeEngine {
     }
 
     fn observe_recovery_quote(&mut self, bt: &BookTicker, now_ms: i64) {
+        let ex_now = self.exchange_now_ms(now_ms);
         let Some(window) = &mut self.feed_recovery else {
             return;
         };
@@ -1529,7 +1554,8 @@ impl Z1RuntimeEngine {
             || bt.bid <= Decimal::ZERO
             || bt.ask <= bt.bid
             || bt.event_time_ms <= 0
-            || now_ms.abs_diff(bt.event_time_ms) > max_gap as u64
+            || bt.event_time_ms > ex_now.saturating_add(FUTURE_QUOTE_SKEW_MS)
+            || ex_now.saturating_sub(bt.event_time_ms) > max_gap
         {
             *window = FeedRecovery::default();
             return;
@@ -1550,6 +1576,7 @@ impl Z1RuntimeEngine {
 
     // A live reconciliation must have started after this uninterrupted window qualified.
     pub(crate) fn feed_ready(&self, checked_at_ms: i64, now_ms: i64) -> bool {
+        let ex_now = self.exchange_now_ms(now_ms);
         self.feed_recovery.as_ref().is_some_and(|w| {
             self.telemetry.running
                 && self.telemetry.kill_switch == KillSwitchState::SoftKillCarry
@@ -1559,7 +1586,8 @@ impl Z1RuntimeEngine {
                 && now_ms >= checked_at_ms
                 && now_ms.abs_diff(checked_at_ms) <= self.config.max_feed_stale_ms as u64
                 && now_ms.abs_diff(w.last_receipt_ms) <= self.config.max_feed_stale_ms as u64
-                && now_ms.abs_diff(w.last_exchange_ms) <= self.config.max_feed_stale_ms as u64
+                && w.last_exchange_ms <= ex_now.saturating_add(FUTURE_QUOTE_SKEW_MS)
+                && ex_now.saturating_sub(w.last_exchange_ms) <= self.config.max_feed_stale_ms
         })
     }
 
@@ -1588,6 +1616,8 @@ impl Z1RuntimeEngine {
             !matches!(self.ledger.get_lot(*id), Ok(Some(lot)) if lot.status == "CLOSED" ||
                 (lot.status == "OPEN_TP" && !lot.sell_order_id.is_empty()))
         });
+        self.tp_retry_after_ms
+            .retain(|id, _| self.tp_submit_errors.contains_key(id));
     }
 
     /// Compute USD worst-case loss from `entry` down to `zone_low` for a long position of `qty`.
@@ -1675,6 +1705,30 @@ impl Z1RuntimeEngine {
     pub fn on_book_ticker(&mut self, bt: &BookTicker, now_ms: i64) -> EngineDecision {
         let started = Instant::now();
         self.check_watchdog(now_ms);
+        let ex_now = self.exchange_now_ms(now_ms);
+        if bt.symbol != self.config.symbol
+            || bt.bid <= Decimal::ZERO
+            || bt.ask <= bt.bid
+            || bt.event_time_ms <= 0
+            || bt.event_time_ms > ex_now.saturating_add(FUTURE_QUOTE_SKEW_MS)
+            || ex_now.saturating_sub(bt.event_time_ms) > self.config.max_feed_stale_ms
+            || bt.event_time_ms < self.telemetry.last_tick_ms
+        {
+            self.reset_feed_window();
+            // Keep the active safety decision visible without evaluating a stale quote.
+            return match self.telemetry.kill_switch {
+                KillSwitchState::SoftKillCarry => {
+                    EngineDecision::RejectedByRiskGate(RiskRejection::SoftKillCarryActive)
+                }
+                KillSwitchState::HardKillAll => {
+                    EngineDecision::RejectedByRiskGate(RiskRejection::HardKillActive)
+                }
+                KillSwitchState::Normal => {
+                    EngineDecision::NoAction("INVALID_OR_STALE_QUOTE".into())
+                }
+            };
+        }
+        self.telemetry.awaiting_quote = false;
         self.observe_recovery_quote(bt, now_ms);
         if !self.config.mode.sends_live_orders() && self.feed_ready(now_ms, now_ms) {
             self.set_kill_switch(KillSwitchState::Normal, "WATCHDOG_RECOVERED: stable quotes");
@@ -1689,13 +1743,11 @@ impl Z1RuntimeEngine {
 
     fn evaluate_book_ticker(&mut self, bt: &BookTicker, now_ms: i64) -> EngineDecision {
         self.telemetry.ws_events_total = self.telemetry.ws_events_total.saturating_add(1);
-        let quote_ms = if bt.event_time_ms > 0 {
-            bt.event_time_ms.min(now_ms)
-        } else {
-            now_ms
-        };
-        self.telemetry.last_tick_ms = self.telemetry.last_tick_ms.max(quote_ms);
-        self.telemetry.last_tick_utc = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
+        let quote_ms = bt.event_time_ms.min(self.exchange_now_ms(now_ms));
+        self.telemetry.last_tick_ms = quote_ms;
+        self.telemetry.last_tick_utc = DateTime::<Utc>::from_timestamp_millis(quote_ms)
+            .map(|t| t.to_rfc3339_opts(SecondsFormat::Millis, true))
+            .unwrap_or_default();
         self.telemetry.best_bid = bt.bid.to_f64().unwrap_or(0.0);
         self.telemetry.best_ask = bt.ask.to_f64().unwrap_or(0.0);
         let mid = (bt.bid + bt.ask) / Decimal::from(2);
@@ -1725,9 +1777,9 @@ impl Z1RuntimeEngine {
             .unwrap_or(Decimal::new(35, 2));
         let proj_target_px =
             resolve_target_buy_price(&self.filters, bt.bid, bt.ask, sp_dec, &held_entries).ok();
-        if let Some(proj_px) = proj_target_px {
-            self.telemetry.next_target_buy_price = proj_px.to_f64().unwrap_or(0.0);
-        }
+        self.telemetry.next_target_buy_price =
+            proj_target_px.and_then(|p| p.to_f64()).unwrap_or(0.);
+        self.telemetry.next_order_qty = 0.;
 
         if !self.telemetry.running {
             self.telemetry.entry_gate_reason = "STOPPED".into();
@@ -2209,10 +2261,13 @@ impl Z1RuntimeEngine {
         }
 
         if self.telemetry.kill_switch != KillSwitchState::Normal
+            || self.telemetry.awaiting_quote
             || self.current_signal_value() != SignalValue::Armed
         {
             let reason = if self.telemetry.kill_switch != KillSwitchState::Normal {
                 format!("KILL_SWITCH_{:?}", self.telemetry.kill_switch)
+            } else if self.telemetry.awaiting_quote {
+                "WAIT_NEW_QUOTE".into()
             } else {
                 format!("SIGNAL_{}", self.telemetry.signal_label)
             };
@@ -2504,7 +2559,12 @@ impl Z1RuntimeEngine {
             Decimal::from_str(&format!("{:.4}", self.telemetry.best_bid)).unwrap_or(Decimal::ZERO);
 
         for lot in holding {
-            if !lot.client_sell_id.is_empty() {
+            if !lot.client_sell_id.is_empty()
+                || self
+                    .tp_retry_after_ms
+                    .get(&lot.lot_id)
+                    .is_some_and(|when| now_ms < *when)
+            {
                 continue;
             }
             let rem_f = (lot.filled_buy_qty - lot.filled_sell_qty).max(0.0);

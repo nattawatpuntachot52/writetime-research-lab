@@ -1345,6 +1345,23 @@
     #botCards {display:flex;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;padding-bottom:4px} .bot-card{flex:0 0 min(85%,300px);scroll-snap-align:start;padding:12px}
     #addEthForm{padding:16px}.alloc-fields{gap:8px}.allocation-strip,.alloc-foot{flex-wrap:wrap} #newEthIdentity{font-size:11px}
   }
+  .o12 { display:grid; grid-template-columns:minmax(215px,.84fr) minmax(310px,1.24fr) minmax(305px,1.3fr);
+    border:1px solid var(--border-default); background:var(--bg-panel); border-radius:var(--radius-lg);
+    margin-bottom:var(--desk-gap); font-size:12px; line-height:1.5; color:var(--text-muted) }
+  .o12[hidden] {display:none}
+  .o12>div {min-width:0;padding:10px 16px;display:flex;flex-direction:column;justify-content:center;gap:4px;overflow-wrap:anywhere}
+  .o12>div+div {border-left:1px solid var(--border-default)}
+  .o12 header {display:flex;align-items:center;justify-content:space-between;gap:4px 12px;flex-wrap:wrap}
+  .o12 strong {color:var(--text-primary);font-size:13px;font-weight:600}
+  .o12 b {font:600 14px var(--font-mono);color:var(--text-primary);font-variant-numeric:tabular-nums}
+  #budgetRail {height:4px;background:var(--border-default);border-radius:4px;overflow:hidden}
+  #budgetFill {display:block;height:100%;width:0;background:var(--accent)}
+  #budgetFill.tight {background:var(--amber)} #budgetFill.exceeded {background:var(--bear)}
+  .o12 .caution, #heroMarkPx.caution {color:var(--amber-text)}
+  .o12 .danger {color:var(--bear-text)}
+  @media(max-width:1010px){.o12{grid-template-columns:1fr 1fr}
+    .o12>div:last-child{grid-column:1/-1;border-left:none;border-top:1px solid var(--border-default)}}
+  @media(max-width:650px){.o12{grid-template-columns:1fr}.o12>div+div{border-left:none;border-top:1px solid var(--border-default)}}
 </style>
 </head>
 <body>
@@ -1501,6 +1518,21 @@
 
   <main class="shell">
     <div id="dashErr" class="err-banner hidden"></div>
+    <section id="riskMonitor" class="o12" aria-label="ความสดของราคาและงบความเสี่ยง" hidden>
+      <div>
+        <header><strong>ข้อมูลราคา</strong><span id="quoteStatus" class="pill amber">รอราคา</span></header>
+        <span id="quoteAge"></span>
+      </div>
+      <div>
+        <header><strong id="budgetTitle">งบความเสี่ยง O12</strong><b id="budgetLeft">—</b></header>
+        <div id="budgetRail" aria-hidden="true"><i id="budgetFill"></i></div>
+        <span id="budgetUsed"></span>
+      </div>
+      <div>
+        <header><strong>ขนาดที่เพิ่มได้ตาม O12 และเพดานบอท</strong><b id="budgetQty">—</b></header>
+        <span id="budgetNext"></span>
+      </div>
+    </section>
 
     <!-- ==================== VIEW 1: 2-COLUMN PRO TRADING WORKSTATION ==================== -->
     <section id="viewMarket">
@@ -1880,6 +1912,7 @@
           <p id="ksGuardDesc" class="muted" style="margin:0 0 12px;font-size:12px;">
             ระบบตรวจเพดานถือครอง ขีดจำกัดผลขาดทุน รหัสบอท และความสดของข้อมูลตลาด
           </p>
+          <p id="budgetDetails" class="pane-sub" style="margin:0 0 12px;"></p>
           <p id="portfolioDetails" class="pane-sub hidden" style="margin:0 0 12px;"></p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
             <button id="btnKsNormal" class="btn btn-bull" type="button">Normal (เปิดระบบ)</button>
@@ -2191,9 +2224,10 @@
       c.querySelector(".fc-id").textContent=botTitle(b);
       c.querySelector(".fc-model").textContent=b.model_label;
       var state=c.querySelector(".fc-state"), guard=b.kill_switch && b.kill_switch!=="Normal";
-      var disconnected=b.running && b.mode==="LIVE" && (!b.logged_in || !b.ws_connected);
+      var stale=b.running && b.feed && !b.feed.fresh;
+      var disconnected=stale || (b.running && b.mode==="LIVE" && (!b.logged_in || !b.ws_connected));
       state.className="fc-state"+(guard||disconnected?" warn":b.running?" on":"");
-      state.textContent=guard ? b.kill_switch : disconnected ? "ตรวจการเชื่อมต่อ" : b.running ? "กำลังรัน" : "หยุดอยู่";
+      state.textContent=guard ? b.kill_switch : stale ? "รอราคาสด" : disconnected ? "ตรวจการเชื่อมต่อ" : b.running ? "กำลังรัน" : "หยุดอยู่";
       var d=b.eth_number?3:0;
       c.querySelector(".fc-qty").innerHTML = l ? "<b>"+fmt(open,d)+"</b> / "+fmt(cap,d)+" "+esc(b.qty_unit) : "ไม่มีข้อมูล";
       c.querySelector(".fc-orders").textContent=l ? "BUY "+l.open_buy_orders+"  ·  TP "+l.open_tp_orders : "—";
@@ -2320,6 +2354,7 @@
     hoverPos = null;
     lastChartMeta = null;
     lastState = null;
+    $("riskMonitor").hidden=true;
     lastCandlesData = null;
     lastOrderbookData = null;
     setControlsDisabled(true);
@@ -2409,7 +2444,7 @@
       return;
     }
 
-    var livePx = Number(tel.mark_price || tel.last_price || (cd && cd.live_price) || 0);
+    var livePx = quoteHealth(s).fresh ? Number(tel.mark_price || tel.last_price || (cd && cd.live_price) || 0) : 0;
     if (livePx > 0 && allBars.length > 0) {
       var lastB = Object.assign({}, allBars[allBars.length - 1]);
       lastB.c = livePx;
@@ -3337,9 +3372,71 @@
     }
   }
 
+  // Age locally even on cached redraws and when the dashboard stops polling.
+  function quoteHealth(s) {
+    var f=s.feed || {};
+    var delay=Date.now()-Number(f.as_of_ms);
+    var lost=!Number.isFinite(delay) || delay>4000 || delay < -2000;
+    var age=f.age_ms==null ? null : Number(f.age_ms)+Math.max(0,delay);
+    var fresh=!lost && !!f.fresh && !!f.connected && age!==null && age<=f.timeout_ms;
+    var stale=age!==null && age>f.timeout_ms;
+    return {fresh:fresh,age:age,stale:stale,lost:lost};
+  }
+  function monitorState(s) {
+    var f=s.feed || {}, t=s.telemetry || {}, b=s.risk_budget, u=engineUnits(s);
+    var health=quoteHealth(s), fresh=health.fresh, age=health.age, lost=health.lost, stale=health.stale;
+    $("riskMonitor").hidden=false;
+    $("quoteStatus").className="pill "+(fresh?"green":lost||stale?"red":"amber");
+    $("quoteStatus").textContent=lost?"ขาดการอัปเดต":fresh?"ราคาสด":stale?"ราคาค้าง":f.connected?"รอราคา":"กำลังเชื่อมต่อ";
+    var ageText=age===null?"ยังไม่มีราคา":age<1000?Math.floor(age)+" ms":age<60000?fmt(age/1000,1)+" วินาที":Math.floor(age/60000)+" นาที";
+    $("quoteAge").textContent=lost?"ข้อมูลจากบอทขาดช่วง":
+      (f.connected?"WS เชื่อมต่อ":"WS ขาดการเชื่อมต่อ")+" · "+ageText+" / "+fmt(f.timeout_ms/1000,0)+" วินาที";
+    $("quoteAge").title="ขาดการเชื่อมต่อ "+(f.disconnects||0)+" ครั้ง · ราคาล่าสุด "+(f.last_event_ms?new Date(f.last_event_ms).toLocaleString("th-TH"):"—");
+    $("ledBook").className="led-item"+(fresh?" on":"");
+    $("heroMarkPx").classList.toggle("caution",!fresh);
+    if (!fresh) {
+      $("sigPill").className="pill amber";
+      $("sigPill").textContent="รอราคา";
+      $("heroMarkPx").textContent="—";
+      $("heroSpread").textContent=lost?"รอข้อมูลจากบอท":t.last_price?"ราคาล่าสุด $"+fmtComma(t.last_price,u.pxDec):"รอราคาจากตลาด";
+      $("signalStateChip").className="pill amber";
+      $("signalStateChip").textContent="รอราคา";
+      $("railNextQty").textContent="รอราคาสด";
+      $("railTargetBuy").textContent="—";
+      $("railBuyDist").textContent="รอราคาสด";
+    }
+    if(lost || (t.running && (!fresh || (s.rust_runtime && s.rust_runtime.kill_switch!=="Normal")))) {
+      $("statusPill").className="pill amber";
+      $("statusPill").textContent=lost?"ขาดการอัปเดต":!fresh?"รอราคาสด":s.rust_runtime.kill_switch;
+      $("statusPill").title=t.entry_gate_reason || "";
+    }
+    var ok=!lost && b && b.available && b.cap_usd>0 && b.used_usd!=null && b.remaining_usd!=null;
+    var ratio=ok?b.used_usd/b.cap_usd:0;
+    var money=function(x){return "$"+fmtComma(x,(x>0&&x<0.1)?5:2);};
+    $("budgetTitle").textContent="งบ O12 · "+(b&&b.shared_eth?"รวมทุกบอท ETH":s.config.symbol);
+    $("budgetFill").style.width=Math.min(100,ratio*100)+"%";
+    $("budgetFill").className=ratio>=1?"exceeded":ratio>=0.9?"tight":"";
+    $("budgetLeft").textContent=!ok?"—":b.over_usd>0?"เกิน "+money(b.over_usd):"เหลือ "+money(b.remaining_usd);
+    $("budgetLeft").className=ratio>=1?"danger":ratio>=0.9?"caution":"";
+    $("budgetUsed").textContent=ok?"ใช้ "+money(b.used_usd)+" / "+money(b.cap_usd)+" · "+fmt(ratio*100,2)+"%"+(b.account_fresh?"":" · ตามบัญชีบอท"):"รอข้อมูลความเสี่ยง";
+    $("budgetDetails").textContent=ok?"O12 คำนวณความเสี่ยงถึง Zone Low ของแต่ละบอท รวมสถานะที่ถือและ BUY ที่รออยู่ · บอทนี้ "+money(b.own_usd)+
+      (b.shared_eth?" · บอท ETH อื่น "+money(b.others_usd):"")+" · ต้องผ่านสัญญาณ มาร์จิน และกฎความเสี่ยงอื่นก่อนส่งคำสั่ง":"รอข้อมูลความเสี่ยง";
+    var p=ok && fresh && b.account_fresh && t.running && !b.pending_buy && b.projection;
+    $("budgetQty").textContent=p?fmt(p.additional_qty,u.qtyDec)+" "+u.qtyUnit:"—";
+    $("budgetQty").className=p && !p.fits_o12?"caution":"";
+    $("budgetNext").className=p && !p.fits_o12?"caution":"";
+    $("budgetNext").textContent=!ok?"ยังคำนวณไม่ได้":!fresh?"รอราคาสดเพื่อคำนวณขนาดซื้อ":!b.account_fresh?"รอยืนยันยอดบัญชีล่าสุด":
+      !t.running?"บอทหยุดอยู่ · รวมล็อตที่ถือไว้แล้ว":b.pending_buy?"รวม BUY ที่รออยู่แล้ว · รอผลคำสั่ง":!p?"รอราคาเป้าหมายในโซน":
+      "ไม้ถัดไป "+fmt(p.qty,u.qtyDec)+" "+u.qtyUnit+" ที่ $"+fmtComma(p.price,u.pxDec)+" · "+(p.fits_o12?"ใช้งบเพิ่ม "+money(p.next_risk_usd):"เกินงบ "+money(p.projected_usd-b.cap_usd));
+    $("budgetQty").title="ประมาณการที่ราคาเป้าหมายตามงบและเพดานจำนวนเท่านั้น ต้องผ่านเงื่อนไขอื่นก่อนซื้อ";
+  }
+  setInterval(function(){if(lastState && !$("dashWrap").classList.contains("hidden")) monitorState(lastState);},500);
+
   /* ==================== MASTER STATE RENDERER ==================== */
   function renderState(s) {
     if (s.engine_id && activeEngineId && s.engine_id !== activeEngineId) return;
+    if (lastState && s.engine_id===lastState.engine_id && s.feed && lastState.feed &&
+        s.feed.as_of_ms < lastState.feed.as_of_ms && lastState.feed.as_of_ms <= Date.now()+2000) return;
     if (s.configured === false) {
       enginesList=s.engines || enginesList;
       var first=enginesList.find(function(b){return b.configured;});
@@ -3443,7 +3540,7 @@
 
     // Stream Health LEDs
     if (rr) {
-      $("ledBook").className = "led-item" + (rr.ws_connected ? " on" : "");
+      // monitorState checks the exchange clock as well as socket status.
       $("led1m").className = "led-item" + (rr.ws_kline_connected ? " on" : "");
       $("ledL2").className = "led-item" + (rr.ws_depth_connected ? " accent-on" : "");
       $("ledDb").className = "led-item" + (rr.seed_source_db ? " accent-on" : " on");
@@ -3490,6 +3587,7 @@
       ? ("Order: " + fmt(tel.next_order_qty, 0) + " CTS ($" + fmt(Number(tel.next_order_qty || 1) * (u.contractSize || 10), 0) + ")")
       : ("Order: " + fmt(tel.next_order_qty, 3) + " " + u.qtyUnit);
 
+    monitorState(s);
     $("holdTpTag").textContent = pendingBuys.length + "B · " + (bot.holding_lots || 0) + "H · " + openTps.length + "TP";
     var syncSrc = (rr && rr.seed_source_db) || "";
     var syncTs = (rr && rr.last_db_sync_utc) || "";

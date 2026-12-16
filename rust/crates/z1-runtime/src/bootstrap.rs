@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use chrono::{SecondsFormat, Utc};
 use exchange_binance::{
-    spawn_coalesced_market_stream, AccountType, BinanceClient, BookTicker, ExchangeVenue,
+    ws::spawn_market_with_quote_timeout, AccountType, BinanceClient, BookTicker, ExchangeVenue,
     MarketKind, MarketWsEvent, OrderBookSnapshot, UserWsRouteKey,
 };
 use ledger_store::{LedgerStore, LotStatus};
@@ -551,6 +551,20 @@ async fn warmup_market(symbol: &str, members: &[&BuiltSlot]) {
             warn!(%symbol, "Warmup L2 orderbook fetch failed: {e}");
         })
         .ok();
+    let client = &members[0].pub_client;
+    match client.sync_clock_offset().await {
+        Ok(offset_ms) => info!(%symbol, offset_ms, "Synchronized exchange clock offset"),
+        Err(e) => warn!(%symbol, "Exchange clock offset sync failed (using 0ms): {e}"),
+    }
+    let clock_offset = client.clock_offset_handle();
+    for member in members {
+        member
+            .slot
+            .engine
+            .lock()
+            .expect("engine mutex")
+            .clock_offset_ms = Arc::clone(&clock_offset);
+    }
     let count = members
         .iter()
         .map(|member| {
@@ -613,13 +627,65 @@ fn spawn_market_tasks(
     bg_tasks: &mut Vec<JoinHandle<()>>,
 ) -> SharedFeed {
     let history_client = members[0].pub_client.clone();
-    let streams = spawn_coalesced_market_stream(history_client.endpoints(), &symbol);
+    let clock_offset = history_client.clock_offset_handle();
+    for member in members {
+        member
+            .slot
+            .engine
+            .lock()
+            .expect("engine mutex")
+            .clock_offset_ms = Arc::clone(&clock_offset);
+    }
+    // Keep unbiased Binance-vs-Windows clock offset fresh across multi-day runs.
+    let clock_client = history_client.clone();
+    let clock_symbol = symbol.clone();
+    bg_tasks.push(tokio::spawn(async move {
+        let mut tick = tokio::time::interval(Duration::from_secs(15 * 60));
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        tick.tick().await;
+        loop {
+            tick.tick().await;
+            match clock_client.sync_clock_offset().await {
+                Ok(offset_ms) => {
+                    info!(symbol = %clock_symbol, offset_ms, "Refreshed exchange clock offset");
+                }
+                Err(e) => {
+                    warn!(symbol = %clock_symbol, "Periodic exchange clock sync warning: {e}");
+                }
+            }
+        }
+    }));
+    // Each symbol has a shared feed. Respect its tightest configured quote deadline.
+    let idle_ms = members
+        .iter()
+        .map(|m| {
+            m.slot
+                .engine
+                .lock()
+                .expect("engine mutex")
+                .config
+                .max_feed_stale_ms
+        })
+        .min()
+        .expect("market has a consumer")
+        .max(1);
+    let streams = spawn_market_with_quote_timeout(
+        history_client.endpoints(),
+        &symbol,
+        Duration::from_millis(idle_ms as u64),
+        clock_offset,
+    );
     let mut ws_rx = streams.control_rx;
     bg_tasks.push(streams.handle);
     let slots: Vec<_> = members.iter().map(|m| Arc::clone(&m.slot)).collect();
+    // Isolate slow 1m REST kline catch-up from bookTicker/depth lifecycle events so
+    // `ws_connected` / `price_fresh` never stall behind a history HTTP request.
+    let (kline_tx, mut kline_rx) = tokio::sync::mpsc::channel::<MarketWsEvent>(64);
+    let kline_slots = slots.clone();
+    let kline_symbol = symbol.clone();
     bg_tasks.push(tokio::spawn(async move {
         let mut next_full_retry = Instant::now();
-        while let Some(ev) = ws_rx.recv().await {
+        while let Some(ev) = kline_rx.recv().await {
             let cutoff = match &ev {
                 MarketWsEvent::Connected { url } if url.contains("kline_1m") => {
                     Some(Utc::now().timestamp_millis())
@@ -632,27 +698,55 @@ fn spawn_market_tasks(
             if let Some(cutoff_ms) = cutoff {
                 // One catch-up request covers all consumers. Short gaps can still be
                 // filled while another consumer is cooling down after a full retry.
-                let missing = slots.iter().map(|slot| {
-                    slot.engine.lock().expect("engine mutex").missing_history_before(cutoff_ms)
-                }).filter(|count| *count < PROGRESSIVE_HISTORY_BARS || Instant::now() >= next_full_retry)
-                    .max().unwrap_or(0);
+                let missing = kline_slots
+                    .iter()
+                    .map(|slot| {
+                        slot.engine
+                            .lock()
+                            .expect("engine mutex")
+                            .missing_history_before(cutoff_ms)
+                    })
+                    .filter(|count| {
+                        *count < PROGRESSIVE_HISTORY_BARS || Instant::now() >= next_full_retry
+                    })
+                    .max()
+                    .unwrap_or(0);
                 if missing > 0 {
                     if missing == PROGRESSIVE_HISTORY_BARS {
                         next_full_retry = Instant::now() + Duration::from_secs(300);
                     }
-                    match history_client.fetch_klines_1m_history(&symbol, missing + 2).await {
+                    match history_client
+                        .fetch_klines_1m_history(&kline_symbol, missing + 2)
+                        .await
+                    {
                         Ok(bars) => {
-                            for slot in &slots {
+                            for slot in &kline_slots {
                                 let mut eng = slot.engine.lock().expect("engine mutex");
                                 let fed = eng.ingest_history(&bars, cutoff_ms);
                                 info!(engine_id = %slot.engine_id, missing, fed, "Closed kline catch-up");
                             }
                         }
-                        Err(e) => warn!(%symbol, "Kline catch-up failed: {e}"),
+                        Err(e) => warn!(symbol = %kline_symbol, "Kline catch-up failed: {e}"),
                     }
                 }
             }
-            fan_out_market_event(&slots, &ev);
+            fan_out_market_event(&kline_slots, &ev);
+        }
+    }));
+    bg_tasks.push(tokio::spawn(async move {
+        while let Some(ev) = ws_rx.recv().await {
+            let route_to_kline = match &ev {
+                MarketWsEvent::ClosedKline1m(_) => true,
+                MarketWsEvent::Connected { url } if url.contains("kline_1m") => true,
+                _ => false,
+            };
+            if route_to_kline {
+                if kline_tx.send(ev).await.is_err() {
+                    break;
+                }
+            } else {
+                fan_out_market_event(&slots, &ev);
+            }
         }
     }));
     SharedFeed {
@@ -688,8 +782,10 @@ fn apply_market_event(slot_ws: &EngineSlot, ev: &MarketWsEvent) {
                 eng.telemetry.ws_depth_connected = false;
             } else {
                 eng.telemetry.ws_connected = false;
+                eng.telemetry.awaiting_quote = true;
+                eng.telemetry.quote_disconnects = eng.telemetry.quote_disconnects.saturating_add(1);
+                eng.reset_feed_window();
             }
-            eng.reset_feed_window();
             warn!(engine_id = %slot_ws.engine_id, %reason, "Market WS disconnected");
         }
         MarketWsEvent::BookTicker(bt) => {
@@ -754,8 +850,6 @@ fn spawn_quote_consumers(
         while book_rx.changed().await.is_ok() {
             let bt_opt = book_rx.borrow_and_update().clone();
             if let Some(bt) = bt_opt {
-                *latest_bt_ws.lock().expect("bt mutex") = Some(bt.clone());
-                let now_ms = Utc::now().timestamp_millis();
                 let raw_total = raw_frames_bt.load(Ordering::Relaxed);
                 let mut eng = slot_bt.engine.lock().expect("engine mutex");
                 // Keep spare displays warm without querying their idle ledgers on each tick.
@@ -765,7 +859,15 @@ fn spawn_quote_consumers(
                     }
                     next_idle_tick = Instant::now() + Duration::from_secs(1);
                 }
+                let now_ms = Utc::now().timestamp_millis();
                 let _ = eng.on_book_ticker(&bt, now_ms);
+                // Publish after the watchdog has checked the gap, never before it can pause entries.
+                let ex_now = eng.exchange_now_ms(now_ms);
+                if eng.price_fresh(now_ms)
+                    && eng.telemetry.last_tick_ms == bt.event_time_ms.min(ex_now)
+                {
+                    *latest_bt_ws.lock().expect("bt mutex") = Some(bt);
+                }
                 if raw_total > eng.telemetry.ws_events_total {
                     eng.telemetry.ws_events_total = raw_total;
                 }

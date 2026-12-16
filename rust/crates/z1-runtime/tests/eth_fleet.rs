@@ -888,3 +888,45 @@ async fn atomic_sizing_updates_zone_poll_and_capital_validates_max_open_qty() {
     assert_eq!(restored["config"]["max_open_qty"], "0.600000");
     restarted.shutdown().await;
 }
+
+#[tokio::test]
+async fn monitoring_exposes_price_age_and_o12_without_trading_or_a_login() {
+    let dir = tempdir().unwrap();
+    let mut srv = start_runtime_server(fleet(dir.path(), ExecutionMode::Live))
+        .await
+        .unwrap();
+    let state = &srv.state;
+    apply(state, "/api/eth-bots", setup("eth_02")).await;
+    {
+        let slot = state.slot("eth_02").unwrap();
+        let e = slot.engine.lock().unwrap();
+        e.ledger
+            .create_open_buy(
+                "Z1E002_B280_E1_BUY",
+                "5",
+                1500.,
+                0.1,
+                StrategyModel::B280.signal_spec(),
+            )
+            .unwrap();
+    }
+    {
+        let mut e = state.engine.lock().unwrap();
+        e.telemetry.ws_connected = true;
+        e.telemetry.last_tick_ms = chrono::Utc::now().timestamp_millis() - 7000;
+    }
+    let snap = read(state, "eth_z1").await;
+    assert_eq!(snap["feed"]["connected"], true);
+    assert_eq!(snap["feed"]["fresh"], false);
+    assert_eq!(snap["feed"]["timeout_ms"], 5000);
+    assert_eq!(snap["risk_budget"]["remaining_usd"], json!(350.0));
+    assert!(snap["risk_budget"]["projection"].is_null());
+    assert_eq!(snap["telemetry"]["running"], false);
+    let sol = read(state, "sol_b428").await;
+    assert_eq!(sol["risk_budget"]["remaining_usd"], json!(240.0));
+    assert_eq!(sol["feed"]["timeout_ms"], 20000);
+    let (status, health) = request(state, "/api/health?engine=eth_z1", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(health["feed"]["fresh"], false);
+    srv.shutdown().await;
+}

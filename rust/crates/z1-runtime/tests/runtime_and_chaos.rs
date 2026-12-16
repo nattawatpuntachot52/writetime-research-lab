@@ -442,6 +442,7 @@ fn paper_mode_full_cycle_buy_fill_tp_close_analytics_and_sector_heatmap() {
 #[derive(Default)]
 struct MockExchangeState {
     fail_open_read: bool,
+    submit_calls: u32,
     next_oid: u64,
     next_submit_rejection: Option<i64>,
     open_orders: HashMap<String, ExchangeOrder>,
@@ -556,6 +557,7 @@ impl ExchangeVenue for MockExchange {
         tokio::task::yield_now().await;
         let ord = approved.order();
         let mut st = self.inner.lock().unwrap();
+        st.submit_calls += 1;
         if let Some(code) = st.next_submit_rejection.take() {
             return Err(ExchangeError::Api {
                 status: 400,
@@ -622,6 +624,96 @@ impl ExchangeVenue for MockExchange {
             executed_qty: exec_q,
         })
     }
+}
+
+#[tokio::test]
+async fn tp_4118_requires_reconcile_and_cooldown_without_preflight_delay() {
+    let dir = tempdir().unwrap();
+    let ledger = Arc::new(LedgerStore::open(dir.path().join("state.db"), "Z1B218").unwrap());
+    let config = RuntimeConfig {
+        mode: ExecutionMode::Live,
+        ..RuntimeConfig::default()
+    };
+    let engine =
+        Mutex::new(Z1RuntimeEngine::new(config, ethusdc_filters(), ledger.clone()).unwrap());
+    let venue = MockExchange::new("Z1B218");
+    let now = 1_796_205_000_000;
+    let id = ledger
+        .create_open_buy("Z1B218_B206_IN1", "1", 1426.54, 0.022, "B206")
+        .unwrap();
+    ledger.mark_buy_filled(id, 0.022, 1426.54, 0.).unwrap();
+    venue.inner.lock().unwrap().next_submit_rejection = Some(-4118);
+
+    // First attempt hits -4118: keeps reserved client_sell_id and activates 15s cooldown.
+    assert_eq!(
+        sync_holding_tps_with_venue(&engine, &venue, now)
+            .await
+            .unwrap(),
+        0
+    );
+    assert!(engine.lock().unwrap().active_error().contains("-4118"));
+    assert!(!ledger
+        .get_lot(id)
+        .unwrap()
+        .unwrap()
+        .client_sell_id
+        .is_empty());
+
+    // Even before reconciliation clears the reservation, no duplicate submit occurs.
+    assert_eq!(
+        sync_holding_tps_with_venue(&engine, &venue, now + 5_000)
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(venue.inner.lock().unwrap().submit_calls, 1);
+
+    // Reconciliation confirms the rejected ID is absent on exchange and releases reservation.
+    reconcile_with_venue(&engine, &venue, now + 6_000)
+        .await
+        .unwrap();
+    assert!(ledger
+        .get_lot(id)
+        .unwrap()
+        .unwrap()
+        .client_sell_id
+        .is_empty());
+
+    // A second consecutive -4118 engages the 15s reactive cooldown.
+    venue.inner.lock().unwrap().next_submit_rejection = Some(-4118);
+    assert_eq!(
+        sync_holding_tps_with_venue(&engine, &venue, now + 6_001)
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(venue.inner.lock().unwrap().submit_calls, 2);
+    reconcile_with_venue(&engine, &venue, now + 10_000)
+        .await
+        .unwrap();
+    // Cooldown (15s from second failure at now+6001 -> now+21001) prevents immediate retry spam.
+    assert_eq!(
+        sync_holding_tps_with_venue(&engine, &venue, now + 12_000)
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(venue.inner.lock().unwrap().submit_calls, 2);
+
+    // Once cooldown expires, TP submits directly (no pre-flight REST block) and clears error.
+    assert_eq!(
+        sync_holding_tps_with_venue(&engine, &venue, now + 22_000)
+            .await
+            .unwrap(),
+        1
+    );
+    assert!(engine.lock().unwrap().active_error().is_empty());
+    let lot = ledger.get_lot(id).unwrap().unwrap();
+    let st = venue.inner.lock().unwrap();
+    assert_eq!(st.submit_calls, 3);
+    assert!(st.open_orders.contains_key("MANUAL_USER_ORDER_999"));
+    assert!(st.open_orders[&lot.client_sell_id].reduce_only);
+    assert_eq!(st.open_orders[&lot.client_sell_id].orig_qty, dec("0.022"));
 }
 
 #[tokio::test]

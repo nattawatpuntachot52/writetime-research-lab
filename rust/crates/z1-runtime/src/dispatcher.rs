@@ -57,29 +57,15 @@ impl ReconcileReport {
         ])) else {
             return false;
         };
-        let owned: HashMap<_, _> = self
-            .owned_open_orders
-            .iter()
-            .filter(|o| scoped_order(o, &eng.config.symbol, &eng.config.client_prefix))
-            .map(|o| (o.client_order_id.as_str(), o))
-            .collect();
         // Every managed lot must be protected by its matching resting TP. Pending cancels,
         // unknown orders and partially reconciled fills get another reconciliation cycle.
-        if lots.len() != owned.len()
-            || !lots.iter().all(|lot| {
-                lot.status == "OPEN_TP"
-                    && owned.get(lot.client_sell_id.as_str()).is_some_and(|o| {
-                        o.symbol == eng.config.symbol
-                            && o.side.eq_ignore_ascii_case("SELL")
-                            && !o.order_id.is_empty()
-                            && o.order_id == lot.sell_order_id
-                            && (o.orig_qty - o.executed_qty).to_f64().is_some_and(|qty| {
-                                qty > 0.0
-                                    && (qty - (lot.filled_buy_qty - lot.filled_sell_qty)).abs()
-                                        < 1e-9
-                            })
-                    })
-            })
+        if crate::tp_guard::verify(
+            &eng.config.symbol,
+            &eng.config.client_prefix,
+            &lots,
+            &self.owned_open_orders,
+        )
+        .is_err()
         {
             return false;
         }
@@ -726,6 +712,19 @@ pub async fn sync_holding_tps_with_venue<V: ExchangeVenue>(
         let qty = approved.order().qty.to_f64().unwrap_or(0.0);
         {
             let mut eng = engine.lock().expect("engine mutex");
+            if !eng.is_configured()
+                || !eng.config.mode.sends_live_orders()
+                || approved.order().symbol != eng.config.symbol
+            {
+                return Err("TP scope changed before submission".into());
+            }
+            if eng
+                .tp_retry_after_ms
+                .get(&lot_id)
+                .is_some_and(|when| now_ms < *when)
+            {
+                continue;
+            }
             if !owns_client_order_id(&eng.config.client_prefix, &cid)
                 || !eng
                     .ledger
@@ -736,6 +735,14 @@ pub async fn sync_holding_tps_with_venue<V: ExchangeVenue>(
                     })
             {
                 return Err(format!("TP owner mismatch for lot #{lot_id}"));
+            }
+            if !eng
+                .ledger
+                .get_lot(lot_id)
+                .map_err(|e| e.to_string())?
+                .is_some_and(|lot| lot.status == "HOLDING" && lot.client_sell_id.is_empty())
+            {
+                continue;
             }
             match eng.ledger.reserve_tp_submission(lot_id, &cid, tp_px, qty) {
                 Ok(true) => {}
@@ -753,7 +760,7 @@ pub async fn sync_holding_tps_with_venue<V: ExchangeVenue>(
                 let ms = t0.elapsed().as_secs_f64() * 1000.0;
                 let mut eng = engine.lock().expect("engine mutex");
                 eng.record_order_send_ms(ms);
-                if receipt.client_order_id != cid {
+                if receipt.client_order_id != cid || receipt.order_id.trim().is_empty() {
                     let msg = format!("TP response identity mismatch for lot #{lot_id}");
                     eng.tp_submit_errors.insert(lot_id, msg.clone());
                     return Err(msg);
@@ -810,13 +817,34 @@ pub async fn sync_holding_tps_with_venue<V: ExchangeVenue>(
                         ),
                     );
                 } else {
+                    // Keep the reserved ID until an exact signed lookup or an
+                    // existing order resolves it. Do not cancel competing exits.
+                    let repeated_reject = eng.tp_submit_errors.contains_key(&lot_id);
+                    let reason = match &err {
+                        ExchangeError::Api {
+                            code: Some(code @ (-4118 | -2022)),
+                            ..
+                        } => {
+                            // First transient -4118 (e.g. post-cancel settlement) retries right
+                            // after signed reconciliation; repeated rejections back off 15s.
+                            if repeated_reject {
+                                eng.tp_retry_after_ms
+                                    .insert(lot_id, now_ms.saturating_add(15_000));
+                            }
+                            format!("ReduceOnly {code}, awaiting signed reconciliation of position and SELL orders")
+                        }
+                        ExchangeError::Http(_) => {
+                            "transport failure, TP status unknown".to_string()
+                        }
+                        _ => err.to_string(),
+                    };
                     eng.tp_submit_errors
-                        .insert(lot_id, format!("TP submit failed ({cid}): {err}"));
+                        .insert(lot_id, format!("TP submit failed ({cid}): {reason}"));
                     eng.clear_resolved_tp_errors();
                     let _ = eng.ledger.log_event(
                         "WARN",
                         "TP_SUBMIT_ERR",
-                        &format!("Lot #{lot_id} TP {cid} rejected: {err}"),
+                        &format!("Lot #{lot_id} TP {cid}: {reason}"),
                     );
                 }
             }
