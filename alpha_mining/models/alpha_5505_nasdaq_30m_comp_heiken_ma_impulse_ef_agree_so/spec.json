@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_5505_nasdaq_30m_comp_heiken_ma_impulse_ef_agree_so",
+  "trial_number": 5505,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"agree\",\"entry_family\":\"impulse_efficiency\",\"entry_params\":{\"er_threshold\":0.72,\"hold_bars\":10,\"k\":3,\"mode\":\"continuation\",\"w\":20,\"z_threshold\":1.8},\"gate_family\":\"heiken_ma_cross\",\"gate_params\":{\"fast\":9,\"ma\":\"ema\",\"slow\":26}},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "30m",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "heiken_ma_cross",
+    "gate_params": {
+      "ma": "ema",
+      "fast": 9,
+      "slow": 26
+    },
+    "entry_family": "impulse_efficiency",
+    "entry_params": {
+      "k": 3,
+      "w": 20,
+      "z_threshold": 1.8,
+      "er_threshold": 0.72,
+      "hold_bars": 10,
+      "mode": "continuation"
+    },
+    "combine": "agree"
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_compositional_signal",
+  "hypothesis": "Compositional Signal (heiken_ma_cross [agree] impulse_efficiency) on NASDAQ 30m — pure Signal innovation.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-16",
+  "updated_at_utc": "2026-12-16T05:55:50Z",
+  "spec_sha256": "sha256:c4c80429a6329f24209be49f741f0425282940a3764bd92c38a7b32fe112cde9"
+}
