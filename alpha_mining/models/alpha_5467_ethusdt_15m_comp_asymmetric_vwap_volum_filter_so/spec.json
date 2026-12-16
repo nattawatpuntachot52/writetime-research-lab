@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_5467_ethusdt_15m_comp_asymmetric_vwap_volum_filter_so",
+  "trial_number": 5467,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"filter\",\"entry_family\":\"vwap_volume_dislocation\",\"entry_params\":{\"max_hold\":10,\"mode\":\"thrust_breakout\",\"vol_mult\":1.3,\"window\":24,\"z_vwap\":1.5},\"gate_family\":\"asymmetric_semivariance\",\"gate_params\":{\"mode\":\"momentum\",\"skew_thresh\":0.24,\"window\":36}},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "15m",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "asymmetric_semivariance",
+    "gate_params": {
+      "window": 36,
+      "skew_thresh": 0.24,
+      "mode": "momentum"
+    },
+    "entry_family": "vwap_volume_dislocation",
+    "entry_params": {
+      "window": 24,
+      "z_vwap": 1.5,
+      "vol_mult": 1.3,
+      "mode": "thrust_breakout",
+      "max_hold": 10
+    },
+    "combine": "filter"
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_compositional_signal",
+  "hypothesis": "Compositional Signal (asymmetric_semivariance [filter] vwap_volume_dislocation) on ETHUSDT 15m — pure Signal innovation.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-16",
+  "updated_at_utc": "2026-12-16T05:55:41Z",
+  "spec_sha256": "sha256:fc1fc4bd46df71d8d4e72e2c7164e565c66d3953584f2ce43ba5889ac6099077"
+}

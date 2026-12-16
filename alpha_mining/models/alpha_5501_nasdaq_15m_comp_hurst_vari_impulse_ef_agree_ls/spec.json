@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_5501_nasdaq_15m_comp_hurst_vari_impulse_ef_agree_ls",
+  "trial_number": 5501,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"agree\",\"entry_family\":\"impulse_efficiency\",\"entry_params\":{\"er_threshold\":0.72,\"hold_bars\":10,\"k\":3,\"mode\":\"continuation\",\"w\":20,\"z_threshold\":1.8},\"gate_family\":\"hurst_variance_regime\",\"gate_params\":{\"lag_q\":4,\"vr_band\":0.12,\"window\":48,\"z_entry\":1.6}},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "15m",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "hurst_variance_regime",
+    "gate_params": {
+      "lag_q": 4,
+      "window": 48,
+      "vr_band": 0.12,
+      "z_entry": 1.6
+    },
+    "entry_family": "impulse_efficiency",
+    "entry_params": {
+      "k": 3,
+      "w": 20,
+      "z_threshold": 1.8,
+      "er_threshold": 0.72,
+      "hold_bars": 10,
+      "mode": "continuation"
+    },
+    "combine": "agree"
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_compositional_signal",
+  "hypothesis": "Compositional Signal (hurst_variance_regime [agree] impulse_efficiency) on NASDAQ 15m — pure Signal innovation.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-16",
+  "updated_at_utc": "2026-12-16T05:55:49Z",
+  "spec_sha256": "sha256:309e7f71adf7376123e9d81061c9d12ba530d596153e3d9a034d174ee297a8bf"
+}
