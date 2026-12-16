@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_5241_ethusdt_1d_gp_ema20_min2_ret_32_sub_wi_0_35_so",
+  "trial_number": 5241,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"ema20-min2-ret_32-sub-wick_4-wick_1\",\"entry_th\":0.35,\"exit_th\":0.1,\"max_hold\":0},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"1d\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "1d",
+  "family": "symbolic_gp",
+  "params": {
+    "dna": "ema20-min2-ret_32-sub-wick_4-wick_1",
+    "entry_th": 0.35,
+    "exit_th": 0.1,
+    "max_hold": 0
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_symbolic_gp_downside",
+  "hypothesis": "Downside Hedge Signal Timing (-1 downside / 0 flat) on ETHUSDT 1d: score=EMA20(min(ret_z(32), 0.5·(wick_imb(4) - wick_imb(1)))) (entry_th=0.35, exit_th=0.1, max_hold=0; nodes=6, depth=3).",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-16",
+  "updated_at_utc": "2026-12-16T02:18:39Z",
+  "spec_sha256": "sha256:753c116869d24f0018b6b4e40aa7ab55c5f53e55c2007b06968f46211dd9d83e"
+}
