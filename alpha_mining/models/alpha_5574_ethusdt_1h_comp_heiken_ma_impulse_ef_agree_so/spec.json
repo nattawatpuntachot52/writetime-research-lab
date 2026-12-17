@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_5574_ethusdt_1h_comp_heiken_ma_impulse_ef_agree_so",
+  "trial_number": 5574,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"agree\",\"entry_family\":\"impulse_efficiency\",\"entry_params\":{\"er_threshold\":0.72,\"hold_bars\":10,\"k\":3,\"mode\":\"continuation\",\"w\":20,\"z_threshold\":1.8},\"gate_family\":\"heiken_ma_cross\",\"gate_params\":{\"fast\":9,\"ma\":\"ema\",\"slow\":26}},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"1h\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "1h",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "heiken_ma_cross",
+    "gate_params": {
+      "ma": "ema",
+      "fast": 9,
+      "slow": 26
+    },
+    "entry_family": "impulse_efficiency",
+    "entry_params": {
+      "k": 3,
+      "w": 20,
+      "z_threshold": 1.8,
+      "er_threshold": 0.72,
+      "hold_bars": 10,
+      "mode": "continuation"
+    },
+    "combine": "agree"
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_compositional_signal",
+  "hypothesis": "Compositional Signal (heiken_ma_cross [agree] impulse_efficiency) on ETHUSDT 1h — pure Signal innovation.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-17",
+  "updated_at_utc": "2026-12-17T00:36:08Z",
+  "spec_sha256": "sha256:ba9a032736f2d64c6ad16ac44c5a4aca9f93131c1851dc3930a3457cf99061e9"
+}
