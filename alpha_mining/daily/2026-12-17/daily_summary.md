@@ -1,12 +1,12 @@
 # Alpha_mining — Alpha Mining Daily Summary (2026-12-17)
 
-- **Generated (UTC):** `2026-12-17T05:45:03Z`
-- **Models Tested Today:** `263` (`ETHUSDT`: 97, `NASDAQ`: 123, `XAUUSD`: 43) | **Rounds:** `[1, 2]` | **Cumulative Trials (`N_trials`):** `5768`
+- **Generated (UTC):** `2026-12-17T12:36:16Z`
+- **Models Tested Today:** `405` (`ETHUSDT`: 156, `NASDAQ`: 181, `XAUUSD`: 68) | **Rounds:** `[1, 2, 3]` | **Cumulative Trials (`N_trials`):** `5910`
 - **Top-9 Rule:** `OOS Sharpe DESC -> Max DD ASC` | **Hard Gates:** `no liquidation`, `trades >= 30`, `OOS profit > 0`, `Max DD <= 50%`
-- **Multiple-testing:** expected max daily Sharpe under H0 for `N=5768` trials = `0.848077`; `DSR≈` is the probability a model beats that haircut.
+- **Multiple-testing:** expected max daily Sharpe under H0 for `N=5910` trials = `0.845772`; `DSR≈` is the probability a model beats that haircut.
 - **Asset feeds:** XAUUSD uses `PAXGUSDT` spot proxy (2 bps/side); ETHUSDT uses Binance USD-M perp (5 bps/side); NASDAQ uses Binance USD-M `QQQUSDT` perp proxy (5 bps/side).
 
-## 1. โมเดลที่ Mine วันนี้ (2026-12-17 — 263 โมเดล)
+## 1. โมเดลที่ Mine วันนี้ (2026-12-17 — 405 โมเดล)
 
 | Model ID | Sym | TF | Dir | Return | CAGR | Max DD | Sharpe | IS Sh | OOS Sh | OOS Ret | Trades | Win% | PF | B&H |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -273,6 +273,148 @@
 | `alpha_5766_nasdaq_30m_asymmetric_semivariance_24_0_42_momentum_l` | NASDAQ | 30m | long_only | -14.1% | -19.7% | 18.0% | -1.48 | -0.13 | -4.16 | -13.0% | 201 | 31.3% | 0.73 | +6.3% |
 | `alpha_5767_nasdaq_15m_kalman_efficiency_trend_12_3_0_4_3_30_ls` | NASDAQ | 15m | long_short | -47.5% | -60.4% | 49.3% | -4.43 | -5.49 | -2.45 | -11.7% | 513 | 24.8% | 0.58 | +6.5% |
 | `alpha_5768_nasdaq_4h_hurst_variance_regime_3_36_0_12_1_6_so` | NASDAQ | 4h | short_only | -17.1% | -23.6% | 22.7% | -2.75 | -5.74 | 2.72 | +6.2% | 115 | 33.0% | 0.57 | +6.5% |
+| `alpha_5769_xauusd_1d_kalman_efficiency_trend_28_8_0_4_3_30_lo` | XAUUSD | 1d | long_only | +72.0% | +9.5% | 15.2% | 0.74 | 0.32 | 1.33 | +53.6% | 14 | 50.0% | 4.79 | +92.3% |
+| `alpha_5770_xauusd_4h_vwap_volume_dislocation_48_1_6_1_25_thrust` | XAUUSD | 4h | long_only | +10.2% | +2.0% | 16.7% | 0.27 | -0.47 | 1.50 | +25.4% | 231 | 48.9% | 1.13 | +102.1% |
+| `alpha_5771_xauusd_1h_gp_ema20_min2_add_ret_32_vo_0_3_ls` | XAUUSD | 1h | long_short | -10.2% | -2.7% | 17.4% | -0.17 | -0.76 | 0.31 | +4.9% | 271 | 41.0% | 0.93 | +102.3% |
+| `alpha_5772_xauusd_1d_comp_rsi_regime_liquidity_dip_in_lo` | XAUUSD | 1d | long_only | -5.5% | -0.9% | 17.0% | -0.10 | -0.14 | -0.11 | -3.5% | 15 | 60.0% | 0.71 | +92.3% |
+| `alpha_5773_xauusd_4h_asymmetric_semivariance_60_0_22_momentum_so` | XAUUSD | 4h | short_only | -30.0% | -6.9% | 46.3% | -0.53 | -1.19 | 0.51 | +10.4% | 89 | 33.7% | 0.64 | +102.1% |
+| `alpha_5774_xauusd_1d_vwap_volume_dislocation_72_2_3_1_7_thrust_b` | XAUUSD | 1d | long_short | -8.8% | -1.5% | 20.1% | -0.16 | -0.30 | -0.08 | -2.9% | 18 | 33.3% | 0.56 | +92.3% |
+| `alpha_5775_xauusd_1h_liquidity_sweep_reversal_16_0_28_6_so` | XAUUSD | 1h | short_only | -45.9% | -14.2% | 48.0% | -1.52 | -1.99 | -1.03 | -16.1% | 937 | 48.8% | 0.72 | +102.3% |
+| `alpha_5776_xauusd_30m_gp_ema20_min2_sub_ret_8_wic_0_5_lo` | XAUUSD | 30m | long_only | +12.0% | +3.8% | 2.4% | 1.11 | 1.32 | 0.73 | +2.5% | 20 | 60.0% | 3.71 | +86.0% |
+| `alpha_5777_xauusd_4h_kalman_efficiency_trend_28_3_0_25_3_30_ls` | XAUUSD | 4h | long_short | +28.7% | +5.2% | 18.2% | 0.41 | 0.13 | 0.82 | +24.8% | 145 | 40.7% | 1.29 | +102.1% |
+| `alpha_5778_xauusd_1d_hurst_variance_regime_4_96_0_16_1_8_ls` | XAUUSD | 1d | long_short | -8.3% | -1.4% | 19.8% | -0.11 | -0.24 | 0.08 | +0.4% | 95 | 43.2% | 0.92 | +92.3% |
+| `alpha_5779_xauusd_4h_comp_rsi_regime_vwap_volum_filter_lo` | XAUUSD | 4h | long_only | +30.7% | +5.5% | 13.8% | 0.58 | 0.32 | 1.00 | +20.8% | 259 | 51.4% | 1.28 | +102.1% |
+| `alpha_5780_xauusd_5m_gp_ema20_min2_ema8_wick_4_l_0_5_lo` | XAUUSD | 5m | long_only | -0.0% | -0.0% | 0.0% | -0.82 | -0.98 | 0.00 | +0.0% | 1 | 0.0% | 0.00 | +9.0% |
+| `alpha_5781_xauusd_1h_kalman_efficiency_trend_18_5_0_25_3_30_so` | XAUUSD | 1h | short_only | -30.8% | -8.8% | 37.6% | -0.67 | -1.42 | -0.14 | -5.6% | 274 | 28.8% | 0.74 | +102.3% |
+| `alpha_5782_xauusd_1d_asymmetric_semivariance_60_0_32_contrarian` | XAUUSD | 1d | long_only | +3.8% | +0.6% | 15.9% | 0.11 | 0.24 | -0.04 | -2.5% | 13 | 53.9% | 1.24 | +92.3% |
+| `alpha_5783_xauusd_4h_liquidity_sweep_reversal_60_0_38_16_so` | XAUUSD | 4h | short_only | -26.7% | -6.0% | 40.4% | -0.54 | -0.13 | -1.22 | -22.5% | 110 | 46.4% | 0.70 | +102.1% |
+| `alpha_5784_xauusd_15m_gp_ema20_min2_sub_ret_16_vo_0_3_ls` | XAUUSD | 15m | long_short | -26.8% | -11.9% | 31.7% | -1.05 | -1.57 | -0.21 | -2.8% | 563 | 36.9% | 0.80 | +58.0% |
+| `alpha_5785_xauusd_1h_comp_asymmetric_ibs_revers_dip_in_lo` | XAUUSD | 1h | long_only | +5.0% | +1.2% | 13.2% | 0.19 | 0.87 | -0.72 | -10.2% | 1,514 | 54.8% | 1.04 | +102.3% |
+| `alpha_5786_xauusd_4h_hurst_variance_regime_3_96_0_16_1_8_ls` | XAUUSD | 4h | long_short | -31.4% | -7.3% | 35.6% | -0.77 | -0.81 | -0.80 | -15.7% | 627 | 41.0% | 0.79 | +102.1% |
+| `alpha_5787_xauusd_1d_liquidity_sweep_reversal_60_0_28_6_so` | XAUUSD | 1d | short_only | -30.3% | -5.8% | 42.5% | -0.58 | -0.74 | -0.50 | -13.7% | 39 | 46.1% | 0.34 | +92.3% |
+| `alpha_5788_xauusd_4h_vwap_volume_dislocation_32_1_6_1_25_thrust` | XAUUSD | 4h | long_short | +9.3% | +1.8% | 24.2% | 0.21 | -0.34 | 0.94 | +23.4% | 454 | 47.1% | 1.07 | +102.1% |
+| `alpha_5789_xauusd_1d_gp_ema20_max2_mul_ret_32_wi_0_35_so` | XAUUSD | 1d | short_only | +0.0% | +0.0% | 0.0% | 0.00 | 0.00 | 0.00 | +0.0% | 0 | 0.0% | 0.00 | +92.3% |
+| `alpha_5790_xauusd_1h_kalman_efficiency_trend_12_3_0_55_3_30_lo` | XAUUSD | 1h | long_only | +5.8% | +1.4% | 25.4% | 0.18 | -0.07 | 0.63 | +10.2% | 239 | 41.0% | 1.09 | +102.3% |
+| `alpha_5791_xauusd_4h_asymmetric_semivariance_60_0_32_momentum_so` | XAUUSD | 4h | short_only | -21.4% | -4.7% | 35.5% | -0.42 | -0.95 | 0.26 | +4.2% | 64 | 35.9% | 0.66 | +102.1% |
+| `alpha_5792_xauusd_30m_gp_ema20_min2_mul_wick_1_wi_0_5_lo` | XAUUSD | 30m | long_only | +0.0% | +0.0% | 0.0% | 0.00 | 0.00 | 0.00 | +0.0% | 0 | 0.0% | 0.00 | +86.0% |
+| `alpha_5793_xauusd_1d_hurst_variance_regime_4_96_0_2_2_0_ls` | XAUUSD | 1d | long_short | -0.6% | -0.1% | 16.0% | 0.02 | -0.48 | 0.81 | +12.7% | 56 | 42.9% | 1.02 | +92.3% |
+| `alpha_5794_ethusdt_4h_gp_ema20_min2_sub_fundz_9_v_0_5_lo` | ETHUSDT | 4h | long_only | +0.0% | +0.0% | 0.0% | 0.00 | 0.00 | 0.00 | +0.0% | 0 | 0.0% | 0.00 | -64.9% |
+| `alpha_5795_ethusdt_30m_kalman_efficiency_trend_28_3_0_55_3_30_so` | ETHUSDT | 30m | short_only | +23.3% | +7.2% | 39.0% | 0.38 | 0.57 | -0.04 | -5.3% | 185 | 37.8% | 1.15 | -38.3% |
+| `alpha_5796_ethusdt_1h_vwap_volume_dislocation_32_2_0_1_45_thrust` | ETHUSDT | 1h | long_short | +25.7% | +5.9% | 40.7% | 0.34 | 0.10 | 0.89 | +30.5% | 901 | 42.2% | 1.07 | +14.8% |
+| `alpha_5797_ethusdt_1d_gp_ema20_min2_gt05_volr_8_3_0_35_so` | ETHUSDT | 1d | short_only | +0.0% | +0.0% | 0.0% | 0.00 | 0.00 | 0.00 | +0.0% | 0 | 0.0% | 0.00 | +107.8% |
+| `alpha_5798_ethusdt_5m_comp_kalman_eff_donchian_b_filter_lo` | ETHUSDT | 5m | long_only | -83.6% | -70.5% | 85.0% | -3.36 | -3.52 | -2.98 | -38.0% | 1,637 | 28.2% | 0.72 | -44.4% |
+| `alpha_5799_ethusdt_15m_kalman_efficiency_trend_12_8_0_25_3_30_so` | ETHUSDT | 15m | short_only | -8.3% | -3.5% | 59.2% | 0.13 | 0.08 | 0.28 | +2.7% | 1,019 | 33.1% | 1.02 | -59.7% |
+| `alpha_5800_ethusdt_30m_asymmetric_semivariance_36_0_22_momentum` | ETHUSDT | 30m | long_short | -39.3% | -15.3% | 60.7% | -0.02 | -0.12 | 0.23 | -1.4% | 1,388 | 32.5% | 1.00 | -38.3% |
+| `alpha_5801_ethusdt_4h_comp_heiken_ma_liquidity_dip_in_so` | ETHUSDT | 4h | short_only | -2.6% | -0.5% | 30.7% | 0.03 | -0.19 | 0.96 | +12.9% | 75 | 44.0% | 1.02 | -64.9% |
+| `alpha_5802_ethusdt_1h_hurst_variance_regime_6_96_0_2_2_0_lo` | ETHUSDT | 1h | long_only | -84.7% | -37.4% | 84.9% | -1.74 | -1.42 | -2.42 | -56.0% | 928 | 38.5% | 0.67 | +14.8% |
+| `alpha_5803_ethusdt_4h_vwap_volume_dislocation_48_2_3_1_7_absorpt` | ETHUSDT | 4h | long_short | -73.4% | -23.3% | 77.7% | -0.99 | -1.29 | -0.15 | -7.2% | 86 | 45.4% | 0.49 | -64.9% |
+| `alpha_5804_ethusdt_30m_liquidity_sweep_reversal_40_0_38_6_lo` | ETHUSDT | 30m | long_only | -44.0% | -17.5% | 49.5% | -0.63 | -0.80 | -0.24 | -8.4% | 753 | 53.0% | 0.88 | -38.3% |
+| `alpha_5805_ethusdt_5m_gp_ema20_min2_fundz_9_sub_v_0_45_so` | ETHUSDT | 5m | short_only | -56.0% | -42.6% | 57.7% | -2.94 | -2.72 | -4.09 | -20.4% | 737 | 40.6% | 0.67 | -44.4% |
+| `alpha_5806_ethusdt_1h_kalman_efficiency_trend_40_5_0_55_3_30_so` | ETHUSDT | 1h | short_only | +25.7% | +5.9% | 30.8% | 0.34 | 0.24 | 0.53 | +15.8% | 121 | 38.8% | 1.19 | +14.8% |
+| `alpha_5807_ethusdt_15m_gp_ema20_min2_max2_ret_8_vo_0_3_ls` | ETHUSDT | 15m | long_short | +49.7% | +17.8% | 40.9% | 0.60 | 0.76 | 0.15 | -0.5% | 686 | 40.2% | 1.12 | -59.7% |
+| `alpha_5808_ethusdt_15m_comp_rsi_regime_vwap_volum_dip_in_lo` | ETHUSDT | 15m | long_only | +1.4% | +0.6% | 1.2% | 0.40 | 0.69 | -1.16 | -0.6% | 5 | 40.0% | 2.19 | -59.7% |
+| `alpha_5809_ethusdt_4h_hurst_variance_regime_3_48_0_16_1_8_so` | ETHUSDT | 4h | short_only | -76.3% | -25.0% | 80.6% | -1.14 | -0.77 | -1.92 | -53.2% | 509 | 39.3% | 0.71 | -64.9% |
+| `alpha_5810_ethusdt_30m_vwap_volume_dislocation_32_1_6_1_25_absor` | ETHUSDT | 30m | long_only | -75.9% | -37.7% | 78.8% | -1.73 | -2.31 | -0.38 | -10.9% | 804 | 52.5% | 0.71 | -38.3% |
+| `alpha_5811_ethusdt_4h_kalman_efficiency_trend_40_3_0_25_3_30_lo` | ETHUSDT | 4h | long_only | +140.3% | +19.2% | 28.1% | 0.74 | 0.68 | 0.94 | +36.4% | 50 | 48.0% | 1.90 | -64.9% |
+| `alpha_5812_ethusdt_1h_gp_ema20_min2_mul_volr_12_4_0_3_ls` | ETHUSDT | 1h | long_short | -22.1% | -6.0% | 60.0% | 0.13 | -0.35 | 1.17 | +77.4% | 522 | 48.1% | 1.03 | +14.8% |
+| `alpha_5813_ethusdt_30m_asymmetric_semivariance_36_0_32_momentum` | ETHUSDT | 30m | long_short | -57.2% | -24.5% | 63.3% | -0.27 | -0.28 | -0.24 | -19.1% | 1,166 | 32.5% | 0.96 | -38.3% |
+| `alpha_5814_ethusdt_1h_comp_kalman_eff_liquidity_dip_in_so` | ETHUSDT | 1h | short_only | -42.6% | -13.0% | 47.6% | -1.09 | -1.42 | -0.48 | -8.7% | 108 | 39.8% | 0.57 | +14.8% |
+| `alpha_5815_ethusdt_30m_hurst_variance_regime_3_48_0_2_2_0_lo` | ETHUSDT | 30m | long_only | -93.8% | -60.2% | 94.9% | -3.42 | -3.71 | -2.85 | -53.0% | 1,879 | 34.6% | 0.63 | -38.3% |
+| `alpha_5816_ethusdt_1d_gp_ema20_min2_ret_32_sub_vo_0_3_ls` | ETHUSDT | 1d | long_short | -29.6% | -5.7% | 83.3% | 0.20 | -0.06 | 1.30 | +115.8% | 21 | 42.9% | 1.13 | +107.8% |
+| `alpha_5817_ethusdt_30m_liquidity_sweep_reversal_24_0_38_6_so` | ETHUSDT | 30m | short_only | -86.6% | -48.7% | 86.7% | -2.21 | -2.08 | -2.74 | -42.9% | 1,027 | 48.9% | 0.66 | -38.3% |
+| `alpha_5818_ethusdt_1h_vwap_volume_dislocation_32_2_0_1_45_thrust` | ETHUSDT | 1h | long_short | +40.7% | +8.9% | 42.0% | 0.41 | 0.22 | 0.84 | +34.0% | 842 | 40.9% | 1.09 | +14.8% |
+| `alpha_5819_ethusdt_15m_kalman_efficiency_trend_12_8_0_4_3_30_so` | ETHUSDT | 15m | short_only | +49.0% | +17.6% | 42.0% | 0.60 | 0.65 | 0.46 | +7.7% | 868 | 33.3% | 1.11 | -59.7% |
+| `alpha_5820_ethusdt_5m_comp_kalman_eff_impulse_ef_agree_lo` | ETHUSDT | 5m | long_only | -83.7% | -70.7% | 84.0% | -4.36 | -4.40 | -4.35 | -46.2% | 1,859 | 29.9% | 0.65 | -44.4% |
+| `alpha_5821_ethusdt_4h_vwap_volume_dislocation_72_1_6_1_25_absorp` | ETHUSDT | 4h | long_short | -90.9% | -38.1% | 92.5% | -1.21 | -1.38 | -0.81 | -38.3% | 287 | 48.8% | 0.61 | -64.9% |
+| `alpha_5822_ethusdt_30m_gp_ema20_min2_sub_ret_16_wi_0_5_lo` | ETHUSDT | 30m | long_only | -0.1% | -0.0% | 2.1% | -0.05 | -0.07 | 0.00 | +0.0% | 2 | 50.0% | 0.89 | -38.3% |
+| `alpha_5823_ethusdt_4h_hurst_variance_regime_3_48_0_2_2_0_so` | ETHUSDT | 4h | short_only | -71.1% | -22.0% | 73.8% | -1.29 | -0.92 | -2.05 | -47.6% | 342 | 38.6% | 0.61 | -64.9% |
+| `alpha_5824_ethusdt_30m_comp_kalman_eff_liquidity_dip_in_so` | ETHUSDT | 30m | short_only | -42.1% | -16.6% | 52.0% | -0.99 | -1.13 | -0.64 | -9.8% | 175 | 43.4% | 0.68 | -38.3% |
+| `alpha_5825_ethusdt_5m_gp_ema20_min2_ema20_wick_4_0_5_lo` | ETHUSDT | 5m | long_only | +0.0% | +0.0% | 0.0% | 0.00 | 0.00 | 0.00 | +0.0% | 0 | 0.0% | 0.00 | -44.4% |
+| `alpha_5826_ethusdt_1h_kalman_efficiency_trend_40_8_0_25_3_30_so` | ETHUSDT | 1h | short_only | -46.2% | -14.4% | 60.5% | -0.25 | -0.63 | 0.42 | +11.4% | 203 | 30.5% | 0.90 | +14.8% |
+| `alpha_5827_ethusdt_15m_comp_heiken_ma_vwap_volum_filter_ls` | ETHUSDT | 15m | long_short | -94.6% | -69.4% | 95.0% | -2.52 | -2.51 | -2.57 | -54.8% | 3,729 | 36.7% | 0.83 | -59.7% |
+| `alpha_5828_ethusdt_30m_asymmetric_semivariance_36_0_22_momentum` | ETHUSDT | 30m | long_only | +21.3% | +6.6% | 50.3% | 0.37 | 0.59 | -0.22 | -15.1% | 637 | 35.6% | 1.09 | -38.3% |
+| `alpha_5829_ethusdt_1h_hurst_variance_regime_3_96_0_12_1_6_ls` | ETHUSDT | 1h | long_short | -99.7% | -76.5% | 99.7% | -3.34 | -3.08 | -3.92 | -87.9% | 3,336 | 38.7% | 0.67 | +14.8% |
+| `alpha_5830_ethusdt_4h_kalman_efficiency_trend_40_3_0_4_3_30_lo` | ETHUSDT | 4h | long_only | +176.0% | +22.5% | 23.8% | 0.88 | 0.86 | 0.93 | +34.5% | 40 | 47.5% | 2.37 | -64.9% |
+| `alpha_5831_ethusdt_30m_liquidity_sweep_reversal_24_0_38_10_so` | ETHUSDT | 30m | short_only | -92.3% | -57.3% | 92.5% | -2.28 | -2.46 | -1.77 | -37.5% | 880 | 47.6% | 0.63 | -38.3% |
+| `alpha_5832_ethusdt_15m_gp_ema20_min2_sub_ret_4_wic_0_3_ls` | ETHUSDT | 15m | long_short | -48.5% | -23.6% | 65.3% | -0.48 | -0.30 | -1.03 | -25.2% | 916 | 40.7% | 0.93 | -59.7% |
+| `alpha_5833_ethusdt_1h_vwap_volume_dislocation_32_2_3_1_7_thrust` | ETHUSDT | 1h | long_short | -10.2% | -2.7% | 41.2% | -0.04 | -0.37 | 0.60 | +13.6% | 502 | 41.2% | 0.99 | +14.8% |
+| `alpha_5834_ethusdt_4h_comp_heiken_ma_ibs_revers_dip_in_so` | ETHUSDT | 4h | short_only | -65.0% | -18.9% | 80.4% | -0.39 | -0.61 | 0.13 | -2.7% | 587 | 47.7% | 0.89 | -64.9% |
+| `alpha_5835_ethusdt_1d_gp_ema20_min2_max2_fundz_9_0_35_so` | ETHUSDT | 1d | short_only | +107.4% | +12.9% | 60.7% | 0.53 | 0.46 | 0.68 | +38.1% | 13 | 69.2% | 2.42 | +107.8% |
+| `alpha_5836_ethusdt_15m_kalman_efficiency_trend_12_3_0_4_3_30_lo` | ETHUSDT | 15m | long_only | -48.1% | -23.3% | 55.4% | -0.54 | -0.65 | -0.24 | -8.8% | 784 | 29.9% | 0.90 | -59.7% |
+| `alpha_5837_ethusdt_30m_vwap_volume_dislocation_32_1_6_1_25_absor` | ETHUSDT | 30m | long_only | -71.9% | -34.4% | 78.3% | -1.32 | -1.68 | -0.46 | -14.4% | 713 | 56.0% | 0.78 | -38.3% |
+| `alpha_5838_ethusdt_5m_comp_kalman_eff_impulse_ef_agree_ls` | ETHUSDT | 5m | long_short | -97.6% | -92.0% | 97.7% | -6.04 | -5.99 | -6.14 | -67.3% | 3,742 | 30.7% | 0.67 | -44.4% |
+| `alpha_5839_ethusdt_30m_hurst_variance_regime_3_72_0_12_1_6_lo` | ETHUSDT | 30m | long_only | -96.7% | -67.9% | 97.0% | -3.23 | -3.42 | -2.80 | -61.1% | 2,926 | 38.6% | 0.69 | -38.3% |
+| `alpha_5840_ethusdt_4h_vwap_volume_dislocation_72_1_6_1_25_absorp` | ETHUSDT | 4h | long_short | -93.8% | -42.7% | 94.8% | -1.23 | -1.34 | -0.98 | -47.8% | 234 | 49.1% | 0.60 | -64.9% |
+| `alpha_5841_ethusdt_1h_gp_ema20_min2_sub_volr_12_4_0_35_so` | ETHUSDT | 1h | short_only | -42.2% | -12.8% | 60.2% | -0.16 | -0.54 | 0.62 | +23.2% | 255 | 36.9% | 0.94 | +14.8% |
+| `alpha_5842_ethusdt_30m_kalman_efficiency_trend_28_5_0_25_3_30_so` | ETHUSDT | 30m | short_only | -38.1% | -14.7% | 51.6% | -0.25 | -0.54 | 0.41 | +8.1% | 369 | 31.4% | 0.94 | -38.3% |
+| `alpha_5843_ethusdt_1h_hurst_variance_regime_8_36_0_12_1_6_lo` | ETHUSDT | 1h | long_only | -88.6% | -41.9% | 89.9% | -1.34 | -0.86 | -2.41 | -68.5% | 1,447 | 45.1% | 0.79 | +14.8% |
+| `alpha_5844_ethusdt_30m_asymmetric_semivariance_36_0_32_momentum` | ETHUSDT | 30m | short_only | -57.5% | -24.8% | 61.3% | -0.52 | -0.68 | -0.05 | -6.6% | 574 | 33.5% | 0.89 | -38.3% |
+| `alpha_5845_ethusdt_4h_gp_ema20_min2_sub_ret_16_wi_0_5_lo` | ETHUSDT | 4h | long_only | +0.0% | +0.0% | 0.0% | 0.00 | 0.00 | 0.00 | +0.0% | 0 | 0.0% | 0.00 | -64.9% |
+| `alpha_5846_ethusdt_15m_comp_rsi_regime_liquidity_dip_in_ls` | ETHUSDT | 15m | long_short | -56.4% | -28.6% | 57.9% | -1.44 | -0.87 | -3.13 | -35.5% | 1,115 | 41.6% | 0.81 | -59.7% |
+| `alpha_5847_ethusdt_30m_liquidity_sweep_reversal_40_0_38_10_ls` | ETHUSDT | 30m | long_short | -91.2% | -55.4% | 91.8% | -1.82 | -1.83 | -1.79 | -49.6% | 1,319 | 51.8% | 0.76 | -38.3% |
+| `alpha_5848_ethusdt_1h_comp_kalman_eff_ibs_revers_dip_in_so` | ETHUSDT | 1h | short_only | -79.5% | -32.7% | 80.8% | -1.36 | -1.43 | -1.28 | -42.2% | 1,260 | 49.2% | 0.79 | +14.8% |
+| `alpha_5849_ethusdt_5m_gp_ema20_min2_ret_16_ret_8_0_5_lo` | ETHUSDT | 5m | long_only | -29.5% | -21.0% | 37.2% | -1.26 | -1.27 | -1.25 | -10.2% | 445 | 31.7% | 0.79 | -44.4% |
+| `alpha_5850_ethusdt_4h_hurst_variance_regime_3_72_0_12_1_6_so` | ETHUSDT | 4h | short_only | -76.8% | -25.3% | 79.3% | -1.05 | -0.83 | -1.49 | -49.3% | 586 | 40.8% | 0.75 | -64.9% |
+| `alpha_5851_ethusdt_4h_kalman_efficiency_trend_40_3_0_55_3_30_lo` | ETHUSDT | 4h | long_only | +161.9% | +21.2% | 28.4% | 0.94 | 1.00 | 0.81 | +26.7% | 33 | 45.5% | 2.76 | -64.9% |
+| `alpha_5852_ethusdt_1h_vwap_volume_dislocation_32_2_3_1_7_thrust` | ETHUSDT | 1h | long_short | -6.0% | -1.5% | 42.8% | 0.06 | -0.33 | 0.73 | +23.1% | 487 | 42.7% | 1.01 | +14.8% |
+| `alpha_5853_nasdaq_4h_gp_ema20_min2_tanh_wick_1_v_0_45_so` | NASDAQ | 4h | short_only | +0.0% | +0.0% | 0.0% | 0.00 | 0.00 | 0.00 | +0.0% | 0 | 0.0% | 0.00 | +9.2% |
+| `alpha_5854_nasdaq_30m_asymmetric_semivariance_36_0_32_momentum_s` | NASDAQ | 30m | short_only | -25.0% | -33.8% | 27.6% | -2.42 | -3.75 | -0.14 | -1.0% | 131 | 31.3% | 0.58 | +9.0% |
+| `alpha_5855_nasdaq_1d_gp_ema20_mul_min2_volr_12_4_0_35_so` | NASDAQ | 1d | short_only | +0.0% | +0.0% | 0.0% | 0.00 | 0.00 | 0.00 | +0.0% | 0 | 0.0% | 0.00 | +9.4% |
+| `alpha_5856_nasdaq_1h_vwap_volume_dislocation_20_1_6_1_25_thrust` | NASDAQ | 1h | short_only | -16.7% | -23.0% | 17.3% | -2.32 | -3.54 | -0.78 | -2.6% | 141 | 34.0% | 0.65 | +9.0% |
+| `alpha_5857_nasdaq_30m_liquidity_sweep_reversal_60_0_28_16_ls` | NASDAQ | 30m | long_short | -29.2% | -39.0% | 35.9% | -2.99 | -4.37 | -1.06 | -4.9% | 247 | 46.1% | 0.62 | +9.0% |
+| `alpha_5858_nasdaq_4h_comp_rsi_regime_vwap_volum_filter_so` | NASDAQ | 4h | short_only | +1.6% | +2.3% | 6.8% | 0.24 | 0.39 | 0.02 | -0.2% | 36 | 47.2% | 1.11 | +9.2% |
+| `alpha_5859_nasdaq_15m_kalman_efficiency_trend_12_3_0_55_3_30_ls` | NASDAQ | 15m | long_short | -40.3% | -52.2% | 42.0% | -4.05 | -4.92 | -2.41 | -10.0% | 429 | 24.7% | 0.60 | +9.2% |
+| `alpha_5860_nasdaq_1h_hurst_variance_regime_8_96_0_16_1_8_lo` | NASDAQ | 1h | long_only | -10.5% | -14.7% | 17.8% | -1.25 | -0.69 | -2.27 | -6.9% | 193 | 38.9% | 0.79 | +9.0% |
+| `alpha_5861_nasdaq_5m_gp_ema20_sub_gt05_volr_8_32_0_5_lo` | NASDAQ | 5m | long_only | -18.3% | -25.1% | 23.9% | -2.70 | -1.66 | -4.52 | -11.8% | 228 | 42.5% | 0.60 | +9.1% |
+| `alpha_5862_nasdaq_30m_kalman_efficiency_trend_28_5_0_25_3_30_so` | NASDAQ | 30m | short_only | -9.9% | -13.8% | 13.3% | -0.90 | -1.58 | 0.15 | +0.2% | 82 | 31.7% | 0.73 | +9.0% |
+| `alpha_5863_nasdaq_4h_vwap_volume_dislocation_48_2_0_1_45_absorpt` | NASDAQ | 4h | long_short | -4.1% | -5.9% | 7.9% | -0.83 | -1.66 | 0.72 | +1.1% | 13 | 30.8% | 0.63 | +9.2% |
+| `alpha_5864_nasdaq_15m_comp_rsi_regime_vwap_volum_filter_ls` | NASDAQ | 15m | long_short | -73.1% | -84.8% | 73.6% | -10.64 | -12.68 | -7.41 | -28.2% | 1,083 | 25.9% | 0.43 | +9.2% |
+| `alpha_5865_nasdaq_4h_hurst_variance_regime_3_36_0_16_1_8_so` | NASDAQ | 4h | short_only | -14.2% | -19.7% | 20.7% | -2.37 | -5.42 | 3.20 | +7.0% | 99 | 36.4% | 0.60 | +9.2% |
+| `alpha_5866_nasdaq_1h_gp_ema20_min2_min2_vsurge_3_0_3_ls` | NASDAQ | 1h | long_short | -15.4% | -21.3% | 23.5% | -0.96 | -2.46 | 1.19 | +6.7% | 53 | 41.5% | 0.70 | +9.0% |
+| `alpha_5867_nasdaq_5m_comp_kalman_eff_impulse_ef_agree_so` | NASDAQ | 5m | short_only | -62.8% | -75.8% | 62.9% | -13.50 | -14.41 | -12.32 | -27.9% | 926 | 21.5% | 0.34 | +9.1% |
+| `alpha_5868_nasdaq_30m_liquidity_sweep_reversal_24_0_38_10_lo` | NASDAQ | 30m | long_only | -7.4% | -10.4% | 20.1% | -0.84 | -0.03 | -2.26 | -7.0% | 177 | 47.5% | 0.85 | +9.0% |
+| `alpha_5869_nasdaq_1h_kalman_efficiency_trend_40_8_0_55_3_30_so` | NASDAQ | 1h | short_only | -22.8% | -30.9% | 22.9% | -2.50 | -1.90 | -3.55 | -13.2% | 35 | 20.0% | 0.30 | +9.0% |
+| `alpha_5870_nasdaq_30m_asymmetric_semivariance_36_0_22_momentum_l` | NASDAQ | 30m | long_only | -4.7% | -6.6% | 16.1% | -0.31 | 1.02 | -2.13 | -10.5% | 170 | 37.6% | 0.93 | +9.0% |
+| `alpha_5871_nasdaq_15m_gp_ema20_min2_sub_ret_4_vsu_0_3_ls` | NASDAQ | 15m | long_short | -47.4% | -60.2% | 49.5% | -4.02 | -7.07 | -0.30 | -2.8% | 554 | 29.8% | 0.62 | +9.2% |
+| `alpha_5872_nasdaq_30m_hurst_variance_regime_3_96_0_12_1_6_lo` | NASDAQ | 30m | long_only | -47.2% | -59.9% | 48.0% | -7.54 | -7.74 | -7.81 | -23.0% | 602 | 29.4% | 0.42 | +9.0% |
+| `alpha_5873_nasdaq_1h_comp_kalman_eff_ibs_revers_dip_in_so` | NASDAQ | 1h | short_only | -14.6% | -20.2% | 14.9% | -2.69 | -3.32 | -1.93 | -4.4% | 248 | 44.8% | 0.69 | +9.0% |
+| `alpha_5874_nasdaq_4h_kalman_efficiency_trend_18_3_0_25_3_30_lo` | NASDAQ | 4h | long_only | +5.7% | +8.3% | 6.7% | 0.75 | 1.71 | -1.77 | -3.9% | 18 | 50.0% | 1.51 | +9.2% |
+| `alpha_5875_nasdaq_30m_vwap_volume_dislocation_32_2_0_1_45_absorp` | NASDAQ | 30m | long_short | -7.2% | -10.1% | 9.2% | -1.07 | -0.56 | -1.88 | -5.0% | 103 | 53.4% | 0.76 | +9.0% |
+| `alpha_5876_nasdaq_1d_gp_ema20_min2_sub_fundz_21_0_3_ls` | NASDAQ | 1d | long_short | +11.7% | +17.1% | 7.0% | 1.21 | 1.07 | 1.63 | +7.3% | 2 | 100.0% | 999.00 | +9.4% |
+| `alpha_5877_nasdaq_1h_vwap_volume_dislocation_72_2_0_1_45_thrust` | NASDAQ | 1h | long_only | -5.5% | -7.8% | 7.1% | -1.07 | -0.92 | -1.42 | -2.3% | 61 | 47.5% | 0.71 | +9.0% |
+| `alpha_5878_nasdaq_15m_kalman_efficiency_trend_18_3_0_55_3_30_so` | NASDAQ | 15m | short_only | -19.5% | -26.7% | 23.0% | -2.13 | -4.07 | 0.36 | +1.1% | 143 | 25.2% | 0.62 | +9.2% |
+| `alpha_5879_nasdaq_4h_hurst_variance_regime_3_36_0_2_2_0_so` | NASDAQ | 4h | short_only | -15.0% | -20.8% | 19.2% | -2.87 | -5.37 | 2.37 | +4.1% | 83 | 32.5% | 0.49 | +9.2% |
+| `alpha_5880_nasdaq_5m_comp_kalman_eff_vwap_volum_filter_ls` | NASDAQ | 5m | long_short | -92.3% | -97.5% | 92.3% | -27.77 | -29.97 | -25.37 | -57.8% | 2,400 | 20.1% | 0.25 | +9.1% |
+| `alpha_5881_nasdaq_30m_gp_ema20_min2_max2_ret_32_w_0_5_lo` | NASDAQ | 30m | long_only | +1.1% | +1.6% | 1.1% | 0.67 | 1.06 | -2.19 | -0.4% | 7 | 57.1% | 1.93 | +9.0% |
+| `alpha_5882_nasdaq_4h_vwap_volume_dislocation_48_2_3_1_7_absorpti` | NASDAQ | 4h | long_short | -0.9% | -1.3% | 2.7% | -0.42 | -2.74 | 1.00 | +1.1% | 8 | 25.0% | 0.58 | +9.2% |
+| `alpha_5883_nasdaq_1h_hurst_variance_regime_8_96_0_2_2_0_lo` | NASDAQ | 1h | long_only | -9.3% | -13.1% | 15.5% | -1.17 | -0.38 | -2.50 | -7.5% | 166 | 36.1% | 0.78 | +9.0% |
+| `alpha_5884_nasdaq_30m_asymmetric_semivariance_36_0_42_momentum_s` | NASDAQ | 30m | short_only | -28.4% | -38.0% | 29.9% | -3.08 | -4.49 | -0.57 | -2.4% | 111 | 30.6% | 0.48 | +9.0% |
+| `alpha_5885_nasdaq_15m_comp_asymmetric_liquidity_dip_in_so` | NASDAQ | 15m | short_only | -11.1% | -15.5% | 11.6% | -2.95 | -2.42 | -4.06 | -5.2% | 132 | 31.1% | 0.57 | +9.2% |
+| `alpha_5886_nasdaq_5m_gp_ema20_min2_max2_volr_12_0_5_lo` | NASDAQ | 5m | long_only | -15.9% | -21.9% | 17.3% | -2.95 | -2.35 | -4.32 | -7.5% | 105 | 43.8% | 0.47 | +9.1% |
+| `alpha_5887_nasdaq_30m_liquidity_sweep_reversal_60_0_38_6_ls` | NASDAQ | 30m | long_short | -26.1% | -35.2% | 28.3% | -3.57 | -4.19 | -2.62 | -7.9% | 301 | 41.2% | 0.60 | +9.0% |
+| `alpha_5888_nasdaq_4h_kalman_efficiency_trend_18_3_0_4_3_30_lo` | NASDAQ | 4h | long_only | +3.9% | +5.6% | 6.9% | 0.57 | 1.82 | -2.16 | -5.0% | 14 | 50.0% | 1.38 | +9.2% |
+| `alpha_5889_nasdaq_4h_comp_hurst_vari_vwap_volum_dip_in_so` | NASDAQ | 4h | short_only | -2.0% | -2.9% | 7.5% | -0.30 | -1.28 | 1.46 | +3.0% | 13 | 61.5% | 0.82 | +9.2% |
+| `alpha_5890_nasdaq_1d_gp_ema20_min2_mul_volr_12_4_0_3_ls` | NASDAQ | 1d | long_short | +3.7% | +5.3% | 7.8% | 0.39 | -0.85 | 1.72 | +8.9% | 2 | 50.0% | 1.87 | +9.4% |
+| `alpha_5891_nasdaq_1h_vwap_volume_dislocation_72_2_0_1_45_thrust` | NASDAQ | 1h | long_only | -5.4% | -7.6% | 7.1% | -0.92 | -0.53 | -1.73 | -3.3% | 57 | 49.1% | 0.75 | +9.0% |
+| `alpha_5892_nasdaq_30m_comp_hurst_vari_vwap_volum_dip_in_so` | NASDAQ | 30m | short_only | -16.3% | -22.4% | 16.8% | -2.87 | -3.88 | -0.75 | -1.5% | 109 | 45.0% | 0.43 | +9.0% |
+| `alpha_5893_nasdaq_15m_kalman_efficiency_trend_12_5_0_25_3_30_ls` | NASDAQ | 15m | long_short | -53.7% | -66.8% | 55.0% | -4.60 | -5.83 | -2.44 | -13.6% | 651 | 23.5% | 0.59 | +9.2% |
+| `alpha_5894_nasdaq_30m_hurst_variance_regime_3_96_0_16_1_8_lo` | NASDAQ | 30m | long_only | -34.9% | -45.9% | 35.3% | -5.40 | -6.37 | -4.70 | -14.6% | 440 | 27.3% | 0.45 | +9.0% |
+| `alpha_5895_nasdaq_15m_gp_ema20_min2_ret_32_sub_re_0_35_so` | NASDAQ | 15m | short_only | -11.8% | -16.5% | 20.6% | -0.91 | -3.01 | 1.89 | +9.4% | 166 | 25.9% | 0.80 | +9.2% |
+| `alpha_5896_nasdaq_1h_kalman_efficiency_trend_12_8_0_55_3_30_lo` | NASDAQ | 1h | long_only | -3.4% | -4.9% | 14.5% | -0.30 | 1.09 | -3.03 | -9.5% | 70 | 35.7% | 0.92 | +9.0% |
+| `alpha_5897_nasdaq_4h_vwap_volume_dislocation_48_2_3_1_7_absorpti` | NASDAQ | 4h | long_short | -2.1% | -3.1% | 5.2% | -0.58 | -1.44 | 0.22 | +0.3% | 7 | 14.3% | 0.60 | +9.2% |
+| `alpha_5898_nasdaq_30m_asymmetric_semivariance_36_0_32_momentum_l` | NASDAQ | 30m | long_short | -28.9% | -38.6% | 29.4% | -2.53 | -2.76 | -2.18 | -10.1% | 294 | 32.3% | 0.69 | +9.0% |
+| `alpha_5899_nasdaq_1h_comp_rsi_regime_vwap_volum_filter_so` | NASDAQ | 1h | short_only | -15.5% | -21.5% | 18.3% | -1.84 | -3.67 | 0.68 | +2.1% | 124 | 37.1% | 0.67 | +9.0% |
+| `alpha_5900_nasdaq_30m_liquidity_sweep_reversal_60_0_38_10_ls` | NASDAQ | 30m | long_short | -26.1% | -35.1% | 31.0% | -3.23 | -4.12 | -1.53 | -4.8% | 251 | 42.6% | 0.61 | +9.0% |
+| `alpha_5901_nasdaq_4h_hurst_variance_regime_3_48_0_12_1_6_so` | NASDAQ | 4h | short_only | -16.5% | -22.7% | 22.0% | -2.32 | -4.36 | 2.08 | +4.9% | 118 | 33.9% | 0.59 | +9.2% |
+| `alpha_5902_nasdaq_5m_gp_ema20_min2_max2_volr_8_3_0_5_lo` | NASDAQ | 5m | long_only | +0.0% | +0.0% | 0.0% | 0.00 | 0.00 | 0.00 | +0.0% | 0 | 0.0% | 0.00 | +9.1% |
+| `alpha_5903_nasdaq_5m_comp_kalman_eff_vwap_volum_filter_so` | NASDAQ | 5m | short_only | -69.7% | -81.9% | 69.7% | -16.71 | -17.56 | -15.50 | -32.2% | 1,135 | 22.3% | 0.30 | +9.1% |
+| `alpha_5904_nasdaq_1h_hurst_variance_regime_4_48_0_12_1_6_ls` | NASDAQ | 1h | long_short | -59.3% | -72.4% | 60.3% | -6.81 | -5.53 | -9.56 | -34.4% | 715 | 31.9% | 0.49 | +9.0% |
+| `alpha_5905_nasdaq_30m_vwap_volume_dislocation_20_2_3_1_7_absorpt` | NASDAQ | 30m | long_only | -6.5% | -9.2% | 7.6% | -2.33 | -2.05 | -2.89 | -3.2% | 14 | 14.3% | 0.13 | +9.0% |
+| `alpha_5906_nasdaq_4h_gp_ema20_min2_add_volr_12_4_0_5_lo` | NASDAQ | 4h | long_only | +0.0% | +0.0% | 0.0% | 0.00 | 0.00 | 0.00 | +0.0% | 0 | 0.0% | 0.00 | +9.2% |
+| `alpha_5907_nasdaq_30m_kalman_efficiency_trend_28_5_0_4_3_30_so` | NASDAQ | 30m | short_only | -4.3% | -6.1% | 9.3% | -0.36 | -1.11 | 0.83 | +2.9% | 67 | 32.8% | 0.86 | +9.0% |
+| `alpha_5908_nasdaq_1d_gp_sub_ema20_ret_4_min2_add_0_3_ls` | NASDAQ | 1d | long_short | +0.0% | +0.0% | 0.0% | 0.00 | 0.00 | 0.00 | +0.0% | 0 | 0.0% | 0.00 | +9.4% |
+| `alpha_5909_nasdaq_15m_comp_asymmetric_ibs_revers_dip_in_so` | NASDAQ | 15m | short_only | -70.9% | -82.9% | 71.0% | -14.97 | -19.61 | -9.65 | -27.5% | 1,157 | 24.8% | 0.26 | +9.2% |
+| `alpha_5910_nasdaq_1h_vwap_volume_dislocation_72_2_3_1_7_thrust_b` | NASDAQ | 1h | long_only | -2.1% | -2.9% | 5.7% | -0.65 | -1.03 | 1.08 | +0.5% | 33 | 42.4% | 0.78 | +9.0% |
 
 ## 2. Cumulative Top-9 Ranking Board (OOS Sharpe สูงสุด → DD ต่ำสุด)
 
@@ -293,28 +435,47 @@
 - `alpha_5743_nasdaq_1d_gp_ema20_min2_fundz_42_neg_0_3_ls`: เหตุผล `TRADES_LT_30`
 - `alpha_5762_nasdaq_1d_gp_ema20_min2_sub_vsurge_36_0_35_so`: เหตุผล `TRADES_LT_30`
 - `alpha_5636_nasdaq_1d_gp_ema20_min2_diff4_wick_1_0_35_so`: เหตุผล `TRADES_LT_30`
+- `alpha_5890_nasdaq_1d_gp_ema20_min2_mul_volr_12_4_0_3_ls`: เหตุผล `TRADES_LT_30`
 - `alpha_5603_nasdaq_1d_gp_ema20_min2_ret_16_sub_vo_0_35_so`: เหตุผล `TRADES_LT_30`
+- `alpha_5876_nasdaq_1d_gp_ema20_min2_sub_fundz_21_0_3_ls`: เหตุผล `TRADES_LT_30`
 - `alpha_5735_nasdaq_4h_vwap_volume_dislocation_48_2_0_1_45_absorpt`: เหตุผล `TRADES_LT_30`
+- `alpha_5889_nasdaq_4h_comp_hurst_vari_vwap_volum_dip_in_so`: เหตุผล `TRADES_LT_30`
+- `alpha_5769_xauusd_1d_kalman_efficiency_trend_28_8_0_4_3_30_lo`: เหตุผล `TRADES_LT_30`
+- `alpha_5816_ethusdt_1d_gp_ema20_min2_ret_32_sub_vo_0_3_ls`: เหตุผล `TRADES_LT_30, MAX_DD_EXCEEDS_50PCT`
 - `alpha_5619_nasdaq_4h_comp_heiken_ma_liquidity_dip_in_ls`: เหตุผล `TRADES_LT_30`
 - `alpha_5530_ethusdt_1d_gp_ema20_min2_ret_32_sub_re_0_35_so`: เหตุผล `TRADES_LT_30, MAX_DD_EXCEEDS_50PCT`
+- `alpha_5812_ethusdt_1h_gp_ema20_min2_mul_volr_12_4_0_3_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT`
 - `alpha_5710_nasdaq_4h_comp_kalman_eff_liquidity_dip_in_so`: เหตุผล `TRADES_LT_30`
 - `alpha_5546_ethusdt_30m_gp_ema20_min2_max2_volr_12_0_5_lo`: เหตุผล `TRADES_LT_30`
+- `alpha_5882_nasdaq_4h_vwap_volume_dislocation_48_2_3_1_7_absorpti`: เหตุผล `TRADES_LT_30`
 - `alpha_5750_nasdaq_4h_vwap_volume_dislocation_48_2_0_1_45_absorpt`: เหตุผล `TRADES_LT_30`
 - `alpha_5640_xauusd_1d_kalman_efficiency_trend_28_8_0_25_3_30_lo`: เหตุผล `TRADES_LT_30`
 - `alpha_5509_xauusd_1d_comp_heiken_ma_vwap_volum_dip_in_ls`: เหตุผล `TRADES_LT_30`
 - `alpha_5506_xauusd_1d_kalman_efficiency_trend_28_5_0_55_3_30_lo`: เหตุผล `TRADES_LT_30`
 - `alpha_5698_ethusdt_30m_asymmetric_semivariance_36_0_22_momentum`: เหตุผล `MAX_DD_EXCEEDS_50PCT`
 - `alpha_5576_ethusdt_30m_asymmetric_semivariance_24_0_32_momentum`: เหตุผล `MAX_DD_EXCEEDS_50PCT`
+- `alpha_5776_xauusd_30m_gp_ema20_min2_sub_ret_8_wic_0_5_lo`: เหตุผล `TRADES_LT_30`
+- `alpha_5863_nasdaq_4h_vwap_volume_dislocation_48_2_0_1_45_absorpt`: เหตุผล `TRADES_LT_30`
+- `alpha_5835_ethusdt_1d_gp_ema20_min2_max2_fundz_9_0_35_so`: เหตุผล `TRADES_LT_30, MAX_DD_EXCEEDS_50PCT`
+- `alpha_5841_ethusdt_1h_gp_ema20_min2_sub_volr_12_4_0_35_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT`
 - `alpha_5519_xauusd_1d_asymmetric_semivariance_36_0_42_contrarian`: เหตุผล `TRADES_LT_30`
 - `alpha_5528_ethusdt_30m_kalman_efficiency_trend_28_3_0_25_3_30_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT`
 - `alpha_5677_ethusdt_1h_kalman_efficiency_trend_40_5_0_25_3_30_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT`
 - `alpha_5682_ethusdt_30m_asymmetric_semivariance_24_0_42_momentum`: เหตุผล `MAX_DD_EXCEEDS_50PCT`
 - `alpha_5642_xauusd_1d_gp_ema20_min2_ema8_ret_16_s_0_3_ls`: เหตุผล `TRADES_LT_30`
+- `alpha_5826_ethusdt_1h_kalman_efficiency_trend_40_8_0_25_3_30_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT`
+- `alpha_5842_ethusdt_30m_kalman_efficiency_trend_28_5_0_25_3_30_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT`
 - `alpha_5512_xauusd_30m_gp_ema20_min2_gt05_ret_32_s_0_5_lo`: เหตุผล `TRADES_LT_30`
+- `alpha_5799_ethusdt_15m_kalman_efficiency_trend_12_8_0_25_3_30_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT`
 - `alpha_5584_nasdaq_4h_gp_ema20_min2_mul_volr_6_24_0_45_so`: เหตุผล `TRADES_LT_30`
+- `alpha_5800_ethusdt_30m_asymmetric_semivariance_36_0_22_momentum`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE`
+- `alpha_5897_nasdaq_4h_vwap_volume_dislocation_48_2_3_1_7_absorpti`: เหตุผล `TRADES_LT_30`
+- `alpha_5807_ethusdt_15m_gp_ema20_min2_max2_ret_8_vo_0_3_ls`: เหตุผล `OOS_NOT_PROFITABLE`
+- `alpha_5834_ethusdt_4h_comp_heiken_ma_ibs_revers_dip_in_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE`
 - `alpha_5647_xauusd_1d_vwap_volume_dislocation_72_2_3_1_7_thrust_b`: เหตุผล `TRADES_LT_30`
 - `alpha_5543_ethusdt_30m_vwap_volume_dislocation_20_2_0_1_45_absor`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE`
 - `alpha_5703_ethusdt_15m_gp_ema20_min2_ema8_ret_32_s_0_35_so`: เหตุผล `OOS_NOT_PROFITABLE`
+- `alpha_5858_nasdaq_4h_comp_rsi_regime_vwap_volum_filter_so`: เหตุผล `OOS_NOT_PROFITABLE`
 - `alpha_5524_xauusd_4h_hurst_variance_regime_4_96_0_16_1_8_lo`: เหตุผล `OOS_NOT_PROFITABLE`
 - `alpha_5508_xauusd_4h_gp_ema20_min2_tanh_wick_12_0_5_lo`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5527_ethusdt_4h_gp_ema20_min2_ret_16_sub_vo_0_5_lo`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
@@ -339,48 +500,86 @@
 - `alpha_5738_nasdaq_5m_gp_ema20_min2_sub_ret_8_vol_0_5_lo`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5755_nasdaq_4h_gp_ema20_min2_mul_ret_8_wic_0_5_lo`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5758_nasdaq_5m_gp_ema20_min2_tanh_eff_8_vo_0_5_lo`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5789_xauusd_1d_gp_ema20_max2_mul_ret_32_wi_0_35_so`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5792_xauusd_30m_gp_ema20_min2_mul_wick_1_wi_0_5_lo`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5794_ethusdt_4h_gp_ema20_min2_sub_fundz_9_v_0_5_lo`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5797_ethusdt_1d_gp_ema20_min2_gt05_volr_8_3_0_35_so`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5825_ethusdt_5m_gp_ema20_min2_ema20_wick_4_0_5_lo`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5845_ethusdt_4h_gp_ema20_min2_sub_ret_16_wi_0_5_lo`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5853_nasdaq_4h_gp_ema20_min2_tanh_wick_1_v_0_45_so`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5855_nasdaq_1d_gp_ema20_mul_min2_volr_12_4_0_35_so`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5902_nasdaq_5m_gp_ema20_min2_max2_volr_8_3_0_5_lo`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5906_nasdaq_4h_gp_ema20_min2_add_volr_12_4_0_5_lo`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5908_nasdaq_1d_gp_sub_ema20_ret_4_min2_add_0_3_ls`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5780_xauusd_5m_gp_ema20_min2_ema8_wick_4_l_0_5_lo`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5534_ethusdt_5m_gp_ema20_max2_min2_fundz_9_0_5_lo`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5822_ethusdt_30m_gp_ema20_min2_sub_ret_16_wi_0_5_lo`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5565_ethusdt_1d_gp_ema20_min2_mul_eff_16_wi_0_3_ls`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5549_ethusdt_1d_gp_ema20_min2_gt10_ret_16_v_0_3_ls`: เหตุผล `TRADES_LT_30, MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5795_ethusdt_30m_kalman_efficiency_trend_28_3_0_55_3_30_so`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5551_ethusdt_15m_kalman_efficiency_trend_12_5_0_4_3_30_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5782_xauusd_1d_asymmetric_semivariance_60_0_32_contrarian`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5759_nasdaq_30m_vwap_volume_dislocation_32_2_0_1_45_absorp`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5844_ethusdt_30m_asymmetric_semivariance_36_0_32_momentum`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5567_ethusdt_4h_comp_rsi_regime_ibs_revers_dip_in_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5774_xauusd_1d_vwap_volume_dislocation_72_2_3_1_7_thrust_b`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5668_ethusdt_30m_asymmetric_semivariance_24_0_42_momentum`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5747_nasdaq_15m_gp_ema20_min2_ret_32_sub_re_0_3_ls`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5772_xauusd_1d_comp_rsi_regime_liquidity_dip_in_lo`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5645_xauusd_4h_kalman_efficiency_trend_28_8_0_4_3_30_so`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5568_ethusdt_15m_kalman_efficiency_trend_12_5_0_55_3_30_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5854_nasdaq_30m_asymmetric_semivariance_36_0_32_momentum_s`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5781_xauusd_1h_kalman_efficiency_trend_18_5_0_25_3_30_so`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5555_ethusdt_4h_vwap_volume_dislocation_72_2_0_1_45_absorp`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5529_ethusdt_1h_vwap_volume_dislocation_72_2_0_1_45_thrust`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5745_nasdaq_1h_vwap_volume_dislocation_72_2_3_1_7_thrust_b`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5803_ethusdt_4h_vwap_volume_dislocation_48_2_3_1_7_absorpt`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5535_ethusdt_1h_comp_rsi_regime_impulse_ef_agree_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5700_ethusdt_1d_gp_ema20_min2_mul_fundz_42_0_3_ls`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5784_xauusd_15m_gp_ema20_min2_sub_ret_16_vo_0_3_ls`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5533_ethusdt_30m_asymmetric_semivariance_24_0_22_momentum`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5828_ethusdt_30m_asymmetric_semivariance_36_0_22_momentum`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5609_nasdaq_4h_vwap_volume_dislocation_48_1_6_1_25_absorpt`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5813_ethusdt_30m_asymmetric_semivariance_36_0_32_momentum`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5836_ethusdt_15m_kalman_efficiency_trend_12_3_0_4_3_30_lo`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5804_ethusdt_30m_liquidity_sweep_reversal_40_0_38_6_lo`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5764_nasdaq_30m_liquidity_sweep_reversal_60_0_28_10_ls`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5516_xauusd_1d_hurst_variance_regime_4_72_0_2_2_0_ls`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5871_nasdaq_15m_gp_ema20_min2_sub_ret_4_vsu_0_3_ls`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5655_xauusd_1d_asymmetric_semivariance_60_0_22_contrarian`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5712_nasdaq_15m_kalman_efficiency_trend_12_8_0_55_3_30_so`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5517_xauusd_5m_gp_ema20_min2_mul_ret_8_vol_0_5_lo`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5574_ethusdt_1h_comp_heiken_ma_impulse_ef_agree_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5665_ethusdt_1d_gp_ema20_min2_mul_fundz_42_0_35_so`: เหตุผล `TRADES_LT_30, MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5810_ethusdt_30m_vwap_volume_dislocation_32_1_6_1_25_absor`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5637_nasdaq_1h_vwap_volume_dislocation_72_2_0_1_45_thrust`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5615_nasdaq_30m_asymmetric_semivariance_24_0_32_momentum_s`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5592_nasdaq_4h_vwap_volume_dislocation_48_1_6_1_25_absorpt`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5837_ethusdt_30m_vwap_volume_dislocation_32_1_6_1_25_absor`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5562_ethusdt_30m_asymmetric_semivariance_24_0_32_momentum`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5814_ethusdt_1h_comp_kalman_eff_liquidity_dip_in_so`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5573_ethusdt_30m_kalman_efficiency_trend_40_5_0_55_3_30_ls`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5599_nasdaq_1h_comp_rsi_regime_impulse_ef_agree_so`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5787_xauusd_1d_liquidity_sweep_reversal_60_0_28_6_so`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5515_xauusd_4h_liquidity_sweep_reversal_60_0_38_6_so`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5718_nasdaq_4h_vwap_volume_dislocation_48_1_6_1_25_absorpt`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5536_ethusdt_4h_vwap_volume_dislocation_48_2_0_1_45_absorp`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5884_nasdaq_30m_asymmetric_semivariance_36_0_42_momentum_s`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5671_ethusdt_4h_vwap_volume_dislocation_72_2_3_1_7_absorpt`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5607_nasdaq_15m_kalman_efficiency_trend_12_8_0_4_3_30_so`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5824_ethusdt_30m_comp_kalman_eff_liquidity_dip_in_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5709_nasdaq_1h_vwap_volume_dislocation_72_2_0_1_45_thrust`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5626_nasdaq_1h_comp_heiken_ma_impulse_ef_agree_so`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5701_ethusdt_1h_vwap_volume_dislocation_32_1_6_1_25_thrust`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5785_xauusd_1h_comp_asymmetric_ibs_revers_dip_in_lo`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5702_ethusdt_4h_comp_hurst_vari_ibs_revers_dip_in_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5892_nasdaq_30m_comp_hurst_vari_vwap_volum_dip_in_so`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5570_ethusdt_4h_vwap_volume_dislocation_72_2_3_1_7_absorpt`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5856_nasdaq_1h_vwap_volume_dislocation_20_1_6_1_25_thrust`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5548_ethusdt_1h_vwap_volume_dislocation_32_1_6_1_25_thrust`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5689_ethusdt_4h_vwap_volume_dislocation_48_2_3_1_7_absorpt`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5786_xauusd_4h_hurst_variance_regime_3_96_0_16_1_8_ls`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5821_ethusdt_4h_vwap_volume_dislocation_72_1_6_1_25_absorp`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5648_xauusd_4h_liquidity_sweep_reversal_60_0_38_10_so`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5627_nasdaq_4h_vwap_volume_dislocation_48_1_6_1_25_absorpt`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5704_ethusdt_15m_kalman_efficiency_trend_12_3_0_25_3_30_lo`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
@@ -389,28 +588,39 @@
 - `alpha_5654_xauusd_4h_comp_rsi_regime_vwap_volum_dip_in_lo`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5583_nasdaq_1h_vwap_volume_dislocation_72_1_6_1_25_thrust`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5667_ethusdt_15m_kalman_efficiency_trend_12_8_0_25_3_30_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5840_ethusdt_4h_vwap_volume_dislocation_72_1_6_1_25_absorp`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5680_ethusdt_15m_gp_ema20_min2_add_wick_12_w_0_35_so`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5737_nasdaq_30m_comp_rsi_regime_vwap_volum_filter_so`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5775_xauusd_1h_liquidity_sweep_reversal_16_0_28_6_so`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5832_ethusdt_15m_gp_ema20_min2_sub_ret_4_wic_0_3_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5692_ethusdt_30m_comp_rsi_regime_vwap_volum_dip_in_so`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5857_nasdaq_30m_liquidity_sweep_reversal_60_0_28_16_ls`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5540_ethusdt_15m_gp_ema20_min2_fundz_42_sub_0_3_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5532_ethusdt_15m_kalman_efficiency_trend_12_5_0_25_3_30_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5556_ethusdt_30m_comp_rsi_regime_impulse_ef_agree_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5569_ethusdt_15m_gp_ema20_min2_fundz_9_neg_w_0_3_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5808_ethusdt_15m_comp_rsi_regime_vwap_volum_dip_in_lo`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5632_nasdaq_30m_vwap_volume_dislocation_32_1_6_1_25_absorp`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5670_ethusdt_30m_liquidity_sweep_reversal_24_0_28_16_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5644_xauusd_1h_comp_rsi_regime_impulse_ef_agree_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5545_ethusdt_15m_comp_rsi_regime_impulse_ef_agree_lo`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5783_xauusd_4h_liquidity_sweep_reversal_60_0_38_16_so`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5693_ethusdt_5m_gp_ema20_min2_fundz_9_ret_3_0_5_lo`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5849_ethusdt_5m_gp_ema20_min2_ret_16_ret_8_0_5_lo`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5656_xauusd_4h_hurst_variance_regime_3_96_0_12_1_6_ls`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5523_xauusd_1h_gp_ema20_min2_mul_ret_32_wi_0_3_ls`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5848_ethusdt_1h_comp_kalman_eff_ibs_revers_dip_in_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5657_xauusd_1d_liquidity_sweep_reversal_40_0_38_16_so`: เหตุผล `TRADES_LT_30, MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5601_nasdaq_4h_kalman_efficiency_trend_12_5_0_4_3_30_lo`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5666_ethusdt_4h_comp_hurst_vari_liquidity_dip_in_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5597_nasdaq_15m_gp_ema20_min2_ret_8_sub_ret_0_3_ls`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5539_ethusdt_5m_comp_kalman_eff_vwap_volum_dip_in_lo`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5877_nasdaq_1h_vwap_volume_dislocation_72_2_0_1_45_thrust`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5596_nasdaq_1h_kalman_efficiency_trend_40_5_0_25_3_30_so`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5740_nasdaq_30m_asymmetric_semivariance_24_0_42_momentum_s`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5850_ethusdt_4h_hurst_variance_regime_3_72_0_12_1_6_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5679_ethusdt_4h_hurst_variance_regime_3_36_0_2_2_0_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5900_nasdaq_30m_liquidity_sweep_reversal_60_0_38_10_ls`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5625_nasdaq_4h_hurst_variance_regime_8_72_0_2_2_0_ls`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5559_ethusdt_5m_gp_ema20_min2_mul_ret_8_wic_0_45_so`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5561_ethusdt_4h_hurst_variance_regime_3_36_0_16_1_8_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
@@ -418,64 +628,100 @@
 - `alpha_5744_nasdaq_1h_kalman_efficiency_trend_40_8_0_25_3_30_so`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5605_nasdaq_4h_hurst_variance_regime_8_72_0_16_1_8_ls`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5544_ethusdt_4h_hurst_variance_regime_3_36_0_12_1_6_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5891_nasdaq_1h_vwap_volume_dislocation_72_2_0_1_45_thrust`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5564_ethusdt_30m_liquidity_sweep_reversal_40_0_28_16_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5831_ethusdt_30m_liquidity_sweep_reversal_24_0_38_10_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5874_nasdaq_4h_kalman_efficiency_trend_18_3_0_25_3_30_lo`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5691_ethusdt_4h_hurst_variance_regime_3_48_0_12_1_6_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5715_nasdaq_4h_hurst_variance_regime_8_96_0_12_1_6_ls`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5690_ethusdt_30m_gp_ema20_add_max2_fundz_42_0_5_lo`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5847_ethusdt_30m_liquidity_sweep_reversal_40_0_38_10_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5714_nasdaq_5m_gp_ema20_min2_neg_wick_12_v_0_45_so`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5756_nasdaq_1h_comp_kalman_eff_liquidity_dip_in_so`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5695_ethusdt_15m_comp_heiken_ma_impulse_ef_agree_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5875_nasdaq_30m_vwap_volume_dislocation_32_2_0_1_45_absorp`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5731_nasdaq_4h_hurst_variance_regime_8_96_0_16_1_8_ls`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5809_ethusdt_4h_hurst_variance_regime_3_48_0_16_1_8_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5873_nasdaq_1h_comp_kalman_eff_ibs_revers_dip_in_so`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5763_nasdaq_1h_kalman_efficiency_trend_40_8_0_4_3_30_so`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5757_nasdaq_4h_hurst_variance_regime_8_96_0_2_2_0_ls`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5616_nasdaq_4h_kalman_efficiency_trend_12_5_0_55_3_30_lo`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5604_nasdaq_1h_vwap_volume_dislocation_72_1_6_1_25_thrust`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5823_ethusdt_4h_hurst_variance_regime_3_48_0_2_2_0_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5724_nasdaq_30m_asymmetric_semivariance_36_0_22_momentum_l`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5550_ethusdt_30m_liquidity_sweep_reversal_24_0_28_10_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5870_nasdaq_30m_asymmetric_semivariance_36_0_22_momentum_l`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5888_nasdaq_4h_kalman_efficiency_trend_18_3_0_4_3_30_lo`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5898_nasdaq_30m_asymmetric_semivariance_36_0_32_momentum_l`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5881_nasdaq_30m_gp_ema20_min2_max2_ret_32_w_0_5_lo`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5611_nasdaq_30m_comp_rsi_regime_vwap_volum_dip_in_so`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5623_nasdaq_15m_kalman_efficiency_trend_12_3_0_25_3_30_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5673_ethusdt_1h_hurst_variance_regime_6_96_0_12_1_6_lo`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5618_nasdaq_1h_kalman_efficiency_trend_40_5_0_4_3_30_so`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5868_nasdaq_30m_liquidity_sweep_reversal_24_0_38_10_lo`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5860_nasdaq_1h_hurst_variance_regime_8_96_0_16_1_8_lo`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5699_ethusdt_30m_liquidity_sweep_reversal_40_0_38_6_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5600_nasdaq_30m_hurst_variance_regime_3_48_0_2_2_0_lo`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5751_nasdaq_30m_liquidity_sweep_reversal_60_0_28_6_ls`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5859_nasdaq_15m_kalman_efficiency_trend_12_3_0_55_3_30_ls`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5843_ethusdt_1h_hurst_variance_regime_8_36_0_12_1_6_lo`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5802_ethusdt_1h_hurst_variance_regime_6_96_0_2_2_0_lo`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5893_nasdaq_15m_kalman_efficiency_trend_12_5_0_25_3_30_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5767_nasdaq_15m_kalman_efficiency_trend_12_3_0_4_3_30_ls`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5883_nasdaq_1h_hurst_variance_regime_8_96_0_2_2_0_lo`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5629_nasdaq_30m_asymmetric_semivariance_24_0_22_contrarian`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5827_ethusdt_15m_comp_heiken_ma_vwap_volum_filter_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5598_nasdaq_30m_asymmetric_semivariance_24_0_32_momentum_l`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5739_nasdaq_30m_liquidity_sweep_reversal_40_0_38_16_ls`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5887_nasdaq_30m_liquidity_sweep_reversal_60_0_38_6_ls`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5675_ethusdt_15m_comp_rsi_regime_vwap_volum_filter_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5585_nasdaq_30m_asymmetric_semivariance_24_0_32_momentum_l`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5722_nasdaq_30m_liquidity_sweep_reversal_24_0_38_6_lo`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5560_ethusdt_15m_comp_rsi_regime_impulse_ef_agree_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5727_nasdaq_4h_kalman_efficiency_trend_12_8_0_4_3_30_lo`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5638_nasdaq_4h_kalman_efficiency_trend_12_8_0_25_3_30_lo`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5817_ethusdt_30m_liquidity_sweep_reversal_24_0_38_6_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5839_ethusdt_30m_hurst_variance_regime_3_72_0_12_1_6_lo`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5728_nasdaq_30m_vwap_volume_dislocation_32_1_6_1_25_absorp`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5815_ethusdt_30m_hurst_variance_regime_3_48_0_2_2_0_lo`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5905_nasdaq_30m_vwap_volume_dislocation_20_2_3_1_7_absorpt`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5752_nasdaq_1h_hurst_variance_regime_8_96_0_12_1_6_lo`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5553_ethusdt_5m_comp_kalman_eff_donchian_b_filter_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5798_ethusdt_5m_comp_kalman_eff_donchian_b_filter_lo`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5741_nasdaq_15m_comp_rsi_regime_impulse_ef_agree_so`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5742_nasdaq_4h_kalman_efficiency_trend_12_8_0_55_3_30_lo`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5896_nasdaq_1h_kalman_efficiency_trend_12_8_0_55_3_30_lo`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5721_nasdaq_1h_kalman_efficiency_trend_40_5_0_55_3_30_so`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5602_nasdaq_30m_vwap_volume_dislocation_20_2_3_1_7_absorpt`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5696_ethusdt_1h_hurst_variance_regime_6_96_0_16_1_8_lo`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5557_ethusdt_1h_hurst_variance_regime_6_72_0_2_2_0_lo`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5537_ethusdt_30m_liquidity_sweep_reversal_24_0_28_6_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5846_ethusdt_15m_comp_rsi_regime_liquidity_dip_in_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5577_ethusdt_1h_hurst_variance_regime_3_72_0_2_2_0_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5723_nasdaq_15m_gp_ema20_min2_max2_volr_12_0_35_so`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5571_ethusdt_30m_hurst_variance_regime_3_48_0_16_1_8_lo`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5538_ethusdt_1h_hurst_variance_regime_3_72_0_16_1_8_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5681_ethusdt_1h_comp_heiken_ma_ibs_revers_dip_in_lo`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5869_nasdaq_1h_kalman_efficiency_trend_40_8_0_55_3_30_so`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5635_nasdaq_15m_comp_rsi_regime_vwap_volum_dip_in_ls`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5620_nasdaq_1h_vwap_volume_dislocation_72_1_6_1_25_thrust`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5552_ethusdt_30m_hurst_variance_regime_3_48_0_12_1_6_lo`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5829_ethusdt_1h_hurst_variance_regime_3_96_0_12_1_6_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5885_nasdaq_15m_comp_asymmetric_liquidity_dip_in_so`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5628_nasdaq_5m_gp_sub_ema20_ret_4_max2_min_0_5_lo`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5805_ethusdt_5m_gp_ema20_min2_fundz_9_sub_v_0_45_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5711_nasdaq_30m_asymmetric_semivariance_24_0_42_momentum_l`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5688_ethusdt_5m_comp_kalman_eff_vwap_volum_dip_in_ls`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5765_nasdaq_1h_vwap_volume_dislocation_72_1_6_1_25_thrust`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5669_ethusdt_5m_comp_kalman_eff_donchian_b_filter_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5766_nasdaq_30m_asymmetric_semivariance_24_0_42_momentum_l`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5748_nasdaq_30m_hurst_variance_regime_3_72_0_2_2_0_lo`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5886_nasdaq_5m_gp_ema20_min2_max2_volr_12_0_5_lo`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5572_ethusdt_5m_comp_kalman_eff_vwap_volum_dip_in_so`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5820_ethusdt_5m_comp_kalman_eff_impulse_ef_agree_lo`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5861_nasdaq_5m_gp_ema20_sub_gt05_volr_8_32_0_5_lo`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5683_ethusdt_30m_hurst_variance_regime_3_48_0_16_1_8_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5894_nasdaq_30m_hurst_variance_regime_3_96_0_16_1_8_lo`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5713_nasdaq_1h_hurst_variance_regime_8_72_0_16_1_8_lo`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5631_nasdaq_1h_hurst_variance_regime_8_72_0_12_1_6_lo`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5614_nasdaq_15m_comp_heiken_ma_impulse_ef_agree_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
@@ -483,13 +729,21 @@
 - `alpha_5761_nasdaq_15m_comp_rsi_regime_vwap_volum_filter_lo`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5587_nasdaq_1h_hurst_variance_regime_8_48_0_16_1_8_lo`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5610_nasdaq_1h_hurst_variance_regime_8_48_0_2_2_0_lo`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5838_ethusdt_5m_comp_kalman_eff_impulse_ef_agree_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5725_nasdaq_30m_hurst_variance_regime_3_72_0_16_1_8_lo`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5630_nasdaq_5m_comp_kalman_eff_donchian_b_filter_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5591_nasdaq_15m_comp_rsi_regime_impulse_ef_agree_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5622_nasdaq_30m_hurst_variance_regime_3_72_0_12_1_6_lo`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5717_nasdaq_15m_comp_rsi_regime_impulse_ef_agree_lo`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5864_nasdaq_15m_comp_rsi_regime_vwap_volum_filter_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5606_nasdaq_5m_comp_kalman_eff_donchian_b_filter_lo`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5872_nasdaq_30m_hurst_variance_regime_3_96_0_12_1_6_lo`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5904_nasdaq_1h_hurst_variance_regime_4_48_0_12_1_6_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5909_nasdaq_15m_comp_asymmetric_ibs_revers_dip_in_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5594_nasdaq_5m_comp_kalman_eff_donchian_b_filter_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5867_nasdaq_5m_comp_kalman_eff_impulse_ef_agree_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5903_nasdaq_5m_comp_kalman_eff_vwap_volum_filter_so`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5720_nasdaq_5m_comp_kalman_eff_impulse_ef_agree_lo`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5732_nasdaq_5m_comp_kalman_eff_vwap_volum_filter_lo`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_5753_nasdaq_5m_comp_kalman_eff_impulse_ef_agree_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_5880_nasdaq_5m_comp_kalman_eff_vwap_volum_filter_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
