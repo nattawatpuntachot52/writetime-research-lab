@@ -190,6 +190,11 @@ impl PortfolioExposureBook {
                 }
                 "portfolio risk: missing negativeBalance"
                 | "portfolio risk: invalid negativeBalance" => "Missing or invalid negativeBalance",
+                other
+                    if other.contains(" unavailable (HTTP ") || other.ends_with(" unavailable") =>
+                {
+                    "Portfolio Margin endpoint unavailable"
+                }
                 _ => "Incomplete Portfolio Margin data",
             },
             _ => "Portfolio Margin request failed",
@@ -347,6 +352,14 @@ mod tests {
         assert_eq!(
             book.view(3, None).snapshot_error,
             Some("Incomplete Portfolio Margin data")
+        );
+        book.record_fetch_failure(Some(&ExchangeError::InvalidConfig(
+            "portfolio risk: /papi/v1/cm/algo/openAlgoOrders unavailable (HTTP 405, code Some(-4084))"
+                .into(),
+        )));
+        assert_eq!(
+            book.view(3, None).snapshot_error,
+            Some("Portfolio Margin endpoint unavailable")
         );
         book.record_fetch_failure(None);
         assert!(!book.view(4, None).fresh);

@@ -1914,6 +1914,13 @@
           </p>
           <p id="budgetDetails" class="pane-sub" style="margin:0 0 12px;"></p>
           <p id="portfolioDetails" class="pane-sub hidden" style="margin:0 0 12px;"></p>
+          <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px;">
+            <div style="flex:1;min-width:170px;">
+              <label id="lblSetO12Cap" for="setO12Cap">เพดานงบความเสี่ยง O12 ($)</label>
+              <input id="setO12Cap" type="number" step="10" min="1" max="1000000" value="400">
+            </div>
+            <button id="btnSaveO12" class="btn btn-primary" type="button">บันทึก O12</button>
+          </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
             <button id="btnKsNormal" class="btn btn-bull" type="button">Normal (เปิดระบบ)</button>
             <button id="btnKsSoft" class="btn btn-amber" type="button">SoftKillCarry (หยุดซื้อ · คง TP)</button>
@@ -2013,6 +2020,8 @@
   var sectorBinStep = 20;
   var sectorFilter = "all";
   var tuningDirty = false;
+  var o12Dirty = false;
+  var uiActionErr = "";
   var lastState = null;
   var lastCandlesData = null;
   var lastOrderbookData = null;
@@ -2084,7 +2093,7 @@
   var ENGINE_CONTROL_IDS = [
     "btnOpenConnect", "btnStart", "btnStop", "btnCancelOwned", "btnRetireEth",
     "modelSelect",
-    "btnSaveSettingsSizing", "btnRefreshNow", "btnAddCapital", "btnSetCapital",
+    "btnSaveSettingsSizing", "btnSaveO12", "btnRefreshNow", "btnAddCapital", "btnSetCapital",
     "btnKsNormal", "btnKsSoft", "btnKsHard"
   ];
   var retiringBot = false;
@@ -2350,6 +2359,8 @@
     try { sessionStorage.setItem("z1_active_engine", activeEngineId); } catch (_) {}
     engineSwitchEpoch += 1;
     tuningDirty = false;
+    o12Dirty = false;
+    uiActionErr = "";
     loginFormDirty = false;
     hoverPos = null;
     lastChartMeta = null;
@@ -2402,7 +2413,12 @@
       body: JSON.stringify(bodyObj)
     });
     var data = await resp.json().catch(function () { return {}; });
-    if (!resp.ok) throw new Error(data.error || ("HTTP " + resp.status));
+    if (!resp.ok) {
+      if (resp.status === 403 && /csrf/i.test(String(data.error || ""))) {
+        throw new Error("หน้าเว็บนี้เปิดค้างไว้ก่อนบอทรีสตาร์ต (CSRF หมดอายุ) — กรุณากด F5 รีเฟรชหน้าเว็บแล้วลองใหม่");
+      }
+      throw new Error(data.error || ("HTTP " + resp.status));
+    }
     return data;
   }
 
@@ -3552,7 +3568,7 @@
     $("btnStart").disabled = running || modelRequests.has(activeEngineId) || (!isShadowReadOnly && !s.logged_in);
     $("btnStop").disabled = !running;
     $("btnLogout").disabled = !s.logged_in;
-    showErr("dashErr", tel.last_error || "");
+    showErr("dashErr", tel.last_error || uiActionErr || "");
 
     var markPx = Number(tel.mark_price || tel.last_price || 0);
     var barStamp = tel.last_bar_open_utc || (rr && rr.last_bar_open_utc) || "";
@@ -3671,6 +3687,18 @@
         if (cfg.zone_low != null) $("setZoneLow").value = String(cfg.zone_low);
         if (cfg.zone_high != null) $("setZoneHigh").value = String(cfg.zone_high);
       }
+    }
+    var o12CapVal = cfg.max_portfolio_loss_usd != null
+      ? Number(cfg.max_portfolio_loss_usd)
+      : (s.risk_budget && s.risk_budget.cap_usd != null ? Number(s.risk_budget.cap_usd) : (u.isCoinM ? 240 : 400));
+    if ($("lblSetO12Cap")) {
+      var sharedEthO12 = !!(s.risk_budget && s.risk_budget.shared_eth);
+      $("lblSetO12Cap").textContent = sharedEthO12
+        ? "เพดานงบความเสี่ยง O12 · รวมทุกบอท ETH ($)"
+        : ("เพดานงบความเสี่ยง O12 · " + sym + " ($)");
+    }
+    if (!o12Dirty && $("setO12Cap") && isFinite(o12CapVal) && o12CapVal > 0) {
+      $("setO12Cap").value = String(o12CapVal);
     }
     if ($("setSizingSummary")) {
       $("setSizingSummary").textContent = sym + " · Zone $" + fmtComma(cfg.zone_low, 0) + "–$" + fmtComma(cfg.zone_high, 0) +
@@ -3943,6 +3971,10 @@
       $(id).addEventListener("change", function () { tuningDirty = true; });
     }
   });
+  if ($("setO12Cap")) {
+    $("setO12Cap").addEventListener("input", function () { o12Dirty = true; });
+    $("setO12Cap").addEventListener("change", function () { o12Dirty = true; });
+  }
   function onSizeMultEdit() {
     var src = $("setSizeMult");
     if (!src) return;
@@ -4252,6 +4284,7 @@
 
   async function submitSizingUpdate() {
     var targetId = activeEngineId, targetLbl = activeEngineLabel(), reqEpoch = engineSwitchEpoch;
+    uiActionErr = "";
     showErr("dashErr", "");
     try {
       var useMin = $("setSizeMode").value === "true";
@@ -4296,10 +4329,38 @@
         fetchCandles();
       }
       showToast(targetLbl + (hasModelSizing(s) ? " · บันทึกตัวคูณ โซน เพดาน และความเร็วแล้ว" : " · บันทึกการตั้งค่าเรียบร้อย"));
-    } catch (e) { showErr("dashErr", e.message); }
+    } catch (e) { uiActionErr = e.message; showErr("dashErr", e.message); }
   }
   if ($("btnSaveSettingsSizing")) {
     $("btnSaveSettingsSizing").onclick = function () { submitSizingUpdate(); };
+  }
+  if ($("btnSaveO12")) {
+    $("btnSaveO12").onclick = async function () {
+      var targetId = activeEngineId, targetLbl = activeEngineLabel(), reqEpoch = engineSwitchEpoch;
+      uiActionErr = "";
+      showErr("dashErr", "");
+      try {
+        var raw = String($("setO12Cap").value || "").trim();
+        var val = Number(raw);
+        if (!isFinite(val) || val < 1 || val > 1000000) {
+          throw new Error("เพดานงบความเสี่ยง O12 ต้องอยู่ระหว่าง $1 – $1,000,000");
+        }
+        var rounded = Math.round(val * 100) / 100;
+        if (Math.abs(val - rounded) > 1e-6) {
+          throw new Error("เพดานงบความเสี่ยง O12 ใส่ทศนิยมได้ไม่เกิน 2 ตำแหน่ง");
+        }
+        var res = await apiPost("/api/o12", { max_portfolio_loss_usd: rounded }, targetId);
+        if (reqEpoch === engineSwitchEpoch && targetId === activeEngineId) {
+          o12Dirty = false;
+          applyControlState(res, reqEpoch, targetId);
+        }
+        var shared = !!(res && res.risk_budget && res.risk_budget.shared_eth);
+        showToast((shared ? "ETH ทุกบอท" : targetLbl) + " · อัปเดตเพดาน O12 เป็น $" + fmtComma(rounded, rounded % 1 ? 2 : 0) + " แล้ว");
+      } catch (e) {
+        uiActionErr = e.message;
+        showErr("dashErr", e.message);
+      }
+    };
   }
 
   $("btnAddCapital").onclick = async function () {

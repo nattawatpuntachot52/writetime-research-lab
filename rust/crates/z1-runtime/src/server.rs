@@ -34,7 +34,7 @@ use crate::dispatcher::{
     cancel_all_owned_with_venue, cancel_open_buys_on_stop_with_venue, handle_live_user_ws_event,
     reconcile_with_venue, StopCancelReport,
 };
-use crate::engine::Z1RuntimeEngine;
+use crate::engine::{validate_o12_loss_cap, Z1RuntimeEngine};
 
 const WARROOM_HTML_TEMPLATE: &str = include_str!("../assets/warroom_ui.html");
 const CSRF_PLACEHOLDER: &str = "__Z1_CSRF_TOKEN__";
@@ -729,6 +729,7 @@ impl AppState {
                 "zone_high": eng.config.zone_high,
                 "zone_low": eng.config.zone_low,
                 "max_open_qty": eng.config.effective_max_open_qty(),
+                "max_portfolio_loss_usd": eng.config.max_portfolio_loss_usd,
                 "base_order_qty": eng.config.base_order_qty,
                 "auto_min_notional": eng.config.auto_min_notional,
                 "min_notional_usdc": eng.config.min_notional_usdc,
@@ -2312,10 +2313,20 @@ async fn post_eth_bot(
             Err(_) => return control_error(StatusCode::BAD_GATEWAY, "ตรวจสอบคำสั่งของบอทใหม่ไม่ได้"),
         }
     }
+    let primary_eth_o12 = {
+        let primary = state.primary_slot();
+        let eng = primary.engine.lock().expect("engine mutex");
+        eng.config
+            .is_eth_bot()
+            .then_some(eng.config.max_portfolio_loss_usd)
+    };
     {
         let mut eng = slot.engine.lock().expect("engine mutex");
         if let Err(e) = eng.configure_eth_bot(model, cap, capital) {
             return control_error(StatusCode::CONFLICT, &e);
+        }
+        if let Some(o12) = primary_eth_o12 {
+            eng.config.max_portfolio_loss_usd = o12;
         }
     }
     with_security_headers(
@@ -3211,6 +3222,115 @@ async fn post_capital(
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct O12CapReq {
+    engine_id: Option<String>,
+    max_portfolio_loss_usd: f64,
+}
+
+/// Update the O12 worst-case loss budget (`max_portfolio_loss_usd`).
+///
+/// For ETH bots (`shared_eth`), persists on the primary ETH ledger as the single source of truth
+/// and synchronizes every ETH slot atomically under `session_lock`. For standalone markets (SOL),
+/// persists and updates only that slot.
+async fn post_o12(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<EngineQuery>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: O12CapReq = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let slot = match state.configured_slot(q.engine.as_deref(), req.engine_id.as_deref()) {
+        Ok(s) => s,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    if !req.max_portfolio_loss_usd.is_finite() {
+        return control_error(
+            StatusCode::BAD_REQUEST,
+            "max_portfolio_loss_usd must be finite and positive",
+        );
+    }
+    let parsed = match Decimal::from_str(&req.max_portfolio_loss_usd.to_string())
+        .map_err(|_| "max_portfolio_loss_usd must be finite and positive".to_string())
+        .and_then(validate_o12_loss_cap)
+    {
+        Ok(d) => d,
+        Err(msg) => return control_error(StatusCode::BAD_REQUEST, &msg),
+    };
+    let _session_guard = state.session_lock.lock().await;
+    let is_eth = {
+        let eng = slot.engine.lock().expect("engine mutex");
+        eng.config.is_eth_bot()
+    };
+    if is_eth {
+        let Some(primary_eth) = state.engines.iter().find(|s| {
+            let e = s.engine.lock().expect("engine mutex");
+            e.config.is_eth_bot() && !e.config.is_extra_eth()
+        }) else {
+            return control_error(StatusCode::CONFLICT, "Primary ETH ledger not found");
+        };
+        let (prev_cap, saved_cap) = {
+            let mut eng = primary_eth.engine.lock().expect("engine mutex");
+            let prev = eng.config.max_portfolio_loss_usd;
+            let saved = match eng.save_o12_loss_cap(parsed) {
+                Ok(v) => v,
+                Err(error) => return control_error(StatusCode::CONFLICT, &error),
+            };
+            let _ = eng.ledger.log_event(
+                "INFO",
+                "O12_CAP_UPDATED",
+                &format!(
+                    "Shared ETH O12 loss cap updated: ${prev} -> ${saved} (triggered from {})",
+                    slot.engine_id
+                ),
+            );
+            (prev, saved)
+        };
+        for other in &state.engines {
+            if other.engine_id == primary_eth.engine_id {
+                continue;
+            }
+            let mut eng = other.engine.lock().expect("engine mutex");
+            if eng.config.is_eth_bot() {
+                eng.config.max_portfolio_loss_usd = saved_cap;
+                if other.engine_id == slot.engine_id {
+                    let _ = eng.ledger.log_event(
+                        "INFO",
+                        "O12_CAP_UPDATED",
+                        &format!("Shared ETH O12 loss cap updated: ${prev_cap} -> ${saved_cap}"),
+                    );
+                }
+            }
+        }
+    } else {
+        let mut eng = slot.engine.lock().expect("engine mutex");
+        let prev = eng.config.max_portfolio_loss_usd;
+        let saved = match eng.save_o12_loss_cap(parsed) {
+            Ok(v) => v,
+            Err(error) => return control_error(StatusCode::CONFLICT, &error),
+        };
+        let _ = eng.ledger.log_event(
+            "INFO",
+            "O12_CAP_UPDATED",
+            &format!(
+                "O12 loss cap updated ({}): ${prev} -> ${saved}",
+                eng.config.symbol
+            ),
+        );
+    }
+    with_security_headers(
+        (StatusCode::OK, Json(state.snapshot_json_for(&slot))).into_response(),
+        false,
+    )
+}
+
+#[derive(Deserialize)]
 struct KillSwitchReq {
     engine_id: Option<String>,
     state: KillSwitchState,
@@ -3270,6 +3390,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/cancel-owned", post(post_cancel_owned))
         .route("/api/refresh", post(post_refresh))
         .route("/api/capital", post(post_capital))
+        .route("/api/o12", post(post_o12))
         .route("/api/kill-switch", post(post_kill_switch))
         .with_state(state)
 }
@@ -3423,6 +3544,228 @@ mod restart_profile_tests {
         assert_eq!(eng.config.max_open_qty, Decimal::new(47, 2));
         assert_eq!(eng.ledger.get_capital_base_usdc().unwrap(), 300.0);
         assert!(!eng.telemetry.running);
+    }
+
+    async fn post_status(state: &Arc<AppState>, uri: &str, body: Value) -> StatusCode {
+        let request = Request::post(uri)
+            .header("host", "127.0.0.1:8789")
+            .header("origin", "http://127.0.0.1:8789")
+            .header("x-z1-csrf", &state.csrf_token)
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        build_router(Arc::clone(state))
+            .oneshot(request)
+            .await
+            .unwrap()
+            .status()
+    }
+
+    #[tokio::test]
+    async fn o12_cap_updates_shared_eth_and_standalone_sol_persist_and_validate() {
+        let dir = tempfile::tempdir().unwrap();
+        let make_slot = |id: &str, sub: &str, cfg: RuntimeConfig| -> Arc<EngineSlot> {
+            let path = dir.path().join(sub);
+            std::fs::create_dir_all(&path).unwrap();
+            let ledger = LedgerStore::open(path.join("state.db"), &cfg.client_prefix).unwrap();
+            let filters = SymbolFilters {
+                symbol: cfg.symbol.clone(),
+                tick_size: Decimal::new(1, 2),
+                step_size: if cfg.product_type.is_coin_m() {
+                    Decimal::ONE
+                } else {
+                    Decimal::new(1, 3)
+                },
+                min_qty: if cfg.product_type.is_coin_m() {
+                    Decimal::ONE
+                } else {
+                    Decimal::new(1, 3)
+                },
+                min_notional: Decimal::from(20),
+                pct_up: Decimal::new(105, 2),
+                pct_down: Decimal::new(95, 2),
+                quote_asset: cfg.settlement_unit(),
+                product_type: cfg.product_type,
+            };
+            let eng = Z1RuntimeEngine::new(cfg, filters, Arc::new(ledger)).unwrap();
+            EngineSlot::new(id, id, "B-206", AccountType::PortfolioMargin, eng)
+        };
+
+        let eth1_cfg = RuntimeConfig {
+            mode: ExecutionMode::Live,
+            ..RuntimeConfig::default()
+        };
+        let eth2_cfg = RuntimeConfig {
+            mode: ExecutionMode::Live,
+            client_prefix: "Z1E002".into(),
+            ..RuntimeConfig::eth_b280_usdm_default()
+        };
+        let eth3_cfg = RuntimeConfig {
+            mode: ExecutionMode::Live,
+            client_prefix: "Z1E003".into(),
+            ..RuntimeConfig::eth_b280_usdm_default()
+        };
+        let sol_cfg = RuntimeConfig {
+            mode: ExecutionMode::Live,
+            ..RuntimeConfig::sol_b428_coinm_default()
+        };
+
+        // Pre-allocate eth_02 so it is configured; leave eth_03 as a spare slot.
+        {
+            let p2 = dir.path().join("eth2");
+            std::fs::create_dir_all(&p2).unwrap();
+            let l2 = LedgerStore::open(p2.join("state.db"), "Z1E002").unwrap();
+            l2.allocate_eth_bot("B529", "0.50", 300.0).unwrap();
+        }
+
+        let state = AppState::new_multi(
+            vec![
+                make_slot("eth_z1", "eth1", eth1_cfg.clone()),
+                make_slot("eth_02", "eth2", eth2_cfg.clone()),
+                make_slot("eth_03", "eth3", eth3_cfg.clone()),
+                make_slot("sol_b428", "sol", sol_cfg.clone()),
+            ],
+            AccountType::PortfolioMargin,
+        );
+
+        // Invalid values rejected without mutating defaults ($400 ETH / $240 SOL).
+        for bad in [
+            json!({"engine_id": "eth_z1", "max_portfolio_loss_usd": 0}),
+            json!({"engine_id": "eth_z1", "max_portfolio_loss_usd": -100}),
+            json!({"engine_id": "eth_z1", "max_portfolio_loss_usd": 0.5}),
+            json!({"engine_id": "eth_z1", "max_portfolio_loss_usd": 1000001}),
+            json!({"engine_id": "eth_z1", "max_portfolio_loss_usd": 450.123}),
+            json!({"engine_id": "eth_z1", "max_portfolio_loss_usd": 500, "extra": true}),
+        ] {
+            assert_eq!(
+                post_status(&state, "/api/o12", bad).await,
+                StatusCode::BAD_REQUEST
+            );
+        }
+        // Unconfigured spare slot rejected.
+        assert_eq!(
+            post_status(
+                &state,
+                "/api/o12",
+                json!({"engine_id": "eth_03", "max_portfolio_loss_usd": 550})
+            )
+            .await,
+            StatusCode::CONFLICT
+        );
+
+        // Updating O12 from eth_02 updates ALL ETH slots (primary + configured + spare) and NOT SOL.
+        post_ok(
+            &state,
+            "/api/o12",
+            json!({"engine_id": "eth_02", "max_portfolio_loss_usd": 650.5}),
+        )
+        .await;
+        for id in ["eth_z1", "eth_02", "eth_03"] {
+            let slot = state.engines.iter().find(|s| s.engine_id == id).unwrap();
+            let eng = slot.engine.lock().unwrap();
+            assert_eq!(
+                eng.config.max_portfolio_loss_usd,
+                Decimal::new(6505, 1),
+                "{id}"
+            );
+        }
+        {
+            let sol = state
+                .engines
+                .iter()
+                .find(|s| s.engine_id == "sol_b428")
+                .unwrap();
+            assert_eq!(
+                sol.engine.lock().unwrap().config.max_portfolio_loss_usd,
+                Decimal::from(240)
+            );
+        }
+
+        // Allocating spare eth_03 inherits the updated shared ETH O12 cap ($650.5).
+        post_ok(
+            &state,
+            "/api/eth-bots",
+            json!({"engine_id": "eth_03", "model": "B529", "max_open_qty": 0.2, "initial_capital_usdc": 200}),
+        )
+        .await;
+        {
+            let eth3 = state
+                .engines
+                .iter()
+                .find(|s| s.engine_id == "eth_03")
+                .unwrap();
+            assert_eq!(
+                eth3.engine.lock().unwrap().config.max_portfolio_loss_usd,
+                Decimal::new(6505, 1)
+            );
+        }
+
+        // Updating SOL O12 updates ONLY SOL, leaving ETH at $650.5.
+        post_ok(
+            &state,
+            "/api/o12",
+            json!({"engine_id": "sol_b428", "max_portfolio_loss_usd": 360}),
+        )
+        .await;
+        {
+            let sol = state
+                .engines
+                .iter()
+                .find(|s| s.engine_id == "sol_b428")
+                .unwrap();
+            assert_eq!(
+                sol.engine.lock().unwrap().config.max_portfolio_loss_usd,
+                Decimal::from(360)
+            );
+            let eth1 = state
+                .engines
+                .iter()
+                .find(|s| s.engine_id == "eth_z1")
+                .unwrap();
+            assert_eq!(
+                eth1.engine.lock().unwrap().config.max_portfolio_loss_usd,
+                Decimal::new(6505, 1)
+            );
+        }
+        drop(state);
+
+        // Restart check: primary ETH restores $650.5, SOL restores $360, PAPER mode stays default $400.
+        let reloaded_eth1 = make_slot("eth_z1", "eth1", eth1_cfg.clone());
+        assert_eq!(
+            reloaded_eth1
+                .engine
+                .lock()
+                .unwrap()
+                .config
+                .max_portfolio_loss_usd,
+            Decimal::new(6505, 1)
+        );
+        let reloaded_sol = make_slot("sol_b428", "sol", sol_cfg);
+        assert_eq!(
+            reloaded_sol
+                .engine
+                .lock()
+                .unwrap()
+                .config
+                .max_portfolio_loss_usd,
+            Decimal::from(360)
+        );
+        let paper_eth1 = make_slot(
+            "eth_z1",
+            "eth1",
+            RuntimeConfig {
+                mode: ExecutionMode::Paper,
+                ..eth1_cfg
+            },
+        );
+        assert_eq!(
+            paper_eth1
+                .engine
+                .lock()
+                .unwrap()
+                .config
+                .max_portfolio_loss_usd,
+            Decimal::from(400)
+        );
     }
 }
 

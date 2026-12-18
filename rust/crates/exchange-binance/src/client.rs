@@ -234,6 +234,9 @@ pub struct BinanceClient {
     time_offset_ms: Arc<AtomicI64>,
     /// Unbiased `exchange_server_ms - local_utc_ms` used for market WS freshness validation.
     clock_offset_ms: Arc<AtomicI64>,
+    /// Epoch ms until which CM conditional open orders should hit `/papi/v1/cm/conditional/openOrders`
+    /// first because `/papi/v1/cm/algo/openAlgoOrders` returned HTTP 405 (-4084) / 404.
+    cm_conditional_legacy_until_ms: Arc<AtomicI64>,
     credentials: Option<ZeroizedCredentials>,
 }
 
@@ -261,6 +264,7 @@ impl BinanceClient {
             recv_window_ms: 15_000,
             time_offset_ms: Arc::new(AtomicI64::new(0)),
             clock_offset_ms: Arc::new(AtomicI64::new(0)),
+            cm_conditional_legacy_until_ms: Arc::new(AtomicI64::new(0)),
             credentials: None,
         })
     }

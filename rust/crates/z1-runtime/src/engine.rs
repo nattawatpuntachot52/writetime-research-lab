@@ -43,6 +43,23 @@ fn default_saved_size_multiplier() -> f64 {
     1.0
 }
 
+pub(crate) const MIN_O12_LOSS_CAP_USD: Decimal = Decimal::ONE;
+pub(crate) const MAX_O12_LOSS_CAP_USD: Decimal = Decimal::from_parts(1_000_000, 0, 0, false, 0);
+
+fn o12_cap_key(config: &RuntimeConfig) -> String {
+    profile_key(config, "o12_loss_cap_usd")
+}
+
+pub(crate) fn validate_o12_loss_cap(cap: Decimal) -> Result<Decimal, String> {
+    let norm = cap.normalize();
+    if norm < MIN_O12_LOSS_CAP_USD || norm > MAX_O12_LOSS_CAP_USD || norm.scale() > 2 {
+        return Err(format!(
+            "O12 loss cap must be between ${MIN_O12_LOSS_CAP_USD} and ${MAX_O12_LOSS_CAP_USD} (at most 2 decimals)"
+        ));
+    }
+    Ok(norm)
+}
+
 // Persist only user controls. Session, credentials, live risk observations, running status,
 // provider state and watchdog pauses must never be copied into a restart profile.
 #[derive(Serialize, Deserialize)]
@@ -415,6 +432,17 @@ impl Z1RuntimeEngine {
             }
         }
         let settings_saved = configured && SavedSettings::restore(&mut config, &ledger)?;
+        if configured && !config.is_extra_eth() {
+            let raw_o12 = ledger
+                .get_meta(&o12_cap_key(&config), "")
+                .map_err(|e| e.to_string())?;
+            if !raw_o12.is_empty() {
+                let parsed = Decimal::from_str(raw_o12.trim())
+                    .map_err(|e| format!("Cannot read saved O12 loss cap: {e}"))?;
+                config.max_portfolio_loss_usd = validate_o12_loss_cap(parsed)
+                    .map_err(|e| format!("Invalid saved O12 loss cap: {e}"))?;
+            }
+        }
         let manual_kill = if configured {
             let value = ledger
                 .get_meta(&profile_key(&config, "manual_kill"), "")
@@ -1134,6 +1162,22 @@ impl Z1RuntimeEngine {
         }
         self.settings_saved = true;
         Ok(())
+    }
+
+    /// Persist a validated O12 worst-case loss budget (`max_portfolio_loss_usd`) on the owning
+    /// ledger (primary ETH ledger for the shared ETH pool, or the slot's own ledger for non-ETH).
+    pub(crate) fn save_o12_loss_cap(&mut self, cap: Decimal) -> Result<Decimal, String> {
+        if !self.configured || self.config.is_extra_eth() {
+            return Err(
+                "O12 loss cap must be saved on the owning primary/standalone ledger".into(),
+            );
+        }
+        let norm = validate_o12_loss_cap(cap)?;
+        self.ledger
+            .set_meta(&o12_cap_key(&self.config), &norm.to_string())
+            .map_err(|e| e.to_string())?;
+        self.config.max_portfolio_loss_usd = norm;
+        Ok(norm)
     }
 
     /// Swap the strategy logic to `target` on the SAME portfolio (ledger, prefix, cap, zone,

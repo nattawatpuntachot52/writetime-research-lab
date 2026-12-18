@@ -1,8 +1,9 @@
 //! Read-only, unfiltered PAPI risk view. This does not change the managed-only
 //! order ownership checks used by reconciliation and cancellation.
 use std::collections::BTreeMap;
+use std::sync::atomic::Ordering;
 
-use chrono::{NaiveDate, Utc};
+use chrono::Utc;
 use reqwest::Method;
 use rust_decimal::Decimal;
 use serde_json::Value;
@@ -12,27 +13,72 @@ use super::{
     ExchangeError, ExchangeResult, MarketKind, PortfolioRiskSnapshot,
 };
 
-// Binance Portfolio Margin changelog, 2026-11-28. The CM route switches on
-// 2026-12-16. An unavailable endpoint must block entries, never imply no orders.
-fn cm_conditional_path(date: NaiveDate) -> &'static str {
-    if date < NaiveDate::from_ymd_opt(2026, 12, 16).expect("valid migration date") {
-        "/papi/v1/cm/conditional/openOrders"
-    } else {
-        "/papi/v1/cm/algo/openAlgoOrders"
-    }
+// Binance Portfolio Margin changelog (2026-11-28) announced CM conditional -> algo
+// migration for 2026-12-16, but production still returns HTTP 405 code -4084
+// ("Method is not allowed currently. Upcoming soon.") on the new route as of 2026-12-18.
+// Probe the new algo route, fall back ONLY on explicit route-not-enabled (404 / 405 -4084),
+// cache that choice briefly to avoid extra PAPI IP weight, and immediately cut over once
+// Binance disables the legacy route. Any other error fails closed.
+const CM_CONDITIONAL_LEGACY_PATH: &str = "/papi/v1/cm/conditional/openOrders";
+const CM_ALGO_OPEN_PATH: &str = "/papi/v1/cm/algo/openAlgoOrders";
+const CM_LEGACY_FALLBACK_TTL_MS: i64 = 10 * 60 * 1_000;
+
+fn is_route_not_enabled(err: &ExchangeError) -> bool {
+    matches!(
+        err,
+        ExchangeError::Api { status: 404, .. }
+            | ExchangeError::Api {
+                status: 405,
+                code: Some(-4084) | None,
+                ..
+            }
+    )
 }
 
 impl BinanceClient {
+    fn format_risk_get_error(path: &'static str, err: ExchangeError) -> ExchangeError {
+        match err {
+            // Do not put signed URLs or response bodies in runtime telemetry.
+            ExchangeError::Api { status, code, .. } => {
+                invalid(format!("{path} unavailable (HTTP {status}, code {code:?})"))
+            }
+            _ => invalid(format!("{path} unavailable")),
+        }
+    }
+
     async fn risk_get(&self, path: &'static str) -> ExchangeResult<Value> {
         self.signed_request(Method::GET, path, vec![])
             .await
-            .map_err(|e| match e {
-                // Do not put signed URLs or response bodies in runtime telemetry.
-                ExchangeError::Api { status, code, .. } => {
-                    invalid(format!("{path} unavailable (HTTP {status}, code {code:?})"))
+            .map_err(|e| Self::format_risk_get_error(path, e))
+    }
+
+    async fn fetch_cm_conditional_open_orders(&self) -> ExchangeResult<Value> {
+        let now_ms = Utc::now().timestamp_millis();
+        let use_legacy_first = self.cm_conditional_legacy_until_ms.load(Ordering::Relaxed) > now_ms;
+        let (primary, fallback) = if use_legacy_first {
+            (CM_CONDITIONAL_LEGACY_PATH, CM_ALGO_OPEN_PATH)
+        } else {
+            (CM_ALGO_OPEN_PATH, CM_CONDITIONAL_LEGACY_PATH)
+        };
+        match self.signed_request(Method::GET, primary, vec![]).await {
+            Ok(val) => Ok(val),
+            Err(err) if is_route_not_enabled(&err) => {
+                match self.signed_request(Method::GET, fallback, vec![]).await {
+                    Ok(val) => {
+                        let next_until = if fallback == CM_CONDITIONAL_LEGACY_PATH {
+                            now_ms.saturating_add(CM_LEGACY_FALLBACK_TTL_MS)
+                        } else {
+                            0
+                        };
+                        self.cm_conditional_legacy_until_ms
+                            .store(next_until, Ordering::Relaxed);
+                        Ok(val)
+                    }
+                    Err(fb_err) => Err(Self::format_risk_get_error(fallback, fb_err)),
                 }
-                _ => invalid(format!("{path} unavailable")),
-            })
+            }
+            Err(err) => Err(Self::format_risk_get_error(primary, err)),
+        }
     }
 
     /// One refresh per account, not per symbol or decision tick. Each all-symbols
@@ -47,7 +93,7 @@ impl BinanceClient {
         // order fills during this interval the overlap overcounts conservatively.
         let (um_algo, cm_algo) = tokio::try_join!(
             self.risk_get("/papi/v1/um/algo/openAlgoOrders"),
-            self.risk_get(cm_conditional_path(Utc::now().date_naive())),
+            self.fetch_cm_conditional_open_orders(),
         )?;
         let (um_orders, cm_orders) = tokio::try_join!(
             self.risk_get("/papi/v1/um/openOrders"),
@@ -438,20 +484,37 @@ mod tests {
         let blank = json!([]);
         let legacy = json!([{"symbol":"BTCUSD_PERP","newClientStrategyId":"legacy","origQty":"2","reduceOnly":false}]);
         let algo = json!([{"symbol":"BTCUSD_PERP","clientAlgoId":"new","quantity":"1","reduceOnly":false}]);
-        for (day, path, data) in [
-            (15, "/papi/v1/cm/conditional/openOrders", &legacy),
-            (16, "/papi/v1/cm/algo/openAlgoOrders", &algo),
-        ] {
-            assert_eq!(
-                cm_conditional_path(NaiveDate::from_ymd_opt(2026, 12, day).unwrap()),
-                path
-            );
+        for data in [&legacy, &algo] {
             MarketRows::new(&blank, &blank, data)
                 .unwrap()
                 .accumulate(&mut snapshot, Some(&info))
                 .unwrap();
         }
         assert_eq!(snapshot.gross_usd(), Decimal::from(300));
+        assert!(is_route_not_enabled(&ExchangeError::Api {
+            status: 405,
+            code: Some(-4084),
+            msg: "Method is not allowed currently. Upcoming soon.".into(),
+            path: CM_ALGO_OPEN_PATH.into(),
+        }));
+        assert!(is_route_not_enabled(&ExchangeError::Api {
+            status: 404,
+            code: None,
+            msg: "Not Found".into(),
+            path: CM_CONDITIONAL_LEGACY_PATH.into(),
+        }));
+        assert!(!is_route_not_enabled(&ExchangeError::Api {
+            status: 401,
+            code: Some(-2015),
+            msg: "Invalid API-key".into(),
+            path: CM_ALGO_OPEN_PATH.into(),
+        }));
+        assert!(!is_route_not_enabled(&ExchangeError::Api {
+            status: 500,
+            code: None,
+            msg: "Internal error".into(),
+            path: CM_ALGO_OPEN_PATH.into(),
+        }));
     }
 
     #[tokio::test]

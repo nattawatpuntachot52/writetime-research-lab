@@ -922,3 +922,156 @@ async fn testnet_never_resolves_coinm_to_mainnet_and_submit_order_enforces_prefi
         Err(ExchangeError::PrefixOwnershipViolation { .. })
     ));
 }
+
+#[tokio::test]
+async fn cm_algo_405_falls_back_to_legacy_conditional_caches_and_cuts_over_safely() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    // Phase 0: algo returns 405 -4084 ("Upcoming soon."), legacy returns 200 (2 contracts).
+    // Phase 1: legacy removed (404), algo live (200, 3 contracts) -> immediate cutover.
+    // Phase 2: algo returns 500 -> fail closed (must NOT fall back).
+    // Phase 3: both algo (405 -4084) and legacy (404) unavailable -> fail closed.
+    let phase = Arc::new(AtomicUsize::new(0));
+    let algo_hits = Arc::new(AtomicUsize::new(0));
+    let legacy_hits = Arc::new(AtomicUsize::new(0));
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let p_srv = Arc::clone(&phase);
+    let a_srv = Arc::clone(&algo_hits);
+    let l_srv = Arc::clone(&legacy_hits);
+    let server = tokio::spawn(async move {
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let p_srv = Arc::clone(&p_srv);
+            let a_srv = Arc::clone(&a_srv);
+            let l_srv = Arc::clone(&l_srv);
+            tokio::spawn(async move {
+                let mut buf = vec![0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first = req.lines().next().unwrap_or("");
+                let raw_path = first.split_whitespace().nth(1).unwrap_or("/");
+                let path = raw_path.split('?').next().unwrap_or("/");
+                let cur = p_srv.load(Ordering::SeqCst);
+
+                let (status, body) = match path {
+                    "/papi/v1/account" => (
+                        "200 OK",
+                        r#"{"accountStatus":"NORMAL","accountEquity":"1000","actualEquity":"1000","uniMMR":"15"}"#,
+                    ),
+                    "/papi/v1/balance" => (
+                        "200 OK",
+                        r#"[{"asset":"USDC","crossMarginBorrowed":"0","crossMarginInterest":"0","crossMarginLocked":"0","negativeBalance":"0"}]"#,
+                    ),
+                    "/papi/v1/um/positionRisk"
+                    | "/papi/v1/um/openOrders"
+                    | "/papi/v1/um/algo/openAlgoOrders"
+                    | "/papi/v1/cm/positionRisk"
+                    | "/papi/v1/cm/openOrders" => ("200 OK", "[]"),
+                    "/dapi/v1/exchangeInfo" => (
+                        "200 OK",
+                        r#"{"symbols":[{"symbol":"SOLUSD_PERP","quoteAsset":"USD","contractSize":10,"filters":[{"filterType":"PRICE_FILTER","tickSize":"0.001"},{"filterType":"LOT_SIZE","stepSize":"1","minQty":"1"}]}]}"#,
+                    ),
+                    "/papi/v1/cm/algo/openAlgoOrders" => {
+                        a_srv.fetch_add(1, Ordering::SeqCst);
+                        match cur {
+                            0 | 3 => (
+                                "405 Method Not Allowed",
+                                r#"{"code":-4084,"msg":"Method is not allowed currently. Upcoming soon."}"#,
+                            ),
+                            1 => (
+                                "200 OK",
+                                r#"[{"symbol":"SOLUSD_PERP","clientAlgoId":"A3","quantity":"3","reduceOnly":false}]"#,
+                            ),
+                            _ => (
+                                "500 Internal Server Error",
+                                r#"{"code":-1000,"msg":"server err"}"#,
+                            ),
+                        }
+                    }
+                    "/papi/v1/cm/conditional/openOrders" => {
+                        l_srv.fetch_add(1, Ordering::SeqCst);
+                        match cur {
+                            0 | 2 => (
+                                "200 OK",
+                                r#"[{"symbol":"SOLUSD_PERP","newClientStrategyId":"L2","origQty":"2","reduceOnly":false}]"#,
+                            ),
+                            _ => ("404 Not Found", r#"{"code":-1100,"msg":"not found"}"#),
+                        }
+                    }
+                    _ => ("404 Not Found", r#"{"code":-1100,"msg":"unexpected"}"#),
+                };
+
+                let resp = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+            });
+        }
+    });
+
+    let base = format!("http://{addr}");
+    let mut ep = BinanceEndpoints::for_account_type(AccountType::PortfolioMargin);
+    ep.market_rest_base = base.clone();
+    ep.trade_rest_base = base;
+    let creds = ZeroizedCredentials::new("k", "s").unwrap();
+    let client =
+        BinanceClient::with_endpoints(AccountType::PortfolioMargin, ep, "Z1B218", Some(creds))
+            .unwrap();
+
+    // 1. Phase 0: algo 405/-4084 -> falls back to legacy (2 contracts * $10 = $20).
+    let snap1 = client
+        .fetch_portfolio_risk()
+        .await
+        .expect("fallback succeeds");
+    assert_eq!(snap1.gross_usd(), dec("20"));
+    assert_eq!(algo_hits.load(Ordering::SeqCst), 1);
+    assert_eq!(legacy_hits.load(Ordering::SeqCst), 1);
+
+    // 2. Second call in Phase 0 uses cached legacy route directly (no extra 405 hit).
+    let snap2 = client
+        .fetch_portfolio_risk()
+        .await
+        .expect("cached legacy succeeds");
+    assert_eq!(snap2.gross_usd(), dec("20"));
+    assert_eq!(algo_hits.load(Ordering::SeqCst), 1);
+    assert_eq!(legacy_hits.load(Ordering::SeqCst), 2);
+
+    // 3. Phase 1: Binance removes legacy (404) and enables algo (200, 3 contracts = $30) -> immediate cutover.
+    phase.store(1, Ordering::SeqCst);
+    let snap3 = client
+        .fetch_portfolio_risk()
+        .await
+        .expect("cutover to algo succeeds");
+    assert_eq!(snap3.gross_usd(), dec("30"));
+    assert_eq!(algo_hits.load(Ordering::SeqCst), 2);
+    assert_eq!(legacy_hits.load(Ordering::SeqCst), 3);
+
+    // 4. Subsequent call in Phase 1 hits algo directly (cache cleared).
+    let snap4 = client
+        .fetch_portfolio_risk()
+        .await
+        .expect("direct algo succeeds");
+    assert_eq!(snap4.gross_usd(), dec("30"));
+    assert_eq!(algo_hits.load(Ordering::SeqCst), 3);
+    assert_eq!(legacy_hits.load(Ordering::SeqCst), 3);
+
+    // 5. Phase 2: algo returns 500 -> fails closed WITHOUT falling back to legacy.
+    phase.store(2, Ordering::SeqCst);
+    assert!(client.fetch_portfolio_risk().await.is_err());
+    assert_eq!(algo_hits.load(Ordering::SeqCst), 4);
+    assert_eq!(legacy_hits.load(Ordering::SeqCst), 3);
+
+    // 6. Phase 3: both routes unavailable (405/-4084 + 404) -> fails closed.
+    phase.store(3, Ordering::SeqCst);
+    assert!(client.fetch_portfolio_risk().await.is_err());
+
+    server.abort();
+}

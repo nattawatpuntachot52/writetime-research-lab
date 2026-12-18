@@ -1100,12 +1100,22 @@ pub async fn start_runtime_server(
     }
 
     // One shared exposure book for the portfolio-wide 5x gross guard across ALL engines.
+    // Shared ETH O12 loss cap lives on the primary ETH ledger; propagate it to all ETH slots.
+    let shared_eth_o12 = {
+        let eng = built_slots[0].slot.engine.lock().expect("engine mutex");
+        eng.config
+            .is_eth_bot()
+            .then_some(eng.config.max_portfolio_loss_usd)
+    };
     let portfolio_book = Arc::new(PortfolioExposureBook::new());
     for built in &built_slots {
         let mut eng = built.slot.engine.lock().expect("engine mutex");
         eng.portfolio_book = Arc::clone(&portfolio_book);
         eng.exposure_key = built.slot.engine_id.clone();
         if eng.config.is_eth_bot() {
+            if let Some(o12_cap) = shared_eth_o12 {
+                eng.config.max_portfolio_loss_usd = o12_cap;
+            }
             portfolio_book.register_eth_ledger(
                 &eng.exposure_key,
                 Arc::clone(&eng.ledger),
