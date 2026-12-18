@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_6456_nasdaq_1d_gp_ema20_min2_mul_fundz_42_0_35_so",
+  "trial_number": 6456,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"ema20-min2-mul-fundz_42-ret_32-mul-ret_8-wick_1\",\"entry_th\":0.35,\"exit_th\":0.1,\"max_hold\":0},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"1d\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "1d",
+  "family": "symbolic_gp",
+  "params": {
+    "dna": "ema20-min2-mul-fundz_42-ret_32-mul-ret_8-wick_1",
+    "entry_th": 0.35,
+    "exit_th": 0.1,
+    "max_hold": 0
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_symbolic_gp_downside",
+  "hypothesis": "Downside Hedge Signal Timing (-1 downside / 0 flat) on NASDAQ 1d: score=EMA20(min((funding_z(42) × ret_z(32)), (ret_z(8) × wick_imb(1)))) (entry_th=0.35, exit_th=0.1, max_hold=0; nodes=8, depth=3).",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-18",
+  "updated_at_utc": "2026-12-18T12:36:22Z",
+  "spec_sha256": "sha256:82f96c68dfd0492ba80b115040a03cf2ce8e09b883f69e02f957f16f712e0979"
+}
