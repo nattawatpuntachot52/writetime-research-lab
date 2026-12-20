@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_7342_nasdaq_30m_gp_ema20_min2_gt05_volr_6_2_0_5_lo",
+  "trial_number": 7342,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"ema20-min2-gt05-volr_6_24-sub-ret_32-eff_8\",\"entry_th\":0.5,\"exit_th\":0.15,\"max_hold\":0},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "30m",
+  "family": "symbolic_gp",
+  "params": {
+    "dna": "ema20-min2-gt05-volr_6_24-sub-ret_32-eff_8",
+    "entry_th": 0.5,
+    "exit_th": 0.15,
+    "max_hold": 0
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_symbolic_gp",
+  "hypothesis": "Upside Signal Timing (+1 upside / 0 flat) on NASDAQ 30m: score=EMA20(min(I(vol_ratio(6,24)>0.5), 0.5·(ret_z(32) - body_eff(8)))) (entry_th=0.5, exit_th=0.15, max_hold=0; nodes=7, depth=3).",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-20",
+  "updated_at_utc": "2026-12-20T04:53:00Z",
+  "spec_sha256": "sha256:a6308edd6d5f2b36d1f21813a8329c7344b0a2c2219c77ee6a8d3d9d4a165e8c"
+}
