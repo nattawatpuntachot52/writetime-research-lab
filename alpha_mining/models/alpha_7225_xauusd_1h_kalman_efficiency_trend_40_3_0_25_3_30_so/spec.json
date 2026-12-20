@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_7225_xauusd_1h_kalman_efficiency_trend_40_3_0_25_3_30_so",
+  "trial_number": 7225,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"family\":\"kalman_efficiency_trend\",\"params\":{\"er_period\":40,\"fast\":3,\"slope_atr_thresh\":0.25,\"slope_bars\":3,\"slow\":30},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"1h\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "1h",
+  "family": "kalman_efficiency_trend",
+  "params": {
+    "er_period": 40,
+    "slope_bars": 3,
+    "slope_atr_thresh": 0.25,
+    "fast": 3,
+    "slow": 30
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_kalman_efficiency",
+  "hypothesis": "Signal-only Adaptive Kalman-ER(40) on XAUUSD 1h: enters only when 3-bar normalized slope >= 0.25 ATR.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-20",
+  "updated_at_utc": "2026-12-20T04:52:09Z",
+  "spec_sha256": "sha256:e86b8dba14cc0e1d75d1140a1fa4c901e86424c496fe5b4fab361ce5a45cccaf"
+}
