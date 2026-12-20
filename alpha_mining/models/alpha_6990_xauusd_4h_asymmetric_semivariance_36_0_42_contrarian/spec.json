@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_6990_xauusd_4h_asymmetric_semivariance_36_0_42_contrarian",
+  "trial_number": 6990,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"asymmetric_semivariance\",\"params\":{\"mode\":\"contrarian\",\"skew_thresh\":0.42,\"window\":36},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "4h",
+  "family": "asymmetric_semivariance",
+  "params": {
+    "window": 36,
+    "skew_thresh": 0.42,
+    "mode": "contrarian"
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_semivariance_skew",
+  "hypothesis": "Signal-only realized semivariance skew (36b, thresh=0.42, contrarian) on XAUUSD 4h.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-20",
+  "updated_at_utc": "2026-12-20T00:35:46Z",
+  "spec_sha256": "sha256:3b6ebf2fbb232715cd9d547c211416a10213ce88b2e2fefd72e6f311a8e5d282"
+}
