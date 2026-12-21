@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_7553_xauusd_4h_vwap_volume_dislocation_48_2_3_1_7_thrust_b",
+  "trial_number": 7553,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"vwap_volume_dislocation\",\"params\":{\"max_hold\":6,\"mode\":\"thrust_breakout\",\"vol_mult\":1.7,\"window\":48,\"z_vwap\":2.3},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "4h",
+  "family": "vwap_volume_dislocation",
+  "params": {
+    "window": 48,
+    "z_vwap": 2.3,
+    "vol_mult": 1.7,
+    "mode": "thrust_breakout",
+    "max_hold": 6
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_vwap_thrust",
+  "hypothesis": "Signal-only VWAP(48) thrust_breakout on XAUUSD 4h: requires |z|>=2.3 with relative volume >=1.7x.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-21",
+  "updated_at_utc": "2026-12-21T00:35:41Z",
+  "spec_sha256": "sha256:0f750c1e2985f78ac2c25a1ab8f4e03df7d200dd8428b4474c3a2aa0e36b201f"
+}

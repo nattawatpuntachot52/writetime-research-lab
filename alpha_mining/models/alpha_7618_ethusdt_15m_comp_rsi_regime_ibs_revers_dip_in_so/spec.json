@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_7618_ethusdt_15m_comp_rsi_regime_ibs_revers_dip_in_so",
+  "trial_number": 7618,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"dip_in_regime\",\"entry_family\":\"ibs_reversion\",\"entry_params\":{\"exit_long\":0.65,\"exit_short\":0.35,\"high_threshold\":0.8,\"low_threshold\":0.2,\"max_hold\":6},\"gate_family\":\"rsi_regime\",\"gate_params\":{\"lower\":46,\"mid\":50,\"period\":14,\"upper\":54}},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "15m",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "rsi_regime",
+    "gate_params": {
+      "period": 14,
+      "upper": 54,
+      "mid": 50,
+      "lower": 46
+    },
+    "entry_family": "ibs_reversion",
+    "entry_params": {
+      "low_threshold": 0.2,
+      "high_threshold": 0.8,
+      "exit_long": 0.65,
+      "exit_short": 0.35,
+      "max_hold": 6
+    },
+    "combine": "dip_in_regime"
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_compositional_signal",
+  "hypothesis": "Compositional Signal (rsi_regime [dip_in_regime] ibs_reversion) on ETHUSDT 15m — pure Signal innovation.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-21",
+  "updated_at_utc": "2026-12-21T00:36:08Z",
+  "spec_sha256": "sha256:f23bf9a84ecebe2d2ede1f52aacaebaa78c6867cee1e300092b1c784f5c6d066"
+}
