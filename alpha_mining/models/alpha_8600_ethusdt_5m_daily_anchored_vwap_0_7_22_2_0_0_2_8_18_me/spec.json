@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_8600_ethusdt_5m_daily_anchored_vwap_0_7_22_2_0_0_2_8_18_me",
+  "trial_number": 8600,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":22,\"family\":\"daily_anchored_vwap\",\"params\":{\"anchor_hour_utc\":0,\"eod_hour_utc\":22,\"max_hold\":18,\"min_bars\":8,\"mode\":\"mean_reversion\",\"session_start_hour_utc\":7,\"z_entry\":2.0,\"z_exit\":0.2},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"5m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "5m",
+  "family": "daily_anchored_vwap",
+  "params": {
+    "anchor_hour_utc": 0,
+    "session_start_hour_utc": 7,
+    "eod_hour_utc": 22,
+    "z_entry": 2.0,
+    "z_exit": 0.2,
+    "min_bars": 8,
+    "max_hold": 18,
+    "mode": "mean_reversion"
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "intraday_seed_avwap",
+  "hypothesis": "Daily Anchored VWAP (00:00 UTC) +/-2sigma intraday mean reversion on ETHUSDT M5, flat at 22:00 UTC.",
+  "eod_flat_hour_utc": 22,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-22",
+  "updated_at_utc": "2026-12-22T12:36:22Z",
+  "spec_sha256": "sha256:b89f7aa628379338157037d8175a45a40cfe591a7282e519179924c145811402"
+}

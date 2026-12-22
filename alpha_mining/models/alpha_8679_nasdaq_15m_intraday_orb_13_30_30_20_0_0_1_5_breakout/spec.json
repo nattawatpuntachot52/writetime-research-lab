@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_8679_nasdaq_15m_intraday_orb_13_30_30_20_0_0_1_5_breakout",
+  "trial_number": 8679,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":20,\"family\":\"intraday_orb\",\"params\":{\"buffer_frac\":0.0,\"eod_hour_utc\":20,\"max_range_pct\":1.5,\"max_trades_per_day\":1,\"mode\":\"breakout\",\"orb_minutes\":30,\"orb_start_hour_utc\":13,\"orb_start_min_utc\":30},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "15m",
+  "family": "intraday_orb",
+  "params": {
+    "orb_start_hour_utc": 13,
+    "orb_start_min_utc": 30,
+    "orb_minutes": 30,
+    "eod_hour_utc": 20,
+    "buffer_frac": 0.0,
+    "max_range_pct": 1.5,
+    "mode": "breakout",
+    "max_trades_per_day": 1
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "intraday_seed_orb",
+  "hypothesis": "NY Cash Open 13:30-14:00 UTC 30m Opening Range Breakout on NASDAQ (QQQUSDT) M15, flat at 20:00 UTC.",
+  "eod_flat_hour_utc": 20,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-22",
+  "updated_at_utc": "2026-12-22T12:37:03Z",
+  "spec_sha256": "sha256:98f33901d3db8a638a5d5c87375d58ff27cd53500e6ca1678667d1db8cc046b3"
+}

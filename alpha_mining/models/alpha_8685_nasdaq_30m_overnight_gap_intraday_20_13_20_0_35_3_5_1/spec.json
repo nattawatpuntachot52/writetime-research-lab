@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_8685_nasdaq_30m_overnight_gap_intraday_20_13_20_0_35_3_5_1",
+  "trial_number": 8685,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":20,\"family\":\"overnight_gap_intraday\",\"params\":{\"eod_hour_utc\":20,\"max_drift_pct\":3.5,\"max_hold\":12,\"min_drift_pct\":0.35,\"mode\":\"fade\",\"open_hour_utc\":13,\"ref_hour_utc\":20},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "30m",
+  "family": "overnight_gap_intraday",
+  "params": {
+    "ref_hour_utc": 20,
+    "open_hour_utc": 13,
+    "eod_hour_utc": 20,
+    "min_drift_pct": 0.35,
+    "max_drift_pct": 3.5,
+    "max_hold": 12,
+    "mode": "fade"
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "intraday_seed_gap",
+  "hypothesis": "Overnight gap fade from prior 20:00 UTC close at NY open (13:00 UTC) on NASDAQ M30.",
+  "eod_flat_hour_utc": 20,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-22",
+  "updated_at_utc": "2026-12-22T12:37:07Z",
+  "spec_sha256": "sha256:c694c20a15563b362b566a656b4fa75945910be7c96c5c1ae65417d87f52dd78"
+}
