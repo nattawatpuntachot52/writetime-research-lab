@@ -1523,11 +1523,11 @@ fn rebalance_sleeve_o12_within_master(
     master_id: &str,
     slots: &[Arc<EngineSlot>],
 ) {
-    let Some(master_o12) = manifest
+    let Some((master_cap, master_o12)) = manifest
         .masters
         .iter()
         .find(|m| m.master_id == master_id)
-        .map(|m| m.o12_cap_usd)
+        .map(|m| (m.capital_usd, m.o12_cap_usd))
     else {
         return;
     };
@@ -1545,14 +1545,17 @@ fn rebalance_sleeve_o12_within_master(
         .iter()
         .map(|&i| manifest.sleeves[i].allocated_capital_usd.max(0.0))
         .sum();
+    // Scale proportionally against Master Capital (not only allocated sum) so unallocated
+    // Master Reserve retains proportional unallocated O12 headroom for new/resumed sleeves.
+    let denom = master_cap.max(total_alloc);
     let mut remaining = round_dp(master_o12, 2);
     let count = active_indices.len();
     for (pos, &idx) in active_indices.iter().enumerate() {
-        let share = if pos + 1 == count {
-            remaining.max(0.0)
-        } else if total_alloc > 0.0 {
-            let raw = (manifest.sleeves[idx].allocated_capital_usd / total_alloc) * master_o12;
+        let share = if denom > 0.0 {
+            let raw = (manifest.sleeves[idx].allocated_capital_usd / denom) * master_o12;
             round_dp(raw, 2).min(remaining).max(1.0_f64.min(remaining))
+        } else if pos + 1 == count {
+            remaining.max(0.0)
         } else {
             round_dp(master_o12 / count as f64, 2).min(remaining)
         };
