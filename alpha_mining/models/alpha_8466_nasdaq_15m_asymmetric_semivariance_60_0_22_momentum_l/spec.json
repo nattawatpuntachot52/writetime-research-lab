@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_8466_nasdaq_15m_asymmetric_semivariance_60_0_22_momentum_l",
+  "trial_number": 8466,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"asymmetric_semivariance\",\"params\":{\"mode\":\"momentum\",\"skew_thresh\":0.22,\"window\":60},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "15m",
+  "family": "asymmetric_semivariance",
+  "params": {
+    "window": 60,
+    "skew_thresh": 0.22,
+    "mode": "momentum"
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_semivariance_skew",
+  "hypothesis": "Signal-only realized semivariance skew (60b, thresh=0.22, momentum) on NASDAQ 15m.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-22",
+  "updated_at_utc": "2026-12-22T06:39:22Z",
+  "spec_sha256": "sha256:2fdc8fb6695a34f13e7fb02dd19edb616ab633d6d3af7c9c54ecf52be69b5d86"
+}
