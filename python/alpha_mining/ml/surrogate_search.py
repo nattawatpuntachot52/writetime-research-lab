@@ -643,6 +643,7 @@ def extract_alpha_features(record_or_spec: dict[str, Any] | AlphaSpec) -> dict[s
         direction = record_or_spec.direction.lower()
         theme = record_or_spec.theme.lower()
         params = record_or_spec.params or {}
+        eod_flat = record_or_spec.eod_flat_hour_utc
     else:
         sym = str(record_or_spec.get("symbol", "")).upper()
         tf = str(record_or_spec.get("timeframe", "")).lower()
@@ -650,18 +651,24 @@ def extract_alpha_features(record_or_spec: dict[str, Any] | AlphaSpec) -> dict[s
         direction = str(record_or_spec.get("direction", "")).lower()
         theme = str(record_or_spec.get("theme", "")).lower()
         params = record_or_spec.get("params") or {}
+        eod_flat = record_or_spec.get("eod_flat_hour_utc")
 
+    is_intraday_tf = tf in {"1m", "5m", "15m", "30m"}
     feats: dict[str, float] = {
         f"sym:{sym}": 1.0,
         f"tf:{tf}": 1.0,
         f"fam:{fam}": 1.0,
         f"dir:{direction}": 1.0,
+        f"is_intraday_tf:{1 if is_intraday_tf else 0}": 1.0,
+        f"eod_flat:{1 if eod_flat is not None else 0}": 1.0,
         f"ix:sym={sym}|fam={fam}": 1.0,
         f"ix:sym={sym}|tf={tf}": 1.0,
         f"ix:fam={fam}|tf={tf}": 1.0,
         f"ix:fam={fam}|dir={direction}": 1.0,
         f"ix:sym={sym}|dir={direction}": 1.0,
     }
+    if eod_flat is not None:
+        feats[f"eod_flat_h:{int(eod_flat)}"] = 1.0
     if theme:
         feats[f"theme:{theme}"] = 1.0
     if isinstance(params, dict):

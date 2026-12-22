@@ -44,6 +44,13 @@ _FAMILY_LABELS = {
     "thermo_entropy_regime": "Thermo Entropy",
     "fluid_reynolds_breakout": "Reynolds Flow",
     "symbolic_gp": "Symbolic GP",
+    "intraday_orb": "Intraday ORB",
+    "daily_anchored_vwap": "Daily Anchored VWAP",
+    "session_gated_reversal": "Session Reversal",
+    "prev_day_hl_intraday": "Prev-Day HL",
+    "intraday_squeeze_breakout": "Intraday Squeeze",
+    "intraday_cvd_imbalance": "Intraday CVD",
+    "overnight_gap_intraday": "Overnight Gap",
 }
 
 _DIR_LABELS = {
