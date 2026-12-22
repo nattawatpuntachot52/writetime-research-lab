@@ -134,6 +134,13 @@ _ALPHA_SIGNAL_EXPLAINERS: dict[str, str] = {
     "thermo_entropy_regime": "ฟิสิกส์อุณหพลศาสตร์: วัด Shannon Entropy ของการกระจาย Return เพื่อเข้าเทรดเฉพาะช่วงตลาดมีระเบียบ (Entropy ต่ำ)",
     "fluid_reynolds_breakout": "ฟิสิกส์พลศาสตร์ของไหล: วัดเลขเรย์โนลด์ (แรงเฉื่อย EMA / ความหนืดของราคา) จับจังหวะทะลุจากไซด์เวย์สู่การไหล Laminar",
     "symbolic_gp": "วิวัฒนาการสมการสัญญาณอัตโนมัติ (Symbolic GP Expression Tree, depth≤3, nodes≤9): ผสมตัวแปรดิบไร้มิติ (Return/ATR, Vol Ratio, Volume Surge, Wick Imbalance, Body Efficiency, Settled Funding Z) เพื่อค้นหาจุดเข้า-ออกสัญญาณทิศทางแบบ Causal",
+    "intraday_orb": "Opening Range Breakout (London/NY/Asia ORB): จับกรอบ High-Low ช่วงเปิดเซสชัน (30–60 นาที) เข้าเมื่อราคาเบรกหรือ Retest กรอบและบังคับปิดไม้จบวัน (EOD Flat)",
+    "daily_anchored_vwap": "Daily Anchored VWAP (รีเซ็ตทุกรายวัน/เปิดเซสชัน): เทรด Mean Reversion เมื่อราคาเบี่ยงจาก VWAP รายวันเกิน Z-score หรือ Trend Pullback เมื่อราคาย่อแตะแล้วดีดยืนเหนือ VWAP และปิดจบวัน",
+    "session_gated_reversal": "Session-Gated Exhaustion Reversal: เข้าสวนจังหวะ Oversold/Overbought (Wilder RSI + IBS) เฉพาะในชั่วโมงเซสชันที่กำหนด (London/NY/Overlap) และปิดไม้ทันทีเมื่อหมดเซสชัน",
+    "prev_day_hl_intraday": "Previous-Day High/Low (PDH/PDL) Intraday: เทรดตาม Institutional Breakout เมื่อราคาทะลุ High/Low วันก่อน หรือ Turtle-Soup Liquidity Sweep Fade เมื่อกวาดไส้ทะลุแล้วดึงกลับเข้ากรอบวันก่อน",
+    "intraday_squeeze_breakout": "Intraday Volatility Squeeze Breakout: ตรวจจับช่วงบีบตัวของความผันผวน (Bollinger อยู่ใน Keltner) ระหว่างวัน แล้วเข้าตามทิศเบรกเอาต์เมื่อปริมาณซื้อขายขยายตัว ปิดจบวัน",
+    "intraday_cvd_imbalance": "Intraday Cumulative Volume Delta (CVD): สะสมแรงซื้อ-ขายสุทธิรายวันจากสัดส่วนเนื้อเทียน×Volume เพื่อจับแรงไหล Order-Flow (Trend) หรือสัญญาณขัดแย้งราคา-แรงซื้อ (Divergence) ปิดจบวัน",
+    "overnight_gap_intraday": "Overnight Drift Fade / Opening Drive: วัดระยะห่างราคาเปิดเซสชันเทียบราคาปิดอ้างอิงวันก่อน เพื่อเทรดดึงกลับ (Gap Fade) หรือตามแรงเปิดตลาด (Opening Drive) และปิดจบวัน",
 }
 
 

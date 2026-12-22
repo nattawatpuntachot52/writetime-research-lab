@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any, Sequence
 
-from .alpha_signals import DAY_MS, Series
+from .alpha_signals import DAY_MS, HOUR_MS, Series
 
 _ND = statistics.NormalDist()
 
@@ -30,6 +30,7 @@ class AlphaBacktestOptions:
     sl_pct: float = 0.0
     tp_pct: float = 0.0
     time_stop_bars: int = 0
+    eod_flat_hour_utc: int | None = None
     oos_fraction: float = 0.3
     periods_per_year: float = 365.0
     initial_capital: float = 10_000.0
@@ -45,6 +46,10 @@ class AlphaBacktestOptions:
             raise ValueError("oos_fraction must be within [0.05, 0.6]")
         if self.time_stop_bars < 0:
             raise ValueError("time_stop_bars must be >= 0")
+        if self.eod_flat_hour_utc is not None:
+            h = self.eod_flat_hour_utc
+            if isinstance(h, bool) or not isinstance(h, int) or not (0 <= h <= 23):
+                raise ValueError(f"eod_flat_hour_utc must be an integer in 0..23 or None, got {h!r}")
 
 
 @dataclass
@@ -167,13 +172,30 @@ def run_alpha_backtest(
         trades.append((entry_i, idx, pos, r))
         pos = 0
 
+    eod_h = opt.eod_flat_hour_utc if (opt.eod_flat_hour_utc is not None and series.tf_ms < DAY_MS) else None
+    t_ = series.t
+
     for j in range(1, n):
         want = int(desired[j - 1])
+        day_j = t_[j] // DAY_MS
+        prev_day = t_[j - 1] // DAY_MS
+        if eod_h is not None and day_j != prev_day:
+            blocked = 0
         if want != blocked:
             blocked = 0
         if blocked != 0 and want == blocked:
             want = 0
         o, h, l, c = o_[j], h_[j], l_[j], c_[j]
+
+        if eod_h is not None:
+            hour_j = (t_[j] // HOUR_MS) % 24
+            if day_j != prev_day and pos != 0:
+                # Close at exact UTC day rollover open (00:00 UTC or first bar after gap).
+                close_trade(o, j)
+            if eod_h > 0 and hour_j >= eod_h:
+                if pos != 0:
+                    close_trade(o, j)
+                want = 0
 
         if pos != 0 and want != pos:
             close_trade(o, j)
@@ -283,6 +305,16 @@ def run_alpha_backtest(
     gross_w, gross_l = sum(wins), -sum(losses)
     profit_factor = (gross_w / gross_l) if gross_l > 1e-12 else (999.0 if gross_w > 0 else 0.0)
     avg_hold_bars = statistics.fmean([t[1] - t[0] for t in trades]) if trades else 0.0
+    avg_hold_hours = avg_hold_bars * (series.tf_ms / float(HOUR_MS))
+    overnight_trades = 0
+    for e_idx, x_idx, _side, _r in trades:
+        day_e = t_[e_idx] // DAY_MS
+        day_x = t_[x_idx] // DAY_MS
+        if eod_h == 0:
+            if day_x > day_e + 1 or (day_x == day_e + 1 and (t_[x_idx] % DAY_MS) > 0):
+                overnight_trades += 1
+        elif day_x > day_e:
+            overnight_trades += 1
     long_n = sum(1 for t in trades if t[2] == 1)
 
     metrics: dict[str, Any] = {
@@ -301,6 +333,8 @@ def run_alpha_backtest(
         "profit_factor": round(profit_factor, 4),
         "avg_trade_pct": round(statistics.fmean(tr_rets) * 100.0, 4) if tr_rets else 0.0,
         "avg_hold_bars": round(avg_hold_bars, 2),
+        "avg_hold_hours": round(avg_hold_hours, 2),
+        "overnight_trades": overnight_trades,
         "exposure_pct": round(exposure_bars / (n - 1) * 100.0, 2),
         "buy_hold_return_pct": round(bh_total * 100.0, 4),
         "excess_vs_buy_hold_pct": round((total_ret - bh_total) * 100.0, 4),
@@ -320,6 +354,7 @@ def run_alpha_backtest(
         "sl_pct": opt.sl_pct,
         "tp_pct": opt.tp_pct,
         "time_stop_bars": opt.time_stop_bars,
+        "eod_flat_hour_utc": opt.eod_flat_hour_utc,
         "liquidated": bool(end_eq <= 0.0),
     }
     daily_series = {

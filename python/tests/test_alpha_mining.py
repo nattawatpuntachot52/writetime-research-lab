@@ -76,6 +76,70 @@ SAMPLE_PARAMS: dict[str, dict] = {
     "thermo_entropy_regime": {"window": 30, "entropy_max": 1.25, "drift_min": 0.15},
     "fluid_reynolds_breakout": {"fast": 8, "slow": 28, "visc_period": 20, "re_crit": 0.35},
     "symbolic_gp": {"dna": "add-wick_4-tanh-ret_8", "entry_th": 0.35, "exit_th": 0.10, "max_hold": 18},
+    "intraday_orb": {
+        "orb_start_hour_utc": 7,
+        "orb_start_min_utc": 0,
+        "orb_minutes": 60,
+        "eod_hour_utc": 20,
+        "buffer_frac": 0.0,
+        "max_range_pct": 0.0,
+        "mode": "breakout",
+        "max_trades_per_day": 1,
+    },
+    "daily_anchored_vwap": {
+        "anchor_hour_utc": 0,
+        "session_start_hour_utc": 7,
+        "eod_hour_utc": 21,
+        "z_entry": 1.5,
+        "z_exit": 0.2,
+        "min_bars": 4,
+        "max_hold": 12,
+        "mode": "mean_reversion",
+    },
+    "session_gated_reversal": {
+        "start_hour_utc": 7,
+        "end_hour_utc": 20,
+        "rsi_period": 8,
+        "oversold": 30.0,
+        "overbought": 70.0,
+        "exit_mid": 50.0,
+        "ibs_confirm": 0.35,
+        "hold_bars": 10,
+    },
+    "prev_day_hl_intraday": {
+        "session_start_hour_utc": 7,
+        "eod_hour_utc": 21,
+        "mode": "sweep_fade",
+        "hold_bars": 12,
+        "max_trades_per_day": 2,
+    },
+    "intraday_squeeze_breakout": {
+        "session_start_hour_utc": 6,
+        "eod_hour_utc": 21,
+        "bb_period": 16,
+        "bb_k": 1.8,
+        "kc_mult": 1.5,
+        "vol_mult": 1.1,
+        "hold_bars": 12,
+    },
+    "intraday_cvd_imbalance": {
+        "anchor_hour_utc": 0,
+        "session_start_hour_utc": 7,
+        "eod_hour_utc": 21,
+        "lookback": 12,
+        "z_thresh": 1.2,
+        "hold_bars": 10,
+        "mode": "trend",
+    },
+    "overnight_gap_intraday": {
+        "ref_hour_utc": 20,
+        "open_hour_utc": 7,
+        "eod_hour_utc": 20,
+        "min_drift_pct": 0.25,
+        "max_drift_pct": 5.0,
+        "max_hold": 12,
+        "mode": "fade",
+    },
 }
 
 
@@ -493,6 +557,190 @@ class TestAlphaPassQuotaCLI(unittest.TestCase):
 
     def test_zero_passes_stop_at_attempt_cap_and_preserve_all_trials(self) -> None:
         self._run_quota(all_rejected=True)
+
+
+class TestIntradayAlphaMining(unittest.TestCase):
+    def _make_intraday_ohlcv(self, n: int = 720, tf: str = "15m") -> Series:
+        tf_ms = TIMEFRAME_MS[tf]
+        t0 = 1_704_067_200_000  # 2024-01-01T00:00:00Z
+        ts, os_, hs, ls, cs, vs = [], [], [], [], [], []
+        prev = 2500.0
+        for i in range(n):
+            nxt = 2500.0 + 45.0 * math.sin(i / 6.0) + 22.0 * math.cos(i / 17.0) + 12.0 * math.sin(i / 3.0)
+            hi = max(prev, nxt) + 9.0 + 5.0 * abs(math.sin(i * 1.3))
+            lo = min(prev, nxt) - 9.0 - 5.0 * abs(math.cos(i * 1.1))
+            vol = 100.0 + 80.0 * abs(math.sin(i / 4.0))
+            ts.append(t0 + i * tf_ms)
+            os_.append(prev)
+            hs.append(hi)
+            ls.append(lo)
+            cs.append(nxt)
+            vs.append(vol)
+            prev = nxt
+        return Series(tuple(ts), tuple(os_), tuple(hs), tuple(ls), tuple(cs), tf_ms, tuple(vs))
+
+    def test_all_intraday_families_and_modes_are_strictly_causal_on_15m(self) -> None:
+        ser = self._make_intraday_ohlcv(600, tf="15m")
+        cut = 410
+        prefix = ser.truncate(cut)
+        cases = [
+            ("intraday_orb", {**SAMPLE_PARAMS["intraday_orb"], "mode": "breakout"}),
+            ("intraday_orb", {**SAMPLE_PARAMS["intraday_orb"], "mode": "retest", "orb_start_hour_utc": 13, "orb_start_min_utc": 30, "orb_minutes": 30}),
+            ("daily_anchored_vwap", {**SAMPLE_PARAMS["daily_anchored_vwap"], "mode": "mean_reversion"}),
+            ("daily_anchored_vwap", {**SAMPLE_PARAMS["daily_anchored_vwap"], "mode": "trend_pullback", "anchor_hour_utc": 7}),
+            ("session_gated_reversal", SAMPLE_PARAMS["session_gated_reversal"]),
+            ("prev_day_hl_intraday", {**SAMPLE_PARAMS["prev_day_hl_intraday"], "mode": "sweep_fade"}),
+            ("prev_day_hl_intraday", {**SAMPLE_PARAMS["prev_day_hl_intraday"], "mode": "breakout"}),
+            ("intraday_squeeze_breakout", SAMPLE_PARAMS["intraday_squeeze_breakout"]),
+            ("intraday_cvd_imbalance", {**SAMPLE_PARAMS["intraday_cvd_imbalance"], "mode": "trend"}),
+            ("intraday_cvd_imbalance", {**SAMPLE_PARAMS["intraday_cvd_imbalance"], "mode": "divergence"}),
+            ("overnight_gap_intraday", {**SAMPLE_PARAMS["overnight_gap_intraday"], "mode": "fade"}),
+            ("overnight_gap_intraday", {**SAMPLE_PARAMS["overnight_gap_intraday"], "mode": "drive", "ref_hour_utc": 6, "open_hour_utc": 13}),
+        ]
+        for fam, params in cases:
+            full_sig = build_positions(ser, fam, params, "long_short")
+            pref_sig = build_positions(prefix, fam, params, "long_short")
+            self.assertEqual(full_sig[:cut], pref_sig, f"lookahead in {fam} ({params})")
+            # Verify backtest with eod_flat_hour_utc produces zero overnight trades.
+            res = run_alpha_backtest(
+                ser,
+                full_sig,
+                AlphaBacktestOptions(cost_bps_per_side=2.0, eod_flat_hour_utc=21),
+                symbol="ETHUSDT",
+                timeframe="15m",
+                direction="long_short",
+            )
+            self.assertEqual(res.metrics["overnight_trades"], 0, f"overnight leak in {fam}")
+
+    def test_eod_flat_hour_utc_enforces_zero_overnight_trades_and_backward_compat_key(self) -> None:
+        base_dict = {
+            "symbol": "ETHUSDT",
+            "timeframe": "15m",
+            "family": "momentum_roc",
+            "params": {"lookback": 10},
+            "direction": "long_only",
+        }
+        sp_legacy = parse_spec(base_dict)
+        sp_none = parse_spec({**base_dict, "eod_flat_hour_utc": None})
+        sp_eod20 = parse_spec({**base_dict, "eod_flat_hour_utc": 20})
+        self.assertEqual(sp_legacy.key(), sp_none.key())
+        self.assertNotIn("eod_flat_hour_utc", sp_legacy.key())
+        self.assertNotEqual(sp_legacy.key(), sp_eod20.key())
+        self.assertIn("eod20", sp_eod20.slug())
+
+        # Validation rejects daily timeframe or invalid hours.
+        for bad in (
+            {**base_dict, "timeframe": "1d", "eod_flat_hour_utc": 20},
+            {**base_dict, "eod_flat_hour_utc": 24},
+            {**base_dict, "eod_flat_hour_utc": -1},
+            {**base_dict, "eod_flat_hour_utc": True},
+        ):
+            with self.assertRaises(Exception):
+                parse_spec(bad)
+
+        ser = self._make_intraday_ohlcv(96 * 6, tf="15m")  # 6 full UTC days
+        always_long = [1] * len(ser)
+        res_swing = run_alpha_backtest(ser, always_long, AlphaBacktestOptions(cost_bps_per_side=0.0))
+        self.assertGreater(res_swing.metrics["overnight_trades"], 0)
+
+        res_eod20 = run_alpha_backtest(
+            ser, always_long, AlphaBacktestOptions(cost_bps_per_side=0.0, eod_flat_hour_utc=20)
+        )
+        self.assertEqual(res_eod20.metrics["overnight_trades"], 0)
+        self.assertGreaterEqual(res_eod20.metrics["trades"], 5)
+        self.assertLessEqual(res_eod20.metrics["avg_hold_hours"], 20.0)
+
+        res_eod0 = run_alpha_backtest(
+            ser, always_long, AlphaBacktestOptions(cost_bps_per_side=0.0, eod_flat_hour_utc=0)
+        )
+        self.assertEqual(res_eod0.metrics["overnight_trades"], 0)
+        self.assertGreaterEqual(res_eod0.metrics["trades"], 5)
+
+    def test_innovator_enforces_intraday_5m_15m_30m_share_even_under_1d_bias(self) -> None:
+        from alpha_mining.research.alpha_innovator import generate_novel_alpha_specs
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = AlphaModelStore(Path(tmp) / "store")
+            store.ensure_initialized()
+            ser_1d = _make_series(180, tf="1d")
+            # Seed 20 high-Sharpe 1d models so the ML surrogate strongly prefers 1d over 5m/15m/30m.
+            for idx in range(1, 21):
+                spec = parse_spec(
+                    {
+                        "symbol": "ETHUSDT",
+                        "timeframe": "1d",
+                        "family": "momentum_roc",
+                        "params": {"lookback": idx + 2},
+                        "direction": "long_only",
+                    }
+                )
+                res = run_alpha_backtest(ser_1d, [1] * len(ser_1d), AlphaBacktestOptions())
+                res.metrics.update(oos_sharpe_ann=3.5, is_sharpe_ann=3.2, oos_return_pct=40.0, trades=50, max_drawdown_pct=12.0)
+                store.record_model_run(
+                    model_id=f"alpha_{idx:03d}_ethusdt_1d_mom_{idx}",
+                    batch_date="2026-12-10",
+                    spec=spec,
+                    result=res,
+                    round_no=1,
+                )
+
+            specs = generate_novel_alpha_specs(store, "ETHUSDT", 24, min_intraday_share=0.50)
+            self.assertEqual(len(specs), 24)
+            intra = [s for s in specs if s.timeframe in {"5m", "15m", "30m"}]
+            eod_intra = [s for s in intra if s.eod_flat_hour_utc is not None]
+            self.assertGreaterEqual(len(intra), 12)
+            self.assertGreaterEqual(len(eod_intra), 12)
+            self.assertEqual({s.timeframe for s in eod_intra}, {"5m", "15m", "30m"})
+            for s in specs:
+                self.assertEqual(s.sl_pct, 0.0)
+                self.assertEqual(s.tp_pct, 0.0)
+                self.assertEqual(s.time_stop_bars, 0)
+
+    def test_cli_min_intraday_per_symbol_reserves_quota_against_swing_models(self) -> None:
+        module_spec = importlib.util.spec_from_file_location(
+            "alpha_factory_cli_intra", REPO_ROOT / "scripts" / "alpha_mining.py"
+        )
+        cli = importlib.util.module_from_spec(module_spec)
+        module_spec.loader.exec_module(cli)
+        series = self._make_intraday_ohlcv(360, tf="15m")
+
+        def passing_bt(ser, desired, opt, **kwargs):
+            res = run_alpha_backtest(ser, desired, opt, **kwargs)
+            res.metrics.update(liquidated=False, trades=45, max_drawdown_pct=15.0, oos_return_pct=8.0)
+            return res
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            store_dir = root / "store"
+            queue = root / "queue.json"
+            # Put 6 swing (1d) candidates FIRST, followed by 3 intraday (5m/15m/30m) candidates.
+            cands = [
+                {"symbol": "ETHUSDT", "timeframe": "1d", "family": "momentum_roc", "params": {"lookback": lb}, "direction": "long_only"}
+                for lb in range(5, 11)
+            ] + [
+                {"symbol": "ETHUSDT", "timeframe": "5m", "family": "intraday_orb", "params": SAMPLE_PARAMS["intraday_orb"], "direction": "long_short", "eod_flat_hour_utc": 20},
+                {"symbol": "ETHUSDT", "timeframe": "15m", "family": "daily_anchored_vwap", "params": SAMPLE_PARAMS["daily_anchored_vwap"], "direction": "long_short", "eod_flat_hour_utc": 21},
+                {"symbol": "ETHUSDT", "timeframe": "30m", "family": "prev_day_hl_intraday", "params": SAMPLE_PARAMS["prev_day_hl_intraday"], "direction": "long_short", "eod_flat_hour_utc": 21},
+            ]
+            queue.write_text(json.dumps({"auto_innovate": False, "candidates": cands}), encoding="utf-8")
+
+            with patch.object(cli, "load_asset_series", return_value=(series, {"source": "synthetic"})), \
+                 patch.object(cli, "run_alpha_backtest", side_effect=passing_bt), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                rc = cli.main([
+                    "--store-dir", str(store_dir), "run-daily",
+                    "--date", "2026-12-14", "--queue-file", str(queue),
+                    "--symbols", "ETHUSDT", "--per-symbol", "4",
+                    "--min-intraday-per-symbol", "2",
+                    "--round", "1", "--max-rounds", "3", "--require-gate-pass",
+                    "--max-attempts-per-symbol", "12", "--min-trades", "30", "--max-dd-gate", "50",
+                ])
+            self.assertEqual(rc, 0)
+            batch = json.loads((store_dir / "daily" / "2026-12-14" / "batch.json").read_text(encoding="utf-8"))
+            tfs = [m["timeframe"] for m in batch["models"]]
+            self.assertEqual(len(tfs), 4)
+            self.assertEqual(tfs.count("1d"), 2, "swing models must stop at general_pass_cap=2")
+            self.assertEqual(sum(1 for t in tfs if t in {"5m", "15m", "30m"}), 2, "must reserve 2 intraday passes")
 
 
 if __name__ == "__main__":

@@ -157,6 +157,7 @@ jobs:
             --max-rounds 3 \
             --require-gate-pass \
             --max-attempts-per-symbol 80 \
+            --min-intraday-per-symbol 4 \
             --days "$DAYS" \
             --oos-fraction 0.30 \
             --max-dd-gate 50 \

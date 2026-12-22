@@ -29,7 +29,7 @@ from alpha_mining.research.alpha_dashboard import (  # noqa: E402
 from alpha_mining.research.alpha_data import ASSETS, load_asset_series  # noqa: E402
 from alpha_mining.research.alpha_innovator import generate_novel_alpha_specs  # noqa: E402
 from alpha_mining.research.alpha_signals import build_positions  # noqa: E402
-from alpha_mining.research.alpha_spec import AlphaSpec, KNOWN_SYMBOLS, make_model_id, parse_spec  # noqa: E402
+from alpha_mining.research.alpha_spec import AlphaSpec, INTRADAY_TIMEFRAMES, KNOWN_SYMBOLS, make_model_id, parse_spec  # noqa: E402
 from alpha_mining.research.alpha_store import (  # noqa: E402
     AlphaModelStore,
     DEFAULT_MAX_DD_GATE_PCT,
@@ -49,6 +49,7 @@ def select_next_queue_batch(
     *,
     per_symbol: int | None = None,
     symbols: tuple[str, ...] = KNOWN_SYMBOLS,
+    min_intraday_share: float = 0.40,
 ) -> tuple[list[dict[str, Any]], str]:
     """Select the next ``per_symbol`` unmined candidates for EACH symbol (default 5 XAUUSD + 5 ETHUSDT = 10/round).
 
@@ -93,6 +94,7 @@ def select_next_queue_batch(
                     sym,
                     shortfall,
                     exclude_keys=mined_keys | {s["spec"].key() for s in selected},
+                    min_intraday_share=min_intraday_share,
                 )
                 for spec in novel_specs:
                     next_idx += 1
@@ -185,7 +187,12 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
 
     require_gate_pass = bool(getattr(args, "require_gate_pass", False))
     per_sym_target = int(args.per_symbol or 5)
+    min_intraday_target = min(per_sym_target, max(0, int(getattr(args, "min_intraday_per_symbol", 0))))
+    general_pass_cap = per_sym_target - min_intraday_target
     max_attempts_per_sym = max(per_sym_target, int(getattr(args, "max_attempts_per_symbol", 80)))
+    # Reserve at least half the attempt budget for 5m/15m/30m intraday candidates when intraday quota is active.
+    intra_attempt_reserve = (max_attempts_per_sym // 2) if min_intraday_target > 0 else 0
+    general_attempt_cap = max_attempts_per_sym - intra_attempt_reserve
     req_syms = tuple(s.strip().upper() for s in str(args.symbols).split(",") if s.strip())
 
     if require_gate_pass and args.batch_file is None:
@@ -194,6 +201,7 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
             store,
             per_symbol=max_attempts_per_sym,
             symbols=req_syms,
+            min_intraday_share=0.50 if min_intraday_target > 0 else 0.40,
         )
     else:
         batch_specs = _load_batch_specs(args, store)
@@ -205,17 +213,28 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
 
     round_metrics: list[dict[str, Any]] = []
     passed_by_sym: dict[str, int] = {s: 0 for s in req_syms}
+    passed_intraday_by_sym: dict[str, int] = {s: 0 for s in req_syms}
+    passed_general_by_sym: dict[str, int] = {s: 0 for s in req_syms}
     attempted_by_sym: dict[str, int] = {s: 0 for s in req_syms}
+    attempted_general_by_sym: dict[str, int] = {s: 0 for s in req_syms}
     rejected_total = 0
 
     for item in batch_specs:
         mid = str(item["model_id"])
         spec: AlphaSpec = item["spec"]
+        is_intra_tf = spec.timeframe in INTRADAY_TIMEFRAMES
         if require_gate_pass:
             if passed_by_sym.get(spec.symbol, 0) >= per_sym_target:
                 continue
             if attempted_by_sym.get(spec.symbol, 0) >= max_attempts_per_sym:
                 continue
+            if min_intraday_target > 0 and not is_intra_tf:
+                # Hold open both passing slots and attempt budget for 5m/15m/30m intraday models.
+                if passed_general_by_sym.get(spec.symbol, 0) >= general_pass_cap:
+                    continue
+                if attempted_general_by_sym.get(spec.symbol, 0) >= general_attempt_cap:
+                    continue
+                attempted_general_by_sym[spec.symbol] = attempted_general_by_sym.get(spec.symbol, 0) + 1
             attempted_by_sym[spec.symbol] = attempted_by_sym.get(spec.symbol, 0) + 1
 
         days_override = args.days if args.days > 0 else (spec.days if spec.days > 0 else None)
@@ -240,6 +259,7 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
             sl_pct=spec.sl_pct,
             tp_pct=spec.tp_pct,
             time_stop_bars=spec.time_stop_bars,
+            eod_flat_hour_utc=spec.eod_flat_hour_utc,
             oos_fraction=args.oos_fraction,
             initial_capital=args.initial_capital,
         )
@@ -260,6 +280,10 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
             )
             if gate_ok:
                 passed_by_sym[spec.symbol] = passed_by_sym.get(spec.symbol, 0) + 1
+                if is_intra_tf:
+                    passed_intraday_by_sym[spec.symbol] = passed_intraday_by_sym.get(spec.symbol, 0) + 1
+                else:
+                    passed_general_by_sym[spec.symbol] = passed_general_by_sym.get(spec.symbol, 0) + 1
             else:
                 rejected_total += 1
             # Record EVERY tried model (pass or fail) for full visibility & dedup; quota counts only gate passes.
@@ -278,9 +302,10 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
 
     batch_metrics = merge_batch_models(existing_day_models, round_metrics)
     if require_gate_pass:
+        intra_note = f", intraday_5m15m30m={passed_intraday_by_sym}" if min_intraday_target > 0 else ""
         print(
             f"Alpha Round {round_no} pass-quota mined {sum(passed_by_sym.values())} gate-passing model(s) "
-            f"(by_sym={passed_by_sym}, recorded={len(round_metrics)}, failed_gate={rejected_total}); "
+            f"(by_sym={passed_by_sym}{intra_note}, recorded={len(round_metrics)}, failed_gate={rejected_total}); "
             f"{batch_date} batch now holds {len(batch_metrics)} model(s)."
         )
     else:
@@ -540,6 +565,12 @@ def _build_parser() -> argparse.ArgumentParser:
         type=int,
         default=80,
         help="Safety cap on candidate trials per symbol per round in --require-gate-pass mode.",
+    )
+    rd.add_argument(
+        "--min-intraday-per-symbol",
+        type=int,
+        default=0,
+        help="Minimum passing 5m/15m/30m intraday models reserved per symbol per round (0 = disabled).",
     )
 
     nb = sub.add_parser("next-batch", help="Preview the next round's models from daily_queue.json.")

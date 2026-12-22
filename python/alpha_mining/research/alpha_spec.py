@@ -11,6 +11,7 @@ from typing import Any, Mapping
 from .alpha_signals import DIRECTIONS, FAMILIES, TIMEFRAME_MS, AlphaSpecError
 
 KNOWN_SYMBOLS = ("XAUUSD", "ETHUSDT", "NASDAQ")
+INTRADAY_TIMEFRAMES = ("5m", "15m", "30m")
 _DIR_CODE = {"long_only": "lo", "short_only": "so", "long_short": "ls"}
 
 
@@ -24,13 +25,18 @@ class AlphaSpec:
     sl_pct: float = 0.0
     tp_pct: float = 0.0
     time_stop_bars: int = 0
+    eod_flat_hour_utc: int | None = None
     days: int = 0
     theme: str = ""
     hypothesis: str = ""
 
+    @property
+    def is_intraday(self) -> bool:
+        return self.timeframe in INTRADAY_TIMEFRAMES or self.eod_flat_hour_utc is not None
+
     def key(self) -> str:
         """Canonical identity: two specs with the same key are the SAME trial (never re-counted)."""
-        payload = {
+        payload: dict[str, Any] = {
             "symbol": self.symbol,
             "timeframe": self.timeframe,
             "family": self.family,
@@ -40,6 +46,8 @@ class AlphaSpec:
             "tp_pct": self.tp_pct,
             "time_stop_bars": self.time_stop_bars,
         }
+        if self.eod_flat_hour_utc is not None:
+            payload["eod_flat_hour_utc"] = self.eod_flat_hour_utc
         return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
     def slug(self) -> str:
@@ -64,10 +72,12 @@ class AlphaSpec:
             bits.append(f"sl{self.sl_pct:g}tp{self.tp_pct:g}")
         if self.time_stop_bars > 0:
             bits.append(f"ts{self.time_stop_bars}")
+        if self.eod_flat_hour_utc is not None:
+            bits.append(f"eod{self.eod_flat_hour_utc}")
         return re.sub(r"[^a-z0-9]+", "_", "_".join(bits).lower()).strip("_")
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "symbol": self.symbol,
             "timeframe": self.timeframe,
             "family": self.family,
@@ -80,6 +90,9 @@ class AlphaSpec:
             "theme": self.theme,
             "hypothesis": self.hypothesis,
         }
+        if self.eod_flat_hour_utc is not None:
+            out["eod_flat_hour_utc"] = self.eod_flat_hour_utc
+        return out
 
 
 def _num(entry: Mapping[str, Any], key: str, default: float, *, lo: float = 0.0) -> float:
@@ -108,6 +121,14 @@ def parse_spec(entry: Mapping[str, Any]) -> AlphaSpec:
     sl = _num(entry, "sl_pct", 0.0)
     if sl >= 100.0:
         raise AlphaSpecError("sl_pct must be < 100")
+    raw_eod = entry.get("eod_flat_hour_utc")
+    eod_flat: int | None = None
+    if raw_eod is not None:
+        if isinstance(raw_eod, bool) or not isinstance(raw_eod, int) or not (0 <= raw_eod <= 23):
+            raise AlphaSpecError(f"eod_flat_hour_utc must be an integer in 0..23 or None, got {raw_eod!r}")
+        if tf == "1d":
+            raise AlphaSpecError("eod_flat_hour_utc cannot be set on daily (1d) timeframe")
+        eod_flat = int(raw_eod)
     return AlphaSpec(
         symbol=symbol,
         timeframe=tf,
@@ -117,6 +138,7 @@ def parse_spec(entry: Mapping[str, Any]) -> AlphaSpec:
         sl_pct=sl,
         tp_pct=_num(entry, "tp_pct", 0.0),
         time_stop_bars=int(_num(entry, "time_stop_bars", 0)),
+        eod_flat_hour_utc=eod_flat,
         days=int(_num(entry, "days", 0)),
         theme=str(entry.get("theme", "")),
         hypothesis=str(entry.get("hypothesis", "")),
