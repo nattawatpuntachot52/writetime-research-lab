@@ -35,6 +35,7 @@ use crate::dispatcher::{
     reconcile_with_venue, StopCancelReport,
 };
 use crate::engine::{validate_o12_loss_cap, Z1RuntimeEngine};
+use crate::master_portfolio::{BinancePmHealth, PortfolioRegistry};
 
 const WARROOM_HTML_TEMPLATE: &str = include_str!("../assets/warroom_ui.html");
 const CSRF_PLACEHOLDER: &str = "__Z1_CSRF_TOKEN__";
@@ -342,6 +343,7 @@ impl EngineSlot {
             "account_type": acct_type.as_str(),
             "mode": eng.config.mode.as_str(),
             "running": eng.telemetry.running,
+            "drain_only": eng.config.drain_only,
             "open_qty": open_qty,
             "max_open_qty": max_open_qty,
             "size_multiplier": eng.config.size_multiplier,
@@ -386,6 +388,7 @@ pub struct AppState {
     pub engine: Arc<Mutex<Z1RuntimeEngine>>,
     pub primary_engine_id: String,
     pub engines: Vec<Arc<EngineSlot>>,
+    pub portfolio: Arc<PortfolioRegistry>,
     pub csrf_token: String,
     pub account_type: Mutex<AccountType>,
     pub signed_client: Mutex<Option<Arc<BinanceClient>>>,
@@ -431,10 +434,12 @@ impl AppState {
         let csrf_token = hex::encode(bytes);
         let primary_engine_id = slots[0].engine_id.clone();
         let primary_engine = Arc::clone(&slots[0].engine);
+        let portfolio = PortfolioRegistry::load_or_bootstrap(&slots);
         Arc::new(Self {
             engine: primary_engine,
             primary_engine_id,
             engines: slots,
+            portfolio,
             csrf_token,
             account_type: Mutex::new(account_type),
             signed_client: Mutex::new(None),
@@ -450,6 +455,38 @@ impl AppState {
     #[must_use]
     pub fn primary_slot(&self) -> Arc<EngineSlot> {
         Arc::clone(&self.engines[0])
+    }
+
+    #[must_use]
+    pub fn binance_pm_health(&self) -> BinancePmHealth {
+        let primary = self.primary_slot();
+        let logged_in = primary.signed_client.lock().expect("client mutex").is_some();
+        let eng = primary.engine.lock().expect("engine mutex");
+        let now_ms = Utc::now().timestamp_millis();
+        let risk = eng.portfolio_view(now_ms, None);
+        let gross_lev = if risk.equity > 0.0 && risk.gross.is_finite() {
+            (risk.gross / risk.equity * 100.0).round() / 100.0
+        } else {
+            0.0
+        };
+        BinancePmHealth {
+            logged_in,
+            fresh: risk.fresh,
+            equity_usd: if risk.equity.is_finite() {
+                (risk.equity * 100.0).round() / 100.0
+            } else {
+                0.0
+            },
+            uni_mmr: risk.mmr.to_f64().unwrap_or(0.0),
+            gross_exposure_usd: if risk.gross.is_finite() {
+                (risk.gross * 100.0).round() / 100.0
+            } else {
+                0.0
+            },
+            gross_leverage: gross_lev,
+            max_gross_leverage: eng.config.max_portfolio_gross_leverage,
+            snapshot_error: risk.snapshot_error.map(str::to_string),
+        }
     }
 
     #[must_use]
@@ -689,6 +726,7 @@ impl AppState {
             "settings_saved": eng.settings_saved,
             "manual_kill_saved": eng.manual_kill_saved,
             "label": live_slot_label(&slot.label, &eng),
+            "sleeve": self.portfolio.sleeve_for_slot(&slot.engine_id),
             "model_label": live_model_label(&slot.model_label, &eng),
             "active_model": eng.active_model().map(|m| m.tag()),
             "model_options": model_options_json(&eng),
@@ -730,6 +768,8 @@ impl AppState {
                 "zone_low": eng.config.zone_low,
                 "max_open_qty": eng.config.effective_max_open_qty(),
                 "max_portfolio_loss_usd": eng.config.max_portfolio_loss_usd,
+                "sleeve_o12_loss_cap_usd": eng.config.sleeve_o12_loss_cap_usd,
+                "drain_only": eng.config.drain_only,
                 "base_order_qty": eng.config.base_order_qty,
                 "auto_min_notional": eng.config.auto_min_notional,
                 "min_notional_usdc": eng.config.min_notional_usdc,
@@ -746,6 +786,7 @@ impl AppState {
             },
             "telemetry": {
                 "running": eng.telemetry.running,
+                "drain_only": eng.config.drain_only,
                 "warmed_up": eng.telemetry.warmed_up,
                 "position_mode": "ONE_WAY",
                 "last_tick_utc": eng.telemetry.last_tick_utc,
@@ -2329,6 +2370,7 @@ async fn post_eth_bot(
             eng.config.max_portfolio_loss_usd = o12;
         }
     }
+    state.portfolio.register_legacy_slot_allocation(&slot);
     with_security_headers(
         (StatusCode::OK, Json(state.snapshot_json_for(&slot))).into_response(),
         false,
@@ -2451,6 +2493,9 @@ async fn post_retire_eth_bot(
             Err(err) => return control_error(StatusCode::CONFLICT, &err),
         }
     };
+    let _ = state
+        .portfolio
+        .record_archived_slot(&slot.engine_id, &backup_path);
     slot.cached_open_orders
         .lock()
         .expect("orders cache mutex")
@@ -2517,6 +2562,10 @@ async fn post_start(
         }
         eng.telemetry.running = true;
     }
+    let drain_now = slot.engine.lock().expect("engine mutex").config.drain_only;
+    state
+        .portfolio
+        .sync_slot_run_state(&slot.engine_id, true, drain_now);
     with_security_headers(
         (StatusCode::OK, Json(state.snapshot_json_for(&slot))).into_response(),
         false,
@@ -2542,11 +2591,14 @@ async fn post_stop(
     };
 
     // STEP 1 (Synchronous BEFORE any .await!): set running=false immediately regardless of network.
-    let mode = {
+    let (mode, drain_now) = {
         let mut eng = slot.engine.lock().expect("engine mutex");
         eng.stop();
-        eng.config.mode
+        (eng.config.mode, eng.config.drain_only)
     };
+    state
+        .portfolio
+        .sync_slot_run_state(&slot.engine_id, false, drain_now);
 
     // STEP 2: Cancel resting owned BUY limit orders (MANAGED_ONLY, BUY only — NEVER touch TP SELLs).
     let stop_cancel = if mode.sends_live_orders() {
@@ -2988,6 +3040,16 @@ async fn post_sizing(
             ),
         );
     }
+    {
+        let eng = slot.engine.lock().expect("engine mutex");
+        state.portfolio.sync_legacy_sizing(
+            &slot.engine_id,
+            eng.config.max_open_qty.to_f64().unwrap_or(0.0),
+            eng.config.size_multiplier,
+            eng.config.zone_low.to_f64().unwrap_or(0.0),
+            eng.config.zone_high.to_f64().unwrap_or(0.0),
+        );
+    }
     with_security_headers(
         (StatusCode::OK, Json(state.snapshot_json_for(&slot))).into_response(),
         false,
@@ -3217,6 +3279,21 @@ async fn post_capital(
             eng.refresh_dynamic_tp();
         }
     }
+    {
+        let eng = slot.engine.lock().expect("engine mutex");
+        if let Ok(cap_now) = eng.ledger.get_capital_base_usdc() {
+            state
+                .portfolio
+                .sync_legacy_capital(&slot.engine_id, cap_now);
+        }
+        state.portfolio.sync_legacy_sizing(
+            &slot.engine_id,
+            eng.config.max_open_qty.to_f64().unwrap_or(0.0),
+            eng.config.size_multiplier,
+            eng.config.zone_low.to_f64().unwrap_or(0.0),
+            eng.config.zone_high.to_f64().unwrap_or(0.0),
+        );
+    }
     let payload = json!({ "capital_result": cap_res, "state": state.snapshot_json_for(&slot) });
     with_security_headers((StatusCode::OK, Json(payload)).into_response(), false)
 }
@@ -3324,6 +3401,11 @@ async fn post_o12(
             ),
         );
     }
+    if let Some(saved_f) = parsed.to_f64() {
+        state
+            .portfolio
+            .sync_legacy_o12(&state.engines, &slot.engine_id, saved_f);
+    }
     with_security_headers(
         (StatusCode::OK, Json(state.snapshot_json_for(&slot))).into_response(),
         false,
@@ -3368,6 +3450,531 @@ async fn post_kill_switch(
     )
 }
 
+/// 3-Tier Portfolio API: Grand Total -> Master Portfolios -> Sub-Account Sleeves.
+async fn get_portfolio_overview(State(state): State<Arc<AppState>>) -> Response {
+    let pm = state.binance_pm_health();
+    let payload = state.portfolio.build_overview(&state.engines, pm);
+    with_security_headers((StatusCode::OK, Json(payload)).into_response(), false)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UpdateMasterReq {
+    master_id: String,
+    label: Option<String>,
+    capital_usd: Option<f64>,
+    o12_cap_usd: Option<f64>,
+}
+
+async fn post_portfolio_master(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: UpdateMasterReq = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let _session_guard = state.session_lock.lock().await;
+    match state.portfolio.update_master(
+        &state.engines,
+        &req.master_id,
+        req.label.as_deref(),
+        req.capital_usd,
+        req.o12_cap_usd,
+    ) {
+        Ok(master) => {
+            let overview = state
+                .portfolio
+                .build_overview(&state.engines, state.binance_pm_health());
+            with_security_headers(
+                (
+                    StatusCode::OK,
+                    Json(json!({ "master": master, "overview": overview })),
+                )
+                    .into_response(),
+                false,
+            )
+        }
+        Err(msg) => control_error(StatusCode::CONFLICT, &msg),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CreateSleeveReq {
+    master_id: String,
+    model: String,
+    label: Option<String>,
+    allocated_capital_usd: f64,
+    max_open_qty: f64,
+    o12_cap_usd: Option<f64>,
+    #[serde(default)]
+    history_mode: Option<String>,
+    resume_sleeve_id: Option<String>,
+}
+
+async fn post_portfolio_sleeve(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: CreateSleeveReq = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let Some(model) = StrategyModel::parse(&req.model) else {
+        return control_error(StatusCode::BAD_REQUEST, "เลือกโมเดลที่รองรับ (B206 / B280 / B529)");
+    };
+    let Ok(cap_qty) = Decimal::from_str(&req.max_open_qty.to_string()) else {
+        return control_error(StatusCode::BAD_REQUEST, "เพดานจำนวนเหรียญ (max_open_qty) ไม่ถูกต้อง");
+    };
+    if cap_qty <= Decimal::ZERO {
+        return control_error(StatusCode::BAD_REQUEST, "เพดานจำนวนเหรียญต้องมากกว่า 0");
+    }
+
+    let _session_guard = state.session_lock.lock().await;
+    let (valid_capital, valid_o12) = match state.portfolio.validate_allocation(
+        &req.master_id,
+        None,
+        req.allocated_capital_usd,
+        req.o12_cap_usd,
+    ) {
+        Ok(pair) => pair,
+        Err(msg) => return control_error(StatusCode::CONFLICT, &msg),
+    };
+
+    let wants_resume = req
+        .history_mode
+        .as_deref()
+        .is_some_and(|m| m.eq_ignore_ascii_case("resume"))
+        || req.resume_sleeve_id.is_some();
+
+    let resume_record = if wants_resume {
+        let Some(ref resume_id) = req.resume_sleeve_id else {
+            return control_error(StatusCode::BAD_REQUEST, "ระบุ resume_sleeve_id ที่ต้องการใช้ประวัติเก่า");
+        };
+        let Some(rec) = state
+            .portfolio
+            .find_archived_sleeve(&req.master_id, resume_id)
+        else {
+            return control_error(StatusCode::NOT_FOUND, "ไม่พบ Sub-Account Archived ที่เลือก");
+        };
+        if !rec.model_id.eq_ignore_ascii_case(model.tag()) {
+            return control_error(
+                StatusCode::CONFLICT,
+                "ประวัติ Archived ที่เลือกเป็นคนละโมเดลกับโมเดลที่ต้องการสร้าง",
+            );
+        }
+        let Some(ref archive_path) = rec.archive_db_path else {
+            return control_error(StatusCode::CONFLICT, "ไม่พบไฟล์ฐานข้อมูลสำรองของ Sub-Account นี้");
+        };
+        if !std::path::Path::new(archive_path).is_file() {
+            return control_error(StatusCode::CONFLICT, "ไฟล์ประวัติสำรองของ Sub-Account นี้หายไป");
+        }
+        Some(rec)
+    } else {
+        None
+    };
+
+    // Pick an unconfigured warm slot matching this Master (preferring the archived sleeve's original slot).
+    let preferred_slot = resume_record
+        .as_ref()
+        .and_then(|r| r.preferred_slot_id.as_deref());
+    let chosen_slot = preferred_slot
+        .and_then(|pid| {
+            state.engines.iter().find(|s| {
+                s.engine_id == pid && {
+                    let e = s.engine.lock().expect("engine mutex");
+                    !e.is_configured() && e.config.is_extra_eth()
+                }
+            })
+        })
+        .or_else(|| {
+            state.engines.iter().find(|s| {
+                let e = s.engine.lock().expect("engine mutex");
+                !e.is_configured() && e.config.is_extra_eth()
+            })
+        })
+        .cloned();
+
+    let Some(slot) = chosen_slot else {
+        return control_error(
+            StatusCode::CONFLICT,
+            "ไม่มีช่อง Engine ว่างเหลือแล้ว (กรุณา Archive Sub-Account ที่เลิกใช้ หรือเปิดโปรแกรมด้วย --eth-bots เพิ่ม)",
+        );
+    };
+
+    let sends_live = {
+        let eng = slot.engine.lock().expect("engine mutex");
+        let step = eng.filters.step_size;
+        if step <= Decimal::ZERO
+            || cap_qty % step != Decimal::ZERO
+            || cap_qty < eng.filters.min_qty
+            || model
+                .progressive_order_range()
+                .is_some_and(|r| cap_qty < *r.start())
+        {
+            return control_error(
+                StatusCode::BAD_REQUEST,
+                "เพดานจำนวนเหรียญไม่ตรงขั้นสัญญา หรือต่ำกว่าขนาดไม้ขั้นต่ำของโมเดล",
+            );
+        }
+        eng.config.mode.sends_live_orders()
+    };
+
+    if sends_live {
+        let client = slot.signed_client.lock().expect("client mutex").clone();
+        if let Some(cli) = client {
+            match cli.fetch_owned_open_orders("ETHUSDC").await {
+                Ok(orders) if orders.is_empty() => (),
+                Ok(_) => {
+                    return control_error(
+                        StatusCode::CONFLICT,
+                        "พบคำสั่งเดิมค้างในช่องนี้บน Binance กรุณาตรวจสอบก่อน",
+                    );
+                }
+                Err(_) => {
+                    return control_error(
+                        StatusCode::BAD_GATEWAY,
+                        "ตรวจสอบคำสั่งของช่องว่างบน Binance ไม่สำเร็จ",
+                    );
+                }
+            }
+        }
+    }
+
+    {
+        let mut eng = slot.engine.lock().expect("engine mutex");
+        let setup_res = if let Some(ref rec) = resume_record {
+            let path = std::path::Path::new(rec.archive_db_path.as_deref().unwrap_or(""));
+            eng.resume_eth_bot_from_archive(path, model, cap_qty, valid_capital)
+        } else {
+            eng.configure_eth_bot(model, cap_qty, valid_capital)
+        };
+        if let Err(err) = setup_res {
+            return control_error(StatusCode::CONFLICT, &err);
+        }
+    }
+
+    let sleeve = match state.portfolio.commit_sleeve_activation(
+        &req.master_id,
+        &slot,
+        model,
+        req.label.as_deref(),
+        valid_capital,
+        cap_qty.to_f64().unwrap_or(0.0),
+        valid_o12,
+        resume_record.as_ref().map(|r| r.sleeve_id.as_str()),
+    ) {
+        Ok(s) => s,
+        Err(msg) => return control_error(StatusCode::INTERNAL_SERVER_ERROR, &msg),
+    };
+    let overview = state
+        .portfolio
+        .build_overview(&state.engines, state.binance_pm_health());
+    with_security_headers(
+        (
+            StatusCode::OK,
+            Json(json!({ "sleeve": sleeve, "overview": overview })),
+        )
+            .into_response(),
+        false,
+    )
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UpdateSleeveBudgetReq {
+    sleeve_id: String,
+    allocated_capital_usd: Option<f64>,
+    max_open_qty: Option<f64>,
+    o12_cap_usd: Option<f64>,
+    label: Option<String>,
+}
+
+async fn post_portfolio_sleeve_budget(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: UpdateSleeveBudgetReq = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let _session_guard = state.session_lock.lock().await;
+    match state.portfolio.update_sleeve_budget(
+        &state.engines,
+        &req.sleeve_id,
+        req.allocated_capital_usd,
+        req.max_open_qty,
+        req.o12_cap_usd,
+        req.label.as_deref(),
+    ) {
+        Ok(sleeve) => {
+            let overview = state
+                .portfolio
+                .build_overview(&state.engines, state.binance_pm_health());
+            with_security_headers(
+                (
+                    StatusCode::OK,
+                    Json(json!({ "sleeve": sleeve, "overview": overview })),
+                )
+                    .into_response(),
+                false,
+            )
+        }
+        Err(msg) => control_error(StatusCode::CONFLICT, &msg),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DrainSleeveReq {
+    sleeve_id: String,
+    drain_only: bool,
+}
+
+async fn post_portfolio_sleeve_drain(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: DrainSleeveReq = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let Some(sleeve) = state.portfolio.find_sleeve(&req.sleeve_id) else {
+        return control_error(StatusCode::NOT_FOUND, "ไม่พบ Sub-Account");
+    };
+    if sleeve.status.is_archived() {
+        return control_error(StatusCode::CONFLICT, "Sub-Account นี้ถูก Archive แล้ว");
+    }
+    let Some(slot_id) = sleeve.slot_id.as_deref() else {
+        return control_error(StatusCode::CONFLICT, "Sub-Account ไม่ได้ผูกกับ Engine Slot");
+    };
+    let Some(slot) = state.slot(slot_id) else {
+        return control_error(StatusCode::NOT_FOUND, "ไม่พบ Engine Slot");
+    };
+
+    let (mode, is_running) = {
+        let mut eng = slot.engine.lock().expect("engine mutex");
+        eng.set_drain_only(req.drain_only);
+        (eng.config.mode, eng.telemetry.running)
+    };
+    state
+        .portfolio
+        .sync_slot_run_state(&slot.engine_id, is_running, req.drain_only);
+
+    // Immediately cancel resting BUY limit orders when entering Drain-Only (never touch TP SELLs).
+    let drain_cancel = if req.drain_only && mode.sends_live_orders() {
+        let client_opt = slot.signed_client.lock().expect("client mutex").clone();
+        if let Some(cli) = client_opt {
+            cancel_open_buys_on_stop_with_venue(
+                &slot.engine,
+                cli.as_ref(),
+                Utc::now().timestamp_millis(),
+            )
+            .await
+        } else {
+            StopCancelReport::default()
+        }
+    } else if req.drain_only && mode == ExecutionMode::Paper {
+        let eng = slot.engine.lock().expect("engine mutex");
+        let open_buys = eng
+            .ledger
+            .list_lots(Some(&[LotStatus::OpenBuy]))
+            .unwrap_or_default();
+        let mut canceled_buys = 0usize;
+        for lot in open_buys {
+            if eng.ledger.mark_buy_canceled(lot.lot_id).is_ok() {
+                canceled_buys += 1;
+            }
+        }
+        StopCancelReport {
+            canceled_buys,
+            partial_filled_buys: 0,
+            failed_buys: 0,
+            error: None,
+        }
+    } else {
+        StopCancelReport::default()
+    };
+
+    let overview = state
+        .portfolio
+        .build_overview(&state.engines, state.binance_pm_health());
+    with_security_headers(
+        (
+            StatusCode::OK,
+            Json(json!({
+                "sleeve_id": sleeve.sleeve_id,
+                "drain_only": req.drain_only,
+                "drain_cancel": drain_cancel,
+                "overview": overview,
+            })),
+        )
+            .into_response(),
+        false,
+    )
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ArchiveSleeveReq {
+    sleeve_id: String,
+}
+
+async fn post_portfolio_sleeve_archive(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: ArchiveSleeveReq = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let Some(sleeve) = state.portfolio.find_sleeve(&req.sleeve_id) else {
+        return control_error(StatusCode::NOT_FOUND, "ไม่พบ Sub-Account");
+    };
+    if sleeve.status.is_archived() {
+        return control_error(StatusCode::CONFLICT, "Sub-Account นี้ถูก Archive ไปแล้ว");
+    }
+    let Some(slot_id) = sleeve.slot_id.as_deref() else {
+        return control_error(StatusCode::CONFLICT, "Sub-Account ไม่ได้ผูกกับ Engine Slot");
+    };
+    let Some(slot) = state.slot(slot_id) else {
+        return control_error(StatusCode::NOT_FOUND, "ไม่พบ Engine Slot");
+    };
+
+    let _session_guard = state.session_lock.lock().await;
+    let book = {
+        let eng = slot.engine.lock().expect("engine mutex");
+        Arc::clone(&eng.portfolio_book)
+    };
+    let _entry_guard = book.entry_gate.lock().await;
+
+    let (sends_live, symbol, is_extra_eth) = {
+        let eng = slot.engine.lock().expect("engine mutex");
+        if eng.telemetry.running {
+            return control_error(StatusCode::CONFLICT, "กรุณาหยุด Sub-Account ก่อน Archive");
+        }
+        match eng.ledger.list_lots(Some(&[
+            LotStatus::OpenBuy,
+            LotStatus::Holding,
+            LotStatus::OpenTp,
+        ])) {
+            Ok(lots) if lots.is_empty() => (),
+            Ok(lots) => {
+                return control_error(
+                    StatusCode::CONFLICT,
+                    &format!(
+                        "ยังมีออเดอร์หรือโพซิชันค้างอยู่ {} รายการ กรุณาเปิด Drain-Only จนขายจบก่อน Archive",
+                        lots.len()
+                    ),
+                );
+            }
+            Err(_) => {
+                return control_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "ตรวจสอบออเดอร์ค้างในฐานข้อมูลไม่สำเร็จ",
+                );
+            }
+        }
+        (
+            eng.config.mode.sends_live_orders(),
+            eng.config.symbol.clone(),
+            eng.config.is_extra_eth(),
+        )
+    };
+
+    if sends_live {
+        let client_opt = slot.signed_client.lock().expect("client mutex").clone();
+        let Some(cli) = client_opt else {
+            return control_error(
+                StatusCode::UNAUTHORIZED,
+                "กรุณาเชื่อมต่อ API Key ก่อน Archive เพื่อยืนยันว่าไม่มีออเดอร์ค้างบน Binance",
+            );
+        };
+        match cli.fetch_owned_open_orders(&symbol).await {
+            Ok(orders) if orders.is_empty() => (),
+            Ok(orders) => {
+                return control_error(
+                    StatusCode::CONFLICT,
+                    &format!(
+                        "พบออเดอร์ของ Sub-Account นี้ค้างบน Binance {} รายการ กรุณายกเลิกก่อน Archive",
+                        orders.len()
+                    ),
+                );
+            }
+            Err(_) => {
+                return control_error(
+                    StatusCode::BAD_GATEWAY,
+                    "ตรวจสอบออเดอร์บน Binance ไม่สำเร็จ จึงยังไม่ Archive เพื่อความปลอดภัย",
+                );
+            }
+        }
+    }
+
+    let backup_path = {
+        let mut eng = slot.engine.lock().expect("engine mutex");
+        if is_extra_eth {
+            match eng.retire_eth_bot(&sleeve.sleeve_id) {
+                Ok(p) => p,
+                Err(err) => return control_error(StatusCode::CONFLICT, &err),
+            }
+        } else {
+            match eng.ledger.archive_snapshot_only(&sleeve.sleeve_id) {
+                Ok(p) => p,
+                Err(err) => return control_error(StatusCode::CONFLICT, &err.to_string()),
+            }
+        }
+    };
+    slot.cached_open_orders
+        .lock()
+        .expect("orders cache mutex")
+        .clear();
+
+    let archived = match state
+        .portfolio
+        .record_archived_slot(&slot.engine_id, &backup_path)
+    {
+        Ok(Some(rec)) => rec,
+        Ok(None) => return control_error(StatusCode::NOT_FOUND, "ไม่พบ Sub-Account ใน manifest"),
+        Err(msg) => return control_error(StatusCode::INTERNAL_SERVER_ERROR, &msg),
+    };
+    let overview = state
+        .portfolio
+        .build_overview(&state.engines, state.binance_pm_health());
+    with_security_headers(
+        (
+            StatusCode::OK,
+            Json(json!({
+                "archived_sleeve": archived,
+                "backup_path": backup_path.display().to_string(),
+                "overview": overview,
+            })),
+        )
+            .into_response(),
+        false,
+    )
+}
+
 /// Build the complete Axum router with embedded War Room UI and CSRF-protected control routes.
 pub fn build_router(state: Arc<AppState>) -> Router {
     Router::new()
@@ -3378,6 +3985,21 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/state", get(get_state))
         .route("/api/candles", get(get_candles))
         .route("/api/orderbook", get(get_orderbook))
+        .route("/api/portfolio/overview", get(get_portfolio_overview))
+        .route("/api/portfolio/masters", post(post_portfolio_master))
+        .route("/api/portfolio/sleeves", post(post_portfolio_sleeve))
+        .route(
+            "/api/portfolio/sleeves/budget",
+            post(post_portfolio_sleeve_budget),
+        )
+        .route(
+            "/api/portfolio/sleeves/drain",
+            post(post_portfolio_sleeve_drain),
+        )
+        .route(
+            "/api/portfolio/sleeves/archive",
+            post(post_portfolio_sleeve_archive),
+        )
         .route("/api/login", post(post_login))
         .route("/api/logout", post(post_logout))
         .route("/api/start", post(post_start))

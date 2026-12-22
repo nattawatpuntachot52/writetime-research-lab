@@ -1362,6 +1362,162 @@
   @media(max-width:1010px){.o12{grid-template-columns:1fr 1fr}
     .o12>div:last-child{grid-column:1/-1;border-left:none;border-top:1px solid var(--border-default)}}
   @media(max-width:650px){.o12{grid-template-columns:1fr}.o12>div+div{border-left:none;border-top:1px solid var(--border-default)}}
+
+  /* ==================== 3-TIER PORTFOLIO COCKPIT ==================== */
+  body.portfolio-mode #fleetMount,
+  body.portfolio-mode #engineSwitcherRow,
+  body.portfolio-mode #riskMonitor,
+  body.portfolio-mode #subBreadcrumb { display: none !important; }
+  #subBreadcrumb {
+    width: 100%; max-width: 1840px; margin: 10px auto 0; padding: 0 var(--desk-gutter);
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--text-muted);
+  }
+  #subBreadcrumb button {
+    background: var(--bg-panel); border: 1px solid var(--border-default); color: var(--accent-text);
+    border-radius: var(--radius-sm); padding: 4px 10px; font: 600 12px var(--font-ui); cursor: pointer;
+  }
+  #subBreadcrumb button:hover { background: var(--bg-elevated); border-color: var(--accent); }
+  #subBreadcrumb .bc-sep { color: var(--border-strong); }
+  #subBreadcrumb .bc-cur { color: var(--text-primary); font-weight: 600; }
+  .btn-drain-on { background: var(--amber-soft) !important; border-color: var(--amber) !important; color: var(--amber-text) !important; }
+
+  #viewPortfolio { padding: 14px 0 28px; display: flex; flex-direction: column; gap: 14px; }
+  .pf-scope-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    background: var(--bg-panel); border: 1px solid var(--border-default); border-radius: var(--radius-lg);
+    padding: 10px 14px;
+  }
+  .pf-scope-tabs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .pf-scope-btn {
+    border: 1px solid var(--border-default); background: var(--bg-inset); color: var(--text-secondary);
+    border-radius: var(--radius-sm); padding: 6px 13px; font: 600 13px var(--font-ui); cursor: pointer;
+    display: inline-flex; align-items: center; gap: 7px; transition: all 140ms ease;
+  }
+  .pf-scope-btn:hover { border-color: var(--border-strong); color: var(--text-primary); background: var(--bg-elevated); }
+  .pf-scope-btn.active {
+    border-color: var(--accent); background: linear-gradient(120deg, rgba(85,216,196,0.17), rgba(85,216,196,0.06));
+    color: var(--accent-text);
+  }
+  .pf-scope-pill { font: 600 11px var(--font-mono); padding: 1px 6px; border-radius: 99px; background: rgba(255,255,255,0.07); color: var(--text-secondary); }
+  .pf-scope-btn.active .pf-scope-pill { background: rgba(85,216,196,0.18); color: var(--accent-text); }
+
+  .pf-pm-strip {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--text-muted);
+    background: var(--bg-inset); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 6px 11px;
+  }
+  .pf-pm-strip strong { color: var(--text-primary); font-family: var(--font-mono); font-weight: 600; }
+
+  .pf-kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+  @media(max-width:1280px){ .pf-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media(max-width:740px){ .pf-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .pf-kpi {
+    background: var(--bg-panel); border: 1px solid var(--border-default); border-radius: var(--radius-lg);
+    padding: 13px 15px; display: flex; flex-direction: column; gap: 5px; min-width: 0;
+  }
+  .pf-kpi-lbl { font-size: 11.5px; color: var(--text-muted); font-weight: 500; display: flex; justify-content: space-between; gap: 6px; }
+  .pf-kpi-val { font: 700 20px var(--font-mono); color: var(--text-primary); letter-spacing: -0.02em; line-height: 1.15; }
+  .pf-kpi-sub { font-size: 11.5px; color: var(--text-secondary); font-family: var(--font-mono); }
+  .pf-bar { height: 5px; background: var(--bg-inset); border: 1px solid var(--border-subtle); border-radius: 99px; overflow: hidden; margin-top: 2px; }
+  .pf-bar > i { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width 220ms ease; }
+  .pf-bar > i.warn { background: var(--amber); }
+  .pf-bar > i.danger { background: var(--bear); }
+
+  .pf-master-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: 12px; }
+  .pf-master-card {
+    background: var(--bg-panel); border: 1px solid var(--border-default); border-radius: var(--radius-lg);
+    padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; transition: border-color 140ms ease;
+  }
+  .pf-master-card:hover { border-color: var(--border-strong); }
+  .pf-mc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .pf-mc-title { font-size: 16px; font-weight: 700; color: var(--text-primary); margin: 0; display: flex; align-items: center; gap: 8px; }
+  .pf-mc-sub { font: 11.5px var(--font-mono); color: var(--text-muted); margin-top: 2px; }
+  .pf-mc-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  @media(max-width:640px){ .pf-mc-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .pf-mc-stat { background: var(--bg-inset); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 8px 10px; }
+  .pf-mc-stat span { display: block; font-size: 11px; color: var(--text-muted); }
+  .pf-mc-stat b { display: block; margin-top: 2px; font: 600 13.5px var(--font-mono); color: var(--text-primary); }
+  .pf-mc-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--border-subtle); }
+
+  .pf-two-col { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 12px; }
+  @media(max-width:1080px){ .pf-two-col { grid-template-columns: 1fr; } }
+  .pf-card {
+    background: var(--bg-panel); border: 1px solid var(--border-default); border-radius: var(--radius-lg);
+    padding: 15px 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0;
+  }
+  .pf-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .pf-card-title { margin: 0; font-size: 14px; font-weight: 650; color: var(--text-primary); }
+  .pf-card-sub { font-size: 11.5px; color: var(--text-muted); }
+  .pf-canvas-wrap { position: relative; width: 100%; height: 245px; }
+  .pf-canvas-wrap canvas { width: 100%; height: 100%; display: block; border-radius: var(--radius-sm); background: var(--bg-inset); }
+  .pf-legend { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 11.5px; color: var(--text-secondary); }
+  .pf-legend-item { display: inline-flex; align-items: center; gap: 5px; }
+  .pf-swatch { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
+
+  .pf-contrib-list { display: flex; flex-direction: column; gap: 9px; }
+  .pf-contrib-row { background: var(--bg-inset); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 9px 11px; display: flex; flex-direction: column; gap: 5px; }
+  .pf-contrib-top { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
+  .pf-contrib-meta { display: flex; justify-content: space-between; gap: 8px; font: 11px var(--font-mono); color: var(--text-muted); }
+
+  .pf-table-wrap { overflow-x: auto; }
+  .pf-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .pf-table th {
+    text-align: left; padding: 9px 10px; color: var(--text-muted); font-weight: 600; font-size: 11.5px;
+    border-bottom: 1px solid var(--border-default); white-space: nowrap;
+  }
+  .pf-table td {
+    padding: 10px; border-bottom: 1px solid var(--border-subtle); vertical-align: middle; white-space: nowrap;
+  }
+  .pf-table tr:hover td { background: rgba(255,255,255,0.025); }
+  .pf-table tr.is-archived td { opacity: 0.78; background: rgba(9,15,23,0.45); }
+  .pf-badge {
+    display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 99px;
+    font: 600 11px var(--font-mono); border: 1px solid transparent;
+  }
+  .pf-badge.active { background: var(--bull-soft); color: var(--bull-text); border-color: rgba(60,212,167,0.35); }
+  .pf-badge.drain { background: var(--amber-soft); color: var(--amber-text); border-color: rgba(246,185,85,0.4); }
+  .pf-badge.paused { background: rgba(146,164,186,0.12); color: var(--text-secondary); border-color: var(--border-default); }
+  .pf-badge.archived { background: rgba(96,116,138,0.14); color: var(--text-muted); border-color: var(--border-subtle); }
+  .pf-actions { display: inline-flex; gap: 5px; align-items: center; flex-wrap: nowrap; }
+  .pf-btn-xs {
+    padding: 4px 8px; font: 600 11.5px var(--font-ui); border-radius: 6px; cursor: pointer;
+    border: 1px solid var(--border-default); background: var(--bg-elevated); color: var(--text-primary);
+  }
+  .pf-btn-xs:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-text); }
+  .pf-btn-xs:disabled { opacity: 0.4; cursor: not-allowed; }
+  .pf-btn-xs.primary { background: rgba(85,216,196,0.14); border-color: rgba(85,216,196,0.45); color: var(--accent-text); }
+  .pf-btn-xs.warn { background: var(--amber-soft); border-color: rgba(246,185,85,0.45); color: var(--amber-text); }
+  .pf-btn-xs.danger { background: var(--bear-soft); border-color: rgba(255,112,130,0.45); color: var(--bear-text); }
+
+  .pf-dialog {
+    width: min(560px, 94vw); max-height: 92dvh; margin: auto; padding: 0;
+    background: var(--bg-panel); border: 1px solid var(--border-strong); border-radius: 14px;
+    color: var(--text-primary); box-shadow: 0 25px 70px rgba(0,0,0,0.65);
+  }
+  .pf-dialog::backdrop { background: rgba(2,8,16,0.75); backdrop-filter: blur(4px); }
+  .pf-dialog form { padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; }
+  .pf-dlg-head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1px solid var(--border-default); padding-bottom: 12px; }
+  .pf-dlg-head h2 { margin: 0; font-size: 18px; font-weight: 700; }
+  .pf-dlg-sub { font: 12px var(--font-mono); color: var(--text-muted); margin-top: 3px; }
+  .pf-dlg-close { width: 32px; height: 32px; border: 1px solid var(--border-default); background: var(--bg-elevated); color: var(--text-primary); border-radius: 8px; cursor: pointer; font-size: 18px; }
+  .pf-dlg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .pf-dlg-grid label, .pf-dlg-field { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--text-secondary); }
+  .pf-dlg-grid input, .pf-dlg-field input, .pf-dlg-field select {
+    padding: 9px 11px; border-radius: var(--radius-sm); border: 1px solid var(--border-default);
+    background: var(--bg-inset); color: var(--text-primary); font: 13.5px var(--font-mono);
+  }
+  .pf-history-box {
+    border: 1px solid rgba(246,185,85,0.45); background: rgba(246,185,85,0.08);
+    border-radius: 10px; padding: 12px 13px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .pf-history-box h4 { margin: 0; font-size: 13px; color: var(--amber-text); }
+  .pf-history-opt {
+    display: flex; align-items: flex-start; gap: 9px; padding: 8px 10px; border-radius: 8px;
+    border: 1px solid var(--border-default); background: var(--bg-inset); cursor: pointer;
+  }
+  .pf-history-opt:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+  .pf-history-opt input { margin-top: 3px; accent-color: var(--accent); }
+  .pf-dlg-err { font-size: 12.5px; color: var(--bear-text); background: var(--bear-soft); border: 1px solid rgba(255,112,130,0.4); border-radius: 8px; padding: 8px 11px; }
+  .pf-dlg-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; border-top: 1px solid var(--border-default); padding-top: 14px; }
 </style>
 </head>
 <body>
@@ -1426,7 +1582,9 @@
         </div>
         <span class="v-sep" aria-hidden="true"></span>
         <nav class="nav-bar" aria-label="เมนูหลัก">
-          <button id="navMarket" class="nav-btn active" type="button">ตลาดและออเดอร์</button>
+          <button id="navPortfolio" class="nav-btn active" type="button">พอร์ตรวม (Master)</button>
+          <span class="v-sep" style="align-self:center;margin:0 4px;" aria-hidden="true"></span>
+          <button id="navMarket" class="nav-btn" type="button">ตลาดและออเดอร์</button>
           <button id="navAnalytics" class="nav-btn" type="button">วิเคราะห์พอร์ต</button>
           <button id="navSectors" class="nav-btn" type="button">โซนราคา <span id="secNavCount" class="nav-count">0</span></button>
           <button id="navSettings" class="nav-btn" type="button">ตั้งค่าและความเสี่ยง</button>
@@ -1445,6 +1603,15 @@
       </div>
     </div>
   </header>
+
+  <div id="subBreadcrumb" aria-label="ตำแหน่ง Sub-Account">
+    <button id="btnBackToPortfolio" type="button">← กลับหน้าพอร์ตรวม</button>
+    <span class="bc-sep">/</span>
+    <span id="bcMasterLink" style="cursor:pointer;color:var(--text-secondary);">Master</span>
+    <span class="bc-sep">/</span>
+    <span id="bcSleeveName" class="bc-cur">Sub-Account</span>
+    <span id="bcSleeveMeta" class="mono dim" style="margin-left:auto;font-size:11.5px;"></span>
+  </div>
 
   <section id="fleetMount" aria-label="บอทในบัญชี">
     <div class="fleet-line">
@@ -1508,6 +1675,7 @@
         <button id="btnStop" class="btn btn-amber btn-sm" type="button" disabled>
           <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="4" height="12" rx=".8"/><rect x="9" y="2" width="4" height="12" rx=".8"/></svg>หยุด
         </button>
+        <button id="btnDrainToggle" class="btn btn-sm" type="button" title="โหมด Drain-Only: หยุดซื้อใหม่ ยกเลิก BUY ค้าง แต่ปล่อยขาย TP จนหมด">Drain-Only</button>
         <button id="btnRefreshNow" class="btn btn-sm" type="button" title="ซิงก์ข้อมูลและออเดอร์ล่าสุดของบอทนี้">Sync</button>
       </div>
       <div class="engine-risk">
@@ -1534,8 +1702,284 @@
       </div>
     </section>
 
+    <!-- ==================== VIEW 0: 3-TIER PORTFOLIO COCKPIT (GRAND TOTAL & MASTERS) ==================== -->
+    <section id="viewPortfolio">
+      <div class="pf-scope-bar">
+        <div id="pfScopeTabs" class="pf-scope-tabs" role="tablist" aria-label="เลือกพอร์ต"></div>
+        <div id="pfPmHealth" class="pf-pm-strip" title="ยอดจริงของบัญชี Binance Portfolio Margin แยกจาก Bot NAV เพื่อวัด Margin Safety เท่านั้น">
+          <span>Binance PM Safety:</span>
+          <strong id="pfPmSummary">กำลังโหลด…</strong>
+        </div>
+      </div>
+
+      <div id="pfErr" class="err-banner hidden"></div>
+
+      <!-- LEVEL 1: GRAND TOTAL -->
+      <div id="pfGrandPane">
+        <div id="pfGrandKpis" class="pf-kpi-grid" style="margin-bottom:14px;"></div>
+
+        <div class="pf-card" style="margin-bottom:14px;">
+          <div class="pf-card-head">
+            <div>
+              <h2 class="pf-card-title">พอร์ตหลักแยกตามเหรียญ (Master Portfolios)</h2>
+              <div class="pf-card-sub">แต่ละพอร์ตหลักแยกวงเงินประกัน, เพดาน O12 ตาม Zone Low ของเหรียญนั้น, และกราฟวิเคราะห์ออกจากกัน</div>
+            </div>
+          </div>
+          <div id="pfMasterCards" class="pf-master-grid"></div>
+        </div>
+
+        <div class="pf-two-col" style="margin-bottom:14px;">
+          <div class="pf-card">
+            <div class="pf-card-head">
+              <div>
+                <h2 class="pf-card-title">Grand Total — กราฟกำไรสะสมรวมทุกพอร์ต (Realized Equity Curve)</h2>
+                <div class="pf-card-sub">รวมทุก Sub-Account ทั้ง Active และ Archived (กรองเฉพาะออเดอร์บอท Z1*)</div>
+              </div>
+              <span id="pfGrandCurveStat" class="pill accent">0 closed lots</span>
+            </div>
+            <div class="pf-canvas-wrap"><canvas id="chartGrandEquity"></canvas></div>
+          </div>
+          <div class="pf-card">
+            <div class="pf-card-head">
+              <div>
+                <h2 class="pf-card-title">สัดส่วนเงินประกัน &amp; ผลงานรายพอร์ตหลัก</h2>
+                <div class="pf-card-sub">เทียบ Allocation, Net P/L และ Drawdown ของแต่ละ Master</div>
+              </div>
+            </div>
+            <div id="pfGrandContrib" class="pf-contrib-list"></div>
+          </div>
+        </div>
+
+        <div class="pf-card">
+          <div class="pf-card-head">
+            <div>
+              <h2 class="pf-card-title">Sub-Account ทั้งหมดในระบบ (All Sleeves)</h2>
+              <div class="pf-card-sub">1 Sub-Account = 1 โมเดลคงที่ · คลิก "เปิดดู" เพื่อเจาะลึกหน้าเทรดหรือสั่งงานรายตัว</div>
+            </div>
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-secondary);cursor:pointer;">
+              <input id="pfToggleArchivedGrand" type="checkbox" checked style="accent-color:var(--accent);"> แสดงถุงที่ Archived (เก็บประวัติในยอดรวม)
+            </label>
+          </div>
+          <div class="pf-table-wrap">
+            <table class="pf-table">
+              <thead>
+                <tr>
+                  <th>Master / Sub-Account</th>
+                  <th>สถานะ</th>
+                  <th>วงเงินประกัน</th>
+                  <th>ถืออยู่ / เพดาน (Eff. Lev)</th>
+                  <th>O12 ใช้ / เพดาน</th>
+                  <th>Realized / Unrealized</th>
+                  <th>ROI%</th>
+                  <th>Win Rate / Lots</th>
+                  <th>จัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="pfGrandSleeveRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- LEVEL 2: SELECTED MASTER PORTFOLIO -->
+      <div id="pfMasterPane" class="hidden">
+        <div class="pf-card" style="padding:12px 16px;margin-bottom:14px;">
+          <div class="pf-card-head">
+            <div>
+              <h2 id="pfMasterTitle" class="pf-card-title" style="font-size:17px;">Master ETH</h2>
+              <div id="pfMasterSubtitle" class="pf-card-sub">—</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="btnEditMaster" class="btn btn-sm" type="button">⚙ ตั้งค่าวงเงิน &amp; O12 พอร์ตหลัก</button>
+              <button id="btnOpenCreateSleeve" class="btn btn-primary btn-sm" type="button">+ สร้าง Sub-Account ใหม่</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="pfMasterKpis" class="pf-kpi-grid" style="margin-bottom:14px;"></div>
+
+        <div class="pf-two-col" style="margin-bottom:14px;">
+          <div class="pf-card">
+            <div class="pf-card-head">
+              <div>
+                <h2 class="pf-card-title">กราฟเปรียบเทียบพอร์ตหลัก vs ราย Sub-Account (Model Attribution)</h2>
+                <div class="pf-card-sub">เส้นหลัก = ยอดรวม Master (รวม Archived) · เส้นย่อย = ผลงานแต่ละโมเดล</div>
+              </div>
+            </div>
+            <div id="pfMasterLegend" class="pf-legend"></div>
+            <div class="pf-canvas-wrap"><canvas id="chartMasterCompare"></canvas></div>
+          </div>
+          <div class="pf-card">
+            <div class="pf-card-head">
+              <div>
+                <h2 class="pf-card-title">วิเคราะห์การแบ่งงบ &amp; สัดส่วนกำไรรายโมเดล</h2>
+                <div class="pf-card-sub">เทียบ Allocated Capital, O12 Budget และ Realized Contribution</div>
+              </div>
+            </div>
+            <div id="pfMasterContrib" class="pf-contrib-list"></div>
+          </div>
+        </div>
+
+        <div class="pf-card">
+          <div class="pf-card-head">
+            <div>
+              <h2 class="pf-card-title">Sub-Accounts ในพอร์ตหลักนี้</h2>
+              <div id="pfMasterSlotHint" class="pf-card-sub">—</div>
+            </div>
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-secondary);cursor:pointer;">
+              <input id="pfToggleArchivedMaster" type="checkbox" checked style="accent-color:var(--accent);"> แสดงถุงที่ Archived
+            </label>
+          </div>
+          <div class="pf-table-wrap">
+            <table class="pf-table">
+              <thead>
+                <tr>
+                  <th>Sub-Account (โมเดลคงที่)</th>
+                  <th>สถานะ</th>
+                  <th>วงเงินประกัน</th>
+                  <th>Inventory / เพดาน (Lev)</th>
+                  <th>O12 ใช้ / เพดาน</th>
+                  <th>Realized / Unrealized</th>
+                  <th>ROI% · Max DD</th>
+                  <th>Win Rate · Avg Hold</th>
+                  <th>คำสั่งจัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="pfMasterSleeveRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DIALOG 1: EDIT MASTER PORTFOLIO -->
+    <dialog id="masterEditDialog" class="pf-dialog" aria-labelledby="masterEditTitle">
+      <form id="masterEditForm">
+        <div class="pf-dlg-head">
+          <div>
+            <h2 id="masterEditTitle">ตั้งค่า Master Portfolio</h2>
+            <div id="masterEditSub" class="pf-dlg-sub">—</div>
+          </div>
+          <button id="btnMasterEditClose" class="pf-dlg-close" type="button" aria-label="ปิด">×</button>
+        </div>
+        <div class="pf-dlg-field">
+          <label for="meLabel">ชื่อพอร์ตหลัก</label>
+          <input id="meLabel" type="text" maxlength="64" required>
+        </div>
+        <div class="pf-dlg-grid">
+          <label>วงเงินประกันรวมพอร์ตหลัก (USD)
+            <input id="meCapital" type="number" step="10" min="1" required>
+            <small id="meCapitalHint" class="dim"></small>
+          </label>
+          <label>เพดาน O12 รวมพอร์ตหลัก (USD)
+            <input id="meO12" type="number" step="10" min="1" max="1000000" required>
+            <small id="meO12Hint" class="dim"></small>
+          </label>
+        </div>
+        <div id="masterEditErr" class="pf-dlg-err hidden"></div>
+        <div class="pf-dlg-foot">
+          <span class="dim" style="font-size:12px;">ห้ามลดต่ำกว่ายอดที่ Sub-Account Active ใช้อยู่</span>
+          <button class="btn btn-primary" id="btnMasterEditSave" type="submit">บันทึกพอร์ตหลัก</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- DIALOG 2: CREATE / RESUME SUB-ACCOUNT -->
+    <dialog id="createSleeveDialog" class="pf-dialog" aria-labelledby="createSleeveTitle">
+      <form id="createSleeveForm">
+        <div class="pf-dlg-head">
+          <div>
+            <h2 id="createSleeveTitle">สร้าง Sub-Account ใหม่</h2>
+            <div id="createSleeveSub" class="pf-dlg-sub">—</div>
+          </div>
+          <button id="btnCreateSleeveClose" class="pf-dlg-close" type="button" aria-label="ปิด">×</button>
+        </div>
+        <div class="pf-dlg-field">
+          <label>เลือกโมเดล (1 Sub-Account = 1 โมเดลคงที่)</label>
+          <div id="csModelChoices" style="display:grid;gap:6px;"></div>
+        </div>
+        <div id="csHistoryBox" class="pf-history-box hidden">
+          <h4>พบประวัติเก่าของโมเดลนี้ในคลัง Archived</h4>
+          <label class="pf-history-opt">
+            <input type="radio" name="csHistoryMode" value="resume" id="csModeResume">
+            <div>
+              <b style="color:var(--accent-text);">ใช้ประวัติเก่าต่อ (Resume)</b>
+              <div id="csResumeDesc" class="dim" style="font-size:12px;margin-top:2px;"></div>
+            </div>
+          </label>
+          <label class="pf-history-opt">
+            <input type="radio" name="csHistoryMode" value="fresh" id="csModeFresh" checked>
+            <div>
+              <b>เริ่มใหม่ตั้งแต่ศูนย์ (Fresh Start)</b>
+              <div class="dim" style="font-size:12px;margin-top:2px;">สร้างถุงใหม่เริ่ม P/L $0.00 โดยยังเก็บประวัติเก่าไว้ในคลัง Archived ของพอร์ตหลัก (ไม่นับซ้ำ)</div>
+            </div>
+          </label>
+        </div>
+        <div class="pf-dlg-field">
+          <label for="csLabel">ชื่อ Sub-Account (ไม่บังคับ)</label>
+          <input id="csLabel" type="text" maxlength="48" placeholder="เช่น ETH · B-280 รอบ 2">
+        </div>
+        <div class="pf-dlg-grid">
+          <label>วงเงินประกัน (Allocated Capital USD)
+            <input id="csCapital" type="number" step="10" min="1" required>
+            <small id="csCapitalHint" class="dim"></small>
+          </label>
+          <label id="csQtyLabel">เพดาน Inventory (ETH)
+            <input id="csMaxQty" type="number" step="0.001" min="0.001" required placeholder="เช่น 0.200">
+            <small class="dim">เบรกซื้อตามจำนวนเหรียญสูงสุดของถุงนี้</small>
+          </label>
+        </div>
+        <div class="pf-dlg-field">
+          <label for="csO12">เพดาน O12 ราย Sub-Account (USD)</label>
+          <input id="csO12" type="number" step="1" min="1" required>
+          <small id="csO12Hint" class="dim">คำนวณตามสัดส่วนวงเงินอัตโนมัติ (ปรับเองได้ไม่เกิน O12 คงเหลือของพอร์ตหลัก)</small>
+        </div>
+        <div id="createSleeveErr" class="pf-dlg-err hidden"></div>
+        <div class="pf-dlg-foot">
+          <span class="dim" style="font-size:12px;">Sub-Account ใหม่จะเริ่มในสถานะ Paused จนพี่กดเริ่มรัน</span>
+          <button class="btn btn-primary" id="btnCreateSleeveSubmit" type="submit">สร้าง Sub-Account</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- DIALOG 3: EDIT SUB-ACCOUNT BUDGET & O12 -->
+    <dialog id="sleeveBudgetDialog" class="pf-dialog" aria-labelledby="sleeveBudgetTitle">
+      <form id="sleeveBudgetForm">
+        <div class="pf-dlg-head">
+          <div>
+            <h2 id="sleeveBudgetTitle">ปรับวงเงิน &amp; O12 ของ Sub-Account</h2>
+            <div id="sleeveBudgetSub" class="pf-dlg-sub">—</div>
+          </div>
+          <button id="btnSleeveBudgetClose" class="pf-dlg-close" type="button" aria-label="ปิด">×</button>
+        </div>
+        <div class="pf-dlg-field">
+          <label for="sbLabel">ชื่อ Sub-Account</label>
+          <input id="sbLabel" type="text" maxlength="48" required>
+        </div>
+        <div class="pf-dlg-grid">
+          <label>วงเงินประกัน (Allocated Capital USD)
+            <input id="sbCapital" type="number" step="10" min="1" required>
+            <small id="sbCapitalHint" class="dim"></small>
+          </label>
+          <label id="sbQtyLabel">เพดาน Inventory
+            <input id="sbMaxQty" type="number" step="0.001" min="0.001" required>
+          </label>
+        </div>
+        <div class="pf-dlg-field">
+          <label for="sbO12">เพดาน O12 ของถุงนี้ (USD)</label>
+          <input id="sbO12" type="number" step="1" min="1" required>
+          <small id="sbO12Hint" class="dim"></small>
+        </div>
+        <div id="sleeveBudgetErr" class="pf-dlg-err hidden"></div>
+        <div class="pf-dlg-foot">
+          <span class="dim" style="font-size:12px;">ส่วนต่างวงเงินจะคืน/หักจาก Master Reserve อัตโนมัติ</span>
+          <button class="btn btn-primary" id="btnSleeveBudgetSave" type="submit">บันทึกการปรับงบ</button>
+        </div>
+      </form>
+    </dialog>
+
     <!-- ==================== VIEW 1: 2-COLUMN PRO TRADING WORKSTATION ==================== -->
-    <section id="viewMarket">
+    <section id="viewMarket" class="hidden">
       <div class="desk-grid">
 
         <!-- Position, cash flow, and account figures for the selected bot -->
@@ -2006,7 +2450,13 @@
   var enginesList = [];
   var loginFormDirty = false;
   var loginSyncedEngineId = "";
-  var activeView = "market";
+  var activeView = "portfolio";
+  var portfolioScope = "grand"; // "grand" or master_id (e.g. "master_eth", "master_sol")
+  var lastPortfolioOverview = null;
+  var editingMasterId = "";
+  var editingSleeveId = "";
+  var creatingMasterId = "";
+  var csO12Touched = false;
   var activeSubTab = "active";
   var chartTf = "5m";
   var chartVisibleBars = 96;
@@ -2403,11 +2853,12 @@
   }
 
   async function apiPost(path, payload, explicitEngineId) {
-    var targetId = explicitEngineId != null ? explicitEngineId : activeEngineId;
+    var isPortfolioRoute = String(path || "").indexOf("/api/portfolio/") === 0;
+    var targetId = isPortfolioRoute ? "" : (explicitEngineId != null ? explicitEngineId : activeEngineId);
     var cleanId = targetId === "__single__" ? "" : targetId;
     var bodyObj = payload ? Object.assign({}, payload) : {};
     if (cleanId && !bodyObj.engine_id) bodyObj.engine_id = cleanId;
-    var resp = await fetch(withEngineQueryFor(path, cleanId), {
+    var resp = await fetch(isPortfolioRoute ? path : withEngineQueryFor(path, cleanId), {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Z1-CSRF": CSRF_TOKEN },
       body: JSON.stringify(bodyObj)
@@ -3475,8 +3926,15 @@
     var isShadowReadOnly = !!(rr && rr.shadow_readonly);
     var showDash = !!(s.logged_in || isShadowReadOnly || previewBypass);
 
+    var wasDashHidden = $("dashWrap").classList.contains("hidden");
     $("loginWrap").classList.toggle("hidden", showDash);
     $("dashWrap").classList.toggle("hidden", !showDash);
+    if (wasDashHidden && showDash && activeView === "portfolio") {
+      requestAnimationFrame(function () {
+        if (lastPortfolioOverview) renderPortfolioOverview(lastPortfolioOverview);
+        else fetchPortfolioOverview();
+      });
+    }
     var preset = syncPresetFields(s);
     if (!showDash) {
       syncLoginForm(s);
@@ -3505,6 +3963,24 @@
     }
     if ($("btnStart")) $("btnStart").title = "เริ่มรัน " + sym + (s.engine_id ? (" (" + s.engine_id + ")") : "");
     if ($("btnStop")) $("btnStop").title = "หยุด " + sym + " และยกเลิก BUY Limit (คง TP ไว้)";
+    if ($("btnDrainToggle")) {
+      var isDrain = !!(cfg.drain_only || tel.drain_only);
+      $("btnDrainToggle").textContent = isDrain ? "Drain-Only: ON" : "Drain-Only";
+      $("btnDrainToggle").classList.toggle("btn-drain-on", isDrain);
+    }
+    if (s.sleeve) {
+      var mMatch = lastPortfolioOverview && (lastPortfolioOverview.masters || []).find(function (m) { return m.master_id === s.sleeve.master_id; });
+      if ($("bcMasterLink")) {
+        $("bcMasterLink").textContent = mMatch ? mMatch.label : s.sleeve.master_id;
+        $("bcMasterLink").dataset.masterId = s.sleeve.master_id;
+      }
+      if ($("bcSleeveName")) $("bcSleeveName").textContent = s.sleeve.label + " (" + s.sleeve.model_label + ")";
+      if ($("bcSleeveMeta")) {
+        $("bcSleeveMeta").textContent = "Capital $" + fmtComma(s.sleeve.allocated_capital_usd, 0) +
+          " · Max " + fmt(s.sleeve.max_open_qty, u.qtyDec) + " " + u.qtyUnit +
+          " · Sleeve O12 $" + fmtComma(s.sleeve.o12_cap_usd, 0);
+      }
+    }
     if ($("btnCancelOwned")) $("btnCancelOwned").title = "ถอดออเดอร์ทั้งหมดของ " + sym + " (Prefix " + (cfg.client_prefix || "") + ")";
 
     // Dynamic unit headers & form labels
@@ -3814,13 +4290,20 @@
 
   function setView(v) {
     activeView = v;
-    ["market", "analytics", "sectors", "settings"].forEach(function (name) {
+    document.body.classList.toggle("portfolio-mode", v === "portfolio");
+    ["portfolio", "market", "analytics", "sectors", "settings"].forEach(function (name) {
       var cap = name.charAt(0).toUpperCase() + name.slice(1);
-      $("nav" + cap).classList.toggle("active", name === v);
-      $("view" + cap).classList.toggle("hidden", name !== v);
+      if ($("nav" + cap)) $("nav" + cap).classList.toggle("active", name === v);
+      if ($("view" + cap)) $("view" + cap).classList.toggle("hidden", name !== v);
     });
-    if (lastState) renderState(lastState);
+    if (v === "portfolio") {
+      if (lastPortfolioOverview) renderPortfolioOverview(lastPortfolioOverview);
+      else fetchPortfolioOverview();
+    } else if (lastState) {
+      renderState(lastState);
+    }
   }
+  document.body.classList.add("portfolio-mode");
   function setSubTab(t) {
     activeSubTab = t;
     ["active", "history", "events"].forEach(function (name) {
@@ -3887,10 +4370,17 @@
   }
 
   /* ==================== EVENT BINDINGS ==================== */
+  if ($("navPortfolio")) $("navPortfolio").onclick = function () { setView("portfolio"); };
   $("navMarket").onclick = function () { setView("market"); };
   $("navAnalytics").onclick = function () { setView("analytics"); };
   $("navSectors").onclick = function () { setView("sectors"); };
   $("navSettings").onclick = function () { setView("settings"); };
+  if ($("btnBackToPortfolio")) $("btnBackToPortfolio").onclick = function () { setView("portfolio"); };
+  if ($("bcMasterLink")) $("bcMasterLink").onclick = function () {
+    var mid = $("bcMasterLink").dataset.masterId;
+    if (mid) portfolioScope = mid;
+    setView("portfolio");
+  };
 
   $("tabActive").onclick = function () { setSubTab("active"); };
   $("tabHistory").onclick = function () { setSubTab("history"); };
@@ -4457,7 +4947,8 @@
   function scheduleRedraw() {
     if (resizeTimer) cancelAnimationFrame(resizeTimer);
     resizeTimer = requestAnimationFrame(function () {
-      if (activeView === "market") drawMarketChart();
+      if (activeView === "portfolio" && lastPortfolioOverview) renderPortfolioOverview(lastPortfolioOverview);
+      else if (activeView === "market") drawMarketChart();
       else if (lastState) renderState(lastState);
     });
   }
@@ -4468,11 +4959,603 @@
     if (mWrap) ro.observe(mWrap);
   }
 
+  /* ==================== 3-TIER PORTFOLIO CONTROLLER & RENDERER ==================== */
+  var PF_SERIES_COLORS = ["#55d8c4", "#60a5fa", "#f6b955", "#c084fc", "#fb7185", "#34d399"];
+
+  function fmtSignedUsd(v, dec) {
+    var n = Number(v || 0);
+    if (!isFinite(n)) return "$0.00";
+    var d = dec == null ? 2 : dec;
+    return (n >= 0 ? "+$" : "-$") + fmtComma(Math.abs(n), d);
+  }
+  function pnlClass(v) {
+    var n = Number(v || 0);
+    return n > 1e-6 ? "pos" : (n < -1e-6 ? "neg" : "muted");
+  }
+  function statusBadgeHtml(st) {
+    var s = String(st || "PAUSED").toUpperCase();
+    if (s === "ACTIVE") return '<span class="pf-badge active">● ACTIVE</span>';
+    if (s === "DRAIN_ONLY") return '<span class="pf-badge drain">◐ DRAIN-ONLY</span>';
+    if (s === "ARCHIVED") return '<span class="pf-badge archived">▣ ARCHIVED</span>';
+    return '<span class="pf-badge paused">❚❚ PAUSED</span>';
+  }
+
+  async function fetchPortfolioOverview() {
+    try {
+      var resp = await fetch("/api/portfolio/overview", { cache: "no-store" });
+      if (resp.ok) {
+        lastPortfolioOverview = await resp.json();
+        if (activeView === "portfolio") renderPortfolioOverview(lastPortfolioOverview);
+      }
+    } catch (_) {}
+  }
+
+  function drawLineSeriesCanvas(canvasId, seriesList, emptyText) {
+    var box = prepCanvas(canvasId);
+    if (!box) return;
+    var ctx = box.ctx, w = box.w, h = box.h;
+    ctx.clearRect(0, 0, w, h);
+    var nonEmpty = seriesList.filter(function (s) { return s.points && s.points.length > 0; });
+    if (!nonEmpty.length) {
+      drawEmpty(ctx, w, h, emptyText || "ยังไม่มีประวัติปิดไม้ (Closed Lots)");
+      return;
+    }
+    var minY = 0, maxY = 0, minT = Infinity, maxT = -Infinity;
+    nonEmpty.forEach(function (s) {
+      s.points.forEach(function (p) {
+        var y = Number(p.cum_pnl_usd || 0);
+        var t = Date.parse(p.ts) || 0;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+        if (t > 0 && t < minT) minT = t;
+        if (t > 0 && t > maxT) maxT = t;
+      });
+    });
+    if (maxY - minY < 1) { maxY += 1; minY -= 0.5; }
+    var padY = (maxY - minY) * 0.12;
+    minY -= padY; maxY += padY;
+    var padL = 62, padR = 16, padT = 14, padB = 26;
+    var pw = Math.max(10, w - padL - padR), ph = Math.max(10, h - padT - padB);
+    var yOf = function (v) { return padT + ph - ((v - minY) / (maxY - minY)) * ph; };
+
+    ctx.strokeStyle = PALETTE.grid;
+    ctx.lineWidth = 1;
+    ctx.font = "10.5px Consolas, monospace";
+    for (var g = 0; g <= 4; g++) {
+      var val = minY + (maxY - minY) * (g / 4);
+      var gy = yOf(val);
+      ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(w - padR, gy); ctx.stroke();
+      ctx.fillStyle = PALETTE.axisText; ctx.textAlign = "right";
+      ctx.fillText(fmtSignedUsd(val, 2), padL - 6, gy + 3.5);
+    }
+    var zeroY = yOf(0);
+    ctx.strokeStyle = "rgba(146,164,186,0.35)";
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(padL, zeroY); ctx.lineTo(w - padR, zeroY); ctx.stroke();
+    ctx.setLineDash([]);
+
+    var useTime = isFinite(minT) && isFinite(maxT) && maxT > minT;
+    nonEmpty.forEach(function (s) {
+      var pts = s.points;
+      var xOf = function (p, idx) {
+        if (useTime) {
+          var t = Date.parse(p.ts) || minT;
+          return padL + ((t - minT) / (maxT - minT)) * pw;
+        }
+        return pts.length === 1 ? padL + pw : padL + (idx / (pts.length - 1)) * pw;
+      };
+      ctx.save();
+      ctx.strokeStyle = s.color;
+      ctx.lineWidth = s.width || 2;
+      if (s.dashed) ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      for (var i = 0; i < pts.length; i++) {
+        var x = xOf(pts[i], i), y = yOf(Number(pts[i].cum_pnl_usd || 0));
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      if (s.fill && pts.length > 1) {
+        ctx.lineTo(xOf(pts[pts.length - 1], pts.length - 1), zeroY);
+        ctx.lineTo(xOf(pts[0], 0), zeroY);
+        ctx.closePath();
+        ctx.fillStyle = s.fill;
+        ctx.fill();
+      }
+      ctx.restore();
+    });
+
+    if (useTime) {
+      ctx.fillStyle = PALETTE.axisText; ctx.textAlign = "left";
+      ctx.fillText(new Date(minT).toISOString().slice(5, 16).replace("T", " "), padL, h - 8);
+      ctx.textAlign = "right";
+      ctx.fillText(new Date(maxT).toISOString().slice(5, 16).replace("T", " "), w - padR, h - 8);
+    }
+  }
+
+  function renderSleeveRowHtml(sl, masterLabel, showMasterPrefix) {
+    var dec = sl.product_type === "COIN_M" ? 0 : 3;
+    var isArch = sl.status === "ARCHIVED";
+    var isDrain = sl.status === "DRAIN_ONLY";
+    var isRun = !!sl.running;
+    var capDisp = isArch
+      ? '<span class="dim">$0 <small>(เดิม $' + fmtComma(sl.historical_capital_usd, 0) + ')</small></span>'
+      : '<b>$' + fmtComma(sl.allocated_capital_usd, 0) + '</b>';
+    var qtyDisp = isArch
+      ? '<span class="dim">—</span>'
+      : '<b>' + fmt(sl.open_qty, dec) + '</b> / ' + fmt(sl.max_open_qty, dec) + ' ' + esc(sl.qty_unit) +
+        '<div class="dim" style="font-size:11px;">Lev ' + fmt(sl.effective_leverage, 2) + 'x · Open ' + sl.open_lots + '</div>';
+    var o12Disp = isArch
+      ? '<span class="dim">—</span>'
+      : '$' + fmtComma(sl.o12_used_usd, 1) + ' / <b>$' + fmtComma(sl.o12_cap_usd, 0) + '</b>';
+    var pnlHtml = '<div class="' + pnlClass(sl.realized_pnl_usd) + '"><b>' + fmtSignedUsd(sl.realized_pnl_usd, 2) + '</b></div>' +
+      (!isArch ? '<div class="' + pnlClass(sl.unrealized_pnl_usd) + '" style="font-size:11px;">uPnL ' + fmtSignedUsd(sl.unrealized_pnl_usd, 2) + '</div>' : '<div class="dim" style="font-size:11px;">Historical Rollup</div>');
+    var roiHtml = '<div class="' + pnlClass(sl.roi_pct) + '"><b>' + (sl.roi_pct >= 0 ? "+" : "") + fmt(sl.roi_pct, 2) + '%</b></div>' +
+      '<div class="dim" style="font-size:11px;">DD -$' + fmtComma(sl.max_drawdown_usd, 2) + '</div>';
+    var perfHtml = '<b>' + fmt(sl.win_rate_pct, 1) + '%</b> <span class="dim">(' + sl.closed_lots + ' lots)</span>' +
+      '<div class="dim" style="font-size:11px;">Hold ' + fmt(sl.avg_hold_hours, 1) + 'h</div>';
+
+    var actions = '';
+    if (isArch) {
+      actions = '<button class="pf-btn-xs primary" data-pf-act="resume" data-master="' + esc(sl.master_id) + '" data-model="' + esc(sl.model_id) + '" data-sleeve="' + esc(sl.sleeve_id) + '"' + (sl.can_resume ? '' : ' disabled') + '>ใช้ประวัติต่อ (Resume)</button>';
+    } else {
+      actions =
+        '<button class="pf-btn-xs primary" data-pf-act="drill" data-slot="' + esc(sl.slot_id || "") + '">เปิดดู</button>' +
+        '<button class="pf-btn-xs" data-pf-act="' + (isRun ? 'stop' : 'start') + '" data-slot="' + esc(sl.slot_id || "") + '">' + (isRun ? 'หยุด' : 'เริ่ม') + '</button>' +
+        '<button class="pf-btn-xs ' + (isDrain ? 'warn' : '') + '" data-pf-act="drain" data-sleeve="' + esc(sl.sleeve_id) + '" data-drain="' + (isDrain ? '0' : '1') + '" title="หยุดซื้อใหม่แต่ปล่อยขาย TP จนหมด">' + (isDrain ? 'Drain:ON' : 'Drain') + '</button>' +
+        '<button class="pf-btn-xs" data-pf-act="budget" data-sleeve="' + esc(sl.sleeve_id) + '">งบ/O12</button>' +
+        '<button class="pf-btn-xs danger" data-pf-act="archive" data-sleeve="' + esc(sl.sleeve_id) + '"' + (sl.can_archive ? '' : ' disabled title="ต้องหยุดบอทและมี 0 ไม้ค้างก่อน Archive"') + '>Archive</button>';
+    }
+
+    return '<tr class="' + (isArch ? 'is-archived' : '') + '">' +
+      '<td><div style="font-weight:650;color:var(--text-primary);">' + esc(sl.label) + '</div>' +
+      '<div class="mono dim" style="font-size:11px;">' + (showMasterPrefix ? esc(masterLabel) + ' · ' : '') + esc(sl.model_label) + ' · ' + esc(sl.client_prefix) + '</div></td>' +
+      '<td>' + statusBadgeHtml(sl.status) + '</td>' +
+      '<td class="mono">' + capDisp + '</td>' +
+      '<td class="mono">' + qtyDisp + '</td>' +
+      '<td class="mono">' + o12Disp + '</td>' +
+      '<td class="mono">' + pnlHtml + '</td>' +
+      '<td class="mono">' + roiHtml + '</td>' +
+      '<td class="mono">' + perfHtml + '</td>' +
+      '<td><div class="pf-actions">' + actions + '</div></td>' +
+    '</tr>';
+  }
+
+  function renderPortfolioOverview(ov) {
+    if (!ov || !ov.grand_total) return;
+    var gt = ov.grand_total;
+    var masters = ov.masters || [];
+    var pm = ov.binance_pm_health || {};
+
+    if (portfolioScope !== "grand" && !masters.some(function (m) { return m.master_id === portfolioScope; })) {
+      portfolioScope = "grand";
+    }
+
+    // 1. Scope Switcher Tabs
+    var tabsHtml = '<button class="pf-scope-btn ' + (portfolioScope === "grand" ? "active" : "") + '" data-pf-scope="grand" type="button">🌐 Grand Total <span class="pf-scope-pill">$' + fmtComma(gt.grand_nav_usd, 0) + '</span></button>';
+    masters.forEach(function (m) {
+      var icon = m.product_type === "COIN_M" ? "◎" : "Ξ";
+      tabsHtml += '<button class="pf-scope-btn ' + (portfolioScope === m.master_id ? "active" : "") + '" data-pf-scope="' + esc(m.master_id) + '" type="button">' +
+        icon + ' ' + esc(m.label) + ' <span class="pf-scope-pill">' + fmtSignedUsd(m.net_pnl_usd, 2) + '</span></button>';
+    });
+    $("pfScopeTabs").innerHTML = tabsHtml;
+
+    // 2. Binance PM Safety Strip (strictly separated from Bot NAV)
+    if (pm.logged_in && pm.fresh) {
+      $("pfPmSummary").innerHTML = 'Equity <b>$' + fmtComma(pm.equity_usd, 2) + '</b> · uniMMR <b>' + fmt(pm.uni_mmr, 2) + '</b> · Gross <b>' + fmt(pm.gross_leverage, 2) + 'x / ' + fmt(pm.max_gross_leverage, 0) + 'x</b>';
+    } else if (pm.logged_in) {
+      $("pfPmSummary").textContent = pm.snapshot_error || "กำลังซิงก์ PM Equity…";
+    } else {
+      $("pfPmSummary").textContent = "Read-Only / Shadow (แยกจาก Bot NAV)";
+    }
+
+    $("pfGrandPane").classList.toggle("hidden", portfolioScope !== "grand");
+    $("pfMasterPane").classList.toggle("hidden", portfolioScope === "grand");
+
+    if (portfolioScope === "grand") {
+      // LEVEL 1: GRAND TOTAL
+      var allocRatio = gt.total_capital_usd > 0 ? Math.min(100, (gt.allocated_capital_usd / gt.total_capital_usd) * 100) : 0;
+      $("pfGrandKpis").innerHTML =
+        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Grand Bot NAV (Z1* Only)</span><span class="' + pnlClass(gt.roi_pct) + '">' + (gt.roi_pct >= 0 ? "+" : "") + fmt(gt.roi_pct, 2) + '% ROI</span></div>' +
+        '<div class="pf-kpi-val">$' + fmtComma(gt.grand_nav_usd, 2) + '</div><div class="pf-kpi-sub">Total Capital $' + fmtComma(gt.total_capital_usd, 0) + ' · ' + gt.masters_count + ' Masters</div></div>' +
+
+        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>วงเงินประกัน / สำรอง (Reserve)</span><span>' + fmt(allocRatio, 1) + '%</span></div>' +
+        '<div class="pf-kpi-val">$' + fmtComma(gt.allocated_capital_usd, 0) + '</div>' +
+        '<div class="pf-bar"><i style="width:' + allocRatio + '%"></i></div>' +
+        '<div class="pf-kpi-sub">Reserve ว่าง: <b class="accent">$' + fmtComma(gt.unallocated_reserve_usd, 2) + '</b></div></div>' +
+
+        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>กำไรสุทธิรวม (Realized + uPnL)</span><span>Fees $' + fmtComma(gt.total_fees_usd, 2) + '</span></div>' +
+        '<div class="pf-kpi-val ' + pnlClass(gt.net_pnl_usd) + '">' + fmtSignedUsd(gt.net_pnl_usd, 2) + '</div>' +
+        '<div class="pf-kpi-sub">Realized ' + fmtSignedUsd(gt.realized_pnl_usd, 2) + ' · uPnL ' + fmtSignedUsd(gt.unrealized_pnl_usd, 2) + '</div></div>' +
+
+        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Exposure รวม &amp; Eff. Leverage</span><span>' + gt.open_lots + ' open lots</span></div>' +
+        '<div class="pf-kpi-val">$' + fmtComma(gt.open_notional_usd, 0) + '</div>' +
+        '<div class="pf-kpi-sub">Eff. Lev ' + fmt(gt.effective_leverage, 2) + 'x · Cost $' + fmtComma(gt.inventory_cost_usd, 0) + '</div></div>' +
+
+        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Win Rate &amp; Max Drawdown</span><span>' + gt.active_sleeves_count + ' Act / ' + gt.archived_sleeves_count + ' Arch</span></div>' +
+        '<div class="pf-kpi-val">' + fmt(gt.win_rate_pct, 1) + '%</div>' +
+        '<div class="pf-kpi-sub">' + gt.closed_lots + ' closed · Max DD -$' + fmtComma(gt.max_drawdown_usd, 2) + ' (' + fmt(gt.max_drawdown_pct, 2) + '%)</div></div>';
+
+      $("pfMasterCards").innerHTML = masters.map(function (m) {
+        var dec = m.product_type === "COIN_M" ? 0 : 3;
+        var aPct = m.capital_usd > 0 ? Math.min(100, (m.allocated_capital_usd / m.capital_usd) * 100) : 0;
+        var o12Pct = m.o12_cap_usd > 0 ? Math.min(100, (m.o12_used_usd / m.o12_cap_usd) * 100) : 0;
+        var o12Cls = o12Pct >= 95 ? "danger" : (o12Pct >= 80 ? "warn" : "");
+        return '<div class="pf-master-card">' +
+          '<div class="pf-mc-head"><div><h3 class="pf-mc-title">' + esc(m.label) + ' <span class="pill">' + esc(m.symbol) + '</span></h3>' +
+          '<div class="pf-mc-sub">Price $' + fmtComma(m.last_price, m.product_type === "COIN_M" ? 3 : 2) + ' · Zone $' + fmtComma(m.zone_low, 0) + '–$' + fmtComma(m.zone_high, 0) + ' · ' + m.active_sleeves_count + ' Active / ' + m.archived_sleeves_count + ' Archived</div></div>' +
+          '<div style="text-align:right;"><div class="mono ' + pnlClass(m.net_pnl_usd) + '" style="font-size:17px;font-weight:700;">' + fmtSignedUsd(m.net_pnl_usd, 2) + '</div>' +
+          '<div class="mono dim" style="font-size:11.5px;">NAV $' + fmtComma(m.nav_usd, 2) + ' (' + (m.roi_pct >= 0 ? "+" : "") + fmt(m.roi_pct, 2) + '%)</div></div></div>' +
+
+          '<div class="pf-mc-metrics">' +
+            '<div class="pf-mc-stat"><span>Capital / Reserve</span><b>$' + fmtComma(m.capital_usd, 0) + ' <small class="accent">(ว่าง $' + fmtComma(m.unallocated_reserve_usd, 0) + ')</small></b></div>' +
+            '<div class="pf-mc-stat"><span>Net Exposure</span><b>' + fmt(m.net_open_qty, dec) + ' / ' + fmt(m.total_max_open_qty, dec) + ' ' + esc(m.qty_unit) + '</b></div>' +
+            '<div class="pf-mc-stat"><span>Master O12 Used</span><b>$' + fmtComma(m.o12_used_usd, 1) + ' / $' + fmtComma(m.o12_cap_usd, 0) + '</b></div>' +
+            '<div class="pf-mc-stat"><span>Closed · Win Rate</span><b>' + m.closed_lots + ' · ' + fmt(m.win_rate_pct, 1) + '%</b></div>' +
+          '</div>' +
+
+          '<div><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted);margin-bottom:3px;"><span>Allocation ' + fmt(aPct, 1) + '%</span><span>O12 Risk ' + fmt(o12Pct, 1) + '%</span></div>' +
+          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><div class="pf-bar"><i style="width:' + aPct + '%"></i></div><div class="pf-bar"><i class="' + o12Cls + '" style="width:' + o12Pct + '%"></i></div></div></div>' +
+
+          '<div class="pf-mc-foot">' +
+            '<span class="mono dim" style="font-size:11.5px;">Realized ' + fmtSignedUsd(m.realized_pnl_usd, 2) + ' · uPnL ' + fmtSignedUsd(m.unrealized_pnl_usd, 2) + ' · Eff.Lev ' + fmt(m.effective_leverage, 2) + 'x</span>' +
+            '<div style="display:flex;gap:6px;">' +
+              '<button class="pf-btn-xs" data-pf-edit-master="' + esc(m.master_id) + '" type="button">⚙ วงเงิน / O12</button>' +
+              '<button class="pf-btn-xs primary" data-pf-scope="' + esc(m.master_id) + '" type="button">เจาะลึก Master →</button>' +
+            '</div></div></div>';
+      }).join("");
+
+      $("pfGrandCurveStat").textContent = gt.closed_lots + " closed lots · " + fmtSignedUsd(gt.realized_pnl_usd, 2);
+      drawLineSeriesCanvas("chartGrandEquity", [
+        { color: "#55d8c4", width: 2.4, fill: "rgba(85,216,196,0.11)", points: gt.equity_curve || [] }
+      ], "ยังไม่มีประวัติปิดไม้");
+
+      $("pfGrandContrib").innerHTML = masters.map(function (m, idx) {
+        var capShare = gt.total_capital_usd > 0 ? (m.capital_usd / gt.total_capital_usd) * 100 : 0;
+        var col = PF_SERIES_COLORS[idx % PF_SERIES_COLORS.length];
+        return '<div class="pf-contrib-row"><div class="pf-contrib-top"><b>' + esc(m.label) + '</b><span class="mono ' + pnlClass(m.realized_pnl_usd) + '"><b>' + fmtSignedUsd(m.realized_pnl_usd, 2) + '</b></span></div>' +
+          '<div class="pf-bar"><i style="width:' + Math.min(100, capShare) + '%;background:' + col + ';"></i></div>' +
+          '<div class="pf-contrib-meta"><span>Capital $' + fmtComma(m.capital_usd, 0) + ' (' + fmt(capShare, 1) + '%) · Reserve $' + fmtComma(m.unallocated_reserve_usd, 0) + '</span><span>ROI ' + (m.roi_pct >= 0 ? "+" : "") + fmt(m.roi_pct, 2) + '% · DD -$' + fmtComma(m.max_drawdown_usd, 2) + '</span></div></div>';
+      }).join("");
+
+      var showArchG = !$("pfToggleArchivedGrand") || $("pfToggleArchivedGrand").checked;
+      var allRows = [];
+      masters.forEach(function (m) {
+        (m.sleeves || []).forEach(function (sl) {
+          if (showArchG || sl.status !== "ARCHIVED") allRows.push(renderSleeveRowHtml(sl, m.label, true));
+        });
+      });
+      $("pfGrandSleeveRows").innerHTML = allRows.length ? allRows.join("") : '<tr><td colspan="9" class="dim" style="text-align:center;padding:18px;">ยังไม่มี Sub-Account</td></tr>';
+    } else {
+      // LEVEL 2: SELECTED MASTER PORTFOLIO
+      var m = masters.find(function (x) { return x.master_id === portfolioScope; });
+      if (!m) return;
+      var dec = m.product_type === "COIN_M" ? 0 : 3;
+      var aPct = m.capital_usd > 0 ? Math.min(100, (m.allocated_capital_usd / m.capital_usd) * 100) : 0;
+      var o12Pct = m.o12_cap_usd > 0 ? Math.min(100, (m.o12_used_usd / m.o12_cap_usd) * 100) : 0;
+      var o12Cls = o12Pct >= 95 ? "danger" : (o12Pct >= 80 ? "warn" : "");
+
+      $("pfMasterTitle").textContent = m.label + " · " + m.symbol;
+      $("pfMasterSubtitle").textContent = "Price $" + fmtComma(m.last_price, m.product_type === "COIN_M" ? 3 : 2) +
+        " · Zone $" + fmtComma(m.zone_low, 0) + "–$" + fmtComma(m.zone_high, 0) +
+        " · Reserve ว่าง $" + fmtComma(m.unallocated_reserve_usd, 2) +
+        " · O12 ว่าง $" + fmtComma(m.o12_unallocated_usd, 2) +
+        " · ช่องว่าง " + (m.free_slots || []).length + " ช่อง";
+      var canCreate = m.product_type === "USD_M" && (m.free_slots || []).length > 0 && m.unallocated_reserve_usd >= 1;
+      $("btnOpenCreateSleeve").disabled = !canCreate;
+      $("btnOpenCreateSleeve").title = canCreate ? "สร้าง Sub-Account ใหม่ในพอร์ตหลักนี้"
+        : (m.product_type !== "USD_M" ? "รองรับการเพิ่ม Sub-Account อัตโนมัติสำหรับ Master ETH"
+        : ((m.free_slots || []).length === 0 ? "ช่อง Engine เต็มแล้ว กรุณา Archive ถุงเก่าหรือเปิดโปรแกรมด้วย --eth-bots เพิ่ม" : "Master Reserve เหลือไม่พอ กรุณาเพิ่มวงเงินพอร์ตหลักหรือลดงบถุงอื่น"));
+
+      $("pfMasterKpis").innerHTML =
+        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Master NAV</span><span class="' + pnlClass(m.roi_pct) + '">' + (m.roi_pct >= 0 ? "+" : "") + fmt(m.roi_pct, 2) + '% ROI</span></div>' +
+        '<div class="pf-kpi-val">$' + fmtComma(m.nav_usd, 2) + '</div><div class="pf-kpi-sub">Realized ' + fmtSignedUsd(m.realized_pnl_usd, 2) + ' · uPnL ' + fmtSignedUsd(m.unrealized_pnl_usd, 2) + '</div></div>' +
+
+        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Allocated / Master Capital</span><span>' + fmt(aPct, 1) + '%</span></div>' +
+        '<div class="pf-kpi-val">$' + fmtComma(m.allocated_capital_usd, 0) + ' / $' + fmtComma(m.capital_usd, 0) + '</div>' +
+        '<div class="pf-bar"><i style="width:' + aPct + '%"></i></div>' +
+        '<div class="pf-kpi-sub">Reserve ว่าง: <b class="accent">$' + fmtComma(m.unallocated_reserve_usd, 2) + '</b></div></div>' +
+
+        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Master O12 Risk (Zone Low $' + fmtComma(m.zone_low, 0) + ')</span><span>' + fmt(o12Pct, 1) + '%</span></div>' +
+        '<div class="pf-kpi-val">$' + fmtComma(m.o12_used_usd, 1) + ' / $' + fmtComma(m.o12_cap_usd, 0) + '</div>' +
+        '<div class="pf-bar"><i class="' + o12Cls + '" style="width:' + o12Pct + '%"></i></div>' +
+        '<div class="pf-kpi-sub">แบ่งให้ถุงแล้ว $' + fmtComma(m.o12_allocated_usd, 0) + ' · ว่าง $' + fmtComma(m.o12_unallocated_usd, 0) + '</div></div>' +
+
+        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Net ' + esc(m.qty_unit) + ' Exposure</span><span>Lev ' + fmt(m.effective_leverage, 2) + 'x</span></div>' +
+        '<div class="pf-kpi-val">' + fmt(m.net_open_qty, dec) + ' / ' + fmt(m.total_max_open_qty, dec) + ' ' + esc(m.qty_unit) + '</div>' +
+        '<div class="pf-kpi-sub">Notional $' + fmtComma(m.open_notional_usd, 0) + ' · Open ' + m.open_lots + ' lots</div></div>' +
+
+        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Win Rate &amp; Max Drawdown</span><span>Fees $' + fmtComma(m.total_fees_usd, 2) + '</span></div>' +
+        '<div class="pf-kpi-val">' + fmt(m.win_rate_pct, 1) + '%</div>' +
+        '<div class="pf-kpi-sub">' + m.closed_lots + ' closed · DD -$' + fmtComma(m.max_drawdown_usd, 2) + ' (' + fmt(m.max_drawdown_pct, 2) + '%)</div></div>';
+
+      // Master Comparison Chart
+      var series = [{ color: "#55d8c4", width: 2.6, fill: "rgba(85,216,196,0.08)", points: m.equity_curve || [] }];
+      var legendHtml = '<span class="pf-legend-item"><i class="pf-swatch" style="background:#55d8c4;height:4px;"></i><b>Master Total</b></span>';
+      (m.sleeve_curves || []).forEach(function (sc, idx) {
+        var col = PF_SERIES_COLORS[(idx + 1) % PF_SERIES_COLORS.length];
+        var isArch = sc.status === "ARCHIVED";
+        series.push({ color: col, width: 1.7, dashed: isArch, points: sc.curve || [] });
+        legendHtml += '<span class="pf-legend-item"><i class="pf-swatch" style="background:' + col + ';' + (isArch ? 'border-top:2px dashed ' + col + ';background:none;' : '') + '"></i>' + esc(sc.label) + (isArch ? ' (Arch)' : '') + '</span>';
+      });
+      $("pfMasterLegend").innerHTML = legendHtml;
+      drawLineSeriesCanvas("chartMasterCompare", series, "ยังไม่มีประวัติปิดไม้ในพอร์ตหลักนี้");
+
+      $("pfMasterContrib").innerHTML = (m.sleeves || []).map(function (sl, idx) {
+        var col = PF_SERIES_COLORS[(idx + 1) % PF_SERIES_COLORS.length];
+        var capPct = m.capital_usd > 0 ? (sl.allocated_capital_usd / m.capital_usd) * 100 : 0;
+        return '<div class="pf-contrib-row"><div class="pf-contrib-top"><span><b>' + esc(sl.label) + '</b> ' + statusBadgeHtml(sl.status) + '</span><span class="mono ' + pnlClass(sl.realized_pnl_usd) + '"><b>' + fmtSignedUsd(sl.realized_pnl_usd, 2) + '</b></span></div>' +
+          '<div class="pf-bar"><i style="width:' + Math.min(100, capPct) + '%;background:' + col + ';"></i></div>' +
+          '<div class="pf-contrib-meta"><span>Capital $' + fmtComma(sl.allocated_capital_usd, 0) + ' (' + fmt(capPct, 1) + '%) · O12 $' + fmtComma(sl.o12_cap_usd, 0) + '</span><span>ROI ' + (sl.roi_pct >= 0 ? "+" : "") + fmt(sl.roi_pct, 2) + '% · ' + sl.closed_lots + ' lots</span></div></div>';
+      }).join("");
+
+      $("pfMasterSlotHint").textContent = "ช่องว่างพร้อมสร้างใหม่: " + ((m.free_slots || []).length ? m.free_slots.join(", ") : "ไม่มี (Archive ถุงที่ไม่ใช้เพื่อคืนช่อง)");
+      var showArchM = !$("pfToggleArchivedMaster") || $("pfToggleArchivedMaster").checked;
+      var mRows = (m.sleeves || []).filter(function (sl) { return showArchM || sl.status !== "ARCHIVED"; }).map(function (sl) {
+        return renderSleeveRowHtml(sl, m.label, false);
+      });
+      $("pfMasterSleeveRows").innerHTML = mRows.length ? mRows.join("") : '<tr><td colspan="9" class="dim" style="text-align:center;padding:18px;">ยังไม่มี Sub-Account ในพอร์ตหลักนี้</td></tr>';
+    }
+  }
+
+  function openMasterEditDialog(masterId) {
+    if (!lastPortfolioOverview) return;
+    var m = (lastPortfolioOverview.masters || []).find(function (x) { return x.master_id === masterId; });
+    if (!m) return;
+    editingMasterId = m.master_id;
+    $("masterEditSub").textContent = m.symbol + " · " + m.product_type + " · แบ่งให้ถุงแล้ว $" + fmtComma(m.allocated_capital_usd, 2);
+    $("meLabel").value = m.label;
+    $("meCapital").value = m.capital_usd;
+    $("meCapital").min = Math.max(1, m.allocated_capital_usd);
+    $("meCapitalHint").textContent = "ขั้นต่ำ $" + fmtComma(m.allocated_capital_usd, 2) + " (ตามยอดที่ Allocate อยู่)";
+    $("meO12").value = m.o12_cap_usd;
+    $("meO12").min = Math.max(1, m.o12_allocated_usd);
+    $("meO12Hint").textContent = "ขั้นต่ำ $" + fmtComma(m.o12_allocated_usd, 2) + " (ตามผลรวม O12 ของถุง Active)";
+    $("masterEditErr").classList.add("hidden");
+    $("masterEditDialog").showModal();
+  }
+
+  function refreshCreateSleeveHistoryPrompt(preselectResumeId) {
+    if (!lastPortfolioOverview) return;
+    var checked = $("createSleeveForm").querySelector('input[name="csModel"]:checked');
+    var modelId = checked ? checked.value : "";
+    var key = creatingMasterId + ":" + modelId;
+    var cands = (lastPortfolioOverview.archived_by_model || {})[key] || [];
+    var resumable = cands.filter(function (c) { return c.can_resume; });
+    var box = $("csHistoryBox");
+    if (!resumable.length) {
+      box.classList.add("hidden");
+      $("csModeFresh").checked = true;
+      box.dataset.resumeId = "";
+      return;
+    }
+    var chosen = (preselectResumeId && resumable.find(function (c) { return c.sleeve_id === preselectResumeId; })) || resumable[resumable.length - 1];
+    box.dataset.resumeId = chosen.sleeve_id;
+    $("csResumeDesc").textContent = chosen.label + " · ปิดไปแล้ว " + chosen.closed_lots + " ไม้ · กำไรสะสม " +
+      fmtSignedUsd(chosen.realized_pnl_usd, 2) + " · Win Rate " + fmt(chosen.win_rate_pct, 1) + "% (Unarchive ถุงเดิม ไม่นับกำไรซ้ำ)";
+    if (preselectResumeId) $("csModeResume").checked = true;
+    box.classList.remove("hidden");
+  }
+
+  function openCreateSleeveDialog(masterId, preModelId, preResumeId) {
+    if (!lastPortfolioOverview) return;
+    var m = (lastPortfolioOverview.masters || []).find(function (x) { return x.master_id === masterId; });
+    if (!m) return;
+    creatingMasterId = m.master_id;
+    csO12Touched = false;
+    $("createSleeveForm").reset();
+    $("createSleeveSub").textContent = m.label + " · Reserve ว่าง $" + fmtComma(m.unallocated_reserve_usd, 2) +
+      " · O12 ว่าง $" + fmtComma(m.o12_unallocated_usd, 2) + " · ช่องว่าง: " + (m.free_slots || []).join(", ");
+    $("csCapital").max = m.unallocated_reserve_usd;
+    $("csCapital").value = Math.floor(m.unallocated_reserve_usd);
+    $("csCapitalHint").textContent = "สูงสุด $" + fmtComma(m.unallocated_reserve_usd, 2) + " (หักจาก Master Reserve)";
+    $("csQtyLabel").firstChild.textContent = "เพดาน Inventory (" + m.qty_unit + ")";
+    $("csMaxQty").value = m.product_type === "COIN_M" ? "10" : "0.200";
+    var autoO12 = m.capital_usd > 0 ? Math.min(m.o12_unallocated_usd, Math.round((Number($("csCapital").value) / m.capital_usd) * m.o12_cap_usd * 100) / 100) : m.o12_unallocated_usd;
+    $("csO12").value = Math.max(1, Math.floor(autoO12));
+    $("csO12Hint").textContent = "O12 คงเหลือใน " + m.label + ": $" + fmtComma(m.o12_unallocated_usd, 2);
+
+    var descMap = { B206: "Spring · 5m · Dynamic TP", B280: "RSI · 30m · Fixed 1.5% TP · 0.010–0.050 ETH", B529: "EMA · 5m · Time-Decay TP · 0.015–0.050 ETH", B428: "RSI · 30m · COIN-M SOL" };
+    var opts = m.model_options || [];
+    $("csModelChoices").innerHTML = opts.map(function (opt, i) {
+      var isSel = preModelId ? opt.id === preModelId : i === 0;
+      var hasArch = ((lastPortfolioOverview.archived_by_model || {})[m.master_id + ":" + opt.id] || []).length > 0;
+      return '<label class="pf-history-opt"><input type="radio" name="csModel" value="' + esc(opt.id) + '"' + (isSel ? ' checked' : '') + '>' +
+        '<div><b>' + esc(opt.label) + '</b>' + (hasArch ? ' <span class="pf-badge drain" style="margin-left:4px;">มีประวัติ Archived</span>' : '') +
+        '<div class="dim" style="font-size:11.5px;">' + esc(descMap[opt.id] || opt.signal_spec) + '</div></div></label>';
+    }).join("");
+    $("csModelChoices").querySelectorAll('input[name="csModel"]').forEach(function (r) {
+      r.onchange = function () { refreshCreateSleeveHistoryPrompt(null); };
+    });
+    refreshCreateSleeveHistoryPrompt(preResumeId || null);
+    $("createSleeveErr").classList.add("hidden");
+    $("createSleeveDialog").showModal();
+  }
+
+  function openSleeveBudgetDialog(sleeveId) {
+    if (!lastPortfolioOverview) return;
+    var foundMaster = null, foundSleeve = null;
+    (lastPortfolioOverview.masters || []).forEach(function (m) {
+      (m.sleeves || []).forEach(function (s) {
+        if (s.sleeve_id === sleeveId) { foundMaster = m; foundSleeve = s; }
+      });
+    });
+    if (!foundMaster || !foundSleeve) return;
+    editingSleeveId = foundSleeve.sleeve_id;
+    var maxCapAllowed = foundMaster.unallocated_reserve_usd + foundSleeve.allocated_capital_usd;
+    var maxO12Allowed = foundMaster.o12_unallocated_usd + foundSleeve.o12_cap_usd;
+    $("sleeveBudgetSub").textContent = foundMaster.label + " · " + foundSleeve.model_label + " (" + foundSleeve.client_prefix + ")";
+    $("sbLabel").value = foundSleeve.label;
+    $("sbCapital").value = foundSleeve.allocated_capital_usd;
+    $("sbCapital").max = maxCapAllowed;
+    $("sbCapitalHint").textContent = "สูงสุด $" + fmtComma(maxCapAllowed, 2) + " (เดิม + Reserve ว่าง)";
+    $("sbQtyLabel").firstChild.textContent = "เพดาน Inventory (" + foundSleeve.qty_unit + ")";
+    $("sbMaxQty").step = foundSleeve.product_type === "COIN_M" ? "1" : "0.001";
+    $("sbMaxQty").value = foundSleeve.max_open_qty;
+    $("sbO12").value = foundSleeve.o12_cap_usd;
+    $("sbO12").max = maxO12Allowed;
+    $("sbO12Hint").textContent = "สูงสุด $" + fmtComma(maxO12Allowed, 2) + " (เดิม + Master O12 ว่าง)";
+    $("sleeveBudgetErr").classList.add("hidden");
+    $("sleeveBudgetDialog").showModal();
+  }
+
+  // Delegated click handler inside #viewPortfolio
+  $("viewPortfolio").addEventListener("click", async function (ev) {
+    var scopeBtn = ev.target.closest("[data-pf-scope]");
+    if (scopeBtn) {
+      portfolioScope = scopeBtn.getAttribute("data-pf-scope");
+      if (lastPortfolioOverview) renderPortfolioOverview(lastPortfolioOverview);
+      return;
+    }
+    var editMBtn = ev.target.closest("[data-pf-edit-master]");
+    if (editMBtn) {
+      openMasterEditDialog(editMBtn.getAttribute("data-pf-edit-master"));
+      return;
+    }
+    var actBtn = ev.target.closest("[data-pf-act]");
+    if (!actBtn || actBtn.disabled) return;
+    var act = actBtn.getAttribute("data-pf-act");
+    var slotId = actBtn.getAttribute("data-slot");
+    var sleeveId = actBtn.getAttribute("data-sleeve");
+    showErr("pfErr", "");
+    try {
+      if (act === "drill" && slotId) {
+        switchEngine(slotId);
+        setView("market");
+      } else if (act === "start" && slotId) {
+        await apiPost("/api/start", null, slotId);
+        await fetchPortfolioOverview();
+        showToast("เริ่มรัน Sub-Account แล้ว");
+      } else if (act === "stop" && slotId) {
+        await apiPost("/api/stop", null, slotId);
+        await fetchPortfolioOverview();
+        showToast("หยุด Sub-Account และยกเลิก BUY Limit แล้ว");
+      } else if (act === "drain" && sleeveId) {
+        var enable = actBtn.getAttribute("data-drain") === "1";
+        if (enable && !window.confirm("เปิดโหมด Drain-Only สำหรับ Sub-Account นี้?\n• ยกเลิกออเดอร์ BUY ที่รออยู่ทันที\n• ไม่เปิดไม้ซื้อใหม่ แต่ยังดูแลขาย TP จนไม้ค้างหมด")) return;
+        var dr = await apiPost("/api/portfolio/sleeves/drain", { sleeve_id: sleeveId, drain_only: enable });
+        if (dr.overview) { lastPortfolioOverview = dr.overview; renderPortfolioOverview(dr.overview); }
+        showToast(enable ? "เปิด Drain-Only แล้ว (หยุดซื้อ รอขาย TP จบ)" : "ปิด Drain-Only แล้ว");
+      } else if (act === "budget" && sleeveId) {
+        openSleeveBudgetDialog(sleeveId);
+      } else if (act === "archive" && sleeveId) {
+        if (!window.confirm("ยืนยัน Archive Sub-Account นี้?\n• คืนวงเงินประกันกลับเข้า Master Reserve ทันที\n• เก็บประวัติกำไร/ขาดทุนไว้ในยอดรวมพอร์ตหลักและ Grand Total\n• สามารถเลือกใช้ประวัติเก่าต่อได้ในอนาคต")) return;
+        var ar = await apiPost("/api/portfolio/sleeves/archive", { sleeve_id: sleeveId });
+        if (ar.overview) { lastPortfolioOverview = ar.overview; renderPortfolioOverview(ar.overview); }
+        await fetchEngines();
+        showToast("Archive เรียบร้อย · คืนวงเงินเข้า Master Reserve แล้ว");
+      } else if (act === "resume") {
+        openCreateSleeveDialog(actBtn.getAttribute("data-master"), actBtn.getAttribute("data-model"), sleeveId);
+      }
+    } catch (e) {
+      showErr("pfErr", e.message);
+    }
+  });
+
+  if ($("pfToggleArchivedGrand")) $("pfToggleArchivedGrand").onchange = function () { if (lastPortfolioOverview) renderPortfolioOverview(lastPortfolioOverview); };
+  if ($("pfToggleArchivedMaster")) $("pfToggleArchivedMaster").onchange = function () { if (lastPortfolioOverview) renderPortfolioOverview(lastPortfolioOverview); };
+  if ($("btnEditMaster")) $("btnEditMaster").onclick = function () { if (portfolioScope !== "grand") openMasterEditDialog(portfolioScope); };
+  if ($("btnOpenCreateSleeve")) $("btnOpenCreateSleeve").onclick = function () { if (portfolioScope !== "grand") openCreateSleeveDialog(portfolioScope, null, null); };
+
+  if ($("btnMasterEditClose")) $("btnMasterEditClose").onclick = function () { $("masterEditDialog").close(); };
+  if ($("btnCreateSleeveClose")) $("btnCreateSleeveClose").onclick = function () { $("createSleeveDialog").close(); };
+  if ($("btnSleeveBudgetClose")) $("btnSleeveBudgetClose").onclick = function () { $("sleeveBudgetDialog").close(); };
+
+  if ($("csO12")) $("csO12").oninput = function () { csO12Touched = true; };
+  if ($("csCapital")) $("csCapital").oninput = function () {
+    if (csO12Touched || !lastPortfolioOverview) return;
+    var m = (lastPortfolioOverview.masters || []).find(function (x) { return x.master_id === creatingMasterId; });
+    if (!m || m.capital_usd <= 0) return;
+    var prop = Math.min(m.o12_unallocated_usd, (Number($("csCapital").value || 0) / m.capital_usd) * m.o12_cap_usd);
+    if (isFinite(prop) && prop >= 1) $("csO12").value = Math.round(prop * 100) / 100;
+  };
+
+  if ($("masterEditForm")) $("masterEditForm").onsubmit = async function (ev) {
+    ev.preventDefault();
+    $("masterEditErr").classList.add("hidden");
+    try {
+      var res = await apiPost("/api/portfolio/masters", {
+        master_id: editingMasterId,
+        label: $("meLabel").value.trim(),
+        capital_usd: Number($("meCapital").value),
+        o12_cap_usd: Number($("meO12").value)
+      });
+      $("masterEditDialog").close();
+      if (res.overview) { lastPortfolioOverview = res.overview; renderPortfolioOverview(res.overview); }
+      showToast("อัปเดต Master Portfolio เรียบร้อย");
+    } catch (e) {
+      $("masterEditErr").textContent = e.message;
+      $("masterEditErr").classList.remove("hidden");
+    }
+  };
+
+  if ($("createSleeveForm")) $("createSleeveForm").onsubmit = async function (ev) {
+    ev.preventDefault();
+    $("createSleeveErr").classList.add("hidden");
+    try {
+      var modelRadio = $("createSleeveForm").querySelector('input[name="csModel"]:checked');
+      if (!modelRadio) throw new Error("กรุณาเลือกโมเดล");
+      var modeRadio = $("createSleeveForm").querySelector('input[name="csHistoryMode"]:checked');
+      var histMode = modeRadio ? modeRadio.value : "fresh";
+      var payload = {
+        master_id: creatingMasterId,
+        model: modelRadio.value,
+        label: $("csLabel").value.trim() || null,
+        allocated_capital_usd: Number($("csCapital").value),
+        max_open_qty: Number($("csMaxQty").value),
+        o12_cap_usd: Number($("csO12").value),
+        history_mode: histMode,
+        resume_sleeve_id: histMode === "resume" ? ($("csHistoryBox").dataset.resumeId || null) : null
+      };
+      var res = await apiPost("/api/portfolio/sleeves", payload);
+      $("createSleeveDialog").close();
+      if (res.overview) { lastPortfolioOverview = res.overview; renderPortfolioOverview(res.overview); }
+      await fetchEngines();
+      showToast(histMode === "resume" ? "นำประวัติเก่ากลับมาใช้งานต่อเรียบร้อย (Paused)" : "สร้าง Sub-Account ใหม่เรียบร้อย (Paused)");
+    } catch (e) {
+      $("createSleeveErr").textContent = e.message;
+      $("createSleeveErr").classList.remove("hidden");
+    }
+  };
+
+  if ($("sleeveBudgetForm")) $("sleeveBudgetForm").onsubmit = async function (ev) {
+    ev.preventDefault();
+    $("sleeveBudgetErr").classList.add("hidden");
+    try {
+      var res = await apiPost("/api/portfolio/sleeves/budget", {
+        sleeve_id: editingSleeveId,
+        label: $("sbLabel").value.trim(),
+        allocated_capital_usd: Number($("sbCapital").value),
+        max_open_qty: Number($("sbMaxQty").value),
+        o12_cap_usd: Number($("sbO12").value)
+      });
+      $("sleeveBudgetDialog").close();
+      if (res.overview) { lastPortfolioOverview = res.overview; renderPortfolioOverview(res.overview); }
+      showToast("ปรับวงเงินและ O12 ของ Sub-Account เรียบร้อย");
+    } catch (e) {
+      $("sleeveBudgetErr").textContent = e.message;
+      $("sleeveBudgetErr").classList.remove("hidden");
+    }
+  };
+
+  if ($("btnDrainToggle")) $("btnDrainToggle").onclick = async function () {
+    if (!lastState || !lastState.sleeve) return;
+    var nextDrain = !!(lastState.config && lastState.config.drain_only) ? false : true;
+    if (nextDrain && !window.confirm("เปิด Drain-Only สำหรับ " + lastState.sleeve.label + "?\n• ยกเลิกออเดอร์ BUY ค้างทันทีและหยุดเปิดซื้อใหม่\n• คงคำสั่งขาย TP ไว้จนเคลียร์ไม้หมด")) return;
+    try {
+      var res = await apiPost("/api/portfolio/sleeves/drain", { sleeve_id: lastState.sleeve.sleeve_id, drain_only: nextDrain });
+      if (res.overview) lastPortfolioOverview = res.overview;
+      await pollState();
+      showToast(nextDrain ? "เปิด Drain-Only แล้ว" : "ปิด Drain-Only แล้ว");
+    } catch (e) { showErr("dashErr", e.message); }
+  };
+
   fetchEngines().then(function () {
+    fetchPortfolioOverview();
     pollState();
     fetchCandles();
     fetchOrderBook();
   });
+  setInterval(fetchPortfolioOverview, 1500);
   setInterval(pollState, 750);
   setInterval(fetchOrderBook, 800);
   setInterval(fetchCandles, 5000);

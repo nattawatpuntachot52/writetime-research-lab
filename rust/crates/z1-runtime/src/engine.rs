@@ -153,6 +153,8 @@ impl SavedSettings {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RuntimeTelemetry {
     pub running: bool,
+    #[serde(default)]
+    pub drain_only: bool,
     pub warmed_up: bool,
     pub mode: ExecutionMode,
     pub ws_connected: bool,
@@ -211,6 +213,7 @@ impl Default for RuntimeTelemetry {
     fn default() -> Self {
         Self {
             running: false,
+            drain_only: false,
             warmed_up: false,
             mode: ExecutionMode::Shadow,
             ws_connected: false,
@@ -1053,6 +1056,79 @@ impl Z1RuntimeEngine {
         Ok(())
     }
 
+    /// Resume a previously archived model ledger onto an unconfigured secondary ETH slot.
+    pub(crate) fn resume_eth_bot_from_archive(
+        &mut self,
+        archive_db_path: &std::path::Path,
+        target: StrategyModel,
+        cap: Decimal,
+        capital: f64,
+    ) -> Result<(), String> {
+        if self.configured || !self.config.is_extra_eth() || self.telemetry.running {
+            return Err("Select an unused ETH slot to resume archived history".into());
+        }
+        if cap <= Decimal::ZERO || !capital.is_finite() || capital < 1.0 {
+            return Err("Invalid cap or capital".into());
+        }
+        let current = self.active_model.ok_or("No ETH strategy loaded")?;
+        let swap = if target != current {
+            Some(
+                self.standby
+                    .iter()
+                    .position(|s| s.model == target)
+                    .ok_or("Strategy unavailable")?,
+            )
+        } else {
+            None
+        };
+        self.ledger
+            .restore_from_archive(archive_db_path, target.tag(), &cap.to_string(), capital)
+            .map_err(|e| e.to_string())?;
+        self.config.max_open_qty = cap;
+        self.config.initial_capital_usdc = capital;
+        self.config.drain_only = false;
+        self.telemetry.drain_only = false;
+        self.configured = true;
+        if let Some(idx) = swap {
+            self.swap_model_providers(current, target, idx);
+        }
+        self.refresh_dynamic_tp();
+        Ok(())
+    }
+
+    /// Toggle Drain-Only mode: stops new BUY placements and cancels resting OPEN_BUY while
+    /// preserving protective TP management until all inventory closes cleanly.
+    pub(crate) fn set_drain_only(&mut self, enabled: bool) {
+        self.config.drain_only = enabled;
+        self.telemetry.drain_only = enabled;
+        if enabled {
+            self.telemetry.entry_gate_reason = "DRAIN_ONLY".into();
+        }
+        let _ = self.ledger.log_event(
+            "INFO",
+            if enabled {
+                "DRAIN_ONLY_ON"
+            } else {
+                "DRAIN_ONLY_OFF"
+            },
+            if enabled {
+                "Drain-Only enabled: blocking new BUY orders while letting open TPs close"
+            } else {
+                "Drain-Only cleared: normal BUY entries re-enabled when running"
+            },
+        );
+    }
+
+    /// Set or clear the optional per-sleeve O12 worst-case loss ceiling (`<= Master O12`).
+    pub(crate) fn set_sleeve_o12_cap(&mut self, cap: Option<Decimal>) -> Result<(), String> {
+        let validated = match cap {
+            Some(raw) => Some(validate_o12_loss_cap(raw)?),
+            None => None,
+        };
+        self.config.sleeve_o12_loss_cap_usd = validated;
+        Ok(())
+    }
+
     /// Safely archive and recycle a configured secondary ETH slot back to an unused warm slot.
     /// Keeps warmed 1m candles and strategy providers in memory so re-allocation is instant.
     pub(crate) fn retire_eth_bot(
@@ -1087,6 +1163,8 @@ impl Z1RuntimeEngine {
         self.config.initial_capital_usdc = 0.0;
         self.config.size_multiplier = 1.0;
         self.config.start_paused = true;
+        self.config.drain_only = false;
+        self.config.sleeve_o12_loss_cap_usd = None;
         if let Some(model) = self.active_model {
             model.apply(&mut self.config);
         }
@@ -1095,6 +1173,7 @@ impl Z1RuntimeEngine {
         self.settings_saved = false;
         self.manual_kill_saved = false;
         self.telemetry.running = false;
+        self.telemetry.drain_only = false;
         self.telemetry.kill_switch = KillSwitchState::Normal;
         self.telemetry.entry_gate_reason = "UNCONFIGURED".into();
         self.telemetry.next_target_buy_price = 0.0;
@@ -1837,6 +1916,11 @@ impl Z1RuntimeEngine {
             return self.process_paper_tick(bt, mid, now_ms);
         }
 
+        if self.config.drain_only {
+            self.telemetry.entry_gate_reason = "DRAIN_ONLY".into();
+            return EngineDecision::NoAction("DRAIN_ONLY".into());
+        }
+
         let summary = match self.ledger.summary(self.telemetry.mark_price) {
             Ok(s) => s,
             Err(e) => {
@@ -1931,6 +2015,14 @@ impl Z1RuntimeEngine {
             target_px.normalize().to_string().replace('.', "p")
         );
         let worst_case_inc = self.compute_lot_worst_case_loss_usd(target_px, qty);
+        if let Some(sleeve_cap) = self.config.sleeve_o12_loss_cap_usd {
+            if current_loss_usd + worst_case_inc > sleeve_cap {
+                self.telemetry.risk_rejections_count =
+                    self.telemetry.risk_rejections_count.saturating_add(1);
+                self.telemetry.entry_gate_reason = "SLEEVE_O12_CAP_EXCEEDED".into();
+                return EngineDecision::NoAction("SLEEVE_O12_CAP_EXCEEDED".into());
+            }
+        }
         let candidate = CandidateOrder {
             client_order_id: preview_cid.chars().take(36).collect(),
             symbol: self.config.symbol.clone(),
@@ -2303,6 +2395,17 @@ impl Z1RuntimeEngine {
             self.telemetry.entry_gate_reason = "STOPPED".into();
             return LiveBuyAction::NoOp("STOPPED".into());
         }
+        if self.config.drain_only {
+            self.telemetry.entry_gate_reason = "DRAIN_ONLY".into();
+            if let Some(existing) = open_buys.first() {
+                return LiveBuyAction::CancelOrder {
+                    lot_id: existing.lot_id,
+                    client_order_id: existing.client_buy_id.clone(),
+                    reason: "DRAIN_ONLY".into(),
+                };
+            }
+            return LiveBuyAction::NoOp("DRAIN_ONLY".into());
+        }
 
         if self.telemetry.kill_switch != KillSwitchState::Normal
             || self.telemetry.awaiting_quote
@@ -2472,8 +2575,9 @@ impl Z1RuntimeEngine {
             .max(Decimal::ZERO);
         let mut active_for_loss = held_lots;
         active_for_loss.extend(open_buys);
-        let mut current_loss_usd =
+        let own_loss_usd =
             self.compute_portfolio_worst_case_loss_usd(&active_for_loss, replaced_lot_id);
+        let mut current_loss_usd = own_loss_usd;
         // The dispatcher serializes all ETH entries. Independent bot caps must not
         // multiply the symbol loss budget or the account's canary size.
         if self.config.is_eth_bot() {
@@ -2537,6 +2641,21 @@ impl Z1RuntimeEngine {
             }
         };
         let worst_case_inc = self.compute_lot_worst_case_loss_usd(target_px, qty);
+        if let Some(sleeve_cap) = self.config.sleeve_o12_loss_cap_usd {
+            if own_loss_usd + worst_case_inc > sleeve_cap {
+                self.telemetry.risk_rejections_count =
+                    self.telemetry.risk_rejections_count.saturating_add(1);
+                self.telemetry.entry_gate_reason = "SLEEVE_O12_CAP_EXCEEDED".into();
+                if let Some((lot_id, ex_cid, _)) = cancel_existing {
+                    return LiveBuyAction::CancelOrder {
+                        lot_id,
+                        client_order_id: ex_cid,
+                        reason: "SLEEVE_O12_CAP_EXCEEDED".into(),
+                    };
+                }
+                return LiveBuyAction::NoOp("SLEEVE_O12_CAP_EXCEEDED".into());
+            }
+        }
         let candidate = CandidateOrder {
             client_order_id: cid,
             symbol: self.config.symbol.clone(),

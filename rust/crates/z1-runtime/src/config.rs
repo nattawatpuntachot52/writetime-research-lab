@@ -265,6 +265,14 @@ pub struct RuntimeConfig {
     /// <= this multiple of real account equity. New BUYs are blocked above it (live/canary only).
     #[serde(default = "default_max_portfolio_gross_leverage")]
     pub max_portfolio_gross_leverage: f64,
+    /// When true, the sleeve blocks all new BUY orders and cancels any resting OPEN_BUY while
+    /// keeping protective TP placement/fills/reconciliation active until inventory drains to 0.
+    #[serde(default)]
+    pub drain_only: bool,
+    /// Optional per-sleeve O12 worst-case drawdown cap (`<= master max_portfolio_loss_usd`).
+    /// When `Some`, BUY entries must satisfy both the sleeve O12 cap and the Master Asset O12 cap.
+    #[serde(default)]
+    pub sleeve_o12_loss_cap_usd: Option<Decimal>,
 }
 
 impl Default for RuntimeConfig {
@@ -301,6 +309,8 @@ impl Default for RuntimeConfig {
             size_multiplier: 1.0,
             warmup_1m_bars: 1500,
             max_portfolio_gross_leverage: 5.0,
+            drain_only: false,
+            sleeve_o12_loss_cap_usd: None,
         }
     }
 }
@@ -372,6 +382,8 @@ impl RuntimeConfig {
             size_multiplier: 1.0,
             warmup_1m_bars: 1500,
             max_portfolio_gross_leverage: 5.0,
+            drain_only: false,
+            sleeve_o12_loss_cap_usd: None,
         }
     }
 

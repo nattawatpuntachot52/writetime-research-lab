@@ -115,6 +115,40 @@ impl LedgerStore {
         Ok(store)
     }
 
+    /// Open an existing SQLite ledger in strict read-only mode (used for archived sleeve rollups).
+    /// Never writes, creates WAL files, or mutates schema on the archived database.
+    pub fn open_readonly(
+        db_path: impl AsRef<Path>,
+        bot_prefix: impl Into<String>,
+        contract_size_usd: Option<f64>,
+    ) -> LedgerResult<Self> {
+        let path = db_path.as_ref().to_path_buf();
+        if !path.is_file() {
+            return Err(LedgerError::InvalidArgument(format!(
+                "Archived ledger not found: {}",
+                path.display()
+            )));
+        }
+        let prefix = bot_prefix.into().trim().to_string();
+        if prefix.is_empty() {
+            return Err(LedgerError::InvalidArgument(
+                "bot_prefix must be non-empty".into(),
+            ));
+        }
+        let conn = Connection::open_with_flags(
+            &path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        conn.busy_timeout(Duration::from_secs(5))?;
+        Ok(Self {
+            db_path: path,
+            bot_prefix: prefix,
+            contract_size_usd,
+            default_capital_usdc: 0.0,
+            conn: Mutex::new(conn),
+        })
+    }
+
     #[must_use]
     pub fn db_path(&self) -> &Path {
         &self.db_path
@@ -560,6 +594,168 @@ impl LedgerStore {
         )?;
         tx.commit()?;
         Ok(backup_path)
+    }
+
+    /// Capture a verified standalone archive snapshot without wiping the live database.
+    /// Used when archiving primary/standalone sleeves whose underlying slot remains mounted.
+    pub fn archive_snapshot_only(&self, archive_label: &str) -> LedgerResult<PathBuf> {
+        let _conn = self.conn.lock().expect("ledger mutex poisoned");
+        crate::backup::archive_retired(&self.db_path, archive_label)
+    }
+
+    /// Restore a previously archived SQLite ledger into an unconfigured secondary ETH slot
+    /// (`Z1E00*`) so the owner can resume a model's historical performance cleanly without
+    /// duplicating P/L in the Master Portfolio.
+    ///
+    /// Preserves the target slot's `eth_slot_prefix` and monotonically advances `next_seq`
+    /// past both the target slot's and archive's sequence counters so Binance `clientOrderId`s
+    /// never collide.
+    pub fn restore_from_archive(
+        &self,
+        archive_db_path: &Path,
+        model_tag: &str,
+        max_qty: &str,
+        capital: f64,
+    ) -> LedgerResult<()> {
+        if !self.bot_prefix.starts_with("Z1E00") || !capital.is_finite() || capital < 1.0 {
+            return Err(LedgerError::InvalidArgument(
+                "Invalid ETH archive restore target or capital".into(),
+            ));
+        }
+        if !archive_db_path.is_file() {
+            return Err(LedgerError::InvalidArgument(format!(
+                "Archive snapshot not found: {}",
+                archive_db_path.display()
+            )));
+        }
+
+        let current_seq: u64 = {
+            let conn = self.conn.lock().expect("ledger mutex poisoned");
+            let busy: bool = conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM lots) OR EXISTS(SELECT 1 FROM meta WHERE key='eth_max_qty' AND value<>'')",
+                [],
+                |row| row.get(0),
+            )?;
+            if busy {
+                return Err(LedgerError::InvalidArgument(
+                    "ETH ledger slot is already in use".into(),
+                ));
+            }
+            conn.query_row(
+                "SELECT value FROM meta WHERE key='next_seq'",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or(1)
+        };
+
+        let src_conn = Connection::open_with_flags(
+            archive_db_path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        src_conn.busy_timeout(Duration::from_secs(5))?;
+        let active_in_archive: i64 = src_conn
+            .query_row(
+                "SELECT COUNT(*) FROM lots WHERE status IN ('OPEN_BUY','HOLDING','OPEN_TP')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        if active_in_archive > 0 {
+            return Err(LedgerError::InvalidArgument(format!(
+                "Archive snapshot contains {active_in_archive} active lot(s) and cannot be resumed"
+            )));
+        }
+        let archived_seq: u64 = src_conn
+            .query_row(
+                "SELECT value FROM meta WHERE key='next_seq'",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or(1);
+
+        {
+            let mut dst_conn = self.conn.lock().expect("ledger mutex poisoned");
+            let backup = Backup::new(&src_conn, &mut dst_conn)?;
+            backup.run_to_completion(250, Duration::from_millis(2), None)?;
+        }
+        self.init_schema()?;
+
+        let safe_seq = current_seq.max(archived_seq).saturating_add(10);
+        let amount = format!("{capital:.2}");
+        let mut conn = self.conn.lock().expect("ledger mutex poisoned");
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let prev_cap: f64 = tx
+            .query_row(
+                "SELECT value FROM meta WHERE key='initial_capital_usdc'",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?
+            .and_then(|s| s.parse::<f64>().ok())
+            .unwrap_or(0.0);
+        for (key, value) in [
+            ("eth_slot_prefix", self.bot_prefix.as_str()),
+            ("next_seq", &safe_seq.to_string()),
+            ("active_model", model_tag),
+            ("initial_capital_usdc", amount.as_str()),
+            ("eth_max_qty", max_qty),
+        ] {
+            tx.execute(
+                "INSERT INTO meta(key,value) VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                params![key, value],
+            )?;
+        }
+        tx.execute(
+            "INSERT INTO capital_events(ts_ms,ts_utc,mode,delta_usdc,capital_before_usdc,capital_after_usdc,note)
+             VALUES(?1,?2,'SET',?3,?4,?5,'Resumed from archived sleeve')",
+            params![
+                utc_now_ms(),
+                utc_now_str(),
+                round_dp(capital - prev_cap, 2),
+                round_dp(prev_cap, 2),
+                round_dp(capital, 2)
+            ],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn list_equity_snapshots(&self, limit: usize) -> LedgerResult<Vec<EquitySnapshotRow>> {
+        let conn = self.conn.lock().expect("ledger mutex poisoned");
+        let mut stmt = conn.prepare(
+            "SELECT snap_id, ts_ms, ts_utc, eth_price, bot_realized_cf, bot_unrealized_pnl, \
+                    bot_equity_delta, open_qty, pending_buy_qty, inventory_cost_usd, \
+                    pending_buy_usd, cap_usd \
+             FROM equity_snapshots ORDER BY ts_ms ASC, snap_id ASC",
+        )?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(EquitySnapshotRow {
+                    snap_id: r.get(0)?,
+                    ts_ms: r.get(1)?,
+                    ts_utc: r.get(2)?,
+                    eth_price: r.get(3)?,
+                    bot_realized_cf: r.get(4)?,
+                    bot_unrealized_pnl: r.get(5)?,
+                    bot_equity_delta: r.get(6)?,
+                    open_qty: r.get(7)?,
+                    pending_buy_qty: r.get(8)?,
+                    inventory_cost_usd: r.get(9)?,
+                    pending_buy_usd: r.get(10)?,
+                    cap_usd: r.get(11)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        if limit == 0 || rows.len() <= limit {
+            return Ok(rows);
+        }
+        let start = rows.len() - limit;
+        Ok(rows[start..].to_vec())
     }
 
     pub fn get_capital_base_usdc(&self) -> LedgerResult<f64> {

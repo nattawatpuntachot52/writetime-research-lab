@@ -14,6 +14,7 @@ pub mod bootstrap;
 pub mod config;
 pub mod dispatcher;
 pub mod engine;
+pub mod master_portfolio;
 pub mod options_gate;
 pub mod portfolio;
 pub mod server;
@@ -33,6 +34,9 @@ pub use dispatcher::{
     sync_holding_tps_with_venue, ReconcileReport, StopCancelReport,
 };
 pub use engine::{EngineDecision, LiveBuyAction, RuntimeTelemetry, Z1RuntimeEngine};
+pub use master_portfolio::{
+    MasterPortfolioRecord, PortfolioManifest, PortfolioRegistry, SleeveRecord, SleeveStatus,
+};
 pub use options_gate::{evaluate_gate_h_options_cycle, GateHOptionsDecision, GateHOptionsInput};
 pub use portfolio::PortfolioExposureBook;
 pub use server::{build_router, resolve_slot_account_type, AppState, EngineSlot};

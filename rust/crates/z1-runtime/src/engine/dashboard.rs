@@ -85,16 +85,29 @@ impl Z1RuntimeEngine {
         };
         let used = own + peer;
         let left = (cap - used).max(Decimal::ZERO);
+        let sleeve_cap = self.config.sleeve_o12_loss_cap_usd;
+        let sleeve_left = sleeve_cap.map(|sc| (sc - own).max(Decimal::ZERO));
+        let sleeve_over = sleeve_cap.map(|sc| (own - sc).max(Decimal::ZERO));
+        let effective_left = sleeve_left.map_or(left, |sl| left.min(sl));
         data["available"] = json!(true);
         data["used_usd"] = json!(used.to_f64());
         data["own_usd"] = json!(own.to_f64());
         data["others_usd"] = json!(peer.to_f64());
         data["remaining_usd"] = json!(left.to_f64());
         data["over_usd"] = json!((used - cap).max(Decimal::ZERO).to_f64());
+        data["sleeve_cap_usd"] = json!(sleeve_cap.and_then(|d| d.to_f64()));
+        data["sleeve_remaining_usd"] = json!(sleeve_left.and_then(|d| d.to_f64()));
+        data["sleeve_over_usd"] = json!(sleeve_over.and_then(|d| d.to_f64()));
+        data["effective_remaining_usd"] = json!(effective_left.to_f64());
         data["pending_buy"] = json!(pending);
         // Preview an additional order only. Replacement releases its own reservation
         // during dispatch, so a resting buy cannot be previewed as a second entry.
-        if !self.price_fresh(now) || !account_fresh || pending || !self.telemetry.running {
+        if !self.price_fresh(now)
+            || !account_fresh
+            || pending
+            || !self.telemetry.running
+            || self.config.drain_only
+        {
             return data;
         }
         let Some(px) = Decimal::from_f64(self.telemetry.next_target_buy_price) else {
@@ -111,7 +124,7 @@ impl Z1RuntimeEngine {
             return data;
         }
         let room = (self.config.effective_max_open_qty() - own_qty).max(Decimal::ZERO);
-        let Some(maximum) = left.checked_div(per_unit) else {
+        let Some(maximum) = effective_left.checked_div(per_unit) else {
             return data;
         };
         let Ok(mut capacity) = round_down(maximum.min(room), self.filters.step_size) else {
@@ -125,7 +138,7 @@ impl Z1RuntimeEngine {
         data["projection"] = json!({
             "price":px.to_f64(),"qty":qty.to_f64(),"additional_qty":capacity.to_f64(),
             "next_risk_usd":next.to_f64(),"projected_usd":(used+next).to_f64(),
-            "fits_o12":next<=left
+            "fits_o12":next<=effective_left
         });
         data
     }
