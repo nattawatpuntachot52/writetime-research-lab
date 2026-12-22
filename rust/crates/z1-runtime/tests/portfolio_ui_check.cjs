@@ -37,6 +37,13 @@ const requiredIds = [
   "subBreadcrumb",
   "btnBackToPortfolio",
   "btnDrainToggle",
+  "btnGrandToAnalytics",
+  "btnMasterToAnalytics",
+  "anaScopeTabs",
+  "anaSummaryStrip",
+  "chartDailyCf",
+  "anaAttributionCard",
+  "anaAttrRows",
 ];
 for (const id of requiredIds) {
   const count = html.split('id="' + id + '"').length - 1;

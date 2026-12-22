@@ -1735,6 +1735,7 @@
               <h2 class="pf-card-title">พอร์ตหลักแยกตามเหรียญ (Master Portfolios)</h2>
               <div class="pf-card-sub">แต่ละพอร์ตหลักแยกวงเงินประกัน, เพดาน O12 ตาม Zone Low ของเหรียญนั้น, และกราฟวิเคราะห์ออกจากกัน</div>
             </div>
+            <button id="btnGrandToAnalytics" class="btn btn-sm" type="button">📊 วิเคราะห์พอร์ตรวม (Grand Total)</button>
           </div>
           <div id="pfMasterCards" class="pf-master-grid"></div>
         </div>
@@ -1801,6 +1802,7 @@
               <div id="pfMasterSubtitle" class="pf-card-sub">—</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="btnMasterToAnalytics" class="btn btn-sm" type="button">📊 วิเคราะห์พอร์ตหลักนี้</button>
               <button id="btnEditMaster" class="btn btn-sm" type="button">⚙ ตั้งค่าวงเงิน &amp; O12 พอร์ตหลัก</button>
               <button id="btnOpenCreateSleeve" class="btn btn-primary btn-sm" type="button">+ สร้าง Sub-Account ใหม่</button>
             </div>
@@ -2197,15 +2199,22 @@
       </div>
     </section>
 
-    <!-- ==================== VIEW 2: ANALYTICS & PORTFOLIO ==================== -->
+    <!-- ==================== VIEW 2: ANALYTICS & PORTFOLIO (GRAND / MASTER / SUB-ACCOUNT) ==================== -->
     <section id="viewAnalytics" class="page-pad hidden">
+      <div class="pf-scope-bar" style="margin-bottom:12px;">
+        <div id="anaScopeTabs" class="pf-scope-tabs" role="tablist" aria-label="ขอบเขตการวิเคราะห์พอร์ต"></div>
+        <span id="anaScopeNote" class="mono dim" style="font-size:11.5px;">วิเคราะห์พอร์ตรวมทุก Sub-Account (Active + Archived)</span>
+      </div>
+
+      <div id="anaSummaryStrip" class="pf-kpi-grid hidden" style="margin-bottom:12px;"></div>
+
       <div class="charts-grid-3">
         <div class="card">
           <div class="pane-head"><h2 class="pane-title">กระแสเงินสดจริงรายสัปดาห์</h2><span id="subWeekly" class="pane-sub">Mean: $0.00/wk</span></div>
           <div class="chart-box"><canvas id="chartWeekly"></canvas></div>
         </div>
         <div class="card">
-          <div class="pane-head"><h2 class="pane-title">กระแสเงินสดจริงสะสม</h2><span class="pane-sub">เฉพาะไม้ที่ปิดแล้ว</span></div>
+          <div class="pane-head"><h2 class="pane-title">กระแสเงินสดจริงสะสม</h2><span id="subAccCf" class="pane-sub">เฉพาะไม้ที่ปิดแล้ว</span></div>
           <div class="chart-box"><canvas id="chartAccCf"></canvas></div>
         </div>
         <div class="card">
@@ -2214,10 +2223,14 @@
         </div>
       </div>
 
-      <div class="charts-grid-2">
+      <div id="anaRow2Grid" class="charts-grid-3" style="margin-top:12px;">
         <div class="card">
           <div class="pane-head"><h2 class="pane-title">การใช้เงินทุน ($)</h2><span id="subCapUtil" class="pane-sub">Util 0.0%</span></div>
           <div class="chart-box"><canvas id="chartCapUtil"></canvas></div>
+        </div>
+        <div id="anaDailyCard" class="card hidden">
+          <div class="pane-head"><h2 class="pane-title">กระแสเงินสดจริงรายวัน</h2><span id="subDailyCf" class="pane-sub">Mean: $0.00/day</span></div>
+          <div class="chart-box"><canvas id="chartDailyCf"></canvas></div>
         </div>
         <div class="card">
           <div class="pane-head"><h2 class="pane-title">ปริมาณซื้อขายที่จับคู่แล้ว</h2><span id="subVol" class="pane-sub">0.000 ETH</span></div>
@@ -2230,7 +2243,34 @@
           <div class="metric-box"><div id="lblRealBeta" class="metric-lbl">Realized Beta vs ETH</div><div id="kpiRealBeta" class="metric-val accent">0.000</div><div id="kpiSamples" class="metric-sub">0 snapshots</div></div>
           <div class="metric-box"><div class="metric-lbl">Instant Exposure Beta</div><div id="kpiInstBeta" class="metric-val">0.000</div><div id="kpiCorr" class="metric-sub">Corr vs ETH: 0.000</div></div>
           <div class="metric-box"><div class="metric-lbl">Turnover &amp; Fees</div><div id="kpiVolFees" class="metric-sub" style="margin-top:4px;font-size:11px;color:var(--text-primary);white-space:normal;">-</div></div>
-          <div class="metric-box"><div class="metric-lbl">Zone Corridor</div><div id="kpiZoneRange" class="metric-val">$1,000 – $2,000</div><div id="botBetaLine" class="metric-sub">Signal: -</div></div>
+          <div class="metric-box"><div id="lblZoneOrDd" class="metric-lbl">Zone Corridor</div><div id="kpiZoneRange" class="metric-val">$1,000 – $2,000</div><div id="botBetaLine" class="metric-sub">Signal: -</div></div>
+        </div>
+      </div>
+
+      <div id="anaAttributionCard" class="card hidden" style="margin-top:12px;">
+        <div class="pane-head" style="margin-bottom:8px;">
+          <div>
+            <h2 id="anaAttrTitle" class="pane-title">สัดส่วนผลงานและสถิติรายพอร์ตย่อย (Portfolio Attribution)</h2>
+            <div class="pane-sub">เปรียบเทียบ Realized / Unrealized P/L, สัดส่วนกำไร, ROI, Win Rate, Avg Hold และ O12 ของทุกองค์ประกอบในพอร์ต</div>
+          </div>
+        </div>
+        <div class="pf-table-wrap">
+          <table class="pf-table">
+            <thead>
+              <tr>
+                <th>องค์ประกอบ (Master / Sub-Account)</th>
+                <th>สถานะ</th>
+                <th>Capital</th>
+                <th>Realized P/L</th>
+                <th>% ของกำไรรวม</th>
+                <th>Unrealized P/L</th>
+                <th>Net P/L (ROI%)</th>
+                <th>Closed · Win Rate</th>
+                <th>Avg/Lot · Hold</th>
+              </tr>
+            </thead>
+            <tbody id="anaAttrRows"></tbody>
+          </table>
         </div>
       </div>
     </section>
@@ -2463,6 +2503,7 @@
   var loginSyncedEngineId = "";
   var activeView = "portfolio";
   var portfolioScope = "grand"; // "grand" or master_id (e.g. "master_eth", "master_sol")
+  var analyticsScope = "grand"; // "grand" | master_id | "sleeve"
   var lastPortfolioOverview = null;
   var editingMasterId = "";
   var editingSleeveId = "";
@@ -4263,45 +4304,61 @@
     }).join("") || '<div class="dim">ยังไม่มีประวัติปรับต้นทุนบอท</div>';
 
     if (activeView === "analytics") {
-      var wList = ana.weekly_realized_cf || [];
-      $("subWeekly").textContent = "Mean: $" + fmt(ana.weekly_mean_cf || 0, 2) + "/wk";
-      drawBars("chartWeekly", wList.map(function (w) { return { label: w.week.slice(5), val: w.net_cf }; }), ana.weekly_mean_cf || 0, "รอปิดไม้เพื่อสร้าง Weekly CF", "$", "");
-      var accSer = ana.accumulated_cf_series || [];
-      drawLines("chartAccCf", [{ color: PALETTE.bull, points: accSer.map(function (p, i) { return { x: i, y: Number(p.cum_cf || 0) }; }) }], "รอจับคู่ปิดกำไร");
-      var eqSer = ana.equity_vs_eth_series || [];
-      $("subEqEth").textContent = "Bot (Blue) vs " + u.assetLabel + " (Amber) · $" + fmtComma(capBase, 0);
-      drawLines("chartEqEth", [
-        { color: PALETTE.accent, points: eqSer.map(function (p, i) { return { x: i, y: Number(p.bot_ret_pct || 0) }; }) },
-        { color: PALETTE.amber, dashed: true, points: eqSer.map(function (p, i) { return { x: i, y: Number(p.eth_ret_pct || 0) }; }) }
-      ], "กำลังเก็บ Snapshot Equity vs " + u.assetLabel + "...");
-      $("subCapUtil").textContent = "Base $" + fmtComma(capBase, 0) + " · Util " + fmt(capU.cost_util_pct || 0, 1) + "%";
-      drawLines("chartCapUtil", [
-        { color: PALETTE.accent, points: eqSer.map(function (p, i) { return { x: i, y: Number(p.inventory_cost_usd || 0) }; }) },
-        { color: PALETTE.amber, dashed: true, points: eqSer.map(function (p, i) { return { x: i, y: Number(p.inventory_cost_usd || 0) + Number(p.pending_buy_usd || 0) }; }) }
-      ], "Capital Base $" + fmt(capBase, 0));
-      var vol = ana.executed_volume || {};
-      $("subVol").textContent = fmt(vol.total_volume_eth || 0, u.qtyDec) + " " + u.qtyUnit + " ($" + fmtComma(vol.total_turnover_usdc || 0, 2) + ")";
-      drawBars("chartVolume", [
-        { label: "BUY " + u.qtyUnit, val: Number(vol.buy_volume_eth || 0), color: PALETTE.bull, valLabel: fmt(vol.buy_volume_eth || 0, u.qtyDec) + u.shortQty },
-        { label: "SELL " + u.qtyUnit, val: Number(vol.sell_volume_eth || 0), color: PALETTE.amber, valLabel: fmt(vol.sell_volume_eth || 0, u.qtyDec) + u.shortQty }
-      ], null, "ยังไม่มี Match Volume", "", u.shortQty);
-      var beta = ana.beta || {};
-      $("kpiRealBeta").textContent = fmt(beta.realized_beta_vs_eth || 0, 3);
-      $("kpiSamples").textContent = (beta.sample_count || 0) + " snapshots";
-      $("kpiInstBeta").textContent = fmt(beta.instant_exposure_beta || 0, 3);
-      $("kpiCorr").textContent = "Corr vs " + u.assetLabel + ": " + fmt(beta.corr_vs_eth || 0, 3);
-      $("kpiVolFees").textContent = "BUY $" + fmtComma(vol.buy_turnover_usdc || 0, 2) + " | SELL $" + fmtComma(vol.sell_turnover_usdc || 0, 2) + " | Fees $" + fmt(vol.total_fees_usdc || 0, 4);
-      $("kpiZoneRange").textContent = "$" + fmtComma(cfg.zone_low, 0) + " – $" + fmtComma(cfg.zone_high, 0);
-      $("botBetaLine").textContent = "Signal: " + (tel.signal_label || "-");
+      if (analyticsScope !== "sleeve") {
+        if (lastPortfolioOverview) renderConsolidatedAnalytics(lastPortfolioOverview);
+      } else {
+        syncAnalyticsScopeUi();
+        var wList = ana.weekly_realized_cf || [];
+        $("subWeekly").textContent = "Mean: $" + fmt(ana.weekly_mean_cf || 0, 2) + "/wk";
+        drawBars("chartWeekly", wList.map(function (w) { return { label: w.week.slice(5), val: w.net_cf }; }), ana.weekly_mean_cf || 0, "รอปิดไม้เพื่อสร้าง Weekly CF", "$", "");
+        if ($("subAccCf")) $("subAccCf").textContent = "เฉพาะไม้ที่ปิดแล้ว (" + (ana.accumulated_cf_series || []).length + " ไม้)";
+        var accSer = ana.accumulated_cf_series || [];
+        drawLines("chartAccCf", [{ color: PALETTE.bull, points: accSer.map(function (p, i) { return { x: i, y: Number(p.cum_cf || 0) }; }) }], "รอจับคู่ปิดกำไร");
+        var eqSer = ana.equity_vs_eth_series || [];
+        $("subEqEth").textContent = "Bot (Blue) vs " + u.assetLabel + " (Amber) · $" + fmtComma(capBase, 0);
+        drawLines("chartEqEth", [
+          { color: PALETTE.accent, points: eqSer.map(function (p, i) { return { x: i, y: Number(p.bot_ret_pct || 0) }; }) },
+          { color: PALETTE.amber, dashed: true, points: eqSer.map(function (p, i) { return { x: i, y: Number(p.eth_ret_pct || 0) }; }) }
+        ], "กำลังเก็บ Snapshot Equity vs " + u.assetLabel + "...");
+        $("subCapUtil").textContent = "Base $" + fmtComma(capBase, 0) + " · Util " + fmt(capU.cost_util_pct || 0, 1) + "%";
+        drawLines("chartCapUtil", [
+          { color: PALETTE.accent, points: eqSer.map(function (p, i) { return { x: i, y: Number(p.inventory_cost_usd || 0) }; }) },
+          { color: PALETTE.amber, dashed: true, points: eqSer.map(function (p, i) { return { x: i, y: Number(p.inventory_cost_usd || 0) + Number(p.pending_buy_usd || 0) }; }) }
+        ], "Capital Base $" + fmt(capBase, 0));
+        var vol = ana.executed_volume || {};
+        $("subVol").textContent = fmt(vol.total_volume_eth || 0, u.qtyDec) + " " + u.qtyUnit + " ($" + fmtComma(vol.total_turnover_usdc || 0, 2) + ")";
+        drawBars("chartVolume", [
+          { label: "BUY " + u.qtyUnit, val: Number(vol.buy_volume_eth || 0), color: PALETTE.bull, valLabel: fmt(vol.buy_volume_eth || 0, u.qtyDec) + u.shortQty },
+          { label: "SELL " + u.qtyUnit, val: Number(vol.sell_volume_eth || 0), color: PALETTE.amber, valLabel: fmt(vol.sell_volume_eth || 0, u.qtyDec) + u.shortQty }
+        ], null, "ยังไม่มี Match Volume", "", u.shortQty);
+        var beta = ana.beta || {};
+        if ($("lblZoneOrDd")) $("lblZoneOrDd").textContent = "Zone Corridor";
+        $("kpiRealBeta").textContent = fmt(beta.realized_beta_vs_eth || 0, 3);
+        $("kpiSamples").textContent = (beta.sample_count || 0) + " snapshots";
+        $("kpiInstBeta").textContent = fmt(beta.instant_exposure_beta || 0, 3);
+        $("kpiCorr").textContent = "Corr vs " + u.assetLabel + ": " + fmt(beta.corr_vs_eth || 0, 3);
+        $("kpiVolFees").textContent = "BUY $" + fmtComma(vol.buy_turnover_usdc || 0, 2) + " | SELL $" + fmtComma(vol.sell_turnover_usdc || 0, 2) + " | Fees $" + fmt(vol.total_fees_usdc || 0, 4);
+        $("kpiZoneRange").textContent = "$" + fmtComma(cfg.zone_low, 0) + " – $" + fmtComma(cfg.zone_high, 0);
+        $("botBetaLine").textContent = "Signal: " + (tel.signal_label || "-");
+      }
     }
 
     renderSectorView(s);
     if (activeView === "market") drawMarketChart();
   }
 
-  function setView(v) {
+  function setView(v, opts) {
+    var prevView = activeView;
     activeView = v;
-    document.body.classList.toggle("portfolio-mode", v === "portfolio");
+    if (v === "analytics") {
+      if (opts && opts.analyticsScope) {
+        analyticsScope = opts.analyticsScope;
+      } else if (prevView === "portfolio") {
+        analyticsScope = portfolioScope || "grand";
+      }
+    }
+    var hideSingleBotChrome = (v === "portfolio") || (v === "analytics" && analyticsScope !== "sleeve");
+    document.body.classList.toggle("portfolio-mode", hideSingleBotChrome);
     ["portfolio", "market", "analytics", "sectors", "settings"].forEach(function (name) {
       var cap = name.charAt(0).toUpperCase() + name.slice(1);
       if ($("nav" + cap)) $("nav" + cap).classList.toggle("active", name === v);
@@ -4309,6 +4366,9 @@
     });
     if (v === "portfolio") {
       if (lastPortfolioOverview) renderPortfolioOverview(lastPortfolioOverview);
+      else fetchPortfolioOverview();
+    } else if (v === "analytics" && analyticsScope !== "sleeve") {
+      if (lastPortfolioOverview) renderConsolidatedAnalytics(lastPortfolioOverview);
       else fetchPortfolioOverview();
     } else if (lastState) {
       renderState(lastState);
@@ -4959,6 +5019,7 @@
     if (resizeTimer) cancelAnimationFrame(resizeTimer);
     resizeTimer = requestAnimationFrame(function () {
       if (activeView === "portfolio" && lastPortfolioOverview) renderPortfolioOverview(lastPortfolioOverview);
+      else if (activeView === "analytics" && analyticsScope !== "sleeve" && lastPortfolioOverview) renderConsolidatedAnalytics(lastPortfolioOverview);
       else if (activeView === "market") drawMarketChart();
       else if (lastState) renderState(lastState);
     });
@@ -4997,8 +5058,188 @@
       if (resp.ok) {
         lastPortfolioOverview = await resp.json();
         if (activeView === "portfolio") renderPortfolioOverview(lastPortfolioOverview);
+        else if (activeView === "analytics" && analyticsScope !== "sleeve") renderConsolidatedAnalytics(lastPortfolioOverview);
       }
     } catch (_) {}
+  }
+
+  function syncAnalyticsScopeUi() {
+    var ov = lastPortfolioOverview;
+    var masters = (ov && ov.masters) || [];
+    var isCons = analyticsScope !== "sleeve";
+    document.body.classList.toggle("portfolio-mode", activeView === "portfolio" || (activeView === "analytics" && isCons));
+    if ($("anaSummaryStrip")) $("anaSummaryStrip").classList.toggle("hidden", !isCons);
+    if ($("anaDailyCard")) $("anaDailyCard").classList.toggle("hidden", !isCons);
+    if ($("anaAttributionCard")) $("anaAttributionCard").classList.toggle("hidden", !isCons);
+    if ($("anaRow2Grid")) {
+      $("anaRow2Grid").classList.toggle("charts-grid-3", isCons);
+      $("anaRow2Grid").classList.toggle("charts-grid-2", !isCons);
+    }
+    var sleeveLbl = (lastState && lastState.sleeve && lastState.sleeve.label) || activeEngineLabel() || "Sub-Account";
+    var tabs = '<button class="pf-scope-btn ' + (analyticsScope === "grand" ? "active" : "") + '" data-ana-scope="grand" type="button">🌐 วิเคราะห์พอร์ตรวม (Grand Total)</button>';
+    masters.forEach(function (m) {
+      var ic = m.product_type === "COIN_M" ? "◎" : "Ξ";
+      tabs += '<button class="pf-scope-btn ' + (analyticsScope === m.master_id ? "active" : "") + '" data-ana-scope="' + esc(m.master_id) + '" type="button">' + ic + ' ' + esc(m.label) + '</button>';
+    });
+    tabs += '<span class="v-sep" style="height:22px;margin:0 2px;"></span>';
+    tabs += '<button class="pf-scope-btn ' + (analyticsScope === "sleeve" ? "active" : "") + '" data-ana-scope="sleeve" type="button">🔍 รายตัว: ' + esc(sleeveLbl) + '</button>';
+    if ($("anaScopeTabs")) $("anaScopeTabs").innerHTML = tabs;
+    if ($("anaScopeNote")) {
+      if (analyticsScope === "grand") $("anaScopeNote").textContent = "รวมทุกพอร์ตหลัก (ETH + SOL) ทั้ง Active & Archived · กรองเฉพาะออเดอร์บอท Z1*";
+      else if (analyticsScope === "sleeve") $("anaScopeNote").textContent = "วิเคราะห์เจาะลึกเฉพาะ Sub-Account ที่เลือก: " + sleeveLbl;
+      else {
+        var mm = masters.find(function (x) { return x.master_id === analyticsScope; });
+        $("anaScopeNote").textContent = mm ? ("รวมทุก Sub-Account ใน " + mm.label + " (Active + Archived)") : "วิเคราะห์พอร์ตหลัก";
+      }
+    }
+  }
+
+  function renderConsolidatedAnalytics(ov) {
+    if (!ov || !ov.grand_total) return;
+    var masters = ov.masters || [];
+    if (analyticsScope !== "grand" && analyticsScope !== "sleeve" && !masters.some(function (m) { return m.master_id === analyticsScope; })) {
+      analyticsScope = "grand";
+    }
+    syncAnalyticsScopeUi();
+    if (analyticsScope === "sleeve") {
+      if (lastState) renderState(lastState);
+      return;
+    }
+
+    var isGrand = analyticsScope === "grand";
+    var target = isGrand ? ov.grand_total : masters.find(function (m) { return m.master_id === analyticsScope; });
+    if (!target || !target.analytics) return;
+    var ana = target.analytics;
+    var capBase = Number(ana.capital_base_usd || 0);
+    var bench = ana.bench_label || "ETH";
+    var capU = ana.capital_utilization || {};
+    var vol = ana.executed_volume || {};
+    var pm = ana.profit_metrics || {};
+    var beta = ana.beta || {};
+    var nav = isGrand ? Number(target.grand_nav_usd || 0) : Number(target.nav_usd || 0);
+    var roi = Number(target.roi_pct || 0);
+    var netPnl = Number(target.net_pnl_usd || 0);
+    var realPnl = Number(target.realized_pnl_usd || 0);
+    var upnl = Number(target.unrealized_pnl_usd || 0);
+
+    // 1. Consolidated Summary KPI Strip (5 cards)
+    var pfText = pm.profit_factor != null ? fmt(pm.profit_factor, 2) : (Number(pm.gross_profit_usd || 0) > 0 ? "∞ (0 loss)" : "—");
+    var sharpeText = beta.sharpe_ann != null ? fmt(beta.sharpe_ann, 2) : ("รอ ≥3 วัน (" + (beta.day_count || 0) + "d)");
+    $("anaSummaryStrip").innerHTML =
+      '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>' + (isGrand ? "Grand Bot NAV" : esc(target.label) + " NAV") + '</span><span class="' + pnlClass(roi) + '">' + (roi >= 0 ? "+" : "") + fmt(roi, 2) + '% ROI</span></div>' +
+      '<div class="pf-kpi-val">$' + fmtComma(nav, 2) + '</div><div class="pf-kpi-sub">Real ' + fmtSignedUsd(realPnl, 2) + ' · uPnL ' + fmtSignedUsd(upnl, 2) + '</div></div>' +
+
+      '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>MTM Max Drawdown</span><span>Sharpe ' + esc(sharpeText) + '</span></div>' +
+      '<div class="pf-kpi-val ' + (Number(beta.mtm_max_drawdown_usd || 0) > 0 ? "neg" : "pos") + '">-$' + fmtComma(beta.mtm_max_drawdown_usd || 0, 2) + '</div>' +
+      '<div class="pf-kpi-sub">-' + fmt(beta.mtm_max_drawdown_pct || 0, 2) + '% จาก Peak NAV · ' + (beta.sample_count || 0) + ' snaps</div></div>' +
+
+      '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Expectancy &amp; Profit Factor</span><span>PF ' + esc(pfText) + '</span></div>' +
+      '<div class="pf-kpi-val ' + pnlClass(pm.expectancy_usd) + '">' + fmtSignedUsd(pm.expectancy_usd || 0, 3) + '/lot</div>' +
+      '<div class="pf-kpi-sub">Win ' + fmt(pm.win_rate_pct || 0, 1) + '% (' + (pm.closed_lots || 0) + ' lots) · Hold ' + fmt(pm.avg_hold_hours || 0, 1) + 'h</div></div>' +
+
+      '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Total Turnover &amp; Maker%</span><span>' + fmt(vol.maker_ratio_pct || 0, 1) + '% Maker</span></div>' +
+      '<div class="pf-kpi-val">$' + fmtComma(vol.total_turnover_usdc || 0, 0) + '</div>' +
+      '<div class="pf-kpi-sub">' + (vol.matched_trade_count || 0) + ' fills · Fees $' + fmt(vol.total_fees_usdc || 0, 4) + ' (' + fmt(vol.fee_bps || 0, 2) + ' bps)</div></div>' +
+
+      '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Capital Utilization &amp; Beta</span><span>Lev ' + fmt(beta.instant_exposure_beta || 0, 2) + 'x</span></div>' +
+      '<div class="pf-kpi-val">' + fmt(capU.cost_util_pct || 0, 1) + '%</div>' +
+      '<div class="pf-kpi-sub">Committed $' + fmtComma(capU.total_committed_usd || 0, 0) + ' / $' + fmtComma(capBase, 0) + ' · β ' + fmt(beta.realized_beta || 0, 3) + '</div></div>';
+
+    // 2. Charts (Weekly CF, Accumulated CF, Equity vs Benchmark, Capital Util, Daily CF, Turnover Volume)
+    var wList = ana.weekly_realized_cf || [];
+    $("subWeekly").textContent = "Mean: $" + fmt(ana.weekly_mean_cf || 0, 2) + "/wk · " + wList.length + " wk";
+    drawBars("chartWeekly", wList.map(function (w) { return { label: String(w.week || "").slice(5), val: Number(w.net_cf || 0) }; }), Number(ana.weekly_mean_cf || 0), "รอปิดไม้เพื่อสร้าง Weekly CF", "$", "");
+
+    var accSer = ana.accumulated_cf_series || [];
+    if ($("subAccCf")) $("subAccCf").textContent = "รวมทุกถุง " + (pm.closed_lots || 0) + " ไม้ · " + fmtSignedUsd(realPnl, 2);
+    drawLines("chartAccCf", [{ color: PALETTE.bull, points: accSer.map(function (p, i) { return { x: i, y: Number(p.cum_cf || 0) }; }) }], "รอจับคู่ปิดกำไร");
+
+    var eqSer = ana.equity_vs_bench_series || [];
+    $("hdrEqAsset").textContent = (isGrand ? "Consolidated Portfolio" : target.label) + " vs " + bench;
+    $("subEqEth").textContent = "Portfolio % (Blue) vs " + bench + " % (Amber) · Base $" + fmtComma(capBase, 0);
+    drawLines("chartEqEth", [
+      { color: PALETTE.accent, points: eqSer.map(function (p, i) { return { x: i, y: Number(p.bot_ret_pct || 0) }; }) },
+      { color: PALETTE.amber, dashed: true, points: eqSer.map(function (p, i) { return { x: i, y: Number(p.bench_ret_pct || 0) }; }) }
+    ], "กำลังรวม Snapshot Equity vs " + bench + "...");
+
+    $("subCapUtil").textContent = "Base $" + fmtComma(capBase, 0) + " · Util " + fmt(capU.cost_util_pct || 0, 1) + "% (Inv + Buy)";
+    drawLines("chartCapUtil", [
+      { color: PALETTE.accent, points: eqSer.map(function (p, i) { return { x: i, y: Number(p.inventory_cost_usd || 0) }; }) },
+      { color: PALETTE.amber, dashed: true, points: eqSer.map(function (p, i) { return { x: i, y: Number(p.inventory_cost_usd || 0) + Number(p.pending_buy_usd || 0) }; }) }
+    ], "Capital Base $" + fmtComma(capBase, 0));
+
+    var dList = ana.daily_realized_cf || [];
+    var dSlice = dList.length > 21 ? dList.slice(dList.length - 21) : dList;
+    var bestTxt = ana.best_day ? (" · Best " + fmtSignedUsd(ana.best_day.net_cf, 2)) : "";
+    if ($("subDailyCf")) $("subDailyCf").textContent = "Mean: $" + fmt(ana.daily_mean_cf || 0, 2) + "/day" + bestTxt;
+    drawBars("chartDailyCf", dSlice.map(function (d) { return { label: String(d.day || "").slice(5), val: Number(d.net_cf || 0) }; }), Number(ana.daily_mean_cf || 0), "รอปิดไม้เพื่อสร้าง Daily CF", "$", "");
+
+    if (!isGrand && ana.qty_unit) {
+      var qDec = target.product_type === "COIN_M" ? 0 : 3;
+      var qShort = target.product_type === "COIN_M" ? "c" : "E";
+      $("subVol").textContent = fmt(vol.total_vol_qty || 0, qDec) + " " + ana.qty_unit + " ($" + fmtComma(vol.total_turnover_usdc || 0, 0) + ")";
+      drawBars("chartVolume", [
+        { label: "BUY " + ana.qty_unit, val: Number(vol.buy_vol_qty || 0), color: PALETTE.bull, valLabel: fmt(vol.buy_vol_qty || 0, qDec) + qShort },
+        { label: "SELL " + ana.qty_unit, val: Number(vol.sell_vol_qty || 0), color: PALETTE.amber, valLabel: fmt(vol.sell_vol_qty || 0, qDec) + qShort }
+      ], null, "ยังไม่มี Match Volume", "", qShort);
+    } else {
+      $("subVol").textContent = "Total $" + fmtComma(vol.total_turnover_usdc || 0, 2) + " (" + (vol.matched_trade_count || 0) + " fills)";
+      drawBars("chartVolume", [
+        { label: "BUY ($)", val: Number(vol.buy_turnover_usdc || 0), color: PALETTE.bull, valLabel: "$" + fmtComma(vol.buy_turnover_usdc || 0, 0) },
+        { label: "SELL ($)", val: Number(vol.sell_turnover_usdc || 0), color: PALETTE.amber, valLabel: "$" + fmtComma(vol.sell_turnover_usdc || 0, 0) }
+      ], null, "ยังไม่มี Match Volume", "$", "");
+    }
+
+    // 3. Bottom 4 Quant Metric Boxes
+    $("lblRealBeta").textContent = "Realized Beta vs " + bench;
+    $("kpiRealBeta").textContent = fmt(beta.realized_beta || 0, 3);
+    $("kpiSamples").textContent = (beta.sample_count || 0) + " aligned snaps · " + (beta.day_count || 0) + "d (from " + (beta.inception_date || "-") + ")";
+    $("kpiInstBeta").textContent = fmt(beta.instant_exposure_beta || 0, 3);
+    $("kpiCorr").textContent = "Corr vs " + bench + ": " + fmt(beta.corr_vs_bench || 0, 3);
+    $("kpiVolFees").textContent = "BUY $" + fmtComma(vol.buy_turnover_usdc || 0, 2) + " | SELL $" + fmtComma(vol.sell_turnover_usdc || 0, 2) + " | Fees $" + fmt(vol.total_fees_usdc || 0, 4) + " (" + fmt(vol.maker_ratio_pct || 0, 1) + "% Maker)";
+    if ($("lblZoneOrDd")) $("lblZoneOrDd").textContent = isGrand ? "Consolidated Drawdown" : "Master Zone & Drawdown";
+    $("kpiZoneRange").textContent = isGrand
+      ? ("-$" + fmtComma(beta.mtm_max_drawdown_usd || 0, 2) + " (-" + fmt(beta.mtm_max_drawdown_pct || 0, 2) + "%)")
+      : ("$" + fmtComma(target.zone_low, 0) + " – $" + fmtComma(target.zone_high, 0));
+    $("botBetaLine").textContent = isGrand
+      ? ("Net P/L " + fmtSignedUsd(netPnl, 2) + " · Reserve $" + fmtComma(target.unallocated_reserve_usd || 0, 0))
+      : ("MTM DD -$" + fmtComma(beta.mtm_max_drawdown_usd || 0, 2) + " (-" + fmt(beta.mtm_max_drawdown_pct || 0, 2) + "%)");
+
+    // 4. Consolidated Attribution Table (all sleeves in scope, sorted by Realized P/L desc)
+    var rowsSource = [];
+    if (isGrand) {
+      $("anaAttrTitle").textContent = "Attribution รวมทุก Master & Sub-Account (Grand Total)";
+      masters.forEach(function (m) {
+        (m.sleeves || []).forEach(function (s) {
+          rowsSource.push({ master: m.label, sl: s });
+        });
+      });
+    } else {
+      $("anaAttrTitle").textContent = "Attribution รายโมเดลใน " + target.label;
+      (target.sleeves || []).forEach(function (s) {
+        rowsSource.push({ master: target.label, sl: s });
+      });
+    }
+    rowsSource.sort(function (a, b) { return Number(b.sl.realized_pnl_usd || 0) - Number(a.sl.realized_pnl_usd || 0); });
+    var totalRealAbs = Math.abs(realPnl) > 1e-6 ? realPnl : 0;
+    $("anaAttrRows").innerHTML = rowsSource.map(function (item) {
+      var s = item.sl;
+      var sharePct = totalRealAbs !== 0 ? (Number(s.realized_pnl_usd || 0) / totalRealAbs) * 100 : 0;
+      var capDisp = s.status === "ARCHIVED"
+        ? ('<span class="dim">$0 <small>(เดิม $' + fmtComma(s.historical_capital_usd, 0) + ')</small></span>')
+        : ('$' + fmtComma(s.allocated_capital_usd, 0));
+      return '<tr class="' + (s.status === "ARCHIVED" ? "is-archived" : "") + '">' +
+        '<td><b>' + esc(s.label) + '</b><div class="mono dim" style="font-size:11px;">' + (isGrand ? esc(item.master) + ' · ' : '') + esc(s.model_label) + '</div></td>' +
+        '<td>' + statusBadgeHtml(s.status) + '</td>' +
+        '<td class="mono">' + capDisp + '</td>' +
+        '<td class="mono ' + pnlClass(s.realized_pnl_usd) + '"><b>' + fmtSignedUsd(s.realized_pnl_usd, 2) + '</b></td>' +
+        '<td class="mono">' + fmt(sharePct, 1) + '%</td>' +
+        '<td class="mono ' + pnlClass(s.unrealized_pnl_usd) + '">' + (s.status === "ARCHIVED" ? '<span class="dim">—</span>' : fmtSignedUsd(s.unrealized_pnl_usd, 2)) + '</td>' +
+        '<td class="mono ' + pnlClass(s.net_pnl_usd) + '"><b>' + fmtSignedUsd(s.net_pnl_usd, 2) + '</b> <span class="dim">(' + (s.roi_pct >= 0 ? "+" : "") + fmt(s.roi_pct, 2) + '%)</span></td>' +
+        '<td class="mono"><b>' + s.closed_lots + '</b> · ' + fmt(s.win_rate_pct, 1) + '%</td>' +
+        '<td class="mono">' + fmtSignedUsd(s.avg_pnl_per_lot, 3) + ' · ' + fmt(s.avg_hold_hours, 1) + 'h</td>' +
+      '</tr>';
+    }).join("") || '<tr><td colspan="9" class="dim" style="text-align:center;padding:16px;">ยังไม่มีข้อมูล</td></tr>';
   }
 
   function drawLineSeriesCanvas(canvasId, seriesList, emptyText) {
@@ -5459,6 +5700,22 @@
       }
     } catch (e) {
       showErr("pfErr", e.message);
+    }
+  });
+
+  if ($("btnGrandToAnalytics")) $("btnGrandToAnalytics").onclick = function () { setView("analytics", { analyticsScope: "grand" }); };
+  if ($("btnMasterToAnalytics")) $("btnMasterToAnalytics").onclick = function () { setView("analytics", { analyticsScope: portfolioScope || "grand" }); };
+  if ($("anaScopeTabs")) $("anaScopeTabs").addEventListener("click", function (ev) {
+    var b = ev.target.closest("[data-ana-scope]");
+    if (!b) return;
+    analyticsScope = b.getAttribute("data-ana-scope");
+    syncAnalyticsScopeUi();
+    if (analyticsScope === "sleeve") {
+      if (lastState) renderState(lastState);
+    } else if (lastPortfolioOverview) {
+      renderConsolidatedAnalytics(lastPortfolioOverview);
+    } else {
+      fetchPortfolioOverview();
     }
   });
 

@@ -216,6 +216,22 @@ async fn auto_migration_conservation_and_resume_vs_fresh_no_double_count() {
         (initial_grand_realized - 79.47).abs() < 0.02,
         "Expected ~$79.47 realized across 4 sleeves, got {initial_grand_realized}"
     );
+    // Consolidated analytics must populate weekly/daily CF, profit metrics, and utilization for Grand Total & Masters.
+    assert!(
+        !gt["analytics"]["weekly_realized_cf"]
+            .as_array()
+            .unwrap()
+            .is_empty(),
+        "Grand Total analytics must include weekly_realized_cf"
+    );
+    assert_eq!(
+        gt["analytics"]["profit_metrics"]["closed_lots"].as_u64().unwrap(),
+        4
+    );
+    assert_eq!(
+        gt["analytics"]["capital_base_usd"].as_f64().unwrap(),
+        4500.0
+    );
 
     // 2. Master ETH & Master SOL separated cleanly with eth_03 archived & slot freed.
     let masters = ov["masters"].as_array().unwrap();

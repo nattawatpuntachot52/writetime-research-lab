@@ -11,8 +11,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use chrono::{DateTime, SecondsFormat, Utc};
-use ledger_store::{LedgerStore, LotRecord};
+use chrono::{DateTime, Datelike, SecondsFormat, Utc};
+use ledger_store::{EquitySnapshotRow, LedgerStore, LotRecord};
 use rust_decimal::prelude::{FromPrimitive, ToPrimitive};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -198,6 +198,33 @@ struct CurvePoint {
 }
 
 #[derive(Debug, Clone)]
+struct ClosedEvent {
+    ts: String,
+    ts_ms: i64,
+    week: String,
+    day: String,
+    pnl_usd: f64,
+    volume_usd: f64,
+    hold_hours: Option<f64>,
+}
+
+#[derive(Debug, Clone)]
+struct SleeveAnalyticsInput {
+    is_archived: bool,
+    is_benchmark_source: bool,
+    realized_pnl_usd: f64,
+    closed_events: Vec<ClosedEvent>,
+    snapshots: Vec<EquitySnapshotRow>,
+    buy_turnover_usdc: f64,
+    sell_turnover_usdc: f64,
+    buy_vol_qty: f64,
+    sell_vol_qty: f64,
+    total_fees_usd: f64,
+    matched_trade_count: usize,
+    maker_trade_count: usize,
+}
+
+#[derive(Debug, Clone)]
 struct SleeveStats {
     realized_pnl_usd: f64,
     unrealized_pnl_usd: f64,
@@ -212,6 +239,7 @@ struct SleeveStats {
     open_buy_lots: usize,
     open_qty: f64,
     pending_buy_qty: f64,
+    pending_buy_usd: f64,
     inventory_cost_usd: f64,
     open_notional_usd: f64,
     o12_used_usd: f64,
@@ -219,6 +247,14 @@ struct SleeveStats {
     max_drawdown_pct: f64,
     last_trade_utc: String,
     curve: Vec<CurvePoint>,
+    closed_events: Vec<ClosedEvent>,
+    snapshots: Vec<EquitySnapshotRow>,
+    buy_turnover_usdc: f64,
+    sell_turnover_usdc: f64,
+    buy_vol_qty: f64,
+    sell_vol_qty: f64,
+    matched_trade_count: usize,
+    maker_trade_count: usize,
     last_price: f64,
     running: bool,
     drain_only: bool,
@@ -243,6 +279,7 @@ impl Default for SleeveStats {
             open_buy_lots: 0,
             open_qty: 0.0,
             pending_buy_qty: 0.0,
+            pending_buy_usd: 0.0,
             inventory_cost_usd: 0.0,
             open_notional_usd: 0.0,
             o12_used_usd: 0.0,
@@ -250,6 +287,14 @@ impl Default for SleeveStats {
             max_drawdown_pct: 0.0,
             last_trade_utc: String::new(),
             curve: Vec::new(),
+            closed_events: Vec::new(),
+            snapshots: Vec::new(),
+            buy_turnover_usdc: 0.0,
+            sell_turnover_usdc: 0.0,
+            buy_vol_qty: 0.0,
+            sell_vol_qty: 0.0,
+            matched_trade_count: 0,
+            maker_trade_count: 0,
             last_price: 0.0,
             running: false,
             drain_only: false,
@@ -976,12 +1021,14 @@ impl PortfolioRegistry {
         let mut grand_fees = 0.0;
         let mut grand_open_notional = 0.0;
         let mut grand_inventory_cost = 0.0;
+        let mut grand_pending_buy_usd = 0.0;
         let mut grand_closed_lots = 0usize;
         let mut grand_winning_lots = 0usize;
         let mut grand_open_lots = 0usize;
         let mut grand_active_sleeves = 0usize;
         let mut grand_archived_sleeves = 0usize;
         let mut grand_curves: Vec<Vec<CurvePoint>> = Vec::new();
+        let mut grand_analytics_inputs: Vec<SleeveAnalyticsInput> = Vec::new();
 
         for master in &manifest.masters {
             let master_sleeves: Vec<&SleeveRecord> = manifest
@@ -999,6 +1046,7 @@ impl PortfolioRegistry {
             let mut m_net_open_qty = 0.0;
             let mut m_total_max_qty = 0.0;
             let mut m_inv_cost = 0.0;
+            let mut m_pending_buy_usd = 0.0;
             let mut m_open_notional = 0.0;
             let mut m_closed_lots = 0usize;
             let mut m_winning_lots = 0usize;
@@ -1008,6 +1056,7 @@ impl PortfolioRegistry {
             let mut m_last_price = 0.0;
             let mut sleeve_values = Vec::with_capacity(master_sleeves.len());
             let mut master_sleeve_curves: Vec<Vec<CurvePoint>> = Vec::new();
+            let mut master_analytics_inputs: Vec<SleeveAnalyticsInput> = Vec::new();
             let mut sleeve_comparison = Vec::new();
 
             for sleeve in &master_sleeves {
@@ -1049,6 +1098,7 @@ impl PortfolioRegistry {
                     m_net_open_qty += stats.open_qty;
                     m_total_max_qty += sleeve.max_open_qty;
                     m_inv_cost += stats.inventory_cost_usd;
+                    m_pending_buy_usd += stats.pending_buy_usd;
                     m_open_notional += stats.open_notional_usd;
                     m_open_lots += stats.open_lots;
                     if stats.drain_only {
@@ -1100,6 +1150,25 @@ impl PortfolioRegistry {
                     "status": live_status,
                     "curve": downsample_curve(&stats.curve, 120),
                 }));
+
+                let ana_in = SleeveAnalyticsInput {
+                    is_archived: live_status.is_archived(),
+                    is_benchmark_source: true,
+                    realized_pnl_usd: stats.realized_pnl_usd,
+                    closed_events: stats.closed_events.clone(),
+                    snapshots: stats.snapshots.clone(),
+                    buy_turnover_usdc: stats.buy_turnover_usdc,
+                    sell_turnover_usdc: stats.sell_turnover_usdc,
+                    buy_vol_qty: stats.buy_vol_qty,
+                    sell_vol_qty: stats.sell_vol_qty,
+                    total_fees_usd: stats.total_fees_usd,
+                    matched_trade_count: stats.matched_trade_count,
+                    maker_trade_count: stats.maker_trade_count,
+                };
+                let mut grand_ana_in = ana_in.clone();
+                grand_ana_in.is_benchmark_source = master.symbol.eq_ignore_ascii_case("ETHUSDC");
+                master_analytics_inputs.push(ana_in);
+                grand_analytics_inputs.push(grand_ana_in);
 
                 sleeve_values.push(json!({
                     "sleeve_id": sleeve.sleeve_id,
@@ -1176,6 +1245,20 @@ impl PortfolioRegistry {
             let m_o12_unallocated = (master.o12_cap_usd - m_o12_allocated).max(0.0);
             let m_curve = merge_curves(&master_sleeve_curves);
             let (m_dd_usd, m_dd_pct) = compute_max_drawdown(&m_curve, master.capital_usd);
+            let m_bench_label = if master.product_type == "COIN_M" {
+                master.symbol.trim_end_matches("USD_PERP").to_string()
+            } else {
+                master.qty_unit.clone()
+            };
+            let m_analytics = build_consolidated_analytics(
+                &master_analytics_inputs,
+                master.capital_usd,
+                m_open_notional,
+                m_inv_cost,
+                m_pending_buy_usd,
+                &m_bench_label,
+                Some(&master.qty_unit),
+            );
 
             let free_slots: Vec<String> = slots
                 .iter()
@@ -1211,6 +1294,7 @@ impl PortfolioRegistry {
             grand_fees += m_fees;
             grand_open_notional += m_open_notional;
             grand_inventory_cost += m_inv_cost;
+            grand_pending_buy_usd += m_pending_buy_usd;
             grand_closed_lots += m_closed_lots;
             grand_winning_lots += m_winning_lots;
             grand_open_lots += m_open_lots;
@@ -1261,6 +1345,7 @@ impl PortfolioRegistry {
                 "model_options": model_options,
                 "equity_curve": downsample_curve(&m_curve, MAX_CURVE_POINTS),
                 "sleeve_curves": sleeve_comparison,
+                "analytics": m_analytics,
                 "sleeves": sleeve_values,
             }));
         }
@@ -1284,6 +1369,15 @@ impl PortfolioRegistry {
         };
         let grand_curve = merge_curves(&grand_curves);
         let (grand_dd_usd, grand_dd_pct) = compute_max_drawdown(&grand_curve, grand_capital);
+        let grand_analytics = build_consolidated_analytics(
+            &grand_analytics_inputs,
+            grand_capital,
+            grand_open_notional,
+            grand_inventory_cost,
+            grand_pending_buy_usd,
+            "ETH",
+            None,
+        );
 
         json!({
             "schema_version": MANIFEST_SCHEMA_VERSION,
@@ -1314,6 +1408,7 @@ impl PortfolioRegistry {
                 "active_sleeves_count": grand_active_sleeves,
                 "archived_sleeves_count": grand_archived_sleeves,
                 "equity_curve": downsample_curve(&grand_curve, MAX_CURVE_POINTS),
+                "analytics": grand_analytics,
             },
             "binance_pm_health": pm_health,
             "masters": master_values,
@@ -1637,12 +1732,14 @@ fn compute_stats_from_ledger(
     let summary = ledger.summary(mark_price).ok();
     let all_lots = ledger.list_lots(None).unwrap_or_default();
     let trades = ledger.list_matched_trades(50_000).unwrap_or_default();
+    let snapshots = ledger.list_equity_snapshots(2_500).unwrap_or_default();
 
     let mut closed_lots: Vec<&LotRecord> = Vec::new();
     let mut open_lots = 0usize;
     let mut open_buy_lots = 0usize;
     let mut open_qty = 0.0;
     let mut pending_buy_qty = 0.0;
+    let mut pending_buy_usd = 0.0;
     let mut inv_cost_usd = 0.0;
     let mut open_notional_usd = 0.0;
     let mut o12_used_usd = 0.0;
@@ -1657,6 +1754,7 @@ fn compute_stats_from_ledger(
             "OPEN_BUY" => {
                 open_buy_lots += 1;
                 pending_buy_qty += lot.target_qty;
+                pending_buy_usd += notional_usd(lot.target_qty, lot.target_buy_price, contract_size_usd);
                 if zone_low > 0.0 && lot.target_buy_price > zone_low {
                     o12_used_usd += lot_loss_to_zone_low(
                         lot.target_qty,
@@ -1703,18 +1801,22 @@ fn compute_stats_from_ledger(
     let mut hold_hours_cnt = 0usize;
     let mut cum_pnl = 0.0;
     let mut curve = Vec::with_capacity(closed_lots.len());
+    let mut closed_events = Vec::with_capacity(closed_lots.len());
 
     for cl in &closed_lots {
         if cl.realized_pnl_usd > 0.0 {
             winning_lots += 1;
         }
+        let mut hold_h = None;
         if let (Some(c_ms), Some(u_ms)) = (
             parse_rfc3339_ms(&cl.created_utc),
             parse_rfc3339_ms(&cl.updated_utc),
         ) {
             if u_ms >= c_ms {
-                hold_hours_sum += (u_ms - c_ms) as f64 / 3_600_000.0;
+                let h = (u_ms - c_ms) as f64 / 3_600_000.0;
+                hold_hours_sum += h;
                 hold_hours_cnt += 1;
+                hold_h = Some(h);
             }
         }
         cum_pnl += cl.realized_pnl_usd;
@@ -1724,6 +1826,24 @@ fn compute_stats_from_ledger(
             cl.updated_utc.clone()
         };
         let ts_ms = parse_rfc3339_ms(&ts).unwrap_or(0);
+        let qty_s = if cl.filled_sell_qty > 0.0 {
+            cl.filled_sell_qty
+        } else {
+            cl.filled_buy_qty
+        };
+        let vol_usd = match contract_size_usd {
+            Some(cs) if cs.is_finite() && cs > 0.0 => 2.0 * qty_s * cs,
+            _ => qty_s * (cl.avg_entry_price + cl.avg_exit_price),
+        };
+        closed_events.push(ClosedEvent {
+            ts: ts.clone(),
+            ts_ms,
+            week: parse_iso_week(&ts),
+            day: if ts.len() >= 10 { ts[..10].to_string() } else { "UNKNOWN".into() },
+            pnl_usd: cl.realized_pnl_usd,
+            volume_usd: vol_usd,
+            hold_hours: hold_h,
+        });
         curve.push(CurvePoint {
             ts,
             ts_ms,
@@ -1731,13 +1851,34 @@ fn compute_stats_from_ledger(
         });
     }
 
-    let total_fees_usd: f64 = trades
-        .iter()
-        .map(|t| match contract_size_usd {
+    let mut buy_turnover_usdc = 0.0;
+    let mut sell_turnover_usdc = 0.0;
+    let mut buy_vol_qty = 0.0;
+    let mut sell_vol_qty = 0.0;
+    let mut total_fees_usd = 0.0;
+    let mut maker_trade_count = 0usize;
+    for t in &trades {
+        let turn = if t.quote_qty > 0.0 {
+            t.quote_qty
+        } else {
+            notional_usd(t.qty, t.price, contract_size_usd)
+        };
+        if t.side.eq_ignore_ascii_case("BUY") {
+            buy_vol_qty += t.qty;
+            buy_turnover_usdc += turn;
+        } else if t.side.eq_ignore_ascii_case("SELL") {
+            sell_vol_qty += t.qty;
+            sell_turnover_usdc += turn;
+        }
+        total_fees_usd += match contract_size_usd {
             Some(_) if t.price > 0.0 => t.commission * t.price,
             _ => t.commission,
-        })
-        .sum();
+        };
+        if t.is_maker != 0 {
+            maker_trade_count += 1;
+        }
+    }
+    let matched_trade_count = trades.len();
 
     let realized_pnl_usd = summary
         .as_ref()
@@ -1781,6 +1922,7 @@ fn compute_stats_from_ledger(
         open_buy_lots,
         open_qty,
         pending_buy_qty,
+        pending_buy_usd,
         inventory_cost_usd: inv_cost_usd,
         open_notional_usd,
         o12_used_usd,
@@ -1788,8 +1930,473 @@ fn compute_stats_from_ledger(
         max_drawdown_pct: max_dd_pct,
         last_trade_utc,
         curve,
+        closed_events,
+        snapshots,
+        buy_turnover_usdc,
+        sell_turnover_usdc,
+        buy_vol_qty,
+        sell_vol_qty,
+        matched_trade_count,
+        maker_trade_count,
         ..SleeveStats::default()
     }
+}
+
+fn parse_iso_week(ts_str: &str) -> String {
+    if let Ok(dt) = DateTime::parse_from_rfc3339(ts_str) {
+        let iso = dt.with_timezone(&Utc).iso_week();
+        return format!("{}-W{:02}", iso.year(), iso.week());
+    }
+    if ts_str.len() >= 10 {
+        return ts_str[..10].to_string();
+    }
+    "UNKNOWN".into()
+}
+
+/// Build full consolidated analytics (Weekly CF, Daily CF, Accumulated CF, Aligned Equity vs Benchmark,
+/// Capital Utilization history, Executed Volume & Maker Ratio, Realized Beta/Corr/MTM Drawdown/Sharpe,
+/// and Profit Factor/Expectancy) across a set of sleeves (Grand Total or single Master Portfolio).
+fn build_consolidated_analytics(
+    sleeves: &[SleeveAnalyticsInput],
+    capital_usd: f64,
+    open_notional_usd: f64,
+    inventory_cost_usd: f64,
+    pending_buy_usd: f64,
+    bench_label: &str,
+    qty_unit: Option<&str>,
+) -> Value {
+    let safe_cap = if capital_usd.is_finite() && capital_usd > 0.0 {
+        capital_usd
+    } else {
+        1.0
+    };
+
+    // 1. Merge closed-lot events chronologically for Weekly CF, Daily CF, Accumulated CF & Profit Metrics.
+    let mut all_closed: Vec<&ClosedEvent> = sleeves
+        .iter()
+        .flat_map(|s| s.closed_events.iter())
+        .collect();
+    all_closed.sort_by(|a, b| a.ts_ms.cmp(&b.ts_ms).then_with(|| a.ts.cmp(&b.ts)));
+
+    let mut weekly_map: BTreeMap<String, (f64, usize, f64)> = BTreeMap::new();
+    let mut daily_map: BTreeMap<String, (f64, usize)> = BTreeMap::new();
+    let mut acc_cf_raw: Vec<Value> = Vec::with_capacity(all_closed.len());
+    let mut cum_cf = 0.0;
+    let mut gross_profit = 0.0;
+    let mut gross_loss = 0.0;
+    let mut win_cnt = 0usize;
+    let mut loss_cnt = 0usize;
+    let mut hold_sum = 0.0;
+    let mut hold_cnt = 0usize;
+
+    for ev in &all_closed {
+        cum_cf += ev.pnl_usd;
+        if ev.pnl_usd > 0.0 {
+            win_cnt += 1;
+            gross_profit += ev.pnl_usd;
+        } else if ev.pnl_usd < 0.0 {
+            loss_cnt += 1;
+            gross_loss += ev.pnl_usd.abs();
+        }
+        if let Some(h) = ev.hold_hours {
+            hold_sum += h;
+            hold_cnt += 1;
+        }
+        let w = weekly_map.entry(ev.week.clone()).or_insert((0.0, 0, 0.0));
+        w.0 += ev.pnl_usd;
+        w.1 += 1;
+        w.2 += ev.volume_usd;
+
+        let d = daily_map.entry(ev.day.clone()).or_insert((0.0, 0));
+        d.0 += ev.pnl_usd;
+        d.1 += 1;
+
+        acc_cf_raw.push(json!({
+            "ts": ev.ts,
+            "cashflow": round_dp(ev.pnl_usd, 4),
+            "cum_cf": round_dp(cum_cf, 4),
+        }));
+    }
+
+    let weekly_realized_cf: Vec<Value> = weekly_map
+        .into_iter()
+        .map(|(week, (net_cf, trades, volume_usdc))| {
+            json!({
+                "week": week,
+                "net_cf": round_dp(net_cf, 4),
+                "trades": trades,
+                "volume_usdc": round_dp(volume_usdc, 2),
+            })
+        })
+        .collect();
+    let weekly_mean_cf = if weekly_realized_cf.is_empty() {
+        0.0
+    } else {
+        round_dp(
+            weekly_realized_cf
+                .iter()
+                .filter_map(|w| w["net_cf"].as_f64())
+                .sum::<f64>()
+                / weekly_realized_cf.len() as f64,
+            4,
+        )
+    };
+
+    let mut daily_cum = 0.0;
+    let mut best_day: Option<(String, f64)> = None;
+    let mut worst_day: Option<(String, f64)> = None;
+    let daily_realized_cf: Vec<Value> = daily_map
+        .into_iter()
+        .map(|(day, (net_cf, trades))| {
+            daily_cum += net_cf;
+            if best_day.as_ref().is_none_or(|b| net_cf > b.1) {
+                best_day = Some((day.clone(), net_cf));
+            }
+            if worst_day.as_ref().is_none_or(|w| net_cf < w.1) {
+                worst_day = Some((day.clone(), net_cf));
+            }
+            json!({
+                "day": day,
+                "net_cf": round_dp(net_cf, 4),
+                "trades": trades,
+                "cum_cf": round_dp(daily_cum, 4),
+            })
+        })
+        .collect();
+    let daily_mean_cf = if daily_realized_cf.is_empty() {
+        0.0
+    } else {
+        round_dp(daily_cum / daily_realized_cf.len() as f64, 4)
+    };
+
+    // Downsample acc_cf_raw to MAX_CURVE_POINTS if large.
+    let accumulated_cf_series: Vec<Value> = if acc_cf_raw.len() <= MAX_CURVE_POINTS {
+        acc_cf_raw
+    } else {
+        let last = acc_cf_raw.len() - 1;
+        let mut out = Vec::with_capacity(MAX_CURVE_POINTS);
+        let mut last_idx = usize::MAX;
+        for i in 0..MAX_CURVE_POINTS {
+            let idx = ((i as f64) * (last as f64) / (MAX_CURVE_POINTS - 1) as f64).round() as usize;
+            if idx != last_idx {
+                last_idx = idx;
+                out.push(acc_cf_raw[idx].clone());
+            }
+        }
+        out
+    };
+
+    // 2. Executed volume & fees rolled up across all sleeves.
+    let buy_turn: f64 = sleeves.iter().map(|s| s.buy_turnover_usdc).sum();
+    let sell_turn: f64 = sleeves.iter().map(|s| s.sell_turnover_usdc).sum();
+    let total_turn = buy_turn + sell_turn;
+    let buy_qty: f64 = sleeves.iter().map(|s| s.buy_vol_qty).sum();
+    let sell_qty: f64 = sleeves.iter().map(|s| s.sell_vol_qty).sum();
+    let total_fees: f64 = sleeves.iter().map(|s| s.total_fees_usd).sum();
+    let matched_cnt: usize = sleeves.iter().map(|s| s.matched_trade_count).sum();
+    let maker_cnt: usize = sleeves.iter().map(|s| s.maker_trade_count).sum();
+    let maker_ratio_pct = if matched_cnt > 0 {
+        round_dp((maker_cnt as f64 / matched_cnt as f64) * 100.0, 1)
+    } else {
+        0.0
+    };
+    let fee_bps = if total_turn > 0.0 {
+        round_dp((total_fees / total_turn) * 10_000.0, 2)
+    } else {
+        0.0
+    };
+
+    // 3. Chronologically aligned Equity Curve & Capital Utilization across all sleeves.
+    // Bucket timestamps to 60s resolution and carry forward each sleeve's latest snapshot.
+    // Archived sleeves freeze at their final realized P/L with 0 inventory after their last snapshot.
+    let mut bucket_events: BTreeMap<i64, Vec<(usize, &EquitySnapshotRow)>> = BTreeMap::new();
+    let mut last_snap_bucket: Vec<i64> = vec![0; sleeves.len()];
+    for (idx, s) in sleeves.iter().enumerate() {
+        for snap in &s.snapshots {
+            if snap.ts_ms <= 0 {
+                continue;
+            }
+            let bucket = (snap.ts_ms / 60_000) * 60_000;
+            if bucket > last_snap_bucket[idx] {
+                last_snap_bucket[idx] = bucket;
+            }
+            bucket_events.entry(bucket).or_default().push((idx, snap));
+        }
+    }
+
+    let mut latest_delta = vec![0.0_f64; sleeves.len()];
+    let mut latest_inv = vec![0.0_f64; sleeves.len()];
+    let mut latest_pend = vec![0.0_f64; sleeves.len()];
+    let mut latest_bench_px = 0.0_f64;
+    let mut bench0 = 0.0_f64;
+    let mut inception_date = String::new();
+    let mut eq_raw: Vec<Value> = Vec::with_capacity(bucket_events.len());
+    let mut daily_eq_map: BTreeMap<String, (f64, f64)> = BTreeMap::new();
+    let mut snap_bot_rets: Vec<f64> = Vec::new();
+    let mut snap_bench_rets: Vec<f64> = Vec::new();
+    let mut prev_nav = safe_cap;
+    let mut prev_bench = 0.0_f64;
+    let mut peak_nav = safe_cap;
+    let mut mtm_max_dd_usd = 0.0_f64;
+    let mut mtm_max_dd_pct = 0.0_f64;
+
+    for (bucket_ms, updates) in &bucket_events {
+        let mut ts_utc = String::new();
+        for &(s_idx, snap) in updates {
+            latest_delta[s_idx] = snap.bot_equity_delta;
+            latest_inv[s_idx] = snap.inventory_cost_usd;
+            latest_pend[s_idx] = snap.pending_buy_usd;
+            if sleeves[s_idx].is_benchmark_source && snap.eth_price > 0.0 {
+                latest_bench_px = snap.eth_price;
+                if bench0 <= 0.0 {
+                    bench0 = snap.eth_price;
+                }
+            }
+            if ts_utc.is_empty() && !snap.ts_utc.is_empty() {
+                ts_utc = snap.ts_utc.clone();
+            }
+        }
+        // Fallback if no designated benchmark source appeared yet.
+        if latest_bench_px <= 0.0 {
+            if let Some(&(_, snap)) = updates.iter().find(|(_, sn)| sn.eth_price > 0.0) {
+                latest_bench_px = snap.eth_price;
+                if bench0 <= 0.0 {
+                    bench0 = snap.eth_price;
+                }
+            }
+        }
+        for (s_idx, s) in sleeves.iter().enumerate() {
+            if s.is_archived && last_snap_bucket[s_idx] > 0 && *bucket_ms > last_snap_bucket[s_idx] {
+                latest_delta[s_idx] = s.realized_pnl_usd;
+                latest_inv[s_idx] = 0.0;
+                latest_pend[s_idx] = 0.0;
+            }
+        }
+
+        if ts_utc.is_empty() {
+            ts_utc = DateTime::<Utc>::from_timestamp_millis(*bucket_ms)
+                .map(|d| d.to_rfc3339_opts(SecondsFormat::Secs, true))
+                .unwrap_or_default();
+        }
+        if inception_date.is_empty() && ts_utc.len() >= 10 {
+            inception_date = ts_utc[..10].to_string();
+        }
+
+        let comb_delta: f64 = latest_delta.iter().sum();
+        let comb_inv: f64 = latest_inv.iter().sum();
+        let comb_pend: f64 = latest_pend.iter().sum();
+        let nav = safe_cap + comb_delta;
+        if nav > peak_nav {
+            peak_nav = nav;
+        }
+        let dd_usd = (peak_nav - nav).max(0.0);
+        let dd_pct = if peak_nav > 0.0 {
+            (dd_usd / peak_nav) * 100.0
+        } else {
+            0.0
+        };
+        if dd_usd > mtm_max_dd_usd {
+            mtm_max_dd_usd = dd_usd;
+            mtm_max_dd_pct = dd_pct;
+        }
+
+        let bot_ret_pct = (nav / safe_cap - 1.0) * 100.0;
+        let bench_ret_pct = if bench0 > 0.0 && latest_bench_px > 0.0 {
+            (latest_bench_px / bench0 - 1.0) * 100.0
+        } else {
+            0.0
+        };
+        let cap_util_pct = ((comb_inv + comb_pend) / safe_cap) * 100.0;
+
+        if ts_utc.len() >= 10 && latest_bench_px > 0.0 {
+            daily_eq_map.insert(ts_utc[..10].to_string(), (nav, latest_bench_px));
+        }
+        if !eq_raw.is_empty() && prev_nav > 0.0 && prev_bench > 0.0 && latest_bench_px > 0.0 {
+            snap_bot_rets.push((nav - prev_nav) / prev_nav);
+            snap_bench_rets.push((latest_bench_px - prev_bench) / prev_bench);
+        }
+        prev_nav = nav;
+        if latest_bench_px > 0.0 {
+            prev_bench = latest_bench_px;
+        }
+
+        eq_raw.push(json!({
+            "ts": ts_utc,
+            "bot_ret_pct": round_dp(bot_ret_pct, 4),
+            "bench_ret_pct": round_dp(bench_ret_pct, 4),
+            "nav_usd": round_dp(nav, 2),
+            "inventory_cost_usd": round_dp(comb_inv, 2),
+            "pending_buy_usd": round_dp(comb_pend, 2),
+            "cap_util_pct": round_dp(cap_util_pct, 2),
+            "drawdown_pct": round_dp(-dd_pct, 3),
+        }));
+    }
+
+    let sample_count = eq_raw.len();
+    let equity_vs_bench_series: Vec<Value> = if eq_raw.len() <= MAX_CURVE_POINTS {
+        eq_raw
+    } else {
+        let last = eq_raw.len() - 1;
+        let mut out = Vec::with_capacity(MAX_CURVE_POINTS);
+        let mut last_idx = usize::MAX;
+        for i in 0..MAX_CURVE_POINTS {
+            let idx = ((i as f64) * (last as f64) / (MAX_CURVE_POINTS - 1) as f64).round() as usize;
+            if idx != last_idx {
+                last_idx = idx;
+                out.push(eq_raw[idx].clone());
+            }
+        }
+        out
+    };
+
+    // Compute Realized Beta, Correlation, and Annualized Sharpe (daily when >= 3 days).
+    let day_count = daily_eq_map.len();
+    let (reg_bot, reg_bench, daily_bot_rets) = if day_count >= 3 {
+        let vals: Vec<(f64, f64)> = daily_eq_map.values().copied().collect();
+        let mut db = Vec::with_capacity(vals.len() - 1);
+        let mut de = Vec::with_capacity(vals.len() - 1);
+        for w in vals.windows(2) {
+            let (b0, e0) = w[0];
+            let (b1, e1) = w[1];
+            if b0 > 0.0 && e0 > 0.0 {
+                db.push((b1 - b0) / b0);
+                de.push((e1 - e0) / e0);
+            }
+        }
+        let d_copy = db.clone();
+        (db, de, Some(d_copy))
+    } else {
+        (snap_bot_rets, snap_bench_rets, None)
+    };
+
+    let (mut realized_beta, mut corr_vs_bench) = (0.0, 0.0);
+    if reg_bot.len() >= 2 && reg_bot.len() == reg_bench.len() {
+        let n = reg_bot.len() as f64;
+        let mb = reg_bot.iter().sum::<f64>() / n;
+        let me = reg_bench.iter().sum::<f64>() / n;
+        let cov: f64 = reg_bot
+            .iter()
+            .zip(&reg_bench)
+            .map(|(b, e)| (b - mb) * (e - me))
+            .sum();
+        let var_e: f64 = reg_bench.iter().map(|e| (e - me).powi(2)).sum();
+        let var_b: f64 = reg_bot.iter().map(|b| (b - mb).powi(2)).sum();
+        if var_e > 1e-18 {
+            realized_beta = cov / var_e;
+        }
+        if var_e > 1e-18 && var_b > 1e-18 {
+            corr_vs_bench = cov / (var_e * var_b).sqrt();
+        }
+    }
+
+    let sharpe_ann = daily_bot_rets.and_then(|rets| {
+        if rets.len() < 2 {
+            return None;
+        }
+        let n = rets.len() as f64;
+        let mean = rets.iter().sum::<f64>() / n;
+        let var = rets.iter().map(|r| (r - mean).powi(2)).sum::<f64>() / (n - 1.0);
+        let std = var.sqrt();
+        if std > 1e-12 {
+            Some(round_dp((mean / std) * 365.0_f64.sqrt(), 2))
+        } else {
+            None
+        }
+    });
+
+    let inst_beta = round_dp(open_notional_usd / safe_cap, 4);
+    let closed_cnt = all_closed.len();
+    let win_rate_pct = if closed_cnt > 0 {
+        round_dp((win_cnt as f64 / closed_cnt as f64) * 100.0, 1)
+    } else {
+        0.0
+    };
+    let profit_factor = if gross_loss > 1e-9 {
+        Some(round_dp(gross_profit / gross_loss, 2))
+    } else {
+        None
+    };
+    let avg_win_usd = if win_cnt > 0 {
+        round_dp(gross_profit / win_cnt as f64, 4)
+    } else {
+        0.0
+    };
+    let avg_loss_usd = if loss_cnt > 0 {
+        round_dp(gross_loss / loss_cnt as f64, 4)
+    } else {
+        0.0
+    };
+    let expectancy_usd = if closed_cnt > 0 {
+        round_dp(cum_cf / closed_cnt as f64, 4)
+    } else {
+        0.0
+    };
+    let avg_hold_hours = if hold_cnt > 0 {
+        round_dp(hold_sum / hold_cnt as f64, 2)
+    } else {
+        0.0
+    };
+    let total_committed = inventory_cost_usd + pending_buy_usd;
+    let cost_util_pct = round_dp((total_committed / safe_cap) * 100.0, 2);
+
+    json!({
+        "capital_base_usd": round_dp(safe_cap, 2),
+        "bench_label": bench_label,
+        "qty_unit": qty_unit,
+        "weekly_realized_cf": weekly_realized_cf,
+        "weekly_mean_cf": weekly_mean_cf,
+        "daily_realized_cf": daily_realized_cf,
+        "daily_mean_cf": daily_mean_cf,
+        "best_day": best_day.map(|(d, v)| json!({"day": d, "net_cf": round_dp(v, 4)})),
+        "worst_day": worst_day.map(|(d, v)| json!({"day": d, "net_cf": round_dp(v, 4)})),
+        "accumulated_cf_series": accumulated_cf_series,
+        "equity_vs_bench_series": equity_vs_bench_series,
+        "capital_utilization": {
+            "inventory_cost_usd": round_dp(inventory_cost_usd, 2),
+            "pending_buy_usd": round_dp(pending_buy_usd, 2),
+            "total_committed_usd": round_dp(total_committed, 2),
+            "allocated_cap_usd": round_dp(safe_cap, 2),
+            "cost_util_pct": cost_util_pct,
+        },
+        "executed_volume": {
+            "buy_turnover_usdc": round_dp(buy_turn, 2),
+            "sell_turnover_usdc": round_dp(sell_turn, 2),
+            "total_turnover_usdc": round_dp(total_turn, 2),
+            "buy_vol_qty": round_dp(buy_qty, 6),
+            "sell_vol_qty": round_dp(sell_qty, 6),
+            "total_vol_qty": round_dp(buy_qty + sell_qty, 6),
+            "total_fees_usdc": round_dp(total_fees, 6),
+            "fee_bps": fee_bps,
+            "matched_trade_count": matched_cnt,
+            "maker_trade_count": maker_cnt,
+            "maker_ratio_pct": maker_ratio_pct,
+        },
+        "profit_metrics": {
+            "closed_lots": closed_cnt,
+            "winning_lots": win_cnt,
+            "losing_lots": loss_cnt,
+            "win_rate_pct": win_rate_pct,
+            "gross_profit_usd": round_dp(gross_profit, 4),
+            "gross_loss_usd": round_dp(gross_loss, 4),
+            "profit_factor": profit_factor,
+            "avg_win_usd": avg_win_usd,
+            "avg_loss_usd": avg_loss_usd,
+            "expectancy_usd": expectancy_usd,
+            "avg_hold_hours": avg_hold_hours,
+        },
+        "beta": {
+            "bench_label": bench_label,
+            "realized_beta": round_dp(realized_beta, 4),
+            "corr_vs_bench": round_dp(corr_vs_bench, 4),
+            "instant_exposure_beta": inst_beta,
+            "sample_count": sample_count,
+            "day_count": day_count,
+            "inception_date": inception_date,
+            "mtm_max_drawdown_usd": round_dp(mtm_max_dd_usd, 2),
+            "mtm_max_drawdown_pct": round_dp(mtm_max_dd_pct, 2),
+            "sharpe_ann": sharpe_ann,
+        },
+    })
 }
 
 fn lot_loss_to_zone_low(
