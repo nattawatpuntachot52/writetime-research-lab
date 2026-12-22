@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_8605_ethusdt_30m_overnight_gap_intraday_20_13_21_0_6_5_0_1",
+  "trial_number": 8605,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":21,\"family\":\"overnight_gap_intraday\",\"params\":{\"eod_hour_utc\":21,\"max_drift_pct\":5.0,\"max_hold\":14,\"min_drift_pct\":0.6,\"mode\":\"drive\",\"open_hour_utc\":13,\"ref_hour_utc\":20},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "30m",
+  "family": "overnight_gap_intraday",
+  "params": {
+    "ref_hour_utc": 20,
+    "open_hour_utc": 13,
+    "eod_hour_utc": 21,
+    "min_drift_pct": 0.6,
+    "max_drift_pct": 5.0,
+    "max_hold": 14,
+    "mode": "drive"
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "intraday_seed_gap",
+  "hypothesis": "NY Opening Drive continuation aligned with overnight crypto drift on ETHUSDT M30, flat at 21:00 UTC.",
+  "eod_flat_hour_utc": 21,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-22",
+  "updated_at_utc": "2026-12-22T12:36:25Z",
+  "spec_sha256": "sha256:f986fb3c00229a91236ae1f9ac152a95b6808c67924bb0fb762e2bbc4a639b39"
+}

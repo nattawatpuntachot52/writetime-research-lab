@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_8601_ethusdt_15m_session_gated_reversal_12_20_10_24_0_76_0",
+  "trial_number": 8601,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":20,\"family\":\"session_gated_reversal\",\"params\":{\"end_hour_utc\":20,\"exit_mid\":50.0,\"hold_bars\":10,\"ibs_confirm\":0.3,\"overbought\":76.0,\"oversold\":24.0,\"rsi_period\":10,\"start_hour_utc\":12},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "15m",
+  "family": "session_gated_reversal",
+  "params": {
+    "start_hour_utc": 12,
+    "end_hour_utc": 20,
+    "rsi_period": 10,
+    "oversold": 24.0,
+    "overbought": 76.0,
+    "exit_mid": 50.0,
+    "ibs_confirm": 0.3,
+    "hold_bars": 10
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "intraday_seed_sessrev",
+  "hypothesis": "US/Overlap session-gated RSI(10)+IBS exhaustion fade on ETHUSDT M15, flat at 20:00 UTC.",
+  "eod_flat_hour_utc": 20,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-22",
+  "updated_at_utc": "2026-12-22T12:36:22Z",
+  "spec_sha256": "sha256:6ae567dcfe52865c2ed96161c3ecb965b1e3baa6825c2ea606ea6c13ff39a737"
+}

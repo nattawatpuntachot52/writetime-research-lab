@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_8754_nasdaq_30m_gp_mul_eff_32_ema20_wick_12_0_3_ls_eod22",
+  "trial_number": 8754,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":22,\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"mul-eff_32-ema20-wick_12\",\"entry_th\":0.3,\"exit_th\":0.08,\"max_hold\":24},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "30m",
+  "family": "symbolic_gp",
+  "params": {
+    "dna": "mul-eff_32-ema20-wick_12",
+    "entry_th": 0.3,
+    "exit_th": 0.08,
+    "max_hold": 24
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_symbolic_gp",
+  "hypothesis": "Intraday EOD-flat Bidirectional Symbolic GP Signal Timing on NASDAQ 30m: score=(body_eff(32) × EMA20(wick_imb(12))) (entry_th=0.3, exit_th=0.08, max_hold=24; nodes=4, depth=2).",
+  "eod_flat_hour_utc": 22,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-22",
+  "updated_at_utc": "2026-12-22T12:37:32Z",
+  "spec_sha256": "sha256:fbaafbb1de3336c7fe41f01bfa6a3b6c0651173e298be8352c0c9942d745b6ac"
+}

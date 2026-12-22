@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_8683_nasdaq_15m_intraday_squeeze_breakout_13_20_20_1_8_1_5",
+  "trial_number": 8683,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":20,\"family\":\"intraday_squeeze_breakout\",\"params\":{\"bb_k\":1.8,\"bb_period\":20,\"eod_hour_utc\":20,\"hold_bars\":14,\"kc_mult\":1.5,\"session_start_hour_utc\":13,\"vol_mult\":1.2},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "15m",
+  "family": "intraday_squeeze_breakout",
+  "params": {
+    "session_start_hour_utc": 13,
+    "eod_hour_utc": 20,
+    "bb_period": 20,
+    "bb_k": 1.8,
+    "kc_mult": 1.5,
+    "vol_mult": 1.2,
+    "hold_bars": 14
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "intraday_seed_squeeze",
+  "hypothesis": "NY session BB/KC volatility squeeze breakout on NASDAQ M15, flat at 20:00 UTC.",
+  "eod_flat_hour_utc": 20,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-22",
+  "updated_at_utc": "2026-12-22T12:37:06Z",
+  "spec_sha256": "sha256:199c2cfe1ad3e96b373ee3149e19d95bbe1832f4b57917a1cb670d377760f2f2"
+}

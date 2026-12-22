@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_8542_xauusd_5m_daily_anchored_vwap_0_7_21_1_8_0_2_6_16_mea",
+  "trial_number": 8542,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":21,\"family\":\"daily_anchored_vwap\",\"params\":{\"anchor_hour_utc\":0,\"eod_hour_utc\":21,\"max_hold\":16,\"min_bars\":6,\"mode\":\"mean_reversion\",\"session_start_hour_utc\":7,\"z_entry\":1.8,\"z_exit\":0.2},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"5m\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "5m",
+  "family": "daily_anchored_vwap",
+  "params": {
+    "anchor_hour_utc": 0,
+    "session_start_hour_utc": 7,
+    "eod_hour_utc": 21,
+    "z_entry": 1.8,
+    "z_exit": 0.2,
+    "min_bars": 6,
+    "max_hold": 16,
+    "mode": "mean_reversion"
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "intraday_seed_avwap",
+  "hypothesis": "Daily Anchored VWAP (00:00 UTC reset) mean reversion during London/NY on XAUUSD M5, flat at 21:00 UTC.",
+  "eod_flat_hour_utc": 21,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-22",
+  "updated_at_utc": "2026-12-22T12:35:53Z",
+  "spec_sha256": "sha256:90b039128838d08c8ecdf85e1ce9bc3b2fab316f699ed8bda1a80eff37d474fa"
+}
