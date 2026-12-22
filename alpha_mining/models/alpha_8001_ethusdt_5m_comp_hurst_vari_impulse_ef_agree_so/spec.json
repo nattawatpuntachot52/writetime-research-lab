@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_8001_ethusdt_5m_comp_hurst_vari_impulse_ef_agree_so",
+  "trial_number": 8001,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"agree\",\"entry_family\":\"impulse_efficiency\",\"entry_params\":{\"er_threshold\":0.72,\"hold_bars\":10,\"k\":3,\"mode\":\"continuation\",\"w\":20,\"z_threshold\":1.8},\"gate_family\":\"hurst_variance_regime\",\"gate_params\":{\"lag_q\":4,\"vr_band\":0.12,\"window\":48,\"z_entry\":1.6}},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"5m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "5m",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "hurst_variance_regime",
+    "gate_params": {
+      "lag_q": 4,
+      "window": 48,
+      "vr_band": 0.12,
+      "z_entry": 1.6
+    },
+    "entry_family": "impulse_efficiency",
+    "entry_params": {
+      "k": 3,
+      "w": 20,
+      "z_threshold": 1.8,
+      "er_threshold": 0.72,
+      "hold_bars": 10,
+      "mode": "continuation"
+    },
+    "combine": "agree"
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_compositional_signal",
+  "hypothesis": "Compositional Signal (hurst_variance_regime [agree] impulse_efficiency) on ETHUSDT 5m — pure Signal innovation.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-21",
+  "updated_at_utc": "2026-12-21T12:35:50Z",
+  "spec_sha256": "sha256:db4e08f17b33fd2511aa1097ea6b1de505ac18ed100e17357bee09e5d0927b92"
+}

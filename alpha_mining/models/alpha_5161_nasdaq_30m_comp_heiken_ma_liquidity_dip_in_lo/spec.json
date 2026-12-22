@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_5161_nasdaq_30m_comp_heiken_ma_liquidity_dip_in_lo",
+  "trial_number": 5161,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"dip_in_regime\",\"entry_family\":\"liquidity_sweep_reversal\",\"entry_params\":{\"hold_bars\":8,\"lookback\":20,\"min_wick_ratio\":0.28},\"gate_family\":\"heiken_ma_cross\",\"gate_params\":{\"fast\":9,\"ma\":\"ema\",\"slow\":26}},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "30m",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "heiken_ma_cross",
+    "gate_params": {
+      "ma": "ema",
+      "fast": 9,
+      "slow": 26
+    },
+    "entry_family": "liquidity_sweep_reversal",
+    "entry_params": {
+      "lookback": 20,
+      "min_wick_ratio": 0.28,
+      "hold_bars": 8
+    },
+    "combine": "dip_in_regime"
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_compositional_signal",
+  "hypothesis": "Compositional Signal (heiken_ma_cross [dip_in_regime] liquidity_sweep_reversal) on NASDAQ 30m — pure Signal innovation.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-16",
+  "updated_at_utc": "2026-12-16T00:36:17Z",
+  "spec_sha256": "sha256:8095511e4491237a8eb91ecf10e95b83364d6f1899b154257c6ffa9783aca85d"
+}
