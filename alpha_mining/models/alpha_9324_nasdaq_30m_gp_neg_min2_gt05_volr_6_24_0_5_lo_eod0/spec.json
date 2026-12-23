@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_9324_nasdaq_30m_gp_neg_min2_gt05_volr_6_24_0_5_lo_eod0",
+  "trial_number": 9324,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"eod_flat_hour_utc\":0,\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"neg-min2-gt05-volr_6_24-sub-ret_8-wick_4\",\"entry_th\":0.5,\"exit_th\":0.15,\"max_hold\":0},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "30m",
+  "family": "symbolic_gp",
+  "params": {
+    "dna": "neg-min2-gt05-volr_6_24-sub-ret_8-wick_4",
+    "entry_th": 0.5,
+    "exit_th": 0.15,
+    "max_hold": 0
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_symbolic_gp",
+  "hypothesis": "Intraday EOD-flat Upside Signal Timing (+1 upside / 0 flat) on NASDAQ 30m: score=-(min(I(vol_ratio(6,24)>0.5), 0.5·(ret_z(8) - wick_imb(4)))) (entry_th=0.5, exit_th=0.15, max_hold=0; nodes=7, depth=3).",
+  "eod_flat_hour_utc": 0,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-23",
+  "updated_at_utc": "2026-12-23T12:37:10Z",
+  "spec_sha256": "sha256:9283b0c5349972a8ef813e28f1192dcd543224fbe9c2d477db528b7c548b5a3a"
+}
