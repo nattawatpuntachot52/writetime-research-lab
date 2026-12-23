@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_9098_nasdaq_15m_comp_daily_anch_prev_day_h_agree_ls_eod21",
+  "trial_number": 9098,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":21,\"family\":\"compositional_signal\",\"params\":{\"combine\":\"agree\",\"entry_family\":\"prev_day_hl_intraday\",\"entry_params\":{\"eod_hour_utc\":21,\"hold_bars\":12,\"max_trades_per_day\":2,\"mode\":\"sweep_fade\",\"session_start_hour_utc\":7},\"gate_family\":\"daily_anchored_vwap\",\"gate_params\":{\"anchor_hour_utc\":0,\"eod_hour_utc\":21,\"mode\":\"trend_pullback\",\"session_start_hour_utc\":7,\"z_entry\":1.6,\"z_exit\":0.2}},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "15m",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "daily_anchored_vwap",
+    "gate_params": {
+      "anchor_hour_utc": 0,
+      "session_start_hour_utc": 7,
+      "eod_hour_utc": 21,
+      "z_entry": 1.6,
+      "z_exit": 0.2,
+      "mode": "trend_pullback"
+    },
+    "entry_family": "prev_day_hl_intraday",
+    "entry_params": {
+      "session_start_hour_utc": 7,
+      "eod_hour_utc": 21,
+      "mode": "sweep_fade",
+      "hold_bars": 12,
+      "max_trades_per_day": 2
+    },
+    "combine": "agree"
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_compositional",
+  "hypothesis": "Intraday EOD-flat Compositional (daily_anchored_vwap [agree] prev_day_hl_intraday) on NASDAQ 15m, flat at 21:00 UTC.",
+  "eod_flat_hour_utc": 21,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-23",
+  "updated_at_utc": "2026-12-23T05:54:16Z",
+  "spec_sha256": "sha256:07300d61e512e5fddf052992b884916fc0d1c48e3a006b0dbb54c083a067a34d"
+}
