@@ -78,10 +78,36 @@ _SIGNAL_POOL: tuple[tuple[str, str], ...] = (
 
 # Strictly >= 0.1% and 1 decimal digit across Fixed and all 7 Dynamic Spacing families + Time-Decay Net TP
 _SPACING_SPECS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
-    ("asym_vol", "asym_vol_60_2.8_5.5_0.2_1.6", ("net_decay_1.2_0.25_24", "net_dyn", "net_fixed_1.0")),
-    ("asym_vol", "asym_vol_45_2.4_5.0_0.2_1.4", ("net_decay_1.0_0.25_18", "net_dyn", "net_fixed_0.8")),
-    ("inv_convex", "inv_convex_0.2_2.8_4.0_0.2_1.8", ("net_decay_1.2_0.25_24", "net_dyn", "net_fixed_1.0")),
-    ("inv_convex", "inv_convex_0.3_3.2_4.5_0.3_2.0", ("net_decay_1.5_0.30_36", "net_dyn", "net_fixed_1.2")),
+    (
+        "asym_convex",
+        "asym_convex_0.1_1.8_4.2_3.0_0.1_1.4",
+        ("net_vdecay_1.8_0.35_1.8_0.22_20", "net_decay_1.2_0.25_24", "net_fixed_1.0"),
+    ),
+    (
+        "asym_convex",
+        "asym_convex_0.2_2.0_4.8_3.5_0.2_1.6",
+        ("net_vdecay_2.0_0.45_2.2_0.25_24", "net_decay_1.5_0.30_36", "net_dyn"),
+    ),
+    (
+        "asym_vol",
+        "asym_vol_60_2.8_5.5_0.2_1.6",
+        ("net_vdecay_1.8_0.35_1.8_0.22_20", "net_decay_1.2_0.25_24", "net_fixed_1.0"),
+    ),
+    (
+        "asym_vol",
+        "asym_vol_45_2.4_5.0_0.2_1.4",
+        ("net_vdecay_1.8_0.35_1.8_0.22_20", "net_decay_1.0_0.25_18", "net_fixed_0.8"),
+    ),
+    (
+        "inv_convex",
+        "inv_convex_0.2_2.8_4.0_0.2_1.8",
+        ("net_vdecay_1.8_0.35_1.8_0.22_20", "net_decay_1.2_0.25_24", "net_fixed_1.0"),
+    ),
+    (
+        "inv_convex",
+        "inv_convex_0.3_3.2_4.5_0.3_2.0",
+        ("net_vdecay_2.0_0.45_2.2_0.25_24", "net_decay_1.5_0.30_36", "net_fixed_1.2"),
+    ),
     ("fixed", "fixed_0.1", ("net_fixed_0.4", "net_fixed_0.6", "net_dyn")),
     ("fixed", "fixed_0.2", ("net_fixed_0.5", "net_fixed_0.8", "net_dyn")),
     ("fixed", "fixed_0.3", ("net_fixed_0.8", "net_fixed_1.0", "net_decay_1.0_0.25_24")),
@@ -107,6 +133,9 @@ _SPACING_SPECS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
 
 # Order size specs strictly within [0.01, 0.05] ETH (including Drawdown-Throttled Constant-USD)
 _SIZE_SPECS: tuple[str, ...] = (
+    "size_valbar_55_0.9_0.01_0.05",
+    "size_valbar_65_1.1_0.01_0.05",
+    "size_valbar_80_1.5_0.015_0.05",
     "size_usddd_45_0.01_0.05_1.2",
     "size_usddd_60_0.01_0.05_1.5",
     "size_fixed_0.01",
@@ -147,6 +176,8 @@ def _validate_one_digit_spacing(sp_part: str) -> None:
         checked_vals.extend((float(parts[5]), float(parts[6])))
     elif len(parts) == 7 and parts[0] == "inv" and parts[1] == "convex":
         checked_vals.extend((float(parts[2]), float(parts[5]), float(parts[6])))
+    elif len(parts) == 8 and parts[0] == "asym" and parts[1] == "convex":
+        checked_vals.extend((float(parts[2]), float(parts[6]), float(parts[7])))
     for v in checked_vals:
         if abs(v - round(v, 1)) > 1e-9 or v < 0.1 - 1e-12:
             raise ValueError(f"spacing value {v!r} in {sp_part!r} must be >= 0.1 with 1 decimal digit")
@@ -375,12 +406,18 @@ def generate_novel_beta_batch(
             ml_pred = pred_by_spec.get(item["spec"])
             if ml_pred is not None:
                 # Higher UCB reduces minimization score while preserving intra-round diversity caps
-                score -= 12.0 * ml_pred["ucb_score"]
+                score -= 22.0 * ml_pred["ucb_score"]
                 score += idx * 1e-6
             else:
                 score += idx * 0.01
             if sig_fam.split("_", 1)[0] not in seen_families_global and batch_sig_fams[sig_fam] == 0:
                 score -= 50.0
+            if sp_fam == "asym_convex" and batch_sp_fams[sp_fam] == 0:
+                score -= 35.0
+            if tp_spec.startswith("net_vdecay") and batch_tps[tp_spec] == 0:
+                score -= 25.0
+            if sz_spec.startswith("size_valbar") and batch_szs[sz_spec] == 0:
+                score -= 25.0
             if score < best_score:
                 best_score = score
                 best_idx = idx
