@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_9224_xauusd_5m_session_gated_reversal_7_13_8_22_0_78_0_50",
+  "trial_number": 9224,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":13,\"family\":\"session_gated_reversal\",\"params\":{\"end_hour_utc\":13,\"exit_mid\":50.0,\"hold_bars\":8,\"ibs_confirm\":0.3,\"overbought\":78.0,\"oversold\":22.0,\"rsi_period\":8,\"start_hour_utc\":7},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"5m\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "5m",
+  "family": "session_gated_reversal",
+  "params": {
+    "start_hour_utc": 7,
+    "end_hour_utc": 13,
+    "rsi_period": 8,
+    "oversold": 22.0,
+    "overbought": 78.0,
+    "exit_mid": 50.0,
+    "ibs_confirm": 0.3,
+    "hold_bars": 8
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_sessrev_london",
+  "hypothesis": "Session-gated london (7-13 UTC) RSI(8) exhaustion reversal (ibs<=0.3) on XAUUSD 5m, flat at 13:00 UTC.",
+  "eod_flat_hour_utc": 13,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-23",
+  "updated_at_utc": "2026-12-23T12:36:17Z",
+  "spec_sha256": "sha256:30b3bcf2d65b4af90448df82aa9c3ca0f389c6de9b7f18de5f58dcf9e96559f8"
+}
