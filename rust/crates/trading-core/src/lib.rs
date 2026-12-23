@@ -30,10 +30,12 @@ pub use options::{
     SyntheticChoice,
 };
 pub use signals::{
-    create_signal_provider, EmaCrossSignal, PureGridSignal, RsiTrendSignal, SignalProvider,
-    SpringHookeSignal, TimeframeSignalAdapter,
+    create_signal_provider, EmaCrossSignal, PureGridSignal, ReynoldsLaminarSignal, RsiTrendSignal,
+    SignalProvider, SpringHookeSignal, TimeframeSignalAdapter,
 };
-pub use sizing::{create_size_provider, DepthProgressiveSize, FixedOrderSize, SizeProvider};
+pub use sizing::{
+    create_size_provider, ConstantUsdSize, DepthProgressiveSize, FixedOrderSize, SizeProvider,
+};
 pub use spacing::{
     create_spacing_provider, AsymmetricDownsideVolSpacing, AtrRangeSpacing, EwmaAsymmetricSpacing,
     FixedSpacing, InventoryConvexSpacing, LogReturnVolSpacing, SpacingEstimator, SpacingProvider,

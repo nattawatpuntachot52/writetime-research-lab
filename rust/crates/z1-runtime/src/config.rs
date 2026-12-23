@@ -59,10 +59,14 @@ pub enum StrategyModel {
     B280,
     /// B-529: `tf5m:ema_13_55` + inventory-convex spacing + NET time-decay TP + depth-progressive size.
     B529,
+    /// B-129: `rsi_trend_28_50_50` (1m) + fixed 1.0% spacing + fixed 4.0% net TP + `$85` constant-USD size.
+    B129,
+    /// B-179: `reynolds_lam_30_0.45` (1m) + fixed 0.40% spacing + fixed 1.0% net TP + `$25` constant-USD size.
+    B179,
 }
 
 impl StrategyModel {
-    pub const ALL: [Self; 3] = [Self::B206, Self::B280, Self::B529];
+    pub const ALL: [Self; 5] = [Self::B206, Self::B280, Self::B529, Self::B129, Self::B179];
 
     /// Ledger model tag used in client order ids (`Z1B218_<TAG>_...`).
     #[must_use]
@@ -71,6 +75,8 @@ impl StrategyModel {
             Self::B206 => "B206",
             Self::B280 => "B280",
             Self::B529 => "B529",
+            Self::B129 => "B129",
+            Self::B179 => "B179",
         }
     }
 
@@ -81,6 +87,8 @@ impl StrategyModel {
             Self::B206 => "B-206",
             Self::B280 => "B-280",
             Self::B529 => "B-529",
+            Self::B129 => "B-129",
+            Self::B179 => "B-179",
         }
     }
 
@@ -90,6 +98,8 @@ impl StrategyModel {
             Self::B206 => "tf5m:spring_hooke_45_-0.5_0.6",
             Self::B280 => "tf30m:rsi_trend_28_50_50",
             Self::B529 => "tf5m:ema_13_55",
+            Self::B129 => "rsi_trend_28_50_50",
+            Self::B179 => "reynolds_lam_30_0.45",
         }
     }
 
@@ -100,6 +110,8 @@ impl StrategyModel {
             "206" | "B206" | "B-206" => Some(Self::B206),
             "280" | "B280" | "B-280" => Some(Self::B280),
             "529" | "B529" | "B-529" => Some(Self::B529),
+            "129" | "B129" | "B-129" => Some(Self::B129),
+            "179" | "B179" | "B-179" => Some(Self::B179),
             _ => None,
         }
     }
@@ -113,37 +125,62 @@ impl StrategyModel {
         Self::parse(tag)
     }
 
-    /// Both depth-based presets need a complete rolling high and manage their own sizing.
+    /// Depth-progressive presets (`B-280`, `B-529`) require a 30-day rolling high window before trading.
     #[must_use]
     pub const fn uses_progressive_size(self) -> bool {
         matches!(self, Self::B280 | Self::B529)
     }
 
-    pub(crate) fn progressive_order_range(self) -> Option<std::ops::RangeInclusive<Decimal>> {
-        let min = match self {
-            Self::B206 => return None,
-            Self::B280 => Decimal::new(10, 3),
-            Self::B529 => Decimal::new(15, 3),
-        };
-        Some(min..=Decimal::new(5, 2))
+    /// Strategies that own their order sizing and TP policy (depth-progressive or constant-USD)
+    /// and support `size_multiplier` (`0.5..=3.0`, step `0.1`).
+    #[must_use]
+    pub const fn uses_model_sizing(self) -> bool {
+        matches!(self, Self::B280 | Self::B529 | Self::B129 | Self::B179)
     }
 
-    /// Scale the model's progressive order range (`base_min..=base_max`) by `mult`, floored to `step_size`.
+    pub(crate) fn model_order_range(self) -> Option<std::ops::RangeInclusive<Decimal>> {
+        match self {
+            Self::B206 => None,
+            Self::B280 => Some(Decimal::new(10, 3)..=Decimal::new(50, 3)),
+            Self::B529 => Some(Decimal::new(15, 3)..=Decimal::new(50, 3)),
+            Self::B129 => Some(Decimal::new(5, 3)..=Decimal::new(250, 3)),
+            Self::B179 => Some(Decimal::new(5, 3)..=Decimal::new(30, 3)),
+        }
+    }
+
+    /// Scale the model's order qty range (`base_min..=base_max`) by `mult`, floored to `step_size`.
+    /// For constant-USD models (`B-129`, `B-179`), dialing `mult < 1.0` keeps the upper bound at
+    /// `base_max` so exchange min-notional flooring never triggers a false `SIZE_OUTSIDE_RANGE`.
     #[must_use]
-    pub fn scaled_progressive_order_range(
+    pub fn scaled_model_order_range(
         self,
         mult: Decimal,
         step_size: Decimal,
     ) -> Option<std::ops::RangeInclusive<Decimal>> {
-        let base = self.progressive_order_range()?;
+        let base = self.model_order_range()?;
         let step = if step_size > Decimal::ZERO {
             step_size
         } else {
             Decimal::new(1, 3)
         };
         let lo = round_down(*base.start() * mult, step).unwrap_or(*base.start());
-        let hi = round_down(*base.end() * mult, step).unwrap_or(*base.end());
+        let hi_mult = if self.uses_progressive_size() {
+            mult
+        } else {
+            mult.max(Decimal::ONE)
+        };
+        let hi = round_down(*base.end() * hi_mult, step).unwrap_or(*base.end());
         Some(lo..=hi)
+    }
+
+    /// Backwards-compatible alias for `scaled_model_order_range`.
+    #[must_use]
+    pub fn scaled_progressive_order_range(
+        self,
+        mult: Decimal,
+        step_size: Decimal,
+    ) -> Option<std::ops::RangeInclusive<Decimal>> {
+        self.scaled_model_order_range(mult, step_size)
     }
 
     /// Identify the model whose signal spec matches (`None` for B-428 / unknown specs).
@@ -159,7 +196,7 @@ impl StrategyModel {
         cfg.tp_mode = TpMode::NetDyn;
         let mult = quantize_size_multiplier(cfg.size_multiplier).unwrap_or(Decimal::ONE);
         cfg.max_order_qty = self
-            .scaled_progressive_order_range(mult, Decimal::new(1, 3))
+            .scaled_model_order_range(mult, Decimal::new(1, 3))
             .map(|range| *range.end());
         match self {
             Self::B206 => {
@@ -178,6 +215,16 @@ impl StrategyModel {
                 cfg.spacing_spec = "inv_convex_0.3_3.2_4.5_0.3_2.0".into();
                 cfg.tp_spec = "net_decay_1.5_0.30_36".into();
                 cfg.size_spec = Some("size_prog_0.015_0.05".into());
+            }
+            Self::B129 => {
+                cfg.spacing_spec = "fixed_1.0".into();
+                cfg.tp_spec = "net_fixed_4.0".into();
+                cfg.size_spec = Some("size_usd_85".into());
+            }
+            Self::B179 => {
+                cfg.spacing_spec = "fixed_0.40".into();
+                cfg.tp_spec = "net_fixed_1.0".into();
+                cfg.size_spec = Some("size_usd_25_0.005_0.03".into());
             }
         }
     }
@@ -254,8 +301,8 @@ pub struct RuntimeConfig {
     /// `None` keeps the legacy fixed `base_order_qty` sizing.
     #[serde(default)]
     pub size_spec: Option<String>,
-    /// User-configurable progressive sizing multiplier (`0.5..=3.0`, step `0.1`, default `1.0`)
-    /// for B-280 and B-529. Non-progressive models keep `1.0`.
+    /// User-configurable model sizing multiplier (`0.5..=3.0`, step `0.1`, default `1.0`)
+    /// for model-sized strategies (B-280, B-529, B-129, B-179). Manual-size models keep `1.0`.
     #[serde(default = "default_size_multiplier")]
     pub size_multiplier: f64,
     /// Number of closed 1m klines fetched at boot to warm signal/spacing/size state.
@@ -412,6 +459,32 @@ impl RuntimeConfig {
             ..Self::default()
         };
         StrategyModel::B529.apply(&mut cfg);
+        cfg
+    }
+
+    /// Owner-selected USD-M preset for `ETHUSDC` running Beta `B-129`
+    /// (`rsi_trend_28_50_50@fixed_1.0@net_fixed_4.0@size_usd_85`).
+    /// Always boots paused (`start_paused = true`).
+    #[must_use]
+    pub fn eth_b129_usdm_default() -> Self {
+        let mut cfg = Self {
+            start_paused: true,
+            ..Self::default()
+        };
+        StrategyModel::B129.apply(&mut cfg);
+        cfg
+    }
+
+    /// Owner-selected USD-M preset for `ETHUSDC` running Beta `B-179`
+    /// (`reynolds_lam_30_0.45@fixed_0.40@net_fixed_1.0@size_usd_25_0.005_0.03`).
+    /// Always boots paused (`start_paused = true`).
+    #[must_use]
+    pub fn eth_b179_usdm_default() -> Self {
+        let mut cfg = Self {
+            start_paused: true,
+            ..Self::default()
+        };
+        StrategyModel::B179.apply(&mut cfg);
         cfg
     }
     /// Effective exposure cap: strictly clamps `max_open_qty <= canary_max_open_qty` in `Canary` mode.

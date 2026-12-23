@@ -1,3 +1,5 @@
+use std::collections::VecDeque;
+
 use crate::bar::{Bar, SignalValue};
 use crate::error::{CoreError, CoreResult};
 
@@ -130,6 +132,78 @@ impl SignalProvider for SpringHookeSignal {
                     self.state = SignalValue::Paused;
                 }
             }
+        }
+        self.state
+    }
+}
+
+/// Physics Fluid Dynamics gate (`reynolds_lam_<period>_<re_max>`).
+///
+/// Enables grid (`+1`) in turbulent chop and pauses (`-1`) during laminar waterfall crashes where
+/// net downward displacement over `period` bars exceeds `re_max` of total path length.
+/// Exact streaming parity with Python `alpha_mining.strategy.lgb154::ReynoldsLaminarSignal`.
+#[derive(Debug, Clone)]
+pub struct ReynoldsLaminarSignal {
+    period: usize,
+    re_max: f64,
+    name: String,
+    closes: VecDeque<f64>,
+    state: SignalValue,
+}
+
+impl ReynoldsLaminarSignal {
+    pub fn new(period: usize, re_max: f64, name: Option<String>) -> CoreResult<Self> {
+        if period < 5 {
+            return Err(CoreError::InvalidParameter(
+                "ReynoldsLaminarSignal period must be >= 5".into(),
+            ));
+        }
+        if !re_max.is_finite() || re_max <= 0.0 {
+            return Err(CoreError::InvalidParameter(
+                "ReynoldsLaminarSignal re_max must be finite and > 0".into(),
+            ));
+        }
+        let label = name.unwrap_or_else(|| format!("reynolds_lam_{period}_{re_max}"));
+        Ok(Self {
+            period,
+            re_max,
+            name: label,
+            closes: VecDeque::with_capacity(period + 2),
+            state: SignalValue::Armed,
+        })
+    }
+}
+
+impl SignalProvider for ReynoldsLaminarSignal {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn reset(&mut self) {
+        self.closes.clear();
+        self.state = SignalValue::Armed;
+    }
+
+    fn on_closed_bar(&mut self, bar: &Bar) -> SignalValue {
+        self.closes.push_back(bar.close);
+        if self.closes.len() > self.period + 1 {
+            self.closes.pop_front();
+        }
+        if self.closes.len() <= self.period {
+            return self.state;
+        }
+        let first = self.closes.front().copied().unwrap_or(bar.close);
+        let last = self.closes.back().copied().unwrap_or(bar.close);
+        let net = last - first;
+        let mut path = 0.0_f64;
+        for i in 1..self.closes.len() {
+            path += (self.closes[i] - self.closes[i - 1]).abs();
+        }
+        let re_ratio = net.abs() / path.max(1e-12);
+        if net < 0.0 && re_ratio >= self.re_max {
+            self.state = SignalValue::Paused;
+        } else {
+            self.state = SignalValue::Armed;
         }
         self.state
     }
@@ -566,6 +640,23 @@ pub fn create_signal_provider(spec: &str) -> CoreResult<Box<dyn SignalProvider>>
                 period,
                 z_buy,
                 z_sell,
+                Some(sig_part),
+            )?));
+        }
+    }
+
+    if let Some(rest) = sig_part.strip_prefix("reynolds_lam_") {
+        let parts: Vec<&str> = rest.split('_').collect();
+        if parts.len() == 2 {
+            let period: usize = parts[0]
+                .parse()
+                .map_err(|_| CoreError::UnknownSpec(spec.to_string()))?;
+            let re_max: f64 = parts[1]
+                .parse()
+                .map_err(|_| CoreError::UnknownSpec(spec.to_string()))?;
+            return Ok(Box::new(ReynoldsLaminarSignal::new(
+                period,
+                re_max,
                 Some(sig_part),
             )?));
         }

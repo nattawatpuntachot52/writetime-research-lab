@@ -86,7 +86,7 @@ fn profile_key(config: &RuntimeConfig, field: &str) -> String {
 impl SavedSettings {
     fn from_config(cfg: &RuntimeConfig) -> Self {
         let size_multiplier = if StrategyModel::from_signal_spec(&cfg.signal_spec)
-            .is_some_and(StrategyModel::uses_progressive_size)
+            .is_some_and(StrategyModel::uses_model_sizing)
         {
             quantize_size_multiplier(cfg.size_multiplier)
                 .and_then(|d| d.to_f64())
@@ -136,12 +136,12 @@ impl SavedSettings {
         cfg.zone_high = saved.zone_high;
         cfg.poll_interval_sec = saved.poll_interval_sec;
         if let Some(model) =
-            StrategyModel::from_signal_spec(&cfg.signal_spec).filter(|m| m.uses_progressive_size())
+            StrategyModel::from_signal_spec(&cfg.signal_spec).filter(|m| m.uses_model_sizing())
         {
             let mult_dec = quantize_size_multiplier(saved.size_multiplier).unwrap_or(Decimal::ONE);
             cfg.size_multiplier = mult_dec.to_f64().unwrap_or(1.0);
             cfg.max_order_qty = model
-                .scaled_progressive_order_range(mult_dec, Decimal::new(1, 3))
+                .scaled_model_order_range(mult_dec, Decimal::new(1, 3))
                 .map(|r| *r.end());
         } else {
             cfg.size_multiplier = 1.0;
@@ -475,11 +475,11 @@ impl Z1RuntimeEngine {
         } else {
             None
         };
-        if let Some(model) = active_model.filter(|m| m.uses_progressive_size()) {
+        if let Some(model) = active_model.filter(|m| m.uses_model_sizing()) {
             let mult_dec = quantize_size_multiplier(config.size_multiplier).unwrap_or(Decimal::ONE);
             config.size_multiplier = mult_dec.to_f64().unwrap_or(1.0);
             config.max_order_qty = model
-                .scaled_progressive_order_range(mult_dec, filters.step_size)
+                .scaled_model_order_range(mult_dec, filters.step_size)
                 .map(|r| *r.end());
         } else {
             config.size_multiplier = 1.0;
@@ -734,7 +734,7 @@ impl Z1RuntimeEngine {
             .and_then(|model| {
                 let mult = quantize_size_multiplier(self.config.size_multiplier)?;
                 model
-                    .scaled_progressive_order_range(mult, self.filters.step_size)
+                    .scaled_model_order_range(mult, self.filters.step_size)
                     .map(|range| *range.end())
             })
             .or(self.config.max_order_qty)
@@ -988,7 +988,7 @@ impl Z1RuntimeEngine {
             .active_model()
             .and_then(|model| {
                 model
-                    .scaled_progressive_order_range(mult_dec, self.filters.step_size)
+                    .scaled_model_order_range(mult_dec, self.filters.step_size)
                     .map(|range| *range.end())
             })
             .or(self.config.max_order_qty);
@@ -2498,7 +2498,7 @@ impl Z1RuntimeEngine {
             let mult =
                 quantize_size_multiplier(self.config.size_multiplier).unwrap_or(Decimal::ONE);
             if model
-                .scaled_progressive_order_range(mult, self.filters.step_size)
+                .scaled_model_order_range(mult, self.filters.step_size)
                 .is_some_and(|range| !range.contains(&qty))
             {
                 let reason = format!("{}_SIZE_OUTSIDE_RANGE", model.tag());

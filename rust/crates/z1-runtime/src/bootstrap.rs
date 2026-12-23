@@ -476,7 +476,7 @@ fn build_engine_slot(
                 let owner = StrategyModel::from_entry_id(&lot.client_buy_id, &cfg.client_prefix)
                     .or_else(|| StrategyModel::parse(&LedgerStore::model_tag(&lot.model_spec)));
                 if owner != Some(selected)
-                    && (!is_primary || owner.is_some() || selected.uses_progressive_size())
+                    && (!is_primary || owner.is_some() || selected.uses_model_sizing())
                 {
                     return Err(format!(
                         "cannot boot {} with a pending BUY for a different or unknown model (lot {})",

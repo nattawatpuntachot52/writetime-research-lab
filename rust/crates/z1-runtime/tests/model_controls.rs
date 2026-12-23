@@ -101,7 +101,7 @@ async fn progressive_models_reject_stale_fixed_controls_without_mutating_the_cap
         assert_eq!(reply["active_model"], tag);
         assert_eq!(reply["telemetry"]["running"], false);
         let options = reply["model_options"].as_array().unwrap();
-        assert_eq!(options.len(), 3);
+        assert_eq!(options.len(), 5);
         assert!(options.contains(&json!({
             "id":"B280", "label":"B-280", "signal_spec":"tf30m:rsi_trend_28_50_50"
         })));

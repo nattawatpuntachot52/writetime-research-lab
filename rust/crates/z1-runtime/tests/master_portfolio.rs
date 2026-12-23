@@ -964,3 +964,280 @@ async fn concurrent_state_polling_and_cashflow_mutations_never_deadlock() {
 
     assert!(result.is_ok(), "Deadlock detected between /api/state polling and cashflow mutations!");
 }
+
+#[tokio::test]
+async fn b129_and_b179_sub_accounts_create_size_scale_and_trade_without_30d_warmup() {
+    use std::str::FromStr;
+    use trading_core::Bar;
+
+    let dir = tempfile::tempdir().unwrap();
+    let state = build_four_slot_fleet(dir.path(), ExecutionMode::Shadow);
+
+    // 1. Overview exposes all 5 ETH strategy models including B129 and B179
+    let (st, ov) = get_json(&state, "/api/portfolio/overview").await;
+    assert_eq!(st, StatusCode::OK);
+    let eth = ov["masters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["master_id"] == "master_eth")
+        .unwrap();
+    let model_ids: Vec<&str> = eth["model_options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| o["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(model_ids, vec!["B206", "B280", "B529", "B129", "B179"]);
+
+    // Deposit reserve + increase O12 headroom so Master ETH can allocate sleeves cleanly
+    let (sd, dep) = post_json(
+        &state,
+        "/api/portfolio/cashflow",
+        json!({
+            "master_id": "master_eth",
+            "kind": "DEPOSIT",
+            "amount_usd": 500.0,
+            "note": "fund B-129 and B-179"
+        }),
+    )
+    .await;
+    assert_eq!(sd, StatusCode::OK, "Deposit failed: {dep}");
+    let (so, o12_res) = post_json(
+        &state,
+        "/api/portfolio/masters",
+        json!({ "master_id": "master_eth", "o12_cap_usd": 1200.0 }),
+    )
+    .await;
+    assert_eq!(so, StatusCode::OK, "O12 raise failed: {o12_res}");
+
+    // 2. Create Sub-Account for B-129 on free slot eth_03, test state + size_multiplier + rejection
+    let (s1, r1) = post_json(
+        &state,
+        "/api/portfolio/sleeves",
+        json!({
+            "master_id": "master_eth",
+            "model": "B129",
+            "allocated_capital_usd": 200.0,
+            "max_open_qty": 0.25,
+            "o12_cap_usd": 60.0
+        }),
+    )
+    .await;
+    assert_eq!(s1, StatusCode::OK, "Create B-129 failed: {r1}");
+    let b129_slot = r1["sleeve"]["slot_id"].as_str().unwrap().to_string();
+    let b129_sleeve_id = r1["sleeve"]["sleeve_id"].as_str().unwrap().to_string();
+
+    let (st129, st_b129) = get_json(&state, &format!("/api/state?engine={b129_slot}")).await;
+    assert_eq!(st129, StatusCode::OK);
+    assert_eq!(st_b129["active_model"], "B129");
+    assert_eq!(st_b129["config"]["signal_spec"], "rsi_trend_28_50_50");
+    assert_eq!(st_b129["config"]["spacing_spec"], "fixed_1.0");
+    assert_eq!(st_b129["config"]["tp_spec"], "net_fixed_4.0");
+    assert_eq!(st_b129["config"]["size_spec"], "size_usd_85");
+
+    let (bad_129, _) = post_json(
+        &state,
+        &format!("/api/sizing?engine={b129_slot}"),
+        json!({ "base_order_qty": 0.02 }),
+    )
+    .await;
+    assert_eq!(bad_129, StatusCode::BAD_REQUEST);
+    let (ok_129, body_129) = post_json(
+        &state,
+        &format!("/api/sizing?engine={b129_slot}"),
+        json!({ "size_multiplier": 1.5 }),
+    )
+    .await;
+    assert_eq!(ok_129, StatusCode::OK, "B-129 size_multiplier failed: {body_129}");
+    assert!((body_129["config"]["size_multiplier"].as_f64().unwrap() - 1.5).abs() < 1e-9);
+
+    // Archive B-129 sleeve (returning slot eth_03 to free pool) then create B-179 on the recycled slot
+    let (sa, arch_res) = post_json(
+        &state,
+        "/api/portfolio/sleeves/archive",
+        json!({ "sleeve_id": b129_sleeve_id }),
+    )
+    .await;
+    assert_eq!(sa, StatusCode::OK, "Archive B-129 failed: {arch_res}");
+
+    // 3. Create Sub-Account for B-179 on recycled slot eth_03, test state + size_multiplier + rejection
+    let (s2, r2) = post_json(
+        &state,
+        "/api/portfolio/sleeves",
+        json!({
+            "master_id": "master_eth",
+            "model": "B179",
+            "allocated_capital_usd": 150.0,
+            "max_open_qty": 0.20,
+            "o12_cap_usd": 45.0
+        }),
+    )
+    .await;
+    assert_eq!(s2, StatusCode::OK, "Create B-179 failed: {r2}");
+    let b179_slot = r2["sleeve"]["slot_id"].as_str().unwrap().to_string();
+
+    let (st179, st_b179) = get_json(&state, &format!("/api/state?engine={b179_slot}")).await;
+    assert_eq!(st179, StatusCode::OK);
+    assert_eq!(st_b179["active_model"], "B179");
+    assert_eq!(st_b179["config"]["signal_spec"], "reynolds_lam_30_0.45");
+    assert_eq!(st_b179["config"]["spacing_spec"], "fixed_0.40");
+    assert_eq!(st_b179["config"]["tp_spec"], "net_fixed_1.0");
+    assert_eq!(st_b179["config"]["size_spec"], "size_usd_25_0.005_0.03");
+
+    let (bad_179, _) = post_json(
+        &state,
+        &format!("/api/sizing?engine={b179_slot}"),
+        json!({ "base_order_qty": 0.02 }),
+    )
+    .await;
+    assert_eq!(bad_179, StatusCode::BAD_REQUEST);
+    let (ok_179, body_179) = post_json(
+        &state,
+        &format!("/api/sizing?engine={b179_slot}"),
+        json!({ "size_multiplier": 0.5 }),
+    )
+    .await;
+    assert_eq!(ok_179, StatusCode::OK, "B-179 size_multiplier failed: {body_179}");
+    assert!((body_179["config"]["size_multiplier"].as_f64().unwrap() - 0.5).abs() < 1e-9);
+
+    // 5. Direct runtime check: B-129 & B-179 trade immediately with only 40 closed 1m bars (NO 30d warmup block),
+    //    exact ConstantUsdSize qty, client tag, and Reynolds crash brake on B-179.
+    let dec = |s: &str| Decimal::from_str(s).unwrap();
+    let filters = eth_filters();
+    let now_ms: i64 = 1_765_000_000_000;
+    let tick = |px: &str, ts: i64| BookTicker {
+        symbol: "ETHUSDC".into(),
+        bid: dec(px),
+        ask: dec(px) + dec("0.10"),
+        event_time_ms: ts,
+    };
+    let seed_risk = |eng: &mut Z1RuntimeEngine, ts: i64| {
+        eng.portfolio_uni_mmr = dec("10");
+        eng.portfolio_cash_usd = dec("5000");
+        eng.update_portfolio_equity(10_000.0, 10_000.0, ts);
+        eng.portfolio_book.record_snapshot(
+            exchange_binance::PortfolioRiskSnapshot {
+                equity_usd: dec("10000"),
+                uni_mmr: dec("10"),
+                ..Default::default()
+            },
+            ts,
+        );
+    };
+
+    // 5a. B-129: RSI(28) <= 50 -> Armed, $85 / ~$1,485 (1.0% below $1,500) = 0.057 ETH
+    let db129 = Arc::new(LedgerStore::open(dir.path().join("direct_b129.db"), "Z1B218").unwrap());
+    let mut cfg129 = RuntimeConfig::eth_b129_usdm_default();
+    cfg129.mode = ExecutionMode::Live;
+    cfg129.max_open_qty = dec("0.50");
+    cfg129.start_paused = false;
+    let mut eng129 = Z1RuntimeEngine::new(cfg129, filters.clone(), db129).unwrap();
+    eng129.telemetry.running = true;
+    seed_risk(&mut eng129, now_ms);
+    // Feed 40 mildly rising bars so RSI(28) > 50 (Armed in RsiTrendSignal) while total bars << 43,200
+    for i in 0..40i64 {
+        let c = 1460.0 + i as f64;
+        let t = now_ms - (40 - i) * 60_000;
+        eng129.on_closed_bar(&Bar {
+            open_time_ms: t,
+            open: c - 0.5,
+            high: c + 0.5,
+            low: c - 1.0,
+            close: c,
+            volume: 50.0,
+            close_time_ms: t + 59_999,
+        });
+    }
+    assert!(!eng129.model_history_ready(now_ms), "40 bars is far short of 30d");
+    let bt129 = tick("1500.00", now_ms);
+    eng129.on_book_ticker(&bt129, now_ms);
+    match eng129.plan_live_buy_action(&bt129, dec("1500.00"), now_ms) {
+        LiveBuyAction::PlaceOrder(approved) => {
+            assert!(
+                approved.order().client_order_id.contains("_B129_"),
+                "expected B129 tag in {}",
+                approved.order().client_order_id
+            );
+            // Target ~1% below 1500 (~1485); $85 / 1485 = 0.0572 -> 0.057 ETH
+            assert!(
+                approved.order().qty >= dec("0.055") && approved.order().qty <= dec("0.060"),
+                "unexpected B129 qty {}",
+                approved.order().qty
+            );
+        }
+        other => panic!("expected B-129 PlaceOrder without 30d warmup, got {other:?}"),
+    }
+
+    // 5b. B-179: Armed in chop ($25 / ~$1,494 = 0.016 ETH), also valid at 0.5x (floored to $20.50 = 0.014 ETH),
+    //     and PAUSED during a monotonic laminar waterfall crash.
+    let db179 = Arc::new(LedgerStore::open(dir.path().join("direct_b179.db"), "Z1B218").unwrap());
+    let mut cfg179 = RuntimeConfig::eth_b179_usdm_default();
+    cfg179.mode = ExecutionMode::Live;
+    cfg179.max_open_qty = dec("0.50");
+    cfg179.start_paused = false;
+    let mut eng179 = Z1RuntimeEngine::new(cfg179, filters, db179).unwrap();
+    eng179.telemetry.running = true;
+    seed_risk(&mut eng179, now_ms);
+    for i in 0..40i64 {
+        let c = if i % 2 == 0 { 1502.0 } else { 1498.0 };
+        let t = now_ms - (80 - i) * 60_000;
+        eng179.on_closed_bar(&Bar {
+            open_time_ms: t,
+            open: c,
+            high: c + 1.0,
+            low: c - 1.0,
+            close: c,
+            volume: 50.0,
+            close_time_ms: t + 59_999,
+        });
+    }
+    let bt179 = tick("1500.00", now_ms);
+    eng179.on_book_ticker(&bt179, now_ms);
+    match eng179.plan_live_buy_action(&bt179, dec("1500.00"), now_ms) {
+        LiveBuyAction::PlaceOrder(approved) => {
+            assert!(approved.order().client_order_id.contains("_B179_"));
+            assert_eq!(approved.order().qty, dec("0.016"));
+        }
+        other => panic!("expected B-179 PlaceOrder in chop, got {other:?}"),
+    }
+
+    // 0.5x multiplier on B-179 still passes range check after $20.50 min-notional floor (0.014 ETH <= 0.030 ETH)
+    eng179.config.size_multiplier = 0.5;
+    match eng179.plan_live_buy_action(&bt179, dec("1500.00"), now_ms) {
+        LiveBuyAction::PlaceOrder(approved) => {
+            assert_eq!(approved.order().qty, dec("0.014"));
+        }
+        other => panic!("expected B-179 0.5x PlaceOrder (min-notional floored), got {other:?}"),
+    }
+
+    // Feed 35 steady laminar crash bars -> ReynoldsLaminarSignal flips to PAUSED (-1) and blocks BUYs
+    let mut crash_px = 1500.0;
+    for i in 0..35i64 {
+        crash_px *= 0.996;
+        let t = now_ms - (35 - i) * 60_000;
+        eng179.on_closed_bar(&Bar {
+            open_time_ms: t,
+            open: crash_px * 1.004,
+            high: crash_px * 1.004,
+            low: crash_px,
+            close: crash_px,
+            volume: 80.0,
+            close_time_ms: t + 59_999,
+        });
+    }
+    assert_eq!(eng179.telemetry.signal_value, -1);
+    let bt_crash = tick("1300.00", now_ms);
+    eng179.on_book_ticker(&bt_crash, now_ms);
+    match eng179.plan_live_buy_action(&bt_crash, dec("1300.00"), now_ms) {
+        LiveBuyAction::NoOp(reason) => {
+            assert!(
+                reason.contains("SIGNAL") || reason.contains("PAUSED"),
+                "expected signal pause block, got {reason}"
+            );
+        }
+        other => panic!("expected B-179 laminar crash brake NoOp, got {other:?}"),
+    }
+    assert_eq!(StrategyModel::parse("129"), Some(StrategyModel::B129));
+    assert_eq!(StrategyModel::parse("179"), Some(StrategyModel::B179));
+}

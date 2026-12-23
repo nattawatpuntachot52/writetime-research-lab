@@ -1502,7 +1502,7 @@ fn validate_model_controls(
 ) -> Result<(), (StatusCode, Json<Value>)> {
     if eng
         .active_model()
-        .is_some_and(StrategyModel::uses_progressive_size)
+        .is_some_and(StrategyModel::uses_model_sizing)
         && (base.is_some()
             || auto_min.is_some()
             || min_notional.is_some()
@@ -1526,7 +1526,7 @@ fn validate_size_multiplier_for_engine(
     requested: Option<f64>,
     next_max_open: Decimal,
 ) -> Result<(f64, Option<Decimal>), (StatusCode, Json<Value>)> {
-    let progressive_model = eng.active_model().filter(|m| m.uses_progressive_size());
+    let sized_model = eng.active_model().filter(|m| m.uses_model_sizing());
     let mult_dec = match requested {
         Some(v) => {
             let Some(d) = quantize_size_multiplier(v) else {
@@ -1537,18 +1537,18 @@ fn validate_size_multiplier_for_engine(
                     })),
                 ));
             };
-            if progressive_model.is_none() && d != Decimal::ONE {
+            if sized_model.is_none() && d != Decimal::ONE {
                 return Err((
                     StatusCode::BAD_REQUEST,
                     Json(json!({
-                        "error": "size_multiplier is only supported on progressive models (B-280, B-529)"
+                        "error": "size_multiplier is only supported on model-sized strategies (B-280, B-529, B-129, B-179)"
                     })),
                 ));
             }
             d
         }
         None => {
-            if progressive_model.is_some() {
+            if sized_model.is_some() {
                 quantize_size_multiplier(eng.config.size_multiplier).unwrap_or(Decimal::ONE)
             } else {
                 Decimal::ONE
@@ -1562,8 +1562,8 @@ fn validate_size_multiplier_for_engine(
             Json(json!({"error": "Invalid size_multiplier"})),
         ));
     }
-    if let Some(model) = progressive_model {
-        if let Some(range) = model.scaled_progressive_order_range(mult_dec, eng.filters.step_size) {
+    if let Some(model) = sized_model {
+        if let Some(range) = model.scaled_model_order_range(mult_dec, eng.filters.step_size) {
             if *range.start() > next_max_open {
                 return Err((
                     StatusCode::BAD_REQUEST,
@@ -2337,7 +2337,7 @@ async fn post_eth_bot(
             || cap % step != Decimal::ZERO
             || cap < eng.filters.min_qty
             || model
-                .progressive_order_range()
+                .model_order_range()
                 .is_some_and(|r| cap < *r.start())
         {
             return control_error(
@@ -3536,7 +3536,7 @@ async fn post_portfolio_sleeve(
         Err(err) => return with_security_headers(err.into_response(), false),
     };
     let Some(model) = StrategyModel::parse(&req.model) else {
-        return control_error(StatusCode::BAD_REQUEST, "เลือกโมเดลที่รองรับ (B206 / B280 / B529)");
+        return control_error(StatusCode::BAD_REQUEST, "เลือกโมเดลที่รองรับ (B206 / B280 / B529 / B129 / B179)");
     };
     let Ok(cap_qty) = Decimal::from_str(&req.max_open_qty.to_string()) else {
         return control_error(StatusCode::BAD_REQUEST, "เพดานจำนวนเหรียญ (max_open_qty) ไม่ถูกต้อง");
@@ -3624,7 +3624,7 @@ async fn post_portfolio_sleeve(
             || cap_qty % step != Decimal::ZERO
             || cap_qty < eng.filters.min_qty
             || model
-                .progressive_order_range()
+                .model_order_range()
                 .is_some_and(|r| cap_qty < *r.start())
         {
             return control_error(

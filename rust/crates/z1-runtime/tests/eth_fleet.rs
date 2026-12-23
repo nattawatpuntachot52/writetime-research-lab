@@ -102,7 +102,7 @@ async fn setup_is_explicit_one_time_and_never_starts_an_engine() {
         let spare = read(state, id).await;
         assert_eq!(spare["configured"], false);
         assert_eq!(spare["telemetry"]["running"], false);
-        assert_eq!(spare["model_options"].as_array().unwrap().len(), 3);
+        assert_eq!(spare["model_options"].as_array().unwrap().len(), 5);
     }
     for (uri, data) in [
         ("/api/start", json!({"engine_id":"eth_02"})),

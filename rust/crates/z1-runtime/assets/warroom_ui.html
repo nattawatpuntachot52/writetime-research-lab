@@ -2969,7 +2969,7 @@
     $("addEthForm").reset();
     $("newEthIdentity").textContent=botTitle(slot)+"  ·  "+slot.symbol+"  ·  "+slot.client_prefix+"  ·  "+slot.mode;
     $("allocError").hidden=true;
-    var descriptions={B206:"Spring · 5 นาที / ตั้งขนาดไม้เอง", B280:"RSI · 30 นาที / TP สุทธิ 1.5% / 0.010–0.050 ETH",B529:"EMA · 5 นาที / TP ลดตามเวลา / 0.015–0.050 ETH"};
+    var descriptions={B206:"Spring · 5 นาที / ตั้งขนาดไม้เอง", B280:"RSI · 30 นาที / TP สุทธิ 1.5% / 0.010–0.050 ETH",B529:"EMA · 5 นาที / TP ลดตามเวลา / 0.015–0.050 ETH",B129:"RSI · 1 นาที / กริด 1.0% / TP สุทธิ 4.0% / ~$85 ต่อไม้",B179:"Reynolds · 1 นาที / กริด 0.40% / TP สุทธิ 1.0% / ~$25 ต่อไม้"};
     $("strategyChoices").innerHTML=slot.model_options.map(function (m) {
       return '<label><input type="radio" required name="ethModel" value="'+esc(m.id)+'"><b>'+esc(m.label)+'</b><small>'+esc(descriptions[m.id]||m.signal_spec)+'</small></label>';
     }).join("");
@@ -4818,6 +4818,9 @@
 
   // ---- Strategy model selector (same portfolio, logic swap; only while the bot is stopped) ----
   function hasModelSizing(s) {
+    return !!s && (s.active_model === "B280" || s.active_model === "B529" || s.active_model === "B129" || s.active_model === "B179");
+  }
+  function needsProgressiveHistory(s) {
     return !!s && (s.active_model === "B280" || s.active_model === "B529");
   }
 
@@ -4834,6 +4837,21 @@
     var scaledMax = Math.floor((maxMilli * multTenths) / 10) / 1000;
     return (multTenths / 10).toFixed(1) + "x (" + scaledMin.toFixed(3) + "–" + scaledMax.toFixed(3) + " " + qtyUnit + ")";
   }
+  function formatScaledUsdSize(sizeParts, mult, qtyUnit) {
+    var baseUsd = Number(sizeParts[2]);
+    if (!isFinite(baseUsd) || baseUsd <= 0) return "ปรับขนาดตามโมเดล";
+    var baseMin = sizeParts.length >= 4 && isFinite(Number(sizeParts[3])) ? Number(sizeParts[3]) : 0.005;
+    var baseMax = sizeParts.length >= 5 && isFinite(Number(sizeParts[4])) ? Number(sizeParts[4]) : 0.250;
+    var clamped = isFinite(mult) ? Math.min(3.0, Math.max(0.5, mult)) : 1.0;
+    var multTenths = Math.round(clamped * 10);
+    var scaledUsd = (baseUsd * multTenths) / 10;
+    var minMilli = Math.round(baseMin * 1000);
+    var maxMilli = Math.round(baseMax * 1000);
+    var scaledMin = Math.floor((minMilli * multTenths) / 10) / 1000;
+    var hiTenths = Math.max(10, multTenths);
+    var scaledMax = Math.floor((maxMilli * hiTenths) / 10) / 1000;
+    return (multTenths / 10).toFixed(1) + "x (~$" + scaledUsd.toFixed(1).replace(/\.0$/, "") + "/ไม้ · " + scaledMin.toFixed(3) + "–" + scaledMax.toFixed(3) + " " + qtyUnit + ")";
+  }
   function syncPresetFields(s, overrideMult) {
     var managed = hasModelSizing(s), cfg = s.config || {};
     var size = String(cfg.size_spec || "").split("_");
@@ -4848,7 +4866,9 @@
     }
     var summary = "";
     if (managed) {
-      var range = size[1] === "prog" ? formatScaledProgRange(size, effMult, engineUnits(s).qtyUnit) : "ปรับขนาดตามโมเดล";
+      var range = size[1] === "prog"
+        ? formatScaledProgRange(size, effMult, engineUnits(s).qtyUnit)
+        : (size[1] === "usd" ? formatScaledUsdSize(size, effMult, engineUnits(s).qtyUnit) : "ปรับขนาดตามโมเดล");
       var target = "TP ตามโมเดล";
       if (tp[1] === "fixed") target = "TP สุทธิคงที่ " + tp[2] + "%";
       if (tp[1] === "decay") target = "TP " + tp[2] + " → " + tp[3] + "% · ครึ่งชีวิต " + tp[4] + " ชม. · ทบทวนราคาขายทุก 8 ชม.";
@@ -4909,7 +4929,7 @@
     sel.disabled = !!reason || !sel.value;
     sel.title = reason || "เปลี่ยนโมเดลสำหรับไม้ใหม่ในพอร์ตเดิม";
     var historyReady = s.model_history_ready != null ? s.model_history_ready : s.b529_history_ready;
-    hint.textContent = reason || (hasModelSizing(s) && !historyReady
+    hint.textContent = reason || (needsProgressiveHistory(s) && !historyReady
       ? "รอแท่งปิดย้อนหลัง 30 วัน · ยังไม่เปิดไม้ใหม่" : (!s.logged_in ? "เปลี่ยนโมเดลได้ก่อนเชื่อมต่อ API" : ""));
   }
 
@@ -6060,7 +6080,7 @@
     $("csO12").value = Math.max(1, Math.floor(autoO12));
     $("csO12Hint").textContent = "O12 คงเหลือใน " + m.label + ": $" + fmtComma(m.o12_unallocated_usd, 2);
 
-    var descMap = { B206: "Spring · 5m · Dynamic TP", B280: "RSI · 30m · Fixed 1.5% TP · 0.010–0.050 ETH", B529: "EMA · 5m · Time-Decay TP · 0.015–0.050 ETH", B428: "RSI · 30m · COIN-M SOL" };
+    var descMap = { B206: "Spring · 5m · Dynamic TP", B280: "RSI · 30m · Fixed 1.5% TP · 0.010–0.050 ETH", B529: "EMA · 5m · Time-Decay TP · 0.015–0.050 ETH", B129: "RSI · 1m · Grid 1.0% · Fixed 4.0% TP · ~$85/ไม้", B179: "Reynolds · 1m · Grid 0.40% · Fixed 1.0% TP · ~$25/ไม้", B428: "RSI · 30m · COIN-M SOL" };
     var opts = m.model_options || [];
     $("csModelChoices").innerHTML = opts.map(function (opt, i) {
       var isSel = preModelId ? opt.id === preModelId : i === 0;
