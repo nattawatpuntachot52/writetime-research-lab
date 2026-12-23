@@ -35,7 +35,7 @@ impl Z1RuntimeEngine {
         let cap = self.config.max_portfolio_loss_usd;
         let shared = self.config.is_eth_bot();
         let mut data = json!({
-            "available":false,"cap_usd":cap.to_f64(),"shared_eth":shared,
+            "available":false,"mode":"buying_budget_1x","cap_usd":cap.to_f64(),"shared_eth":shared,
             "zone_low":self.config.zone_low.to_f64(),"unit":self.config.qty_unit(),
             "account_fresh":account_fresh,"projection":null
         });
@@ -116,7 +116,7 @@ impl Z1RuntimeEngine {
         let Some(qty) = Decimal::from_f64(self.telemetry.next_order_qty) else {
             return data;
         };
-        if px <= self.config.zone_low || px > self.config.zone_high || qty <= Decimal::ZERO {
+        if px < self.config.zone_low || px > self.config.zone_high || qty <= Decimal::ZERO {
             return data;
         }
         let per_unit = self.compute_lot_worst_case_loss_usd(px, Decimal::ONE);
@@ -246,35 +246,41 @@ mod tests {
     #[test]
     fn shared_budget_reserves_peer_orders_and_rounds_down_without_mutating_policy() {
         let dir = tempfile::tempdir().unwrap();
-        let e = engine(&dir, false);
+        let mut e = engine(&dir, false);
+        e.config.max_portfolio_loss_usd = Decimal::from(750);
         let peer = Arc::new(LedgerStore::open(dir.path().join("peer.db"), "Z1E002").unwrap());
         e.portfolio_book
             .register_eth_ledger("eth_02", peer.clone(), Decimal::from(1000));
+        // Peer pending BUY: 0.499 ETH @ $1,500 = $748.50 notional
         let id = peer
-            .create_open_buy("Z1E002_B529_E1_BUY", "2", 1500., 0.799, "B529")
+            .create_open_buy("Z1E002_B529_E1_BUY", "2", 1500., 0.499, "B529")
             .unwrap();
+        // Own pending BUY: 0.001 ETH @ $1,425.15 = $1.42515 notional -> remaining $0.07485
         let l = e
             .ledger
             .create_open_buy("Z1B218_B206_E2_BUY", "3", 1425.15, 0.001, "B206")
             .unwrap();
         let pending = e.o12_dashboard(100_000, true);
         assert!(pending["projection"].is_null());
+        assert_eq!(pending["mode"], json!("buying_budget_1x"));
         assert_eq!(pending["remaining_usd"], json!(0.07485));
         e.ledger.mark_buy_filled(l, 0.001, 1425.15, 0.).unwrap();
         let full = e.o12_dashboard(100_000, true);
-        assert_eq!(full["others_usd"], json!(399.5));
+        assert_eq!(full["others_usd"], json!(748.5));
         assert_eq!(full["projection"]["additional_qty"], json!(0.0));
         assert_eq!(full["projection"]["fits_o12"], false);
-        assert_eq!(full["projection"]["projected_usd"], json!(412.41037));
+        // Used $749.92515 + next (0.033 * 1378.34 = $45.48522) = $795.41037
+        assert_eq!(full["projection"]["projected_usd"], json!(795.41037));
         peer.mark_buy_canceled(id).unwrap();
+        // Remaining $748.57485 / $1,378.34 = 0.543 ETH (floored to 0.001)
         assert_eq!(
             e.o12_dashboard(100_001, true)["projection"]["additional_qty"],
-            json!(0.999)
+            json!(0.543)
         );
         e.portfolio_book
             .register_eth_ledger("eth_02", peer, Decimal::ZERO);
         assert_eq!(e.o12_dashboard(100_001, true)["available"], false);
-        assert_eq!(e.config.max_portfolio_loss_usd, Decimal::from(400));
+        assert_eq!(e.config.max_portfolio_loss_usd, Decimal::from(750));
     }
 
     #[test]
@@ -283,22 +289,25 @@ mod tests {
         let e = engine(&dir, true);
         assert_eq!(e.feed_status(120_000)["fresh"], true);
         assert_eq!(e.feed_status(120_001)["fresh"], false);
+        // 5 CTS * $10/CT = $50 notional cost against $600 SOL buying budget
         let id = e
             .ledger
             .create_open_buy("Z1B428_B428_E1_BUY", "1", 56., 5., "B428")
             .unwrap();
         e.ledger.mark_buy_filled(id, 5., 56., 0.).unwrap();
         let b = e.o12_dashboard(100_000, true);
-        assert_eq!(b["cap_usd"], json!(240.0));
-        assert_eq!(b["used_usd"], json!(25.0));
-        assert_eq!(b["remaining_usd"], json!(215.0));
+        assert_eq!(b["cap_usd"], json!(600.0));
+        assert_eq!(b["used_usd"], json!(50.0));
+        assert_eq!(b["remaining_usd"], json!(550.0));
+        // Room by max_open_qty (30 - 5 = 25 CTS) < budget room (55 CTS) -> 25 CTS
         assert_eq!(b["projection"]["additional_qty"], json!(25.0));
-        assert_eq!(b["projection"]["next_risk_usd"], json!(5.0));
+        assert_eq!(b["projection"]["next_risk_usd"], json!(10.0));
+        // Add 56 pending CTS -> total 61 CTS * $10 = $610 -> $10 overrun above $600 cap
         e.ledger
-            .create_open_buy("Z1B428_B428_E2_BUY", "2", 56., 44., "B428")
+            .create_open_buy("Z1B428_B428_E2_BUY", "2", 56., 56., "B428")
             .unwrap();
         let b = e.o12_dashboard(100_000, true);
-        assert_eq!(b["over_usd"], json!(5.0));
+        assert_eq!(b["over_usd"], json!(10.0));
         assert_eq!(b["remaining_usd"], json!(0.0));
     }
 }

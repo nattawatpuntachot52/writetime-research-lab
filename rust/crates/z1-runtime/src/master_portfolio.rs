@@ -619,7 +619,7 @@ impl PortfolioRegistry {
     /// Sync manifest when legacy `POST /api/eth-bots` allocates a spare slot directly.
     /// Zero nested locks: reads `slot.engine` before acquiring `self.manifest`.
     pub fn register_legacy_slot_allocation(&self, slot: &Arc<EngineSlot>) {
-        let (symbol, pt, model_id, model_label, client_prefix, cap, max_qty, mult, zone_low, zone_high, master_o12) = {
+        let (symbol, pt, model_id, model_label, client_prefix, cap, max_qty, mult, zone_low, zone_high) = {
             let eng = slot.engine.lock().expect("engine mutex");
             let (mid, mlabel) = model_tag_and_label(&eng.config.signal_spec, &slot.model_label);
             let cap = eng
@@ -637,7 +637,6 @@ impl PortfolioRegistry {
                 eng.config.size_multiplier,
                 eng.config.zone_low.to_f64().unwrap_or(0.0),
                 eng.config.zone_high.to_f64().unwrap_or(0.0),
-                eng.config.max_portfolio_loss_usd.to_f64().unwrap_or(400.0),
             )
         };
         let mut guard = self.manifest.lock().expect("portfolio manifest mutex");
@@ -651,7 +650,7 @@ impl PortfolioRegistry {
                 contract_size_usd: pt.contract_size_usd().and_then(|c| c.to_f64()),
                 qty_unit: if pt.is_coin_m() { "CTS".into() } else { "ETH".into() },
                 capital_usd: round_dp(cap, 2),
-                o12_cap_usd: round_dp(master_o12, 2),
+                o12_cap_usd: round_dp(cap, 2),
                 zone_low,
                 zone_high,
                 created_utc: utc_now_str(),
@@ -691,7 +690,7 @@ impl PortfolioRegistry {
             allocated_capital_usd: round_dp(cap, 2),
             historical_capital_usd: round_dp(cap, 2),
             max_open_qty: round_dp(max_qty, 6),
-            o12_cap_usd: 0.0,
+            o12_cap_usd: round_dp(cap, 2),
             size_multiplier: round_dp(mult, 2),
             created_utc: utc_now_str(),
             archived_utc: None,
@@ -830,57 +829,19 @@ impl PortfolioRegistry {
                 ));
             }
         }
-        let validated_o12_dec = if let Some(o12) = o12_cap_usd {
-            if !o12.is_finite() || o12 < 1.0 {
-                return Err("เพดาน O12 ของ Master Portfolio ไม่ถูกต้อง".into());
-            }
-            let dec = Decimal::from_f64(round_dp(o12, 2))
-                .ok_or_else(|| "เพดาน O12 ไม่ถูกต้อง".to_string())?;
-            let norm = validate_o12_loss_cap(dec)?;
-            if o12 + 1e-6 < allocated_o12 {
-                return Err(format!(
-                    "เพดาน O12 พอร์ตหลัก ({o12:.2}) ต่ำกว่าผลรวม O12 ของ Sub-Account ({allocated_o12:.2})"
-                ));
-            }
-            Some(norm)
-        } else {
-            None
-        };
-
-        let (updated, propagate_o12) = {
+        let (updated, master_sync) = {
             if let Some(new_label) = label.map(str::trim).filter(|s| !s.is_empty()) {
                 guard.masters[master_idx].label = new_label.chars().take(64).collect();
             }
-            let prop = if let Some(norm) = validated_o12_dec {
-                let norm_f = norm.to_f64().unwrap_or(0.0);
-                guard.masters[master_idx].o12_cap_usd = round_dp(norm_f, 2);
-                Some((
-                    guard.masters[master_idx].symbol.clone(),
-                    guard.masters[master_idx].product_type.clone(),
-                    norm,
-                ))
-            } else {
-                None
-            };
+            // Hard 1x Buying Budget: Master budget cap ALWAYS tracks Master Net Principal.
+            let _ = (allocated_o12, o12_cap_usd);
+            guard.masters[master_idx].o12_cap_usd = round_dp(guard.masters[master_idx].capital_usd, 2);
             let updated = guard.masters[master_idx].clone();
             Self::persist_locked(self.manifest_path.as_deref(), &guard)?;
-            (updated, prop)
+            (updated, guard.masters.clone())
         };
         drop(guard);
-        if let Some((master_symbol, master_pt, norm)) = propagate_o12 {
-            for slot in slots {
-                let mut eng = slot.engine.lock().expect("engine mutex");
-                if eng.config.symbol.eq_ignore_ascii_case(&master_symbol)
-                    && product_type_str(eng.config.product_type) == master_pt
-                {
-                    if !eng.config.is_extra_eth() && eng.is_configured() {
-                        let _ = eng.save_o12_loss_cap(norm);
-                    } else {
-                        eng.config.max_portfolio_loss_usd = norm;
-                    }
-                }
-            }
-        }
+        propagate_master_budgets_to_slots(&master_sync, slots);
         Ok(updated)
     }
 
@@ -992,7 +953,10 @@ impl PortfolioRegistry {
         };
         guard.cashflow_ledger.push(entry.clone());
         sync_master_capitals_from_ledger(&mut guard);
+        let masters_snap = guard.masters.clone();
         Self::persist_locked(self.manifest_path.as_deref(), &guard)?;
+        drop(guard);
+        propagate_master_budgets_to_slots(&masters_snap, slots);
         Ok(entry)
     }
 
@@ -1141,7 +1105,10 @@ impl PortfolioRegistry {
         };
         guard.cashflow_ledger.push(in_entry.clone());
         sync_master_capitals_from_ledger(&mut guard);
+        let masters_snap = guard.masters.clone();
         Self::persist_locked(self.manifest_path.as_deref(), &guard)?;
+        drop(guard);
+        propagate_master_budgets_to_slots(&masters_snap, slots);
         Ok((group_id, vec![out_entry, in_entry]))
     }
 
@@ -1252,7 +1219,10 @@ impl PortfolioRegistry {
             }
         }
         sync_master_capitals_from_ledger(&mut guard);
+        let masters_snap = guard.masters.clone();
         Self::persist_locked(self.manifest_path.as_deref(), &guard)?;
+        drop(guard);
+        propagate_master_budgets_to_slots(&masters_snap, slots);
         Ok(target_ids)
     }
 
@@ -1262,6 +1232,7 @@ impl PortfolioRegistry {
     /// Zero nested locks: touches only `self.manifest`.
     pub fn update_opening_balance(
         &self,
+        slots: &[Arc<EngineSlot>],
         master_id: &str,
         new_amount_usd: f64,
         effective_utc: Option<&str>,
@@ -1358,7 +1329,10 @@ impl PortfolioRegistry {
         let updated = guard.cashflow_ledger[open_idx].clone();
 
         sync_master_capitals_from_ledger(&mut guard);
+        let masters_snap = guard.masters.clone();
         Self::persist_locked(self.manifest_path.as_deref(), &guard)?;
+        drop(guard);
+        propagate_master_budgets_to_slots(&masters_snap, slots);
         Ok(updated)
     }
 
@@ -1399,49 +1373,10 @@ impl PortfolioRegistry {
             ));
         }
 
-        let used_o12: f64 = guard
-            .sleeves
-            .iter()
-            .filter(|s| {
-                s.master_id == master.master_id
-                    && !s.status.is_archived()
-                    && exclude_sleeve_id.map_or(true, |ex| s.sleeve_id != ex)
-            })
-            .map(|s| s.o12_cap_usd)
-            .sum();
-        let avail_o12 = (master.o12_cap_usd - used_o12).max(0.0);
-
-        let chosen_o12 = match requested_o12 {
-            Some(v) => {
-                if !v.is_finite() || v < 1.0 {
-                    return Err("เพดาน O12 ราย Sub-Account ต้องอย่างน้อย 1 USD".into());
-                }
-                if v > avail_o12 + 1e-6 {
-                    return Err(format!(
-                        "เพดาน O12 คงเหลือใน {} ไม่พอ (เหลือ ${avail_o12:.2} แต่ขอใช้ ${v:.2})",
-                        master.label
-                    ));
-                }
-                round_dp(v, 2)
-            }
-            None => {
-                let proportional = if master.capital_usd > 0.0 {
-                    round_dp((requested_capital / master.capital_usd) * master.o12_cap_usd, 2)
-                } else {
-                    avail_o12
-                };
-                let clamped = proportional.min(avail_o12);
-                if clamped < 1.0 {
-                    return Err(format!(
-                        "เพดาน O12 คงเหลือใน {} เหลือ ${avail_o12:.2} ไม่พอสำหรับ Sub-Account ใหม่ กรุณาเพิ่ม Master O12 หรือลด O12 ถุงอื่นก่อน",
-                        master.label
-                    ));
-                }
-                round_dp(clamped, 2)
-            }
-        };
-
-        Ok((round_dp(requested_capital, 2), chosen_o12))
+        let clean_cap = round_dp(requested_capital, 2);
+        // Hard 1x Buying Budget: per-sleeve buying budget equals allocated_capital_usd exactly.
+        let _ = requested_o12;
+        Ok((clean_cap, clean_cap))
     }
 
     /// Find an archived sleeve by `sleeve_id` inside `master_id`.
@@ -1498,14 +1433,17 @@ impl PortfolioRegistry {
                 .clone()
         };
 
+        let _ = o12_cap_usd;
+        let clean_budget = round_dp(allocated_capital_usd, 2);
         let (client_prefix, size_multiplier) = {
             let mut eng = slot.engine.lock().expect("engine mutex");
-            let o12_dec = Decimal::from_f64(o12_cap_usd).and_then(|d| validate_o12_loss_cap(d).ok());
-            if let Some(d) = o12_dec {
+            let budget_dec =
+                Decimal::from_f64(clean_budget).and_then(|d| validate_o12_loss_cap(d).ok());
+            if let Some(d) = budget_dec {
                 let _ = eng.set_sleeve_o12_cap(Some(d));
             }
-            if let Some(m_o12) = Decimal::from_f64(master.o12_cap_usd) {
-                eng.config.max_portfolio_loss_usd = m_o12;
+            if let Some(m_budget) = Decimal::from_f64(round_dp(master.capital_usd, 2)) {
+                eng.config.max_portfolio_loss_usd = m_budget;
             }
             (eng.config.client_prefix.clone(), eng.config.size_multiplier)
         };
@@ -1523,10 +1461,10 @@ impl PortfolioRegistry {
             sleeve.preferred_slot_id = Some(slot.engine_id.clone());
             sleeve.client_prefix = client_prefix;
             sleeve.archive_db_path = None;
-            sleeve.allocated_capital_usd = round_dp(allocated_capital_usd, 2);
-            sleeve.historical_capital_usd = round_dp(allocated_capital_usd, 2);
+            sleeve.allocated_capital_usd = clean_budget;
+            sleeve.historical_capital_usd = clean_budget;
             sleeve.max_open_qty = round_dp(max_open_qty, 6);
-            sleeve.o12_cap_usd = round_dp(o12_cap_usd, 2);
+            sleeve.o12_cap_usd = clean_budget;
             sleeve.size_multiplier = round_dp(size_multiplier, 2);
             sleeve.archived_utc = None;
             if let Some(lbl) = label_override.map(str::trim).filter(|s| !s.is_empty()) {
@@ -1566,10 +1504,10 @@ impl PortfolioRegistry {
                 preferred_slot_id: Some(slot.engine_id.clone()),
                 client_prefix,
                 archive_db_path: None,
-                allocated_capital_usd: round_dp(allocated_capital_usd, 2),
-                historical_capital_usd: round_dp(allocated_capital_usd, 2),
+                allocated_capital_usd: clean_budget,
+                historical_capital_usd: clean_budget,
                 max_open_qty: round_dp(max_open_qty, 6),
-                o12_cap_usd: round_dp(o12_cap_usd, 2),
+                o12_cap_usd: clean_budget,
                 size_multiplier: round_dp(size_multiplier, 2),
                 created_utc: utc_now_str(),
                 archived_utc: None,
@@ -2251,6 +2189,7 @@ fn bootstrap_from_slots(slots: &[Arc<EngineSlot>]) -> PortfolioManifest {
 
         if let Some(master) = manifest.masters.iter_mut().find(|m| m.master_id == master_id) {
             master.capital_usd = round_dp(master.capital_usd + cap_usd, 2);
+            master.o12_cap_usd = master.capital_usd;
         }
 
         if should_auto_archive {
@@ -2326,6 +2265,9 @@ fn bootstrap_from_slots(slots: &[Arc<EngineSlot>]) -> PortfolioManifest {
 }
 
 fn reconcile_manifest_with_slots(manifest: &mut PortfolioManifest, slots: &[Arc<EngineSlot>]) {
+    ensure_cashflow_opening_balances(manifest, slots);
+    sync_master_capitals_from_ledger(manifest);
+
     let slot_map: BTreeMap<&str, &Arc<EngineSlot>> = slots
         .iter()
         .map(|s| (s.engine_id.as_str(), s))
@@ -2333,8 +2275,10 @@ fn reconcile_manifest_with_slots(manifest: &mut PortfolioManifest, slots: &[Arc<
 
     for sleeve in &mut manifest.sleeves {
         if sleeve.status.is_archived() {
+            sleeve.o12_cap_usd = 0.0;
             continue;
         }
+        sleeve.o12_cap_usd = round_dp(sleeve.allocated_capital_usd, 2);
         let Some(slot_id) = sleeve.slot_id.as_deref() else {
             continue;
         };
@@ -2353,64 +2297,48 @@ fn reconcile_manifest_with_slots(manifest: &mut PortfolioManifest, slots: &[Arc<
                 let _ = eng.set_sleeve_o12_cap(Some(d));
             }
         }
-        if let Some(master) = manifest
-            .masters
-            .iter()
-            .find(|m| m.master_id == sleeve.master_id)
-        {
-            if let Some(m_o12) = Decimal::from_f64(master.o12_cap_usd) {
-                eng.config.max_portfolio_loss_usd = m_o12;
+    }
+    propagate_master_budgets_to_slots(&manifest.masters, slots);
+}
+
+fn propagate_master_budgets_to_slots(masters: &[MasterPortfolioRecord], slots: &[Arc<EngineSlot>]) {
+    for master in masters {
+        let Some(budget_dec) = Decimal::from_f64(round_dp(master.capital_usd, 2))
+            .and_then(|d| validate_o12_loss_cap(d).ok())
+        else {
+            continue;
+        };
+        for slot in slots {
+            let mut eng = slot.engine.lock().expect("engine mutex");
+            if eng.config.symbol.eq_ignore_ascii_case(&master.symbol)
+                && product_type_str(eng.config.product_type) == master.product_type
+            {
+                if !eng.config.is_extra_eth() && eng.is_configured() {
+                    let _ = eng.save_o12_loss_cap(budget_dec);
+                } else {
+                    eng.config.max_portfolio_loss_usd = budget_dec;
+                }
             }
         }
     }
-    ensure_cashflow_opening_balances(manifest, slots);
 }
 
 fn compute_rebalanced_sleeve_o12(
     manifest: &mut PortfolioManifest,
     master_id: &str,
 ) -> Vec<(String, f64)> {
-    let Some((master_cap, master_o12)) = manifest
-        .masters
-        .iter()
-        .find(|m| m.master_id == master_id)
-        .map(|m| (m.capital_usd, m.o12_cap_usd))
-    else {
-        return Vec::new();
-    };
-    let active_indices: Vec<usize> = manifest
-        .sleeves
-        .iter()
-        .enumerate()
-        .filter(|(_, s)| s.master_id == master_id && !s.status.is_archived())
-        .map(|(i, _)| i)
-        .collect();
-    if active_indices.is_empty() {
-        return Vec::new();
-    }
-    let total_alloc: f64 = active_indices
-        .iter()
-        .map(|&i| manifest.sleeves[i].allocated_capital_usd.max(0.0))
-        .sum();
-    // Scale proportionally against Master Capital (not only allocated sum) so unallocated
-    // Master Reserve retains proportional unallocated O12 headroom for new/resumed sleeves.
-    let denom = master_cap.max(total_alloc);
-    let mut remaining = round_dp(master_o12, 2);
-    let count = active_indices.len();
-    let mut updates = Vec::with_capacity(count);
-    for (pos, &idx) in active_indices.iter().enumerate() {
-        let share = if denom > 0.0 {
-            let raw = (manifest.sleeves[idx].allocated_capital_usd / denom) * master_o12;
-            round_dp(raw, 2).min(remaining).max(1.0_f64.min(remaining))
-        } else if pos + 1 == count {
-            remaining.max(0.0)
-        } else {
-            round_dp(master_o12 / count as f64, 2).min(remaining)
-        };
-        remaining = round_dp((remaining - share).max(0.0), 2);
-        manifest.sleeves[idx].o12_cap_usd = round_dp(share, 2);
-        if let Some(slot_id) = manifest.sleeves[idx].slot_id.clone() {
-            updates.push((slot_id, manifest.sleeves[idx].o12_cap_usd));
+    let mut updates = Vec::new();
+    for sleeve in &mut manifest.sleeves {
+        if sleeve.master_id != master_id {
+            continue;
+        }
+        if sleeve.status.is_archived() {
+            sleeve.o12_cap_usd = 0.0;
+            continue;
+        }
+        sleeve.o12_cap_usd = round_dp(sleeve.allocated_capital_usd, 2);
+        if let Some(slot_id) = sleeve.slot_id.clone() {
+            updates.push((slot_id, sleeve.o12_cap_usd));
         }
     }
     updates
@@ -2514,6 +2442,7 @@ fn compute_stats_from_ledger(
     let mut o12_used_usd = 0.0;
     let mut last_trade_utc = String::new();
 
+    let _ = zone_low;
     for lot in &all_lots {
         if !lot.updated_utc.is_empty() && lot.updated_utc > last_trade_utc {
             last_trade_utc = lot.updated_utc.clone();
@@ -2523,36 +2452,24 @@ fn compute_stats_from_ledger(
             "OPEN_BUY" => {
                 open_buy_lots += 1;
                 pending_buy_qty += lot.target_qty;
-                pending_buy_usd += notional_usd(lot.target_qty, lot.target_buy_price, contract_size_usd);
-                if zone_low > 0.0 && lot.target_buy_price > zone_low {
-                    o12_used_usd += lot_loss_to_zone_low(
-                        lot.target_qty,
-                        lot.target_buy_price,
-                        zone_low,
-                        contract_size_usd,
-                    );
-                }
+                let buy_cost = notional_usd(lot.target_qty, lot.target_buy_price, contract_size_usd);
+                pending_buy_usd += buy_cost;
+                o12_used_usd += buy_cost;
             }
             "HOLDING" | "OPEN_TP" => {
                 let rem = (lot.filled_buy_qty - lot.filled_sell_qty).max(0.0);
                 if rem > 1e-9 {
                     open_lots += 1;
                     open_qty += rem;
-                    inv_cost_usd += notional_usd(rem, lot.avg_entry_price, contract_size_usd);
+                    let cost = notional_usd(rem, lot.avg_entry_price, contract_size_usd);
+                    inv_cost_usd += cost;
+                    o12_used_usd += cost;
                     let ref_px = if mark_price > 0.0 {
                         mark_price
                     } else {
                         lot.avg_entry_price
                     };
                     open_notional_usd += notional_usd(rem, ref_px, contract_size_usd);
-                    if zone_low > 0.0 && lot.avg_entry_price > zone_low {
-                        o12_used_usd += lot_loss_to_zone_low(
-                            rem,
-                            lot.avg_entry_price,
-                            zone_low,
-                            contract_size_usd,
-                        );
-                    }
                 }
             }
             _ => {}
@@ -3218,21 +3135,6 @@ fn build_consolidated_analytics(
     })
 }
 
-fn lot_loss_to_zone_low(
-    qty: f64,
-    entry_price: f64,
-    zone_low: f64,
-    contract_size_usd: Option<f64>,
-) -> f64 {
-    if qty <= 0.0 || entry_price <= zone_low || zone_low <= 0.0 {
-        return 0.0;
-    }
-    match contract_size_usd {
-        Some(cs) if cs > 0.0 => qty * cs * (1.0 - zone_low / entry_price),
-        _ => (entry_price - zone_low) * qty,
-    }
-}
-
 fn merge_curves(curves: &[Vec<CurvePoint>]) -> Vec<CurvePoint> {
     let mut events: Vec<(i64, String, f64)> = Vec::new();
     for series in curves {
@@ -3407,6 +3309,15 @@ fn sync_master_capitals_from_ledger(manifest: &mut PortfolioManifest) {
         if tot.active_entries_count > 0 {
             master.capital_usd = round_dp(tot.net_principal_usd.max(1.0), 2);
         }
+        // Hard 1x Buying Budget: Master buying budget ALWAYS tracks Master Net Principal.
+        master.o12_cap_usd = round_dp(master.capital_usd, 2);
+    }
+    for sleeve in &mut manifest.sleeves {
+        sleeve.o12_cap_usd = if sleeve.status.is_archived() {
+            0.0
+        } else {
+            round_dp(sleeve.allocated_capital_usd, 2)
+        };
     }
 }
 

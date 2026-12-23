@@ -355,9 +355,9 @@ async fn one_account_counts_all_eth_lots_and_deduplicates_overlapping_venue_orde
 
 #[tokio::test]
 async fn a_paused_peers_holding_can_exhaust_the_shared_eth_loss_budget() {
-    // 0.80 ETH x (1500 entry - 1000 zone low) = the full $400 risk budget.
-    // Selling 0.03 ETH releases $15 of capacity for the $10 or smaller entry.
-    check_peer_entry_limit(ExecutionMode::Live, 0.80, 0.03, "WorstCaseLossExceeded").await;
+    // 0.50 ETH x $1,500 entry = the full $750 1x buying budget.
+    // Selling 0.03 ETH releases $45 of buying budget for the ~$30 (0.02 ETH) entry.
+    check_peer_entry_limit(ExecutionMode::Live, 0.50, 0.03, "WorstCaseLossExceeded").await;
 }
 
 #[tokio::test]
@@ -919,11 +919,11 @@ async fn monitoring_exposes_price_age_and_o12_without_trading_or_a_login() {
     assert_eq!(snap["feed"]["connected"], true);
     assert_eq!(snap["feed"]["fresh"], false);
     assert_eq!(snap["feed"]["timeout_ms"], 5000);
-    assert_eq!(snap["risk_budget"]["remaining_usd"], json!(350.0));
+    assert_eq!(snap["risk_budget"]["remaining_usd"], json!(600.0));
     assert!(snap["risk_budget"]["projection"].is_null());
     assert_eq!(snap["telemetry"]["running"], false);
     let sol = read(state, "sol_b428").await;
-    assert_eq!(sol["risk_budget"]["remaining_usd"], json!(240.0));
+    assert_eq!(sol["risk_budget"]["remaining_usd"], json!(600.0));
     assert_eq!(sol["feed"]["timeout_ms"], 20000);
     let (status, health) = request(state, "/api/health?engine=eth_z1", None).await;
     assert_eq!(status, StatusCode::OK);

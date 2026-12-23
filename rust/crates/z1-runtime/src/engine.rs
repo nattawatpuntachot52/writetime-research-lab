@@ -1743,18 +1743,16 @@ impl Z1RuntimeEngine {
             .retain(|id, _| self.tp_submit_errors.contains_key(id));
     }
 
-    /// Compute USD worst-case loss from `entry` down to `zone_low` for a long position of `qty`.
-    /// - USD-M linear: `(entry - zone_low).max(0) * qty`
-    /// - COIN-M inverse (`contract_size_usd`): `|qty * cs * (1/entry - 1/zone_low)| * zone_low`
-    ///   `= qty * cs * (entry - zone_low) / entry` (strictly guarded against `entry <= 0`).
+    /// Compute USD 1x buying budget (notional cost) consumed by a long position of `qty` at `entry`.
+    /// - USD-M linear: `entry * qty`
+    /// - COIN-M inverse (`contract_size_usd`): `qty * contract_size_usd`
     fn compute_lot_worst_case_loss_usd(&self, entry: Decimal, qty: Decimal) -> Decimal {
-        if entry <= self.config.zone_low || entry <= Decimal::ZERO || qty <= Decimal::ZERO {
+        if entry <= Decimal::ZERO || qty <= Decimal::ZERO {
             return Decimal::ZERO;
         }
-        let drop = entry - self.config.zone_low;
         match self.filters.product_type {
-            ProductType::UsdM => drop * qty,
-            ProductType::CoinM { contract_size_usd } => (qty * contract_size_usd * drop) / entry,
+            ProductType::UsdM => entry * qty,
+            ProductType::CoinM { contract_size_usd } => qty * contract_size_usd,
         }
     }
 
@@ -2019,8 +2017,8 @@ impl Z1RuntimeEngine {
             if current_loss_usd + worst_case_inc > sleeve_cap {
                 self.telemetry.risk_rejections_count =
                     self.telemetry.risk_rejections_count.saturating_add(1);
-                self.telemetry.entry_gate_reason = "SLEEVE_O12_CAP_EXCEEDED".into();
-                return EngineDecision::NoAction("SLEEVE_O12_CAP_EXCEEDED".into());
+                self.telemetry.entry_gate_reason = "SLEEVE_BUDGET_CAP_EXCEEDED".into();
+                return EngineDecision::NoAction("SLEEVE_BUDGET_CAP_EXCEEDED".into());
             }
         }
         let candidate = CandidateOrder {
@@ -2645,15 +2643,15 @@ impl Z1RuntimeEngine {
             if own_loss_usd + worst_case_inc > sleeve_cap {
                 self.telemetry.risk_rejections_count =
                     self.telemetry.risk_rejections_count.saturating_add(1);
-                self.telemetry.entry_gate_reason = "SLEEVE_O12_CAP_EXCEEDED".into();
+                self.telemetry.entry_gate_reason = "SLEEVE_BUDGET_CAP_EXCEEDED".into();
                 if let Some((lot_id, ex_cid, _)) = cancel_existing {
                     return LiveBuyAction::CancelOrder {
                         lot_id,
                         client_order_id: ex_cid,
-                        reason: "SLEEVE_O12_CAP_EXCEEDED".into(),
+                        reason: "SLEEVE_BUDGET_CAP_EXCEEDED".into(),
                     };
                 }
-                return LiveBuyAction::NoOp("SLEEVE_O12_CAP_EXCEEDED".into());
+                return LiveBuyAction::NoOp("SLEEVE_BUDGET_CAP_EXCEEDED".into());
             }
         }
         let candidate = CandidateOrder {

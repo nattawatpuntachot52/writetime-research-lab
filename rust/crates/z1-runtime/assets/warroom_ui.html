@@ -1730,18 +1730,18 @@
 
   <main class="shell">
     <div id="dashErr" class="err-banner hidden"></div>
-    <section id="riskMonitor" class="o12" aria-label="ความสดของราคาและงบความเสี่ยง" hidden>
+    <section id="riskMonitor" class="o12" aria-label="ความสดของราคาและวงเงินซื้อ" hidden>
       <div>
         <header><strong>ข้อมูลราคา</strong><span id="quoteStatus" class="pill amber">รอราคา</span></header>
         <span id="quoteAge"></span>
       </div>
       <div>
-        <header><strong id="budgetTitle">งบความเสี่ยง O12</strong><b id="budgetLeft">—</b></header>
+        <header><strong id="budgetTitle">วงเงินซื้อ (1x)</strong><b id="budgetLeft">—</b></header>
         <div id="budgetRail" aria-hidden="true"><i id="budgetFill"></i></div>
         <span id="budgetUsed"></span>
       </div>
       <div>
-        <header><strong>ขนาดที่เพิ่มได้ตาม O12 และเพดานบอท</strong><b id="budgetQty">—</b></header>
+        <header><strong>ขนาดที่ซื้อเพิ่มได้ตามวงเงินและเพดานบอท</strong><b id="budgetQty">—</b></header>
         <span id="budgetNext"></span>
       </div>
     </section>
@@ -1766,7 +1766,7 @@
           <div class="pf-card-head">
             <div>
               <h2 class="pf-card-title">พอร์ตหลักแยกตามเหรียญ (Master Portfolios)</h2>
-              <div class="pf-card-sub">แต่ละพอร์ตหลักแยกวงเงินประกัน, เพดาน O12 ตาม Zone Low ของเหรียญนั้น, และกราฟวิเคราะห์ออกจากกัน</div>
+              <div class="pf-card-sub">แต่ละพอร์ตหลักแยกเงินต้น, วงเงินซื้อ 1x ราย Sub-Account, และกราฟวิเคราะห์ออกจากกัน</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button id="btnGrandCashflow" class="btn btn-primary btn-sm" type="button">💸 ฝาก / ถอน / โอน</button>
@@ -1814,9 +1814,9 @@
                 <tr>
                   <th>Master / Sub-Account</th>
                   <th>สถานะ</th>
-                  <th>วงเงินประกัน</th>
+                  <th>วงเงิน (Budget)</th>
                   <th>ถืออยู่ / เพดาน (Eff. Lev)</th>
-                  <th>O12 ใช้ / เพดาน</th>
+                  <th>วงเงินซื้อใช้จริง (1x)</th>
                   <th>Realized / Unrealized</th>
                   <th>ROI%</th>
                   <th>Win Rate / Lots</th>
@@ -1877,7 +1877,7 @@
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button id="btnMasterCashflow" class="btn btn-primary btn-sm" type="button">💸 ฝาก / ถอน / โอน</button>
               <button id="btnMasterToAnalytics" class="btn btn-sm" type="button">📊 วิเคราะห์พอร์ตหลักนี้</button>
-              <button id="btnEditMaster" class="btn btn-sm" type="button">⚙ ชื่อ &amp; O12 พอร์ตหลัก</button>
+              <button id="btnEditMaster" class="btn btn-sm" type="button">⚙ ชื่อพอร์ตหลัก</button>
               <button id="btnOpenCreateSleeve" class="btn btn-sm" type="button">+ สร้าง Sub-Account ใหม่</button>
             </div>
           </div>
@@ -1900,7 +1900,7 @@
             <div class="pf-card-head">
               <div>
                 <h2 class="pf-card-title">วิเคราะห์การแบ่งงบ &amp; สัดส่วนกำไรรายโมเดล</h2>
-                <div class="pf-card-sub">เทียบ Allocated Capital, O12 Budget และ Realized Contribution</div>
+                <div class="pf-card-sub">เทียบวงเงินซื้อ (1x Budget) และสัดส่วนกำไร Realized ของแต่ละโมเดล</div>
               </div>
             </div>
             <div id="pfMasterContrib" class="pf-contrib-list"></div>
@@ -1923,9 +1923,9 @@
                 <tr>
                   <th>Sub-Account (โมเดลคงที่)</th>
                   <th>สถานะ</th>
-                  <th>วงเงินประกัน</th>
+                  <th>วงเงิน (Budget)</th>
                   <th>Inventory / เพดาน (Lev)</th>
-                  <th>O12 ใช้ / เพดาน</th>
+                  <th>วงเงินซื้อใช้จริง (1x)</th>
                   <th>Realized / Unrealized</th>
                   <th>ROI% · Max DD</th>
                   <th>Win Rate · Avg Hold</th>
@@ -1981,7 +1981,7 @@
       <form id="masterEditForm">
         <div class="pf-dlg-head">
           <div>
-            <h2 id="masterEditTitle">ตั้งค่าชื่อ &amp; O12 พอร์ตหลัก</h2>
+            <h2 id="masterEditTitle">ตั้งค่าพอร์ตหลัก</h2>
             <div id="masterEditSub" class="pf-dlg-sub">—</div>
           </div>
           <button id="btnMasterEditClose" class="pf-dlg-close" type="button" aria-label="ปิด">×</button>
@@ -1990,15 +1990,15 @@
           <label for="meLabel">ชื่อพอร์ตหลัก</label>
           <input id="meLabel" type="text" maxlength="64" required>
         </div>
-        <div class="pf-dlg-grid">
-          <label>เงินต้นสุทธิปัจจุบัน (จากสมุดฝาก-ถอน)
-            <input id="meCapital" type="number" step="0.01" readonly style="opacity:0.75;cursor:not-allowed;">
-            <small id="meCapitalHint" class="dim"></small>
-          </label>
-          <label>เพดาน O12 รวมพอร์ตหลัก (USD)
-            <input id="meO12" type="number" step="0.01" min="1" max="1000000" required>
-            <small id="meO12Hint" class="dim"></small>
-          </label>
+        <div class="pf-dlg-field">
+          <label for="meCapital">เงินต้นสุทธิ / วงเงินซื้อรวม 1x (จากสมุดฝาก-ถอน)</label>
+          <input id="meCapital" type="number" step="0.01" readonly style="opacity:0.75;cursor:not-allowed;">
+          <small id="meCapitalHint" class="dim"></small>
+        </div>
+        <div class="pf-dlg-field hidden">
+          <label for="meO12">วงเงินซื้อรวม 1x (USD)</label>
+          <input id="meO12" type="number" step="0.01" min="1" max="1000000">
+          <small id="meO12Hint" class="dim"></small>
         </div>
         <div id="masterEditErr" class="pf-dlg-err hidden"></div>
         <div class="pf-dlg-foot">
@@ -2006,7 +2006,7 @@
             <button class="btn btn-sm" id="btnMasterEditOpening" type="button">✎ แก้ยอดตั้งต้น</button>
             <button class="btn btn-sm" id="btnMasterToCashflow" type="button">💸 ฝาก/ถอน/โอน →</button>
           </div>
-          <button class="btn btn-primary" id="btnMasterEditSave" type="submit">บันทึกชื่อ &amp; O12</button>
+          <button class="btn btn-primary" id="btnMasterEditSave" type="submit">บันทึกชื่อพอร์ตหลัก</button>
         </div>
       </form>
     </dialog>
@@ -2047,7 +2047,7 @@
           <input id="csLabel" type="text" maxlength="48" placeholder="เช่น ETH · B-280 รอบ 2">
         </div>
         <div class="pf-dlg-grid">
-          <label>วงเงินประกัน (Allocated Capital USD)
+          <label>วงเงินซื้อ 1x (Allocated Budget USD)
             <input id="csCapital" type="number" step="0.01" min="1" required>
             <small id="csCapitalHint" class="dim"></small>
           </label>
@@ -2056,10 +2056,11 @@
             <small class="dim">เบรกซื้อตามจำนวนเหรียญสูงสุดของถุงนี้</small>
           </label>
         </div>
-        <div class="pf-dlg-field">
-          <label for="csO12">เพดาน O12 ราย Sub-Account (USD)</label>
-          <input id="csO12" type="number" step="0.01" min="1" required>
-          <small id="csO12Hint" class="dim">คำนวณตามสัดส่วนวงเงินอัตโนมัติ (ปรับเองได้ไม่เกิน O12 คงเหลือของพอร์ตหลัก)</small>
+        <div class="dim" style="font-size:12px;margin:-4px 0 10px;">วงเงินซื้อสูงสุด = 1x ของวงเงินที่แบ่งให้ Sub-Account นี้ (ถือค้าง + ออเดอร์ BUY ที่วางรอ รวมไม่เกินวงเงินนี้)</div>
+        <div class="pf-dlg-field hidden">
+          <label for="csO12">วงเงินซื้อ 1x ราย Sub-Account (USD)</label>
+          <input id="csO12" type="number" step="0.01" min="1">
+          <small id="csO12Hint" class="dim"></small>
         </div>
         <div id="createSleeveErr" class="pf-dlg-err hidden"></div>
         <div class="pf-dlg-foot">
@@ -2069,12 +2070,12 @@
       </form>
     </dialog>
 
-    <!-- DIALOG 3: EDIT SUB-ACCOUNT BUDGET & O12 -->
+    <!-- DIALOG 3: EDIT SUB-ACCOUNT BUDGET (1X) -->
     <dialog id="sleeveBudgetDialog" class="pf-dialog" aria-labelledby="sleeveBudgetTitle">
       <form id="sleeveBudgetForm">
         <div class="pf-dlg-head">
           <div>
-            <h2 id="sleeveBudgetTitle">ปรับวงเงิน &amp; O12 ของ Sub-Account</h2>
+            <h2 id="sleeveBudgetTitle">ปรับวงเงินของ Sub-Account</h2>
             <div id="sleeveBudgetSub" class="pf-dlg-sub">—</div>
           </div>
           <button id="btnSleeveBudgetClose" class="pf-dlg-close" type="button" aria-label="ปิด">×</button>
@@ -2084,7 +2085,7 @@
           <input id="sbLabel" type="text" maxlength="48" required>
         </div>
         <div class="pf-dlg-grid">
-          <label>วงเงินประกัน (Allocated Capital USD)
+          <label>วงเงินซื้อ 1x (Allocated Budget USD)
             <input id="sbCapital" type="number" step="0.01" min="1" required>
             <small id="sbCapitalHint" class="dim"></small>
           </label>
@@ -2092,9 +2093,10 @@
             <input id="sbMaxQty" type="number" step="0.001" min="0.001" required>
           </label>
         </div>
-        <div class="pf-dlg-field">
-          <label for="sbO12">เพดาน O12 ของถุงนี้ (USD)</label>
-          <input id="sbO12" type="number" step="0.01" min="1" required>
+        <div class="dim" style="font-size:12px;margin:-4px 0 10px;">วงเงินซื้อสูงสุดผูก 1x ตามวงเงินนี้โดยอัตโนมัติ (ถือค้าง + ออเดอร์ BUY รวมไม่เกินวงเงินนี้)</div>
+        <div class="pf-dlg-field hidden">
+          <label for="sbO12">วงเงินซื้อ 1x ของถุงนี้ (USD)</label>
+          <input id="sbO12" type="number" step="0.01" min="1">
           <small id="sbO12Hint" class="dim"></small>
         </div>
         <div id="sleeveBudgetErr" class="pf-dlg-err hidden"></div>
@@ -2442,7 +2444,7 @@
         <div class="pane-head" style="margin-bottom:8px;">
           <div>
             <h2 id="anaAttrTitle" class="pane-title">สัดส่วนผลงานและสถิติรายพอร์ตย่อย (Portfolio Attribution)</h2>
-            <div class="pane-sub">เปรียบเทียบ Realized / Unrealized P/L, สัดส่วนกำไร, ROI, Win Rate, Avg Hold และ O12 ของทุกองค์ประกอบในพอร์ต</div>
+            <div class="pane-sub">เปรียบเทียบ Realized / Unrealized P/L, สัดส่วนกำไร, ROI, Win Rate, Avg Hold และวงเงินซื้อของทุกองค์ประกอบในพอร์ต</div>
           </div>
         </div>
         <div class="pf-table-wrap">
@@ -2600,12 +2602,16 @@
           </p>
           <p id="budgetDetails" class="pane-sub" style="margin:0 0 12px;"></p>
           <p id="portfolioDetails" class="pane-sub hidden" style="margin:0 0 12px;"></p>
-          <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px;">
+          <div class="hidden" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px;">
             <div style="flex:1;min-width:170px;">
-              <label id="lblSetO12Cap" for="setO12Cap">เพดานงบความเสี่ยง O12 ($)</label>
-              <input id="setO12Cap" type="number" step="10" min="1" max="1000000" value="400">
+              <label id="lblSetO12Cap" for="setO12Cap">วงเงินซื้อรวม (USD)</label>
+              <input id="setO12Cap" type="number" step="0.01" min="1" max="1000000" value="750">
             </div>
-            <button id="btnSaveO12" class="btn btn-primary" type="button">บันทึก O12</button>
+            <button id="btnSaveO12" class="btn btn-primary" type="button">บันทึกวงเงิน</button>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px;">
+            <span class="dim" style="font-size:12px;">วงเงินซื้อ 1x ผูกตามวงเงินของ Sub-Account และพอร์ตหลักโดยอัตโนมัติ</span>
+            <button id="btnGoPortfolioBudget" class="btn btn-sm" type="button">ไปปรับวงเงินที่หน้าพอร์ตรวม →</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
             <button id="btnKsNormal" class="btn btn-bull" type="button">Normal (เปิดระบบ)</button>
@@ -4123,24 +4129,34 @@
       $("statusPill").title=t.entry_gate_reason || "";
     }
     var ok=!lost && b && b.available && b.cap_usd>0 && b.used_usd!=null && b.remaining_usd!=null;
-    var ratio=ok?b.used_usd/b.cap_usd:0;
+    var hasSleeve=ok && b.sleeve_cap_usd!=null && b.sleeve_cap_usd>0;
+    var dispCap=hasSleeve?b.sleeve_cap_usd:(ok?b.cap_usd:0);
+    var dispUsed=hasSleeve?b.own_usd:(ok?b.used_usd:0);
+    var dispOver=hasSleeve?Math.max(0,b.sleeve_over_usd||0,b.over_usd||0):(ok && b.over_usd>0?b.over_usd:0);
+    var dispRem=hasSleeve && b.effective_remaining_usd!=null?b.effective_remaining_usd:(ok?b.remaining_usd:0);
+    var ratio=ok && dispCap>0?dispUsed/dispCap:0;
     var money=function(x){return "$"+fmtComma(x,(x>0&&x<0.1)?5:2);};
-    $("budgetTitle").textContent="งบ O12 · "+(b&&b.shared_eth?"รวมทุกบอท ETH":s.config.symbol);
+    $("budgetTitle").textContent=hasSleeve?"วงเงินซื้อ (1x) · Sub-Account นี้":("วงเงินซื้อ (1x) · "+(b&&b.shared_eth?"รวมทุกบอท ETH":s.config.symbol));
     $("budgetFill").style.width=Math.min(100,ratio*100)+"%";
-    $("budgetFill").className=ratio>=1?"exceeded":ratio>=0.9?"tight":"";
-    $("budgetLeft").textContent=!ok?"—":b.over_usd>0?"เกิน "+money(b.over_usd):"เหลือ "+money(b.remaining_usd);
-    $("budgetLeft").className=ratio>=1?"danger":ratio>=0.9?"caution":"";
-    $("budgetUsed").textContent=ok?"ใช้ "+money(b.used_usd)+" / "+money(b.cap_usd)+" · "+fmt(ratio*100,2)+"%"+(b.account_fresh?"":" · ตามบัญชีบอท"):"รอข้อมูลความเสี่ยง";
-    $("budgetDetails").textContent=ok?"O12 คำนวณความเสี่ยงถึง Zone Low ของแต่ละบอท รวมสถานะที่ถือและ BUY ที่รออยู่ · บอทนี้ "+money(b.own_usd)+
-      (b.shared_eth?" · บอท ETH อื่น "+money(b.others_usd):"")+" · ต้องผ่านสัญญาณ มาร์จิน และกฎความเสี่ยงอื่นก่อนส่งคำสั่ง":"รอข้อมูลความเสี่ยง";
+    $("budgetFill").className=ratio>=1||dispOver>0?"exceeded":ratio>=0.9?"tight":"";
+    $("budgetLeft").textContent=!ok?"—":dispOver>0?"เกิน "+money(dispOver):"เหลือ "+money(dispRem);
+    $("budgetLeft").className=ratio>=1||dispOver>0?"danger":ratio>=0.9?"caution":"";
+    $("budgetUsed").textContent=ok?"ใช้ "+money(dispUsed)+" / "+money(dispCap)+" · "+fmt(ratio*100,2)+"%"+
+      (hasSleeve && b.shared_eth?" · พอร์ตหลัก "+money(b.used_usd)+"/"+money(b.cap_usd):"")+
+      (b.account_fresh?"":" · ตามบัญชีบอท"):"รอข้อมูลวงเงินซื้อ";
+    $("budgetDetails").textContent=ok?"วงเงินซื้อ 1x นับจากมูลค่าที่ถือค้าง + ออเดอร์ BUY ที่วางรอ (Hold + Open BUY ≤ วงเงิน) · บอทนี้ "+money(b.own_usd)+
+      (hasSleeve?" / "+money(b.sleeve_cap_usd):"")+
+      (b.shared_eth?" · บอท ETH อื่น "+money(b.others_usd)+" · พอร์ตหลักรวม "+money(b.used_usd)+" / "+money(b.cap_usd):"")+
+      " · ยังต้องผ่านเพดานจำนวนเหรียญ มาร์จิน และกฎความเสี่ยงอื่นก่อนส่งคำสั่ง":"รอข้อมูลวงเงินซื้อ";
     var p=ok && fresh && b.account_fresh && t.running && !b.pending_buy && b.projection;
+    var overAmt=p && !p.fits_o12?(hasSleeve?Math.max(0,(b.own_usd+(p.next_risk_usd||0))-b.sleeve_cap_usd,p.projected_usd-b.cap_usd):Math.max(0,p.projected_usd-b.cap_usd)):0;
     $("budgetQty").textContent=p?fmt(p.additional_qty,u.qtyDec)+" "+u.qtyUnit:"—";
     $("budgetQty").className=p && !p.fits_o12?"caution":"";
     $("budgetNext").className=p && !p.fits_o12?"caution":"";
     $("budgetNext").textContent=!ok?"ยังคำนวณไม่ได้":!fresh?"รอราคาสดเพื่อคำนวณขนาดซื้อ":!b.account_fresh?"รอยืนยันยอดบัญชีล่าสุด":
       !t.running?"บอทหยุดอยู่ · รวมล็อตที่ถือไว้แล้ว":b.pending_buy?"รวม BUY ที่รออยู่แล้ว · รอผลคำสั่ง":!p?"รอราคาเป้าหมายในโซน":
-      "ไม้ถัดไป "+fmt(p.qty,u.qtyDec)+" "+u.qtyUnit+" ที่ $"+fmtComma(p.price,u.pxDec)+" · "+(p.fits_o12?"ใช้งบเพิ่ม "+money(p.next_risk_usd):"เกินงบ "+money(p.projected_usd-b.cap_usd));
-    $("budgetQty").title="ประมาณการที่ราคาเป้าหมายตามงบและเพดานจำนวนเท่านั้น ต้องผ่านเงื่อนไขอื่นก่อนซื้อ";
+      "ไม้ถัดไป "+fmt(p.qty,u.qtyDec)+" "+u.qtyUnit+" ที่ $"+fmtComma(p.price,u.pxDec)+" · "+(p.fits_o12?"ใช้วงเงินเพิ่ม "+money(p.next_risk_usd):"เกินวงเงิน "+money(overAmt));
+    $("budgetQty").title="ประมาณการที่ราคาเป้าหมายตามวงเงินซื้อ 1x และเพดานจำนวนเหรียญเท่านั้น ต้องผ่านเงื่อนไขอื่นก่อนซื้อ";
   }
   setInterval(function(){if(lastState && !$("dashWrap").classList.contains("hidden")) monitorState(lastState);},500);
 
@@ -4221,9 +4237,8 @@
       }
       if ($("bcSleeveName")) $("bcSleeveName").textContent = s.sleeve.label + " (" + s.sleeve.model_label + ")";
       if ($("bcSleeveMeta")) {
-        $("bcSleeveMeta").textContent = "Capital $" + fmtComma(s.sleeve.allocated_capital_usd, 0) +
-          " · Max " + fmt(s.sleeve.max_open_qty, u.qtyDec) + " " + u.qtyUnit +
-          " · Sleeve O12 $" + fmtComma(s.sleeve.o12_cap_usd, 0);
+        $("bcSleeveMeta").textContent = "วงเงินซื้อ 1x $" + fmtComma(s.sleeve.allocated_capital_usd, 0) +
+          " · Max " + fmt(s.sleeve.max_open_qty, u.qtyDec) + " " + u.qtyUnit;
       }
     }
     if ($("btnCancelOwned")) $("btnCancelOwned").title = "ถอดออเดอร์ทั้งหมดของ " + sym + " (Prefix " + (cfg.client_prefix || "") + ")";
@@ -4242,7 +4257,7 @@
     if ($("hdrEqAsset")) $("hdrEqAsset").textContent = "Equity Returns vs " + u.assetLabel;
     if ($("lblRealBeta")) $("lblRealBeta").textContent = "Realized Beta vs " + u.assetLabel;
     if ($("ksGuardDesc")) {
-      $("ksGuardDesc").textContent = "RiskGate (" + sym + ") ตรวจเพดาน Exposure, O12 Loss Cap, Prefix Guard (" +
+      $("ksGuardDesc").textContent = "RiskGate (" + sym + ") ตรวจวงเงินซื้อ 1x, เพดานจำนวนเหรียญ (Max Cap), Prefix Guard (" +
         (cfg.client_prefix || "Z1B218") + ") และ Stale-Feed (" + (u.isCoinM ? ">20s" : ">5s") + ") ก่อนส่งทุกออเดอร์";
     }
 
@@ -4415,8 +4430,8 @@
     if ($("lblSetO12Cap")) {
       var sharedEthO12 = !!(s.risk_budget && s.risk_budget.shared_eth);
       $("lblSetO12Cap").textContent = sharedEthO12
-        ? "เพดานงบความเสี่ยง O12 · รวมทุกบอท ETH ($)"
-        : ("เพดานงบความเสี่ยง O12 · " + sym + " ($)");
+        ? "วงเงินซื้อรวม 1x · รวมทุกบอท ETH ($)"
+        : ("วงเงินซื้อรวม 1x · " + sym + " ($)");
     }
     if (!o12Dirty && $("setO12Cap") && isFinite(o12CapVal) && o12CapVal > 0) {
       $("setO12Cap").value = String(o12CapVal);
@@ -5108,6 +5123,9 @@
   if ($("btnSaveSettingsSizing")) {
     $("btnSaveSettingsSizing").onclick = function () { submitSizingUpdate(); };
   }
+  if ($("btnGoPortfolioBudget")) {
+    $("btnGoPortfolioBudget").onclick = function () { setView("portfolio"); };
+  }
   if ($("btnSaveO12")) {
     $("btnSaveO12").onclick = async function () {
       var targetId = activeEngineId, targetLbl = activeEngineLabel(), reqEpoch = engineSwitchEpoch;
@@ -5117,11 +5135,11 @@
         var raw = String($("setO12Cap").value || "").trim();
         var val = Number(raw);
         if (!isFinite(val) || val < 1 || val > 1000000) {
-          throw new Error("เพดานงบความเสี่ยง O12 ต้องอยู่ระหว่าง $1 – $1,000,000");
+          throw new Error("วงเงินซื้อรวมต้องอยู่ระหว่าง $1 – $1,000,000");
         }
         var rounded = Math.round(val * 100) / 100;
         if (Math.abs(val - rounded) > 1e-6) {
-          throw new Error("เพดานงบความเสี่ยง O12 ใส่ทศนิยมได้ไม่เกิน 2 ตำแหน่ง");
+          throw new Error("วงเงินซื้อรวมใส่ทศนิยมได้ไม่เกิน 2 ตำแหน่ง");
         }
         var res = await apiPost("/api/o12", { max_portfolio_loss_usd: rounded }, targetId);
         if (reqEpoch === engineSwitchEpoch && targetId === activeEngineId) {
@@ -5129,7 +5147,7 @@
           applyControlState(res, reqEpoch, targetId);
         }
         var shared = !!(res && res.risk_budget && res.risk_budget.shared_eth);
-        showToast((shared ? "ETH ทุกบอท" : targetLbl) + " · อัปเดตเพดาน O12 เป็น $" + fmtComma(rounded, rounded % 1 ? 2 : 0) + " แล้ว");
+        showToast((shared ? "ETH ทุกบอท" : targetLbl) + " · อัปเดตวงเงินซื้อรวมเป็น $" + fmtComma(rounded, rounded % 1 ? 2 : 0) + " แล้ว");
       } catch (e) {
         uiActionErr = e.message;
         showErr("dashErr", e.message);
@@ -5569,7 +5587,7 @@
         '<button class="pf-btn-xs primary" data-pf-act="drill" data-slot="' + esc(sl.slot_id || "") + '">เปิดดู</button>' +
         '<button class="pf-btn-xs" data-pf-act="' + (isRun ? 'stop' : 'start') + '" data-slot="' + esc(sl.slot_id || "") + '">' + (isRun ? 'หยุด' : 'เริ่ม') + '</button>' +
         '<button class="pf-btn-xs ' + (isDrain ? 'warn' : '') + '" data-pf-act="drain" data-sleeve="' + esc(sl.sleeve_id) + '" data-drain="' + (isDrain ? '0' : '1') + '" title="หยุดซื้อใหม่แต่ปล่อยขาย TP จนหมด">' + (isDrain ? 'Drain:ON' : 'Drain') + '</button>' +
-        '<button class="pf-btn-xs" data-pf-act="budget" data-sleeve="' + esc(sl.sleeve_id) + '">งบ/O12</button>' +
+        '<button class="pf-btn-xs" data-pf-act="budget" data-sleeve="' + esc(sl.sleeve_id) + '">ปรับวงเงิน</button>' +
         '<button class="pf-btn-xs danger" data-pf-act="archive" data-sleeve="' + esc(sl.sleeve_id) + '"' + (sl.can_archive ? '' : ' disabled title="ต้องหยุดบอทและมี 0 ไม้ค้างก่อน Archive"') + '>Archive</button>';
     }
 
@@ -5659,18 +5677,18 @@
           '<div class="pf-mc-metrics">' +
             '<div class="pf-mc-stat"><span>เงินต้น / Reserve</span><b>$' + fmtComma(m.capital_usd, 0) + ' <small class="accent">(ว่าง $' + fmtComma(m.unallocated_reserve_usd, 0) + ')</small></b></div>' +
             '<div class="pf-mc-stat"><span>Net Exposure</span><b>' + fmt(m.net_open_qty, dec) + ' / ' + fmt(m.total_max_open_qty, dec) + ' ' + esc(m.qty_unit) + '</b></div>' +
-            '<div class="pf-mc-stat"><span>Master O12 Used</span><b>$' + fmtComma(m.o12_used_usd, 1) + ' / $' + fmtComma(m.o12_cap_usd, 0) + '</b></div>' +
+            '<div class="pf-mc-stat"><span>วงเงินซื้อใช้จริง (1x)</span><b>$' + fmtComma(m.o12_used_usd, 1) + ' / $' + fmtComma(m.o12_cap_usd, 0) + '</b></div>' +
             '<div class="pf-mc-stat"><span>Closed · Win Rate</span><b>' + m.closed_lots + ' · ' + fmt(m.win_rate_pct, 1) + '%</b></div>' +
           '</div>' +
 
-          '<div><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted);margin-bottom:3px;"><span>Allocation ' + fmt(aPct, 1) + '%</span><span>O12 Risk ' + fmt(o12Pct, 1) + '%</span></div>' +
+          '<div><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted);margin-bottom:3px;"><span>Allocation ' + fmt(aPct, 1) + '%</span><span>Budget Used ' + fmt(o12Pct, 1) + '%</span></div>' +
           '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><div class="pf-bar"><i style="width:' + aPct + '%"></i></div><div class="pf-bar"><i class="' + o12Cls + '" style="width:' + o12Pct + '%"></i></div></div></div>' +
 
           '<div class="pf-mc-foot">' +
             '<span class="mono dim" style="font-size:11.5px;">Realized ' + fmtSignedUsd(m.realized_pnl_usd, 2) + (mPw > 0 ? ' · ถอน -$' + fmtComma(mPw, 2) : ' · uPnL ' + fmtSignedUsd(m.unrealized_pnl_usd, 2)) + '</span>' +
             '<div style="display:flex;gap:6px;">' +
               '<button class="pf-btn-xs" data-pf-open-cf="DEPOSIT" data-cf-master="' + esc(m.master_id) + '" type="button">💸 ฝาก/ถอน</button>' +
-              '<button class="pf-btn-xs" data-pf-edit-master="' + esc(m.master_id) + '" type="button">⚙ O12</button>' +
+              '<button class="pf-btn-xs" data-pf-edit-master="' + esc(m.master_id) + '" type="button">⚙ ชื่อพอร์ต</button>' +
               '<button class="pf-btn-xs primary" data-pf-scope="' + esc(m.master_id) + '" type="button">เจาะลึก →</button>' +
             '</div></div></div>';
       }).join("");
@@ -5713,7 +5731,6 @@
         " · Zone $" + fmtComma(m.zone_low, 0) + "–$" + fmtComma(m.zone_high, 0) +
         " · Reserve ว่าง $" + fmtComma(m.unallocated_reserve_usd, 2) +
         " · ถอนกำไรได้ $" + fmtComma(m.withdrawable_profit_usd || 0, 2) +
-        " · O12 ว่าง $" + fmtComma(m.o12_unallocated_usd, 2) +
         " · ช่องว่าง " + (m.free_slots || []).length + " ช่อง";
       var canCreate = m.product_type === "USD_M" && (m.free_slots || []).length > 0 && m.unallocated_reserve_usd >= 1;
       $("btnOpenCreateSleeve").disabled = !canCreate;
@@ -5730,10 +5747,10 @@
         '<div class="pf-bar"><i style="width:' + aPct + '%"></i></div>' +
         '<div class="pf-kpi-sub">Reserve ว่าง: <b class="accent">$' + fmtComma(m.unallocated_reserve_usd, 2) + '</b></div></div>' +
 
-        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Master O12 Risk (Zone Low $' + fmtComma(m.zone_low, 0) + ')</span><span>' + fmt(o12Pct, 1) + '%</span></div>' +
+        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>วงเงินซื้อใช้จริง (1x Budget)</span><span>' + fmt(o12Pct, 1) + '%</span></div>' +
         '<div class="pf-kpi-val">$' + fmtComma(m.o12_used_usd, 1) + ' / $' + fmtComma(m.o12_cap_usd, 0) + '</div>' +
         '<div class="pf-bar"><i class="' + o12Cls + '" style="width:' + o12Pct + '%"></i></div>' +
-        '<div class="pf-kpi-sub">แบ่งให้ถุงแล้ว $' + fmtComma(m.o12_allocated_usd, 0) + ' · ว่าง $' + fmtComma(m.o12_unallocated_usd, 0) + '</div></div>' +
+        '<div class="pf-kpi-sub">แบ่งวงเงินแล้ว $' + fmtComma(m.allocated_capital_usd, 0) + ' · ว่าง $' + fmtComma(m.unallocated_reserve_usd, 0) + '</div></div>' +
 
         '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Net ' + esc(m.qty_unit) + ' Exposure</span><span>Lev ' + fmt(m.effective_leverage, 2) + 'x</span></div>' +
         '<div class="pf-kpi-val">' + fmt(m.net_open_qty, dec) + ' / ' + fmt(m.total_max_open_qty, dec) + ' ' + esc(m.qty_unit) + '</div>' +
@@ -5760,7 +5777,7 @@
         var capPct = m.capital_usd > 0 ? (sl.allocated_capital_usd / m.capital_usd) * 100 : 0;
         return '<div class="pf-contrib-row"><div class="pf-contrib-top"><span><b>' + esc(sl.label) + '</b> ' + statusBadgeHtml(sl.status) + '</span><span class="mono ' + pnlClass(sl.realized_pnl_usd) + '"><b>' + fmtSignedUsd(sl.realized_pnl_usd, 2) + '</b></span></div>' +
           '<div class="pf-bar"><i style="width:' + Math.min(100, capPct) + '%;background:' + col + ';"></i></div>' +
-          '<div class="pf-contrib-meta"><span>Capital $' + fmtComma(sl.allocated_capital_usd, 0) + ' (' + fmt(capPct, 1) + '%) · O12 $' + fmtComma(sl.o12_cap_usd, 0) + '</span><span>ROI ' + (sl.roi_pct >= 0 ? "+" : "") + fmt(sl.roi_pct, 2) + '% · ' + sl.closed_lots + ' lots</span></div></div>';
+          '<div class="pf-contrib-meta"><span>วงเงินซื้อ 1x $' + fmtComma(sl.allocated_capital_usd, 0) + ' (' + fmt(capPct, 1) + '%) · ใช้จริง $' + fmtComma(sl.o12_used_usd, 1) + '</span><span>ROI ' + (sl.roi_pct >= 0 ? "+" : "") + fmt(sl.roi_pct, 2) + '% · ' + sl.closed_lots + ' lots</span></div></div>';
       }).join("");
 
       $("pfMasterSlotHint").textContent = "ช่องว่างพร้อมสร้างใหม่: " + ((m.free_slots || []).length ? m.free_slots.join(", ") : "ไม่มี (Archive ถุงที่ไม่ใช้เพื่อคืนช่อง)");
@@ -5863,7 +5880,7 @@
     $("openingEditSub").textContent = m.label + " · ยอดตั้งต้นเดิม $" + fmtComma(curOpen, 2) + " · Sub-Account ใช้อยู่ $" + fmtComma(m.allocated_capital_usd, 2);
     $("oeAmount").value = curOpen;
     $("oeAmount").min = minOpen;
-    $("oeAmountHint").textContent = "ขั้นต่ำ $" + fmtComma(minOpen, 2) + " (หากต้องการลดต่ำกว่านี้ กรุณากด 'งบ/O12' ลดวงเงิน Sub-Account ก่อน)";
+    $("oeAmountHint").textContent = "ขั้นต่ำ $" + fmtComma(minOpen, 2) + " (หากต้องการลดต่ำกว่านี้ กรุณากด 'ปรับวงเงิน' ลดวงเงิน Sub-Account ก่อน)";
     $("oeNote").value = "ปรับยอดทุนตั้งต้นให้ตรงเงินลงทุนจริง";
     $("oeErr").classList.add("hidden");
     updateOpeningEditPreview();
@@ -5896,10 +5913,10 @@
     $("masterEditSub").textContent = m.symbol + " · " + m.product_type + " · แบ่งให้ถุงแล้ว $" + fmtComma(m.allocated_capital_usd, 2);
     $("meLabel").value = m.label;
     $("meCapital").value = m.capital_usd;
-    $("meCapitalHint").textContent = "Reserve ว่าง $" + fmtComma(m.unallocated_reserve_usd, 2) + " · ปรับเพิ่ม/ลดผ่านสมุดฝาก-ถอน";
-    $("meO12").value = m.o12_cap_usd;
-    $("meO12").min = Math.max(1, m.o12_allocated_usd);
-    $("meO12Hint").textContent = "ขั้นต่ำ $" + fmtComma(m.o12_allocated_usd, 2) + " (ตามผลรวม O12 ของถุง Active)";
+    $("meCapitalHint").textContent = "Reserve ว่าง $" + fmtComma(m.unallocated_reserve_usd, 2) + " · ปรับเพิ่ม/ลดผ่านสมุดฝาก-ถอน (วงเงินซื้อรวมผูก 1x อัตโนมัติ)";
+    $("meO12").value = m.capital_usd;
+    $("meO12").min = Math.max(1, m.allocated_capital_usd);
+    $("meO12Hint").textContent = "";
     $("masterEditErr").classList.add("hidden");
     $("masterEditDialog").showModal();
   }
@@ -6070,15 +6087,14 @@
     csO12Touched = false;
     $("createSleeveForm").reset();
     $("createSleeveSub").textContent = m.label + " · Reserve ว่าง $" + fmtComma(m.unallocated_reserve_usd, 2) +
-      " · O12 ว่าง $" + fmtComma(m.o12_unallocated_usd, 2) + " · ช่องว่าง: " + (m.free_slots || []).join(", ");
+      " · ช่องว่าง: " + (m.free_slots || []).join(", ");
     $("csCapital").max = m.unallocated_reserve_usd;
     $("csCapital").value = Math.floor(m.unallocated_reserve_usd);
-    $("csCapitalHint").textContent = "สูงสุด $" + fmtComma(m.unallocated_reserve_usd, 2) + " (หักจาก Master Reserve)";
+    $("csCapitalHint").textContent = "สูงสุด $" + fmtComma(m.unallocated_reserve_usd, 2) + " (หักจาก Master Reserve · วงเงินซื้อ 1x)";
     $("csQtyLabel").firstChild.textContent = "เพดาน Inventory (" + m.qty_unit + ")";
     $("csMaxQty").value = m.product_type === "COIN_M" ? "10" : "0.200";
-    var autoO12 = m.capital_usd > 0 ? Math.min(m.o12_unallocated_usd, Math.round((Number($("csCapital").value) / m.capital_usd) * m.o12_cap_usd * 100) / 100) : m.o12_unallocated_usd;
-    $("csO12").value = Math.max(1, Math.floor(autoO12));
-    $("csO12Hint").textContent = "O12 คงเหลือใน " + m.label + ": $" + fmtComma(m.o12_unallocated_usd, 2);
+    $("csO12").value = $("csCapital").value;
+    $("csO12Hint").textContent = "";
 
     var descMap = { B206: "Spring · 5m · Dynamic TP", B280: "RSI · 30m · Fixed 1.5% TP · 0.010–0.050 ETH", B529: "EMA · 5m · Time-Decay TP · 0.015–0.050 ETH", B129: "RSI · 1m · Grid 1.0% · Fixed 4.0% TP · ~$85/ไม้", B179: "Reynolds · 1m · Grid 0.40% · Fixed 1.0% TP · ~$25/ไม้", B428: "RSI · 30m · COIN-M SOL" };
     var opts = m.model_options || [];
@@ -6117,9 +6133,9 @@
     $("sbQtyLabel").firstChild.textContent = "เพดาน Inventory (" + foundSleeve.qty_unit + ")";
     $("sbMaxQty").step = foundSleeve.product_type === "COIN_M" ? "1" : "0.001";
     $("sbMaxQty").value = foundSleeve.max_open_qty;
-    $("sbO12").value = foundSleeve.o12_cap_usd;
-    $("sbO12").max = maxO12Allowed;
-    $("sbO12Hint").textContent = "สูงสุด $" + fmtComma(maxO12Allowed, 2) + " (เดิม + Master O12 ว่าง)";
+    $("sbO12").value = foundSleeve.allocated_capital_usd;
+    $("sbO12").max = maxCapAllowed;
+    $("sbO12Hint").textContent = "";
     $("sleeveBudgetErr").classList.add("hidden");
     $("sleeveBudgetDialog").showModal();
   }
@@ -6325,11 +6341,12 @@
 
   if ($("csO12")) $("csO12").oninput = function () { csO12Touched = true; };
   if ($("csCapital")) $("csCapital").oninput = function () {
-    if (csO12Touched || !lastPortfolioOverview) return;
-    var m = (lastPortfolioOverview.masters || []).find(function (x) { return x.master_id === creatingMasterId; });
-    if (!m || m.capital_usd <= 0) return;
-    var prop = Math.min(m.o12_unallocated_usd, (Number($("csCapital").value || 0) / m.capital_usd) * m.o12_cap_usd);
-    if (isFinite(prop) && prop >= 1) $("csO12").value = Math.round(prop * 100) / 100;
+    var v = Number($("csCapital").value || 0);
+    if (isFinite(v) && v >= 1) $("csO12").value = Math.round(v * 100) / 100;
+  };
+  if ($("sbCapital")) $("sbCapital").oninput = function () {
+    var v = Number($("sbCapital").value || 0);
+    if (isFinite(v) && v >= 1) $("sbO12").value = Math.round(v * 100) / 100;
   };
 
   if ($("masterEditForm")) $("masterEditForm").onsubmit = async function (ev) {
@@ -6338,12 +6355,11 @@
     try {
       var res = await apiPost("/api/portfolio/masters", {
         master_id: editingMasterId,
-        label: $("meLabel").value.trim(),
-        o12_cap_usd: Number($("meO12").value)
+        label: $("meLabel").value.trim()
       });
       $("masterEditDialog").close();
       if (res.overview) { lastPortfolioOverview = res.overview; renderPortfolioOverview(res.overview); }
-      showToast("อัปเดตชื่อและ O12 พอร์ตหลักเรียบร้อย");
+      showToast("อัปเดตชื่อพอร์ตหลักเรียบร้อย");
     } catch (e) {
       $("masterEditErr").textContent = e.message;
       $("masterEditErr").classList.remove("hidden");
@@ -6358,13 +6374,14 @@
       if (!modelRadio) throw new Error("กรุณาเลือกโมเดล");
       var modeRadio = $("createSleeveForm").querySelector('input[name="csHistoryMode"]:checked');
       var histMode = modeRadio ? modeRadio.value : "fresh";
+      var capVal = Number($("csCapital").value);
       var payload = {
         master_id: creatingMasterId,
         model: modelRadio.value,
         label: $("csLabel").value.trim() || null,
-        allocated_capital_usd: Number($("csCapital").value),
+        allocated_capital_usd: capVal,
         max_open_qty: Number($("csMaxQty").value),
-        o12_cap_usd: Number($("csO12").value),
+        o12_cap_usd: capVal,
         history_mode: histMode,
         resume_sleeve_id: histMode === "resume" ? ($("csHistoryBox").dataset.resumeId || null) : null
       };
@@ -6383,16 +6400,17 @@
     ev.preventDefault();
     $("sleeveBudgetErr").classList.add("hidden");
     try {
+      var capVal = Number($("sbCapital").value);
       var res = await apiPost("/api/portfolio/sleeves/budget", {
         sleeve_id: editingSleeveId,
         label: $("sbLabel").value.trim(),
-        allocated_capital_usd: Number($("sbCapital").value),
+        allocated_capital_usd: capVal,
         max_open_qty: Number($("sbMaxQty").value),
-        o12_cap_usd: Number($("sbO12").value)
+        o12_cap_usd: capVal
       });
       $("sleeveBudgetDialog").close();
       if (res.overview) { lastPortfolioOverview = res.overview; renderPortfolioOverview(res.overview); }
-      showToast("ปรับวงเงินและ O12 ของ Sub-Account เรียบร้อย");
+      showToast("ปรับวงเงินของ Sub-Account เรียบร้อย");
     } catch (e) {
       $("sleeveBudgetErr").textContent = e.message;
       $("sleeveBudgetErr").classList.remove("hidden");

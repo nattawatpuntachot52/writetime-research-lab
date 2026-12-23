@@ -134,12 +134,11 @@ impl PortfolioExposureBook {
                 if qty <= Decimal::ZERO {
                     return Err("Invalid remaining ETH quantity".into());
                 }
-                let drop = (price - zone_low).max(Decimal::ZERO);
                 committed = committed.checked_add(qty).ok_or("ETH quantity overflow")?;
-                loss = drop
+                loss = price
                     .checked_mul(qty)
                     .and_then(|value| loss.checked_add(value))
-                    .ok_or("ETH loss overflow")?;
+                    .ok_or("ETH buying budget overflow")?;
             }
         }
         Ok((committed, loss))
@@ -314,20 +313,24 @@ mod tests {
         let pending = peer
             .create_open_buy("Z1E002_B280_E2_BUY", "4", 1400.0, 0.02, "B280")
             .unwrap();
+        // 1x Buying Budget (Notional Cost):
+        // peer holds 0.05 @ 1500 ($75) + pending 0.02 @ 1400 ($28) = $103
+        // primary holds pending 0.01 @ 1400 = $14
         assert_eq!(
             book.other_eth_risk("eth_z1").unwrap(),
-            (Decimal::new(7, 2), Decimal::from(19))
+            (Decimal::new(7, 2), Decimal::from(103))
         );
         assert_eq!(
             book.other_eth_risk("eth_02").unwrap(),
-            (Decimal::new(1, 2), Decimal::from(4))
+            (Decimal::new(1, 2), Decimal::from(14))
         );
         peer.mark_tp_filled(lot, 0.02, 1600.0, 0.0).unwrap();
         peer.mark_buy_canceled(pending).unwrap();
         book.register_eth_ledger("eth_02", peer.clone(), Decimal::from(1300));
+        // Remaining 0.03 @ 1500 = $45 (independent of zone_low!)
         assert_eq!(
             book.other_eth_risk("eth_z1").unwrap(),
-            (Decimal::new(3, 2), Decimal::from(6))
+            (Decimal::new(3, 2), Decimal::from(45))
         );
         book.register_eth_ledger("eth_02", peer, Decimal::ZERO);
         assert!(book.other_eth_risk("eth_z1").is_err());

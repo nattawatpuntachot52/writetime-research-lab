@@ -4154,6 +4154,7 @@ async fn post_portfolio_cashflow_opening(
     };
     let _session_guard = state.session_lock.lock().await;
     match state.portfolio.update_opening_balance(
+        &state.engines,
         &req.master_id,
         req.amount_usd,
         req.effective_utc.as_deref(),
@@ -4512,7 +4513,7 @@ mod restart_profile_tests {
                 .unwrap();
             assert_eq!(
                 sol.engine.lock().unwrap().config.max_portfolio_loss_usd,
-                Decimal::from(240)
+                Decimal::from(600)
             );
         }
 
@@ -4564,7 +4565,7 @@ mod restart_profile_tests {
         }
         drop(state);
 
-        // Restart check: primary ETH restores $650.5, SOL restores $360, PAPER mode stays default $400.
+        // Restart check: primary ETH restores $650.5, SOL restores $360, PAPER mode stays 1x default $750.
         let reloaded_eth1 = make_slot("eth_z1", "eth1", eth1_cfg.clone());
         assert_eq!(
             reloaded_eth1
@@ -4600,7 +4601,7 @@ mod restart_profile_tests {
                 .unwrap()
                 .config
                 .max_portfolio_loss_usd,
-            Decimal::from(400)
+            Decimal::from(750)
         );
     }
 }

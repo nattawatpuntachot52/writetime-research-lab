@@ -999,8 +999,8 @@ fn sol_b428_coinm_risk_gate_and_execution_invariants() {
         "expected OutsideZone below $28, got {below_zone:?}"
     );
 
-    // 2. Cap 30 ceiling: seed 30 holding contracts @ $60 -> inverse worst-case loss to $28 is
-    //    30 * 10 * (60-28)/60 = $160 <= $240 (passes L_max!), so ExposureCapExceeded (31 > 30) triggers!
+    // 2. Cap 30 ceiling: seed 30 holding contracts @ $60 -> 1x buying budget used =
+    //    30 * $10 = $300 <= $600 (passes buying budget!), so ExposureCapExceeded (31 > 30) triggers!
     for idx in 1..=30 {
         let lid = ledger
             .create_open_buy(
@@ -1034,10 +1034,10 @@ fn sol_b428_coinm_risk_gate_and_execution_invariants() {
         "expected ExposureCapExceeded(31 > 30), got {at_cap:?}"
     );
 
-    // 3. L_max ($240) COIN-M inverse bound: raise cap to 40 and add 12 contracts @ $115
-    //    (12 * 10 * (115-28)/115 = $90.78 -> total loss $160 + $90.78 = $250.78 > $240!)
-    eng.config.max_open_qty = dec("40");
-    for idx in 31..=42 {
+    // 3. 1x Buying Budget ($600) COIN-M bound: raise cap to 70 and add 30 contracts ($300)
+    //    -> total 60 contracts * $10 = $600; next 1 contract projects $610 > $600 budget!
+    eng.config.max_open_qty = dec("70");
+    for idx in 31..=60 {
         let lid = ledger
             .create_open_buy(
                 &format!("Z1B428_LMAX_{idx}"),
@@ -1064,7 +1064,7 @@ fn sol_b428_coinm_risk_gate_and_execution_invariants() {
             over_lmax,
             EngineDecision::RejectedByRiskGate(RiskRejection::WorstCaseLossExceeded { .. })
         ),
-        "expected WorstCaseLossExceeded above $240 L_max, got {over_lmax:?}"
+        "expected WorstCaseLossExceeded above $600 1x buying budget, got {over_lmax:?}"
     );
 }
 

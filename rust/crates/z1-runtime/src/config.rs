@@ -348,7 +348,7 @@ impl Default for RuntimeConfig {
             account_refresh_sec: 4.0,
             max_feed_stale_ms: 5_000,
             max_spread_bps: Decimal::from(25),
-            max_portfolio_loss_usd: Decimal::from(400),
+            max_portfolio_loss_usd: Decimal::from(750),
             enforce_long_put_markup: false,
             initial_capital_usdc: 750.0,
             start_paused: false,
@@ -421,7 +421,7 @@ impl RuntimeConfig {
             // COIN-M SOLUSD_PERP bookTicker only emits on BBO changes and can stay quiet 5-12s.
             max_feed_stale_ms: 20_000,
             max_spread_bps: Decimal::from(25),
-            max_portfolio_loss_usd: Decimal::from(240),
+            max_portfolio_loss_usd: Decimal::from(600),
             enforce_long_put_markup: false,
             initial_capital_usdc: 600.0,
             start_paused: true,

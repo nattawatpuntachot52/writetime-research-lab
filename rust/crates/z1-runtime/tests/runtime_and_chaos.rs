@@ -1726,7 +1726,7 @@ async fn audit_regressions_watchdog_lag_tp_5022_o12_loss_partial_cancel_and_1500
     assert_eq!(ws_lot_after.status, "OPEN_TP");
     assert!((ws_lot_after.filled_buy_qty - 0.012).abs() < 1e-9);
 
-    // F3: O12 Portfolio L_max ($400) accounts for existing open inventory worst-case loss to zone_low ($1000)
+    // F3: 1x Buying Budget ($400) accounts for existing open inventory notional cost
     let heavy_lot = ledger
         .create_open_buy("Z1B218_HEAVY_LOT", "4001", 1600.0, 0.650, "B206")
         .unwrap();
@@ -1736,7 +1736,7 @@ async fn audit_regressions_watchdog_lag_tp_5022_o12_loss_partial_cancel_and_1500
     ledger
         .attach_tp_order(heavy_lot, "Z1B218_HEAVY_TP", "4002", 1620.0)
         .unwrap();
-    // Existing loss to $1000 = 0.650 * 600 + 0.020 * 420 + 0.014 * 405 + 0.012 * 390 = $408.75 > $400 L_max
+    // Existing 1x cost = 0.650 * 1600 + 0.020 * 1420 + 0.014 * 1405 + 0.012 * 1390 = $1,104.75 > $400 budget
     {
         let mut e = engine.lock().unwrap();
         e.telemetry.signal_value = 1;

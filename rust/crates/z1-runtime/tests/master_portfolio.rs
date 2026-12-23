@@ -239,11 +239,15 @@ async fn auto_migration_conservation_and_resume_vs_fresh_no_double_count() {
     let m_eth = masters.iter().find(|m| m["master_id"] == "master_eth").unwrap();
     let m_sol = masters.iter().find(|m| m["master_id"] == "master_sol").unwrap();
     assert_eq!(m_eth["capital_usd"].as_f64().unwrap(), 3900.0);
+    assert_eq!(m_eth["o12_cap_usd"].as_f64().unwrap(), 3900.0);
     assert_eq!(m_eth["allocated_capital_usd"].as_f64().unwrap(), 3600.0);
+    assert_eq!(m_eth["o12_allocated_usd"].as_f64().unwrap(), 3600.0);
     assert_eq!(m_eth["unallocated_reserve_usd"].as_f64().unwrap(), 300.0);
+    assert_eq!(m_eth["o12_unallocated_usd"].as_f64().unwrap(), 300.0);
     assert!((m_eth["realized_pnl_usd"].as_f64().unwrap() - 78.69).abs() < 0.01);
     assert_eq!(m_eth["free_slots"], json!(["eth_03"]));
     assert_eq!(m_sol["capital_usd"].as_f64().unwrap(), 600.0);
+    assert_eq!(m_sol["o12_cap_usd"].as_f64().unwrap(), 600.0);
     assert!((m_sol["realized_pnl_usd"].as_f64().unwrap() - 0.78).abs() < 0.02);
 
     // 3. Over-allocation & shrinking Master below allocated MUST reject with 409.
@@ -273,19 +277,7 @@ async fn auto_migration_conservation_and_resume_vs_fresh_no_double_count() {
     .await;
     assert_eq!(st_shrink, StatusCode::CONFLICT);
 
-    // Increase Master ETH O12 to $1,200 so there is $200 unallocated O12 room for resumed sleeve.
-    let (st_m_o12, _) = post_json(
-        &state,
-        "/api/portfolio/masters",
-        json!({
-            "master_id": "master_eth",
-            "o12_cap_usd": 1200.0
-        }),
-    )
-    .await;
-    assert_eq!(st_m_o12, StatusCode::OK);
-
-    // 4. RESUME archived B-280 sleeve -> zero double-count invariant!
+    // 4. RESUME archived B-280 sleeve -> 1x Buying Budget ($250) auto-bound from Master Reserve without any manual O12 step!
     let archived_id = ov["archived_by_model"]["master_eth:B280"][0]["sleeve_id"]
         .as_str()
         .unwrap()
@@ -298,13 +290,13 @@ async fn auto_migration_conservation_and_resume_vs_fresh_no_double_count() {
             "model": "B280",
             "allocated_capital_usd": 250.0,
             "max_open_qty": 0.25,
-            "o12_cap_usd": 100.0,
             "history_mode": "resume",
             "resume_sleeve_id": archived_id
         }),
     )
     .await;
     assert_eq!(st_res, StatusCode::OK, "Resume failed: {res_body}");
+    assert_eq!(res_body["sleeve"]["o12_cap_usd"].as_f64().unwrap(), 250.0);
     let gt_after_resume = &res_body["overview"]["grand_total"];
     assert_eq!(gt_after_resume["unallocated_reserve_usd"].as_f64().unwrap(), 50.0);
     assert_eq!(gt_after_resume["archived_sleeves_count"].as_u64().unwrap(), 0);
@@ -424,9 +416,9 @@ async fn drain_only_cancels_open_buy_allows_tp_close_and_sleeve_o12_gates_entrie
     .await;
     assert_eq!(st_arch, StatusCode::OK);
 
-    // 4. Per-Sleeve O12 check via /api/state risk_budget on eth_z1:
-    // Set Sleeve O12 = $5 while Master O12 = $1,000.
-    // Holding 0.05 ETH @ 2000 with zone_low = 1000 already consumes $50 own O12 -> must clamp!
+    // 4. Per-Sleeve 1x Buying Budget check via /api/state risk_budget on eth_z1:
+    // Set Sleeve 1x Buying Budget = $5 while Master Buying Budget = $1,000.
+    // Holding 0.05 ETH @ $2,000 consumes $100 own 1x buying budget -> must clamp ($95 over)!
     let s1 = state.slot("eth_z1").unwrap();
     {
         let mut eng = s1.engine.lock().unwrap();
@@ -452,9 +444,11 @@ async fn drain_only_cancels_open_buy_allows_tp_close_and_sleeve_o12_gates_entrie
     let (st_state, st_body) = get_json(&state, "/api/state?engine=eth_z1").await;
     assert_eq!(st_state, StatusCode::OK);
     let dash = &st_body["risk_budget"];
+    assert_eq!(dash["mode"], json!("buying_budget_1x"));
     assert_eq!(dash["sleeve_cap_usd"], json!(5.0));
+    assert_eq!(dash["own_usd"], json!(100.0));
     assert_eq!(dash["sleeve_remaining_usd"], json!(0.0));
-    assert_eq!(dash["sleeve_over_usd"], json!(45.0));
+    assert_eq!(dash["sleeve_over_usd"], json!(95.0));
     assert_eq!(dash["effective_remaining_usd"], json!(0.0));
 
     // Also test direct plan_live_buy_action rejection with a PureGrid-style armed engine:
@@ -491,12 +485,12 @@ async fn drain_only_cancels_open_buy_allows_tp_close_and_sleeve_o12_gates_entrie
         ask: Decimal::from(2001),
         event_time_ms: now_ms,
     };
-    // 0.012 ETH @ ~1993 to zone_low 1000 -> ~$11.92 loss > $10 sleeve O12 (even though < $1,000 master O12!)
+    // 0.012 ETH @ ~$1,993 -> ~$23.92 notional > $10 sleeve 1x buying budget (even though < $1,000 master budget!)
     let act = eng.plan_live_buy_action(&bt, Decimal::from(2000), now_ms);
     assert_eq!(
         act,
-        LiveBuyAction::NoOp("SLEEVE_O12_CAP_EXCEEDED".into()),
-        "Per-sleeve O12 MUST block entry even when Master O12 has $988+ headroom"
+        LiveBuyAction::NoOp("SLEEVE_BUDGET_CAP_EXCEEDED".into()),
+        "Per-sleeve 1x Buying Budget MUST block entry even when Master budget has headroom"
     );
 }
 
@@ -567,6 +561,12 @@ async fn cashflow_ledger_deposit_withdraw_profit_transfer_twr_and_audit_void() {
         .find(|m| m["master_id"] == "master_eth")
         .unwrap();
     assert_eq!(m_eth_dep["net_principal_usd"].as_f64().unwrap(), 7800.0);
+    assert_eq!(m_eth_dep["o12_cap_usd"].as_f64().unwrap(), 7800.0);
+    assert_eq!(
+        state.slot("eth_z1").unwrap().engine.lock().unwrap().config.max_portfolio_loss_usd,
+        Decimal::from(7800),
+        "Depositing principal must auto-propagate 1x Master Buying Budget to ETH engine slots"
+    );
     assert_eq!(m_eth_dep["unallocated_reserve_usd"].as_f64().unwrap(), 4200.0);
     assert!((m_eth_dep["nav_usd"].as_f64().unwrap() - (initial_eth_nav + 3900.0)).abs() < 0.02);
     assert!(
@@ -990,7 +990,7 @@ async fn b129_and_b179_sub_accounts_create_size_scale_and_trade_without_30d_warm
         .collect();
     assert_eq!(model_ids, vec!["B206", "B280", "B529", "B129", "B179"]);
 
-    // Deposit reserve + increase O12 headroom so Master ETH can allocate sleeves cleanly
+    // Deposit reserve -> Master ETH 1x buying budget automatically rises to $4,400 (no manual O12 step!)
     let (sd, dep) = post_json(
         &state,
         "/api/portfolio/cashflow",
@@ -1003,13 +1003,6 @@ async fn b129_and_b179_sub_accounts_create_size_scale_and_trade_without_30d_warm
     )
     .await;
     assert_eq!(sd, StatusCode::OK, "Deposit failed: {dep}");
-    let (so, o12_res) = post_json(
-        &state,
-        "/api/portfolio/masters",
-        json!({ "master_id": "master_eth", "o12_cap_usd": 1200.0 }),
-    )
-    .await;
-    assert_eq!(so, StatusCode::OK, "O12 raise failed: {o12_res}");
 
     // 2. Create Sub-Account for B-129 on free slot eth_03, test state + size_multiplier + rejection
     let (s1, r1) = post_json(
@@ -1019,12 +1012,12 @@ async fn b129_and_b179_sub_accounts_create_size_scale_and_trade_without_30d_warm
             "master_id": "master_eth",
             "model": "B129",
             "allocated_capital_usd": 200.0,
-            "max_open_qty": 0.25,
-            "o12_cap_usd": 60.0
+            "max_open_qty": 0.25
         }),
     )
     .await;
     assert_eq!(s1, StatusCode::OK, "Create B-129 failed: {r1}");
+    assert_eq!(r1["sleeve"]["o12_cap_usd"].as_f64().unwrap(), 200.0);
     let b129_slot = r1["sleeve"]["slot_id"].as_str().unwrap().to_string();
     let b129_sleeve_id = r1["sleeve"]["sleeve_id"].as_str().unwrap().to_string();
 
@@ -1069,12 +1062,12 @@ async fn b129_and_b179_sub_accounts_create_size_scale_and_trade_without_30d_warm
             "master_id": "master_eth",
             "model": "B179",
             "allocated_capital_usd": 150.0,
-            "max_open_qty": 0.20,
-            "o12_cap_usd": 45.0
+            "max_open_qty": 0.20
         }),
     )
     .await;
     assert_eq!(s2, StatusCode::OK, "Create B-179 failed: {r2}");
+    assert_eq!(r2["sleeve"]["o12_cap_usd"].as_f64().unwrap(), 150.0);
     let b179_slot = r2["sleeve"]["slot_id"].as_str().unwrap().to_string();
 
     let (st179, st_b179) = get_json(&state, &format!("/api/state?engine={b179_slot}")).await;
