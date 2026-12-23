@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_9323_nasdaq_15m_hurst_variance_regime_3_48_0_12_1_6_lo",
+  "trial_number": 9323,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"hurst_variance_regime\",\"params\":{\"lag_q\":3,\"vr_band\":0.12,\"window\":48,\"z_entry\":1.6},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "15m",
+  "family": "hurst_variance_regime",
+  "params": {
+    "lag_q": 3,
+    "window": 48,
+    "vr_band": 0.12,
+    "z_entry": 1.6
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_hurst_variance_regime",
+  "hypothesis": "Signal-only Variance-Ratio VR(3,48) on NASDAQ 15m: follows momentum when VR>1.12, fades |z|>=1.6 when VR<0.88, flat in random walk.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-23",
+  "updated_at_utc": "2026-12-23T12:37:09Z",
+  "spec_sha256": "sha256:b1ddb86a63320eae924384773ec3b37e86a759b3c3f83c62b2fb52428a5753ed"
+}

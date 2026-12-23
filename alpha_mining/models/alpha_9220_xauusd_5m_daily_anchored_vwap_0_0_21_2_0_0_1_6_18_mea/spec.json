@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_9220_xauusd_5m_daily_anchored_vwap_0_0_21_2_0_0_1_6_18_mea",
+  "trial_number": 9220,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":21,\"family\":\"daily_anchored_vwap\",\"params\":{\"anchor_hour_utc\":0,\"eod_hour_utc\":21,\"max_hold\":18,\"min_bars\":6,\"mode\":\"mean_reversion\",\"session_start_hour_utc\":0,\"z_entry\":2.0,\"z_exit\":0.1},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"5m\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "5m",
+  "family": "daily_anchored_vwap",
+  "params": {
+    "anchor_hour_utc": 0,
+    "session_start_hour_utc": 0,
+    "eod_hour_utc": 21,
+    "z_entry": 2.0,
+    "z_exit": 0.1,
+    "min_bars": 6,
+    "max_hold": 18,
+    "mode": "mean_reversion"
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_avwap_mean",
+  "hypothesis": "Daily Anchored VWAP (anchor=0UTC, mean_reversion, z=2.0/0.1) on XAUUSD 5m, flat at 21:00 UTC.",
+  "eod_flat_hour_utc": 21,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-23",
+  "updated_at_utc": "2026-12-23T12:36:15Z",
+  "spec_sha256": "sha256:441ff8d11fe2f106ea836c0d1caa4d0b96afaa255ff46f607088545f476ad889"
+}
