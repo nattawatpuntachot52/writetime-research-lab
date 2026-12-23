@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_8795_xauusd_30m_gp_ema20_min2_mul_wick_12_w_0_45_so_eod21",
+  "trial_number": 8795,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"eod_flat_hour_utc\":21,\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"ema20-min2-mul-wick_12-wick_4-ret_32\",\"entry_th\":0.45,\"exit_th\":0.12,\"max_hold\":18},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "30m",
+  "family": "symbolic_gp",
+  "params": {
+    "dna": "ema20-min2-mul-wick_12-wick_4-ret_32",
+    "entry_th": 0.45,
+    "exit_th": 0.12,
+    "max_hold": 18
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_symbolic_gp",
+  "hypothesis": "Intraday EOD-flat Downside Hedge Signal Timing (-1 downside / 0 flat) on XAUUSD 30m: score=EMA20(min((wick_imb(12) × wick_imb(4)), ret_z(32))) (entry_th=0.45, exit_th=0.12, max_hold=18; nodes=6, depth=3).",
+  "eod_flat_hour_utc": 21,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-23",
+  "updated_at_utc": "2026-12-23T00:36:12Z",
+  "spec_sha256": "sha256:43a04748d403fb9dcf017e44126fa812a1696cefd41ae76a111412bc24706fa3"
+}

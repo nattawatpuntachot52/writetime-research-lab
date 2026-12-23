@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_8843_ethusdt_5m_session_gated_reversal_7_13_8_22_0_78_0_50",
+  "trial_number": 8843,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"eod_flat_hour_utc\":13,\"family\":\"session_gated_reversal\",\"params\":{\"end_hour_utc\":13,\"exit_mid\":50.0,\"hold_bars\":8,\"ibs_confirm\":0.3,\"overbought\":78.0,\"oversold\":22.0,\"rsi_period\":8,\"start_hour_utc\":7},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"5m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "5m",
+  "family": "session_gated_reversal",
+  "params": {
+    "start_hour_utc": 7,
+    "end_hour_utc": 13,
+    "rsi_period": 8,
+    "oversold": 22.0,
+    "overbought": 78.0,
+    "exit_mid": 50.0,
+    "ibs_confirm": 0.3,
+    "hold_bars": 8
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_sessrev_london",
+  "hypothesis": "Session-gated london (7-13 UTC) RSI(8) exhaustion reversal (ibs<=0.3) on ETHUSDT 5m, flat at 13:00 UTC.",
+  "eod_flat_hour_utc": 13,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-23",
+  "updated_at_utc": "2026-12-23T00:36:30Z",
+  "spec_sha256": "sha256:57fba6d2c3d8c473727b76578c7948c45df9e409c761ca7a2781a6eac1435941"
+}
