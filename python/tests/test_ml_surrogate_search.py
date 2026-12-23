@@ -14,8 +14,10 @@ sys.path.insert(0, str(REPO_ROOT / "python"))
 from alpha_mining.ml.surrogate_search import (  # noqa: E402
     BayesianRidgeSurrogate,
     DualSurrogateRanker,
+    accumulate_cf_staircase_score,
     alpha_quality_and_pass,
     beta_quality_and_pass,
+    build_beta_surrogate_from_store,
     extract_alpha_features,
     extract_beta_features,
 )
@@ -193,6 +195,59 @@ class TestMlSurrogateSearch(unittest.TestCase):
         a_batch = generate_novel_alpha_specs(a_store, "NASDAQ", 5)
         self.assertEqual(len(a_batch), 5)
         self.assertEqual(len({s.key() for s in a_batch}), 5)
+
+    def test_accumulate_cf_staircase_calibrates_owner_archetypes_b206_b529_b129_b674(self) -> None:
+        b_store = BetaModelStore(REPO_ROOT / "beta_mining")
+        b206 = b_store.load_model(
+            "beta_206_tf5m_spring_hooke_45_0_5_0_6_atr_60_4_5_0_35_1_40_net_d"
+        ).latest_metrics
+        b529 = b_store.load_model(
+            "beta_529_tf5m_ema_13_55_inv_convex_0_3_3_2_4_5_0_3_2_0_net_decay"
+        ).latest_metrics
+        b129 = b_store.load_model(
+            "beta_129_rsi_trend_28_50_50_fixed_1_0_net_fixed_4_0_size_usd_85"
+        ).latest_metrics
+        b308_lumpy = b_store.load_model(
+            "beta_308_tf5m_squeeze_pulse_20_2_0_1_5_fixed_0_2_net_fixed_0_5_s"
+        ).latest_metrics
+
+        for arch in (b206, b529, b129):
+            q, p = beta_quality_and_pass(arch)
+            self.assertEqual(p, 1.0, f"Owner archetype {arch['model_id']} must pass surrogate gate")
+            self.assertGreater(q, 2.0)
+
+        s_lumpy = accumulate_cf_staircase_score(b308_lumpy)
+        for arch in (b206, b529, b129):
+            self.assertGreater(
+                accumulate_cf_staircase_score(arch),
+                s_lumpy,
+                f"{arch['model_id']} staircase score must beat lumpy staller B-308",
+            )
+
+        # Feature parity on new Accumulate CF v2 mechanisms
+        v2_cand = {
+            "spec": "tf5m:spring_hooke_45_-0.5_0.6@asym_convex_0.1_2.0_5.2_3.8_0.1_1.6@net_vdecay_2.2_0.6_2.2_0.28_24@size_valbar_65_1.4_0.01_0.05",
+            "sig_family": "spring_hooke",
+            "tf": "5m",
+            "sp_family": "asym_convex",
+            "sp_spec": "asym_convex_0.1_2.0_5.2_3.8_0.1_1.6",
+            "tp_spec": "net_vdecay_2.2_0.6_2.2_0.28_24",
+            "sz_spec": "size_valbar_65_1.4_0.01_0.05",
+        }
+        v2_metric = {
+            "signal_spec": v2_cand["spec"],
+            "spacing_spec": v2_cand["sp_spec"],
+            "tp_mode_label": v2_cand["tp_spec"],
+            "size_spec": v2_cand["sz_spec"],
+        }
+        f_cand = extract_beta_features(v2_cand)
+        self.assertEqual(f_cand, extract_beta_features(v2_metric))
+        self.assertIn("ix:tp_fam=net_vdecay|sz_fam=size_valbar", f_cand)
+
+        ranker, feats, quals, passes = build_beta_surrogate_from_store(b_store)
+        diag = ranker.evaluate_walk_forward(feats, quals, passes, min_train=80, refit_step=40)
+        self.assertGreater(diag.wf_spearman_corr, 0.25)
+        self.assertGreater(diag.wf_quality_lift, 0.15)
 
 
 if __name__ == "__main__":

@@ -1297,7 +1297,7 @@ def _build_parser() -> argparse.ArgumentParser:
     rk.add_argument("--max-dd", type=float, default=DEFAULT_MAX_DD_GATE_PCT)
     rk.add_argument(
         "--rank-by",
-        choices=["cashflow_dd", "efficiency", "mtm", "consistent_profit"],
+        choices=["cashflow_dd", "robust_beta", "accumulate_cf", "efficiency", "mtm", "consistent_profit"],
         default="cashflow_dd",
     )
     rk.add_argument("--save", action="store_true", help="Persist updated ranking_top9.json.")

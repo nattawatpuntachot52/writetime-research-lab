@@ -232,6 +232,12 @@ def _fmt_beta_spacing(sp_spec: str, row: dict[str, Any]) -> str:
         return "กริด EWMA"
     if low.startswith("inv_step_"):
         return "กริด Inv"
+    if low.startswith("inv_convex_"):
+        return "กริด InvConvex"
+    if low.startswith("asym_vol_"):
+        return "กริด AsymVol"
+    if low.startswith("asym_convex_"):
+        return "กริด AsymConvex"
     sp_avg = row.get("effective_spacing_avg_pct") or row.get("spacing_pct")
     if sp_avg is not None:
         return f"กริด {float(sp_avg):g}%"
@@ -243,6 +249,10 @@ def _fmt_beta_tp(tp_spec: str) -> str:
     if low.startswith("net_fixed_"):
         val = low.replace("net_fixed_", "").rstrip("0").rstrip(".") or low.replace("net_fixed_", "")
         return f"TP +{val}%"
+    if low.startswith("net_vdecay_"):
+        return "TP VolDecay"
+    if low.startswith("net_decay_"):
+        return "TP Decay"
     if low.startswith("net_dyn"):
         return "TP Dyn"
     if "legacy" in low or low == "ppc":
@@ -263,6 +273,10 @@ def _fmt_beta_size(sz_spec: str) -> str:
         return f"Prog {parts[2]}–{parts[3]}{depth}"
     if len(parts) >= 3 and parts[0] == "size" and parts[1] == "invvol":
         return f"InvVol {parts[2]}"
+    if len(parts) >= 6 and parts[0] == "size" and parts[1] == "valbar":
+        return f"ValBar ${parts[2]} ({parts[4]}–{parts[5]})"
+    if len(parts) >= 5 and parts[0] == "size" and parts[1] == "usddd":
+        return f"USD-DD ${parts[2]}"
     if len(parts) >= 3 and parts[0] == "size" and parts[1] == "eqpct":
         return f"Eq {parts[2]}%"
     return sz_spec

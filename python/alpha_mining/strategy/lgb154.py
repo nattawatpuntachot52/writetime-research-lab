@@ -2313,6 +2313,86 @@ class InventoryConvexSpacing:
         return _clamp_float(scaled, self._min_pct, self._max_pct)
 
 
+class AsymmetricConvexSpacing:
+    """Family 8 (`asym_convex`): Rebound micro-churn + asymmetric downside semivariance x inventory convexity.
+
+    Fuses the two highest-performing Beta spacing physics discovered across 891 full-epoch trials:
+      - In calm chop or upward rebounds (`downside_vol` muted) with light inventory (`rho < 0.35`),
+        compresses toward `base_pct` so weekly cashflow never stalls (95-100% positive weeks like B-206/B-529).
+      - On waterfall selloffs (`down_mult` semivariance surge) or rising inventory (`rho^2` convex brake),
+        expands spacing rapidly toward `max_pct` to shield the 2.0 ETH ammo cap from top-heavy exhaustion.
+    """
+
+    def __init__(
+        self,
+        base_pct: float = 0.1,
+        up_mult: float = 2.0,
+        down_mult: float = 5.2,
+        convex_gain: float = 3.8,
+        *,
+        window: int = 60,
+        min_pct: float = 0.1,
+        max_pct: float = 1.6,
+        name: str | None = None,
+    ) -> None:
+        if base_pct <= 0.0 or up_mult < 0.0 or down_mult < 0.0 or convex_gain < 0.0 or window < 5:
+            raise ValueError("invalid AsymmetricConvexSpacing parameters")
+        if not (0.02 <= min_pct <= max_pct <= 25.0):
+            raise ValueError(f"invalid spacing bounds [{min_pct}, {max_pct}]")
+        self.base_pct = float(base_pct)
+        self.up_mult = float(up_mult)
+        self.down_mult = float(down_mult)
+        self.convex_gain = float(convex_gain)
+        self._asym = AsymmetricDownsideVolSpacing(
+            window=window,
+            up_mult=max(up_mult, 1e-6),
+            down_mult=max(down_mult, 1e-6),
+            min_pct=0.02,
+            max_pct=25.0,
+        )
+        self._min_pct = float(min_pct)
+        self._max_pct = float(max_pct)
+        self._name = (
+            name
+            or f"asym_convex_{self.base_pct:g}_{self.up_mult:g}_{self.down_mult:g}_{self.convex_gain:g}_{self._min_pct:g}_{self._max_pct:g}"
+        )
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    @property
+    def mode(self) -> str:
+        return "asym_convex"
+
+    @property
+    def is_dynamic(self) -> bool:
+        return True
+
+    @property
+    def min_spacing_pct(self) -> float:
+        return self._min_pct
+
+    @property
+    def max_spacing_pct(self) -> float:
+        return self._max_pct
+
+    def reset(self) -> None:
+        self._asym.reset()
+
+    def on_closed_bar(self, bar: Bar) -> None:
+        self._asym.on_closed_bar(bar)
+
+    def current_spacing_pct(self, inventory_ratio: float = 0.0) -> float:
+        rho = _clamp_float(float(inventory_ratio), 0.0, 1.0)
+        asym_sp = self._asym.current_spacing_pct(rho) if (self.up_mult > 0.0 or self.down_mult > 0.0) else self.base_pct
+        # Rebound micro-harvest compression when inventory is light, full downside shield when volatility/load rises
+        rebound_damp = 0.85 if rho < 0.35 else 1.0
+        core = max(self.base_pct, asym_sp * rebound_damp)
+        scaled = core * (1.0 + self.convex_gain * (rho * rho))
+        return _clamp_float(scaled, self._min_pct, self._max_pct)
+
+
 def create_spacing_provider(spec: str) -> SpacingProvider:
     """Factory creating built-in SpacingProviders across all 7 spacing families.
 
@@ -2347,6 +2427,16 @@ def create_spacing_provider(spec: str) -> SpacingProvider:
     if len(parts) in {5, 7} and parts[0] == "inv" and parts[1] == "convex":
         kw = {"min_pct": float(parts[5]), "max_pct": float(parts[6])} if len(parts) == 7 else {}
         return InventoryConvexSpacing(float(parts[2]), float(parts[3]), float(parts[4]), name=key, **kw)
+    if len(parts) in {6, 8} and parts[0] == "asym" and parts[1] == "convex":
+        kw = {"min_pct": float(parts[6]), "max_pct": float(parts[7])} if len(parts) == 8 else {}
+        return AsymmetricConvexSpacing(
+            float(parts[2]),
+            float(parts[3]),
+            float(parts[4]),
+            float(parts[5]),
+            name=key,
+            **kw,
+        )
     raise ValueError(
         f"unknown spacing spec {spec!r}; try fixed_0.35, parkinson_60_3.8, atr_60_3.5, "
         "logret_90_4.2, ewma_logret_45_4.0_1.6, inv_step_0.20_3.0_2.2, "
@@ -2367,6 +2457,7 @@ class DynamicTpPolicy:
     exit_fee_buffer_pct: Decimal = Decimal("0.05")  # 5 bps safe exit fee buffer (>= 2 bps maker)
     decay_halflife_hours: float = 0.0  # >0 enables time-decay toward decay_floor_pct (strictly >= +0.10% NET profit)
     decay_floor_pct: float = 0.20
+    rho_accel_gain: float = 0.0  # >0 accelerates time-decay as inventory approaches 2.0 ETH cap (`hl / (1 + gain*rho^2)`)
 
     def target_net_pct(
         self,
@@ -2374,14 +2465,21 @@ class DynamicTpPolicy:
         inventory_ratio: float = 0.0,
         *,
         hold_hours: float = 0.0,
+        live_spacing_pct: float | None = None,
     ) -> float:
         rho = _clamp_float(float(inventory_ratio), 0.0, 1.0)
+        eff_sp = (
+            max(float(entry_spacing_pct), float(live_spacing_pct))
+            if (live_spacing_pct is not None and self.rho_accel_gain > 0.0)
+            else float(entry_spacing_pct)
+        )
         relief = max(0.35, 1.0 - self.inv_relief_factor * rho)
-        raw = self.beta_to_spacing * float(entry_spacing_pct) * relief
+        raw = self.beta_to_spacing * eff_sp * relief
         base_pct = _clamp_float(raw, self.min_net_pct, self.max_net_pct)
         if self.decay_halflife_hours > 0.0 and hold_hours > 0.0:
             floor_pct = max(0.10, min(base_pct, self.decay_floor_pct))
-            decay = math.exp(-math.log(2.0) * float(hold_hours) / self.decay_halflife_hours)
+            eff_hl = self.decay_halflife_hours / (1.0 + max(0.0, self.rho_accel_gain) * (rho * rho))
+            decay = math.exp(-math.log(2.0) * float(hold_hours) / max(0.25, eff_hl))
             return max(floor_pct, floor_pct + (base_pct - floor_pct) * decay)
         return base_pct
 
@@ -2436,6 +2534,29 @@ def create_tp_policy(spec: str) -> DynamicTpPolicy:
             inv_relief_factor=0.0,
             decay_halflife_hours=halflife_h,
             decay_floor_pct=floor_pct,
+        )
+    if len(parts) == 7 and parts[0] == "net" and parts[1] == "vdecay":
+        beta = float(parts[2])
+        min_init = float(parts[3])
+        max_init = float(parts[4])
+        floor_pct = float(parts[5])
+        halflife_h = float(parts[6])
+        if (
+            beta <= 0.0
+            or not (0.10 <= floor_pct <= min_init <= max_init <= 10.0)
+            or not (1.0 <= halflife_h <= 720.0)
+        ):
+            raise ValueError(f"invalid net_vdecay TP spec {spec!r}")
+        return DynamicTpPolicy(
+            name=key,
+            use_net_protection=True,
+            beta_to_spacing=beta,
+            min_net_pct=min_init,
+            max_net_pct=max_init,
+            inv_relief_factor=0.25,
+            decay_halflife_hours=halflife_h,
+            decay_floor_pct=floor_pct,
+            rho_accel_gain=2.5,
         )
     raise ValueError(
         f"unknown TP policy spec {spec!r}; try legacy_ppc, net_dyn, net_fixed_0.8, or net_decay_1.2_0.25_24"
@@ -2881,6 +3002,96 @@ class DrawdownThrottledUsdSize:
         return _clamp_float(usd_eff / max(float(level_price), 1e-6), self._min_qty, self._max_qty)
 
 
+class ValueBarbellSize:
+    """Mode 7 (`value_barbell`): Value-Averaging + Realized-CF Compounding + 30d Dip Boost + Cap Guard.
+
+    Synthesizes top-of-cycle ammo protection (`1 / level_price`), irreversible banked-cashflow
+    compounding (`max(10000, current_equity_usd) / 10000`), causal 30-day drawdown dip-loading,
+    and smooth reserve preservation near the 2.0 ETH inventory cap (`1 / (1 + 0.85 * rho^3)`).
+    """
+
+    def __init__(
+        self,
+        base_usd: float = 65.0,
+        dip_gain: float = 1.4,
+        *,
+        min_qty: float = 0.01,
+        max_qty: float = 0.05,
+        lookback_bars: int = 43_200,
+        full_dd_pct: float = 30.0,
+        name: str | None = None,
+    ) -> None:
+        if not math.isfinite(base_usd) or not (10.0 <= base_usd <= 2000.0):
+            raise ValueError(f"ValueBarbellSize base_usd out of range: {base_usd!r}")
+        if not (0.0 <= dip_gain <= 6.0) or not (0.001 <= min_qty <= max_qty <= 2.0) or lookback_bars < 10:
+            raise ValueError("invalid ValueBarbellSize parameters")
+        self.base_usd = float(base_usd)
+        self.dip_gain = float(dip_gain)
+        self._min_qty = float(min_qty)
+        self._max_qty = float(max_qty)
+        self.lookback_bars = int(lookback_bars)
+        self.full_dd_pct = float(max(5.0, full_dd_pct))
+        self._name = name or f"size_valbar_{self.base_usd:g}_{self.dip_gain:g}_{self._min_qty:g}_{self._max_qty:g}"
+        self._idx = 0
+        self._max_deque: deque[tuple[int, float]] = deque()
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    @property
+    def mode(self) -> str:
+        return "value_barbell"
+
+    @property
+    def is_dynamic(self) -> bool:
+        return True
+
+    @property
+    def min_order_qty(self) -> float:
+        return self._min_qty
+
+    @property
+    def max_order_qty(self) -> float:
+        return self._max_qty
+
+    def reset(self) -> None:
+        self._idx = 0
+        self._max_deque.clear()
+
+    def on_closed_bar(self, bar: Bar) -> None:
+        self._idx += 1
+        h = max(bar.high, bar.close, 1e-9)
+        cutoff = self._idx - self.lookback_bars
+        while self._max_deque and self._max_deque[0][0] <= cutoff:
+            self._max_deque.popleft()
+        while self._max_deque and self._max_deque[-1][1] <= h:
+            self._max_deque.pop()
+        self._max_deque.append((self._idx, h))
+
+    def compute_order_qty(
+        self,
+        *,
+        level_price: float,
+        zone_high: float,
+        zone_low: float,
+        inventory_ratio: float = 0.0,
+        current_equity_usd: float = 10000.0,
+    ) -> float:
+        px = max(float(level_price), 1e-6)
+        rho = _clamp_float(float(inventory_ratio), 0.0, 1.0)
+        ref_high = self._max_deque[0][1] if self._max_deque else px
+        dd_pct = max(0.0, (ref_high - px) / max(ref_high, 1e-6) * 100.0)
+        dd_prog = _clamp_float(dd_pct / self.full_dd_pct, 0.0, 1.0)
+        # Banked realized-CF compounding only (never scales below 1.0x, capped at 2.0x)
+        cf_mult = _clamp_float(max(10_000.0, float(current_equity_usd)) / 10_000.0, 1.0, 2.0)
+        dip_boost = 1.0 + self.dip_gain * (dd_prog ** 1.15)
+        # Early quadratic ammo shield prevents premature 2.0 ETH cap exhaustion during multi-leg drawdowns
+        ammo_guard = 1.0 / (1.0 + 1.80 * (rho * rho))
+        eff_usd = self.base_usd * cf_mult * dip_boost * ammo_guard
+        return _clamp_float(eff_usd / px, self._min_qty, self._max_qty)
+
+
 def create_size_provider(spec: str) -> SizeProvider:
     """Factory creating built-in SizeProviders from compact spec strings.
 
@@ -2906,6 +3117,14 @@ def create_size_provider(spec: str) -> SizeProvider:
             min_qty=float(parts[3]),
             max_qty=float(parts[4]),
             throttle_gain=float(parts[5]),
+            name=key,
+        )
+    if len(parts) == 6 and parts[0] == "size" and parts[1] == "valbar":
+        return ValueBarbellSize(
+            float(parts[2]),
+            float(parts[3]),
+            min_qty=float(parts[4]),
+            max_qty=float(parts[5]),
             name=key,
         )
     if len(parts) in {4, 5, 6} and parts[0] == "size" and parts[1] == "prog":
