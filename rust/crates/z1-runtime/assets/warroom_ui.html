@@ -2002,7 +2002,10 @@
         </div>
         <div id="masterEditErr" class="pf-dlg-err hidden"></div>
         <div class="pf-dlg-foot">
-          <button class="btn btn-sm" id="btnMasterToCashflow" type="button">💸 เพิ่ม / ลดทุนในสมุดฝาก-ถอน →</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn btn-sm" id="btnMasterEditOpening" type="button">✎ แก้ยอดตั้งต้น</button>
+            <button class="btn btn-sm" id="btnMasterToCashflow" type="button">💸 ฝาก/ถอน/โอน →</button>
+          </div>
           <button class="btn btn-primary" id="btnMasterEditSave" type="submit">บันทึกชื่อ &amp; O12</button>
         </div>
       </form>
@@ -2146,6 +2149,35 @@
         <div class="pf-dlg-foot">
           <span id="cfFootHint" class="dim" style="font-size:11.5px;">ทุกรายการสามารถกด Void ยกเลิกแบบเก็บประวัติได้</span>
           <button class="btn btn-primary" id="btnCashflowSubmit" type="submit">บันทึกรายการ</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- DIALOG 5: EDIT OPENING BALANCE -->
+    <dialog id="openingEditDialog" class="pf-dialog" aria-labelledby="openingEditTitle">
+      <form id="openingEditForm">
+        <div class="pf-dlg-head">
+          <div>
+            <h2 id="openingEditTitle">ปรับแก้ยอดทุนตั้งต้น (Edit Opening Balance)</h2>
+            <div id="openingEditSub" class="pf-dlg-sub">—</div>
+          </div>
+          <button id="btnOpeningEditClose" class="pf-dlg-close" type="button" aria-label="ปิด">×</button>
+        </div>
+        <div class="pf-dlg-grid">
+          <label>ยอดทุนตั้งต้นจริง (USD)
+            <input id="oeAmount" type="number" step="0.01" min="1" required>
+            <small id="oeAmountHint" class="dim"></small>
+          </label>
+          <label>หมายเหตุ (Note)
+            <input id="oeNote" type="text" maxlength="160" placeholder="เช่น ปรับยอดตั้งต้นให้ตรงเงินลงทุนจริง">
+            <small class="dim">TWR %ROI ย้อนหลังจะคำนวณใหม่จากฐานทุนจริงทันที</small>
+          </label>
+        </div>
+        <div id="oePreviewBox" class="pf-cf-preview"></div>
+        <div id="oeErr" class="pf-dlg-err hidden"></div>
+        <div class="pf-dlg-foot">
+          <span class="dim" style="font-size:11.5px;">ไม่สร้างรายการถอนเงินหลอกในสมุดบัญชี</span>
+          <button class="btn btn-primary" id="btnOpeningEditSave" type="submit">บันทึกยอดตั้งต้น</button>
         </div>
       </form>
     </dialog>
@@ -2667,6 +2699,7 @@
   var editingMasterId = "";
   var editingSleeveId = "";
   var creatingMasterId = "";
+  var editingOpeningMasterId = "";
   var cashflowMode = "DEPOSIT";
   var csO12Touched = false;
   var activeSubTab = "active";
@@ -5784,7 +5817,7 @@
       var noteTxt = esc(e.note || "—") + (e.voided && e.void_reason ? ('<div class="dim" style="font-size:10.5px;">เหตุผล Void: ' + esc(e.void_reason) + '</div>') : '');
       var actHtml = e.can_void
         ? '<button class="pf-btn-xs danger" data-pf-void-cf="' + esc(e.entry_id) + '" data-cf-xfer="' + (e.transfer_group_id ? "1" : "0") + '" type="button">Void</button>'
-        : (e.voided ? '<span class="dim" style="font-size:11px;">Voided</span>' : '<span class="dim" style="font-size:11px;">ตั้งต้น</span>');
+        : (e.voided ? '<span class="dim" style="font-size:11px;">Voided</span>' : '<button class="pf-btn-xs" data-pf-edit-opening="' + esc(e.master_id) + '" type="button">✎ แก้ยอดตั้งต้น</button>');
       return '<tr class="' + (e.voided ? "is-voided" : "") + '">' +
         '<td class="mono" style="white-space:nowrap;">' + esc(fmtLocalDateTime(e.effective_utc)) + '</td>' +
         '<td><b>' + esc(e.master_label || e.master_id) + '</b>' + cpTxt + '</td>' +
@@ -5797,6 +5830,42 @@
         '<td>' + actHtml + '</td>' +
       '</tr>';
     }).join("");
+  }
+
+  function openOpeningEditDialog(masterId) {
+    if (!lastPortfolioOverview) return;
+    var m = (lastPortfolioOverview.masters || []).find(function (x) { return x.master_id === masterId; });
+    if (!m) return;
+    editingOpeningMasterId = m.master_id;
+    var curOpen = Number(m.opening_capital_usd || m.capital_usd || 0);
+    var otherNet = Number(m.capital_usd || 0) - curOpen;
+    var minOpen = Math.max(1, Math.ceil((Number(m.allocated_capital_usd || 0) - otherNet) * 100) / 100);
+    $("openingEditSub").textContent = m.label + " · ยอดตั้งต้นเดิม $" + fmtComma(curOpen, 2) + " · Sub-Account ใช้อยู่ $" + fmtComma(m.allocated_capital_usd, 2);
+    $("oeAmount").value = curOpen;
+    $("oeAmount").min = minOpen;
+    $("oeAmountHint").textContent = "ขั้นต่ำ $" + fmtComma(minOpen, 2) + " (หากต้องการลดต่ำกว่านี้ กรุณากด 'งบ/O12' ลดวงเงิน Sub-Account ก่อน)";
+    $("oeNote").value = "ปรับยอดทุนตั้งต้นให้ตรงเงินลงทุนจริง";
+    $("oeErr").classList.add("hidden");
+    updateOpeningEditPreview();
+    $("openingEditDialog").showModal();
+  }
+
+  function updateOpeningEditPreview() {
+    if (!lastPortfolioOverview || !$("oePreviewBox")) return;
+    var m = (lastPortfolioOverview.masters || []).find(function (x) { return x.master_id === editingOpeningMasterId; });
+    if (!m) return;
+    var curOpen = Number(m.opening_capital_usd || m.capital_usd || 0);
+    var otherNet = Number(m.capital_usd || 0) - curOpen;
+    var nextOpen = Number($("oeAmount").value || 0);
+    if (!isFinite(nextOpen) || nextOpen < 0) nextOpen = 0;
+    var nextPrin = nextOpen + otherNet;
+    var nextRes = nextPrin - Number(m.allocated_capital_usd || 0);
+    var nextNav = nextPrin + Number(m.retained_realized_usd || 0) + Number(m.unrealized_pnl_usd || 0);
+    $("oePreviewBox").innerHTML =
+      '<div class="pf-cf-preview-row"><span>ยอดทุนตั้งต้น (Opening Balance)</span><b>$' + fmtComma(curOpen, 2) + ' → $' + fmtComma(nextOpen, 2) + '</b></div>' +
+      '<div class="pf-cf-preview-row"><span>เงินต้นสุทธิ ' + esc(m.label) + '</span><b>$' + fmtComma(m.capital_usd, 2) + ' → $' + fmtComma(nextPrin, 2) + '</b></div>' +
+      '<div class="pf-cf-preview-row"><span>Reserve ว่างหลังปรับ</span><b class="' + (nextRes < -1e-6 ? "neg" : "accent") + '">$' + fmtComma(m.unallocated_reserve_usd, 2) + ' → $' + fmtComma(nextRes, 2) + '</b></div>' +
+      '<div class="pf-cf-preview-row"><span>Master Real NAV หลังปรับ</span><b>$' + fmtComma(m.nav_usd, 2) + ' → $' + fmtComma(nextNav, 2) + '</b></div>';
   }
 
   function openMasterEditDialog(masterId) {
@@ -6053,6 +6122,11 @@
       openCashflowDialog(openCfBtn.getAttribute("data-pf-open-cf"), openCfBtn.getAttribute("data-cf-master") || null);
       return;
     }
+    var editOpenBtn = ev.target.closest("[data-pf-edit-opening]");
+    if (editOpenBtn) {
+      openOpeningEditDialog(editOpenBtn.getAttribute("data-pf-edit-opening"));
+      return;
+    }
     var voidCfBtn = ev.target.closest("[data-pf-void-cf]");
     if (voidCfBtn) {
       var entryId = voidCfBtn.getAttribute("data-pf-void-cf");
@@ -6134,9 +6208,34 @@
   if ($("pfToggleVoidMaster")) $("pfToggleVoidMaster").onchange = function () { if (lastPortfolioOverview) renderPortfolioOverview(lastPortfolioOverview); };
   if ($("btnGrandCashflow")) $("btnGrandCashflow").onclick = function () { openCashflowDialog("DEPOSIT", null); };
   if ($("btnMasterCashflow")) $("btnMasterCashflow").onclick = function () { openCashflowDialog("DEPOSIT", portfolioScope !== "grand" ? portfolioScope : null); };
+  if ($("btnMasterEditOpening")) $("btnMasterEditOpening").onclick = function () {
+    $("masterEditDialog").close();
+    openOpeningEditDialog(editingMasterId || null);
+  };
   if ($("btnMasterToCashflow")) $("btnMasterToCashflow").onclick = function () {
     $("masterEditDialog").close();
     openCashflowDialog("DEPOSIT", editingMasterId || null);
+  };
+  if ($("btnOpeningEditClose")) $("btnOpeningEditClose").onclick = function () { $("openingEditDialog").close(); };
+  if ($("oeAmount")) $("oeAmount").oninput = updateOpeningEditPreview;
+  if ($("openingEditForm")) $("openingEditForm").onsubmit = async function (ev) {
+    ev.preventDefault();
+    $("oeErr").classList.add("hidden");
+    try {
+      var amt = Number($("oeAmount").value);
+      if (!isFinite(amt) || amt < 1) throw new Error("กรุณากรอกยอดทุนตั้งต้นอย่างน้อย $1.00");
+      var res = await apiPost("/api/portfolio/cashflow/opening", {
+        master_id: editingOpeningMasterId,
+        amount_usd: amt,
+        note: $("oeNote").value.trim() || null
+      });
+      $("openingEditDialog").close();
+      if (res.overview) { lastPortfolioOverview = res.overview; renderPortfolioOverview(res.overview); }
+      showToast("ปรับแก้ยอดทุนตั้งต้นเรียบร้อย · คำนวณ TWR %ROI ใหม่แล้ว");
+    } catch (e) {
+      $("oeErr").textContent = e.message;
+      $("oeErr").classList.remove("hidden");
+    }
   };
   if ($("btnEditMaster")) $("btnEditMaster").onclick = function () { if (portfolioScope !== "grand") openMasterEditDialog(portfolioScope); };
   if ($("btnOpenCreateSleeve")) $("btnOpenCreateSleeve").onclick = function () { if (portfolioScope !== "grand") openCreateSleeveDialog(portfolioScope, null, null); };

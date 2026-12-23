@@ -47,7 +47,12 @@ const requiredIds = [
   "pfMasterCashflowChips",
   "pfMasterCashflowRows",
   "pfToggleVoidMaster",
+  "btnMasterEditOpening",
   "btnMasterToCashflow",
+  "openingEditDialog",
+  "openingEditForm",
+  "oeAmount",
+  "oePreviewBox",
   "cashflowDialog",
   "cashflowForm",
   "cfModeTabs",
@@ -79,6 +84,7 @@ assert.match(script, /\/api\/portfolio\/masters/);
 assert.match(script, /\/api\/portfolio\/cashflow/);
 assert.match(script, /\/api\/portfolio\/cashflow\/transfer/);
 assert.match(script, /\/api\/portfolio\/cashflow\/void/);
+assert.match(script, /\/api\/portfolio\/cashflow\/opening/);
 assert.match(script, /\/api\/portfolio\/sleeves/);
 assert.match(script, /\/api\/portfolio\/sleeves\/budget/);
 assert.match(script, /\/api\/portfolio\/sleeves\/drain/);

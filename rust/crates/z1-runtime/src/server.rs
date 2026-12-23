@@ -4131,6 +4131,51 @@ async fn post_portfolio_cashflow_void(
     }
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UpdateOpeningBalanceReq {
+    master_id: String,
+    amount_usd: f64,
+    effective_utc: Option<String>,
+    note: Option<String>,
+}
+
+async fn post_portfolio_cashflow_opening(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: UpdateOpeningBalanceReq = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let _session_guard = state.session_lock.lock().await;
+    match state.portfolio.update_opening_balance(
+        &req.master_id,
+        req.amount_usd,
+        req.effective_utc.as_deref(),
+        req.note.as_deref(),
+    ) {
+        Ok(entry) => {
+            let overview = state
+                .portfolio
+                .build_overview(&state.engines, state.binance_pm_health());
+            with_security_headers(
+                (
+                    StatusCode::OK,
+                    Json(json!({ "entry": entry, "overview": overview })),
+                )
+                    .into_response(),
+                false,
+            )
+        }
+        Err(msg) => control_error(StatusCode::CONFLICT, &msg),
+    }
+}
+
 /// Build the complete Axum router with embedded War Room UI and CSRF-protected control routes.
 pub fn build_router(state: Arc<AppState>) -> Router {
     Router::new()
@@ -4151,6 +4196,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route(
             "/api/portfolio/cashflow/void",
             post(post_portfolio_cashflow_void),
+        )
+        .route(
+            "/api/portfolio/cashflow/opening",
+            post(post_portfolio_cashflow_opening),
         )
         .route("/api/portfolio/sleeves", post(post_portfolio_sleeve))
         .route(

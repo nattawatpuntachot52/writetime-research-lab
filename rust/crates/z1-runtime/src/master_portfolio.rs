@@ -1256,6 +1256,112 @@ impl PortfolioRegistry {
         Ok(target_ids)
     }
 
+    /// Correct a Master Portfolio's initial Opening Balance (e.g. after v1->v2 auto-migration
+    /// summed shared capital across legacy bots) without creating a fake principal withdrawal.
+    /// Re-bases historical TWR %ROI cleanly while enforcing `net_principal >= allocated_capital`.
+    /// Zero nested locks: touches only `self.manifest`.
+    pub fn update_opening_balance(
+        &self,
+        master_id: &str,
+        new_amount_usd: f64,
+        effective_utc: Option<&str>,
+        note: Option<&str>,
+    ) -> Result<CashflowEntry, String> {
+        if !new_amount_usd.is_finite() || new_amount_usd < 1.0 || new_amount_usd > 100_000_000.0 {
+            return Err("ยอดทุนตั้งต้นต้องอยู่ระหว่าง $1.00 ถึง $100,000,000".into());
+        }
+        let clean_amt = round_dp(new_amount_usd, 2);
+
+        let mut guard = self.manifest.lock().expect("portfolio manifest mutex");
+        let master = guard
+            .masters
+            .iter()
+            .find(|m| m.master_id.eq_ignore_ascii_case(master_id))
+            .cloned()
+            .ok_or_else(|| format!("ไม่พบ Master Portfolio: {master_id}"))?;
+
+        let open_idx = guard
+            .cashflow_ledger
+            .iter()
+            .position(|e| {
+                !e.voided
+                    && e.master_id == master.master_id
+                    && e.kind == CashflowKind::OpeningBalance
+            })
+            .ok_or_else(|| format!("ไม่พบรายการยอดยกมาตั้งต้นของ {}", master.label))?;
+
+        let new_eff_utc = if let Some(raw) = effective_utc.map(str::trim).filter(|s| !s.is_empty()) {
+            let parsed = DateTime::parse_from_rfc3339(raw)
+                .map_err(|_| "รูปแบบวัน-เวลา (effective_utc) ไม่ถูกต้อง".to_string())?
+                .with_timezone(&Utc);
+            let ts_ms = parsed.timestamp_millis();
+            let now_ms = Utc::now().timestamp_millis();
+            if ts_ms > now_ms + 300_000 {
+                return Err("วันที่ยอดตั้งต้นต้องไม่อยู่ในอนาคต".into());
+            }
+            let earliest_other = guard
+                .cashflow_ledger
+                .iter()
+                .filter(|e| {
+                    !e.voided
+                        && e.master_id == master.master_id
+                        && e.kind != CashflowKind::OpeningBalance
+                })
+                .filter_map(|e| parse_rfc3339_ms(&e.effective_utc))
+                .min();
+            if let Some(first_cf) = earliest_other {
+                if ts_ms > first_cf {
+                    return Err("วันที่ยอดตั้งต้นต้องไม่หลังรายการฝาก-ถอนแรกของพอร์ตนี้".into());
+                }
+            }
+            Some(parsed.to_rfc3339_opts(SecondsFormat::Secs, true))
+        } else {
+            None
+        };
+
+        let mut simulated = guard.cashflow_ledger.clone();
+        simulated[open_idx].amount_usd = clean_amt;
+        let sim_tot = compute_master_cashflow_totals(&simulated, &master.master_id);
+        let allocated_cap: f64 = guard
+            .sleeves
+            .iter()
+            .filter(|s| s.master_id == master.master_id && !s.status.is_archived())
+            .map(|s| s.allocated_capital_usd)
+            .sum();
+        if sim_tot.net_principal_usd + 1e-6 < allocated_cap {
+            return Err(format!(
+                "ปรับยอดตั้งต้นของ {} เป็น ${clean_amt:.2} ไม่ได้ เพราะเงินต้นสุทธิหลังปรับ (${:.2}) ต่ำกว่ายอดที่ Sub-Account Active ใช้อยู่ (${allocated_cap:.2}) กรุณากดปุ่ม 'งบ/O12' ลดวงเงิน Sub-Account ก่อน",
+                master.label, sim_tot.net_principal_usd
+            ));
+        }
+        if sim_tot.net_principal_usd < 1.0 - 1e-6 {
+            return Err("เงินต้นสุทธิหลังปรับต้องไม่น้อยกว่า $1.00".into());
+        }
+
+        let prev_amt = guard.cashflow_ledger[open_idx].amount_usd;
+        let default_note = format!("ปรับยอดทุนตั้งต้นเป็น ${clean_amt:.2} (เดิม ${prev_amt:.2})");
+        let clean_note: String = note
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string)
+            .unwrap_or(default_note)
+            .chars()
+            .take(160)
+            .collect();
+
+        guard.cashflow_ledger[open_idx].amount_usd = clean_amt;
+        if let Some(eff) = new_eff_utc {
+            guard.cashflow_ledger[open_idx].effective_utc = eff;
+        }
+        guard.cashflow_ledger[open_idx].recorded_utc = utc_now_str();
+        guard.cashflow_ledger[open_idx].note = clean_note;
+        let updated = guard.cashflow_ledger[open_idx].clone();
+
+        sync_master_capitals_from_ledger(&mut guard);
+        Self::persist_locked(self.manifest_path.as_deref(), &guard)?;
+        Ok(updated)
+    }
+
     /// Validate that allocating `requested_capital` and `requested_o12` for a sleeve inside
     /// `master_id` obeys both Master Capital Reserve and Master O12 Cap.
     pub fn validate_allocation(

@@ -825,6 +825,76 @@ async fn legacy_v1_manifest_auto_migrates_cleanly_to_v2_cashflow_ledger() {
     assert!(ledger.iter().all(|e| e["kind"] == "OPENING_BALANCE" && e["voided"] == false));
 }
 
+#[tokio::test]
+async fn edit_opening_balance_rebases_real_capital_and_twr_without_fake_withdrawal() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = build_four_slot_fleet(dir.path(), ExecutionMode::Shadow);
+
+    // Initially Master ETH = $3,900 (allocated $3,600 = B-206 $2,600 + B-529 $1,000), Master SOL = $600.
+    // 1. Attempting to lower Opening Balance to $2,000 while allocated is $3,600 MUST reject (409).
+    let (st_too_low, _) = post_json(
+        &state,
+        "/api/portfolio/cashflow/opening",
+        json!({ "master_id": "master_eth", "amount_usd": 2000.0 }),
+    )
+    .await;
+    assert_eq!(st_too_low, StatusCode::CONFLICT);
+
+    // 2. Reduce B-206 sleeve budget from $2,600 -> $1,000 so Master ETH allocated = $2,000 ($1,000 + $1,000).
+    let eth_z1_sleeve_id = state.portfolio.sleeve_for_slot("eth_z1").unwrap().sleeve_id;
+    let (st_bud, _) = post_json(
+        &state,
+        "/api/portfolio/sleeves/budget",
+        json!({ "sleeve_id": eth_z1_sleeve_id, "allocated_capital_usd": 1000.0 }),
+    )
+    .await;
+    assert_eq!(st_bud, StatusCode::OK);
+
+    // 3. Edit Master ETH Opening Balance $3,900 -> $2,000 (Grand Total = $2,600 real invested capital!).
+    let (st_open, open_res) = post_json(
+        &state,
+        "/api/portfolio/cashflow/opening",
+        json!({
+            "master_id": "master_eth",
+            "amount_usd": 2000.0,
+            "note": "ปรับยอดตั้งต้นเป็นเงินลงทุนจริง $2,000"
+        }),
+    )
+    .await;
+    assert_eq!(st_open, StatusCode::OK, "Edit opening failed: {open_res}");
+    let gt = &open_res["overview"]["grand_total"];
+    assert_eq!(gt["total_capital_usd"].as_f64().unwrap(), 2600.0);
+    assert_eq!(gt["opening_capital_usd"].as_f64().unwrap(), 2600.0);
+    assert_eq!(gt["principal_withdrawn_usd"].as_f64().unwrap(), 0.0, "MUST NOT create fake withdrawal");
+    assert_eq!(gt["unallocated_reserve_usd"].as_f64().unwrap(), 0.0);
+    let m_eth = open_res["overview"]["masters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["master_id"] == "master_eth")
+        .unwrap();
+    assert_eq!(m_eth["opening_capital_usd"].as_f64().unwrap(), 2000.0);
+    assert_eq!(m_eth["net_principal_usd"].as_f64().unwrap(), 2000.0);
+    // Realized $78.69 / $2,000 = +3.93% TWR (re-based cleanly from +2.02% on $3,900!)
+    let rebased_eth_twr = m_eth["twr_roi_pct"].as_f64().unwrap();
+    assert!(
+        (rebased_eth_twr - 3.93).abs() < 0.03,
+        "Expected re-based ETH TWR ~3.93% on $2,000, got {rebased_eth_twr}"
+    );
+    // Grand Total: $79.47 / $2,600 = +3.06% TWR
+    let rebased_gt_twr = gt["twr_roi_pct"].as_f64().unwrap();
+    assert!(
+        (rebased_gt_twr - 3.06).abs() < 0.03,
+        "Expected re-based Grand TWR ~3.06% on $2,600, got {rebased_gt_twr}"
+    );
+
+    // 4. Verify persistence across restart.
+    let reloaded = z1_runtime::PortfolioRegistry::load_or_bootstrap(&state.engines);
+    let ov_rel = reloaded.build_overview(&state.engines, state.binance_pm_health());
+    assert_eq!(ov_rel["grand_total"]["total_capital_usd"].as_f64().unwrap(), 2600.0);
+    assert_eq!(ov_rel["grand_total"]["opening_capital_usd"].as_f64().unwrap(), 2600.0);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn concurrent_state_polling_and_cashflow_mutations_never_deadlock() {
     let dir = tempfile::tempdir().unwrap();
