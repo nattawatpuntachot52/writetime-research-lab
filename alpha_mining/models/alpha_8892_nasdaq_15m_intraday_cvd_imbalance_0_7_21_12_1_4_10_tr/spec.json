@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_8892_nasdaq_15m_intraday_cvd_imbalance_0_7_21_12_1_4_10_tr",
+  "trial_number": 8892,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"eod_flat_hour_utc\":21,\"family\":\"intraday_cvd_imbalance\",\"params\":{\"anchor_hour_utc\":0,\"eod_hour_utc\":21,\"hold_bars\":10,\"lookback\":12,\"mode\":\"trend\",\"session_start_hour_utc\":7,\"z_thresh\":1.4},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "15m",
+  "family": "intraday_cvd_imbalance",
+  "params": {
+    "anchor_hour_utc": 0,
+    "session_start_hour_utc": 7,
+    "eod_hour_utc": 21,
+    "lookback": 12,
+    "z_thresh": 1.4,
+    "hold_bars": 10,
+    "mode": "trend"
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_cvd_tren",
+  "hypothesis": "Intraday CVD order-flow trend (anchor=0UTC, lb=12, z=1.4) on NASDAQ 15m, flat at 21:00 UTC.",
+  "eod_flat_hour_utc": 21,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-23",
+  "updated_at_utc": "2026-12-23T00:36:47Z",
+  "spec_sha256": "sha256:48156c5c0a1619c596611f4c45bb7e85e96899a21a2949bd03c1f5689afe3a6e"
+}
