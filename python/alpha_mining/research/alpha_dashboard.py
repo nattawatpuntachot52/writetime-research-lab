@@ -56,7 +56,7 @@ def render_daily_summary_markdown(
         f"- **Top-{top_n} Rule:** `OOS Sharpe DESC -> Max DD ASC` | **Hard Gates:** `no liquidation`, "
         f"`trades >= {gates.get('min_trades', 30)}`, `OOS profit > 0`, `Max DD <= {gates.get('max_drawdown_pct_limit', 50):g}%`",
         f"- **Multiple-testing:** expected max daily Sharpe under H0 for `N={mt.get('n_trials', '?')}` trials = `{mt.get('expected_max_daily_sharpe_h0', '?')}`; `DSR≈` is the probability a model beats that haircut.",
-        "- **Asset feeds:** XAUUSD uses `PAXGUSDT` spot proxy (2 bps/side); ETHUSDT uses Binance USD-M perp (5 bps/side); NASDAQ uses Binance USD-M `QQQUSDT` perp proxy (5 bps/side).",
+        "- **Asset feeds:** XAUUSD uses `PAXGUSDT` spot proxy (2 bps/side); ETHUSDT uses Binance USD-M perp (5 bps/side); NASDAQ uses Binance USD-M `QQQUSDT` perp proxy (5 bps/side); GSR uses real Valetax MT5 `XAUUSD.vxc` + `XAGUSD.vxc` 2-leg pairs (1.0x gross exposure, per-bar spread + asymmetric overnight swap).",
         "",
         f"## 1. โมเดลที่ Mine วันนี้ ({batch_date} — {len(batch_metrics)} โมเดล)",
         "",
@@ -141,13 +141,13 @@ table{border-collapse:collapse;width:100%;font-size:12px}th,td{padding:6px 8px;b
 th{cursor:pointer;color:var(--mut);position:sticky;top:0;background:var(--card)}th:first-child,td:first-child,td.l,th.l{text-align:left}
 .tw{overflow-x:auto;max-height:560px}.pos{color:var(--ok)}.neg{color:var(--err)}.mut{color:var(--mut)}
 .badge{display:inline-block;padding:1px 7px;border-radius:6px;font-size:11px;font-weight:700;background:var(--surf);border:1px solid var(--bd)}
-.badge.xau{color:#fbbf24;border-color:#fbbf24}.badge.eth{color:#93c5fd;border-color:#93c5fd}.badge.nas{color:#c084fc;border-color:#c084fc}
+.badge.xau{color:#fbbf24;border-color:#fbbf24}.badge.eth{color:#93c5fd;border-color:#93c5fd}.badge.nas{color:#c084fc;border-color:#c084fc}.badge.gsr{color:#2dd4bf;border-color:#2dd4bf}
 #tip{position:fixed;pointer-events:none;background:rgba(11,16,23,.96);border:1px solid var(--bd);border-radius:8px;padding:6px 9px;font:11px ui-monospace,Menlo,monospace;z-index:9;display:none;max-width:420px;white-space:pre-line}
 .hidden{display:none!important}.note{color:var(--mut);font-size:12px}
 .portal-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;background:#0f1722;border:1px solid var(--bd);border-radius:12px;padding:10px 14px}
 .portal-pills{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
 .pp{display:inline-flex;align-items:center;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:700;text-decoration:none;border:1px solid var(--bd);background:var(--surf);color:var(--fg);cursor:pointer}
-.pp:hover{border-color:var(--fg)}.pp.xau-on{background:#f59e0b;color:#0b1017;border-color:#f59e0b}.pp.eth-on{background:#06b6d4;color:#061318;border-color:#06b6d4}.pp.nas-on{background:#a855f7;color:#ffffff;border-color:#a855f7}.pp.all-on{background:var(--fg);color:var(--bg);border-color:var(--fg)}.pp.b-go{color:#60a5fa;border-color:rgba(59,130,246,.45);background:rgba(59,130,246,.12)}
+.pp:hover{border-color:var(--fg)}.pp.xau-on{background:#f59e0b;color:#0b1017;border-color:#f59e0b}.pp.eth-on{background:#06b6d4;color:#061318;border-color:#06b6d4}.pp.nas-on{background:#a855f7;color:#ffffff;border-color:#a855f7}.pp.gsr-on{background:#14b8a6;color:#041514;border-color:#14b8a6}.pp.all-on{background:var(--fg);color:var(--bg);border-color:var(--fg)}.pp.b-go{color:#60a5fa;border-color:rgba(59,130,246,.45);background:rgba(59,130,246,.12)}
 </style>
 </head>
 <body>
@@ -159,6 +159,7 @@ th{cursor:pointer;color:var(--mut);position:sticky;top:0;background:var(--card)}
       <a class="pp" data-sym="XAUUSD" href="#sym=XAUUSD">ALPHA · ทองคำ (XAUUSD)</a>
       <a class="pp" data-sym="ETHUSDT" href="#sym=ETHUSDT">ALPHA · ETH</a>
       <a class="pp" data-sym="NASDAQ" href="#sym=NASDAQ">ALPHA · NASDAQ</a>
+      <a class="pp" data-sym="GSR" href="#sym=GSR">ALPHA · GSR (XAU/XAG)</a>
       <a class="pp" data-sym="ALL" href="#sym=ALL">ALPHA · ทั้งหมด</a>
       <a class="pp b-go" href="../../../beta/index.html">BETA · ETH Grid</a>
     </div>
@@ -255,7 +256,7 @@ const num=(v,d=2)=>(v===null||v===undefined||Number.isNaN(Number(v)))?"–":Numb
 const sgn=(v,d=1,suf="%")=>{const n=Number(v);if(Number.isNaN(n))return "–";return `<span class="${n>=0?"pos":"neg"}">${n>=0?"+":""}${n.toFixed(d)}${suf}</span>`};
 const pd=s=>{const[a,b,c]=s.split("-").map(Number);return Math.floor(Date.UTC(a,b-1,c)/864e5)};
 const ds=n=>new Date(n*864e5).toISOString().slice(0,10);
-const symBadge=s=>`<span class="badge ${s==="XAUUSD"?"xau":s==="NASDAQ"?"nas":"eth"}">${esc(s)}</span>`;
+const symBadge=s=>`<span class="badge ${s==="XAUUSD"?"xau":s==="NASDAQ"?"nas":s==="GSR"?"gsr":"eth"}">${esc(s)}</span>`;
 const MODEL_BY_ID={};(P.models||[]).forEach(m=>{MODEL_BY_ID[m.model_id]=m});(P.batch_models||[]).forEach(m=>{if(!MODEL_BY_ID[m.model_id])MODEL_BY_ID[m.model_id]=m});
 const colorOf={};P.batch_models.forEach((m,i)=>{colorOf[m.model_id]=COLORS[i%COLORS.length]});
 const idxOf={};P.batch_models.forEach((m,i)=>{idxOf[m.model_id]=String(i+1).padStart(2,"0")});
@@ -511,15 +512,15 @@ function renderKpis(){
 }
 function syncHash(){
   const rawHash=location.hash||"";
-  const m=rawHash.match(/sym=(XAUUSD|ETHUSDT|NASDAQ|ALL)/i);
+  const m=rawHash.match(/sym=(XAUUSD|ETHUSDT|NASDAQ|GSR|ALL)/i);
   if(m)S.sym=m[1].toUpperCase();
   const tm=rawHash.match(/tab=(daily|ranking|all)/i);
   if(tm)S.tab=tm[1].toLowerCase();
   document.querySelectorAll("#top-cats [data-sym]").forEach(a=>{
     const s=a.dataset.sym;
-    a.className="pp"+(S.sym===s?(s==="XAUUSD"?" xau-on":s==="ETHUSDT"?" eth-on":s==="NASDAQ"?" nas-on":" all-on"):"");
+    a.className="pp"+(S.sym===s?(s==="XAUUSD"?" xau-on":s==="ETHUSDT"?" eth-on":s==="NASDAQ"?" nas-on":s==="GSR"?" gsr-on":" all-on"):"");
   });
-  const catLabel=S.sym==="XAUUSD"?"ALPHA · ทองคำ (XAUUSD)":S.sym==="ETHUSDT"?"ALPHA · คริปโต (ETHUSDT)":S.sym==="NASDAQ"?"ALPHA · ดัชนีหุ้น (NASDAQ)":"ALPHA · ทั้งหมด (XAUUSD + ETHUSDT + NASDAQ)";
+  const catLabel=S.sym==="XAUUSD"?"ALPHA · ทองคำ (XAUUSD)":S.sym==="ETHUSDT"?"ALPHA · คริปโต (ETHUSDT)":S.sym==="NASDAQ"?"ALPHA · ดัชนีหุ้น (NASDAQ)":S.sym==="GSR"?"ALPHA · Gold/Silver Ratio Pairs (GSR)":"ALPHA · ทั้งหมด (XAUUSD + ETHUSDT + NASDAQ + GSR)";
   $("title").textContent=catLabel+" — "+P.batch_date;
 }
 function renderLegend(){
@@ -724,6 +725,7 @@ _SLIM_KEYS = (
     "buy_hold_return_pct", "beta_to_underlying", "corr_to_underlying", "dsr_approx", "oos_fraction",
     "disqualify_reasons", "rank", "days_covered", "data_is_proxy",
     "ann_vol_pct", "ulcer_index_pct", "equity_r2",
+    "hedge_mode", "avg_w_xau", "avg_w_xag", "beta_to_xau", "beta_to_xag", "total_swap_pnl_pct",
 )
 
 
@@ -788,14 +790,14 @@ a.btn.alpha-cta{{background:#f59e0b;color:#0b1017;border-color:#f59e0b}}
 .pp{{display:inline-flex;padding:5px 11px;border-radius:999px;font-size:12px;font-weight:700;text-decoration:none;border:1px solid #263244;background:#192331;color:#e6edf6;margin-left:6px}}
 .pp.a-on{{background:#f59e0b;color:#0b1017;border-color:#f59e0b}}.pp.b-go{{color:#60a5fa;border-color:rgba(59,130,246,.45);background:rgba(59,130,246,.12)}}
 </style></head><body><div class="w">
-<nav class="pbar"><a href="{e(central_hub_href)}" style="display:inline-flex;align-items:center;gap:10px;text-decoration:none;color:inherit;"><img src="../writetime_logo.png" alt="WRITE TIME" style="width:28px;height:28px;border-radius:7px;object-fit:cover;border:1px solid #2d384e;background:#000;" /><b style="font-size:14px">WriteTime Research Lab · Central Portal</b></a><div><a class="pp" href="{e(central_hub_href)}">หน้าหลัก (WriteTime Lab)</a><a class="pp a-on" href="index.html">ALPHA Track · XAUUSD + ETH + NASDAQ</a><a class="pp b-go" href="{e(beta_hub_href)}">BETA Track · ETH Grid</a></div></nav>
-<h1>WriteTime Research Lab — ALPHA TRACK Hub (XAUUSD + ETHUSDT + NASDAQ)</h1>
-<div class="m">Generated {e(str(ranking_board.get('generated_at_utc', '')))} · {len(days)} day(s) · {int(ranking_board.get('total_models', 0))} models · N_trials={int(ranking_board.get('total_trials', 0))} · 120 models/day across XAUUSD, ETHUSDT &amp; NASDAQ</div>
+<nav class="pbar"><a href="{e(central_hub_href)}" style="display:inline-flex;align-items:center;gap:10px;text-decoration:none;color:inherit;"><img src="../writetime_logo.png" alt="WRITE TIME" style="width:28px;height:28px;border-radius:7px;object-fit:cover;border:1px solid #2d384e;background:#000;" /><b style="font-size:14px">WriteTime Research Lab · Central Portal</b></a><div><a class="pp" href="{e(central_hub_href)}">หน้าหลัก (WriteTime Lab)</a><a class="pp a-on" href="index.html">ALPHA Track · XAU + ETH + NASDAQ + GSR</a><a class="pp b-go" href="{e(beta_hub_href)}">BETA Track · ETH Grid</a></div></nav>
+<h1>WriteTime Research Lab — ALPHA TRACK Hub (XAUUSD + ETHUSDT + NASDAQ + GSR Pairs)</h1>
+<div class="m">Generated {e(str(ranking_board.get('generated_at_utc', '')))} · {len(days)} day(s) · {int(ranking_board.get('total_models', 0))} models · N_trials={int(ranking_board.get('total_trials', 0))} · 5 rounds/day Core + 5 rounds/day GSR Pairs</div>
 <div style="margin-top:12px">{latest_link.replace('class="btn"', 'class="btn alpha-cta"')}<a class="btn" href="{e(central_hub_href)}">กลับฐานกลาง (Central Hub)</a><a class="btn" href="{e(beta_hub_href)}">สลับไป BETA Hub</a></div>
 <div class="card"><b>Cumulative Top-{top_n}</b> <span class="m">(OOS Sharpe DESC, Max DD ASC; DSR≈ = multiple-testing haircut)</span>
 <table><thead><tr><th>Rank</th><th>Model</th><th>Sym</th><th>TF</th><th>OOS Sharpe</th><th>OOS Ret</th><th>Max DD</th><th>DSR≈</th></tr></thead><tbody>{top_rows}</tbody></table></div>
 <div class="card"><b>Daily batches</b>
 <table><thead><tr><th>Date</th><th>Models</th><th>Rounds</th><th>By symbol</th><th>OOS profitable</th><th>Best OOS Sharpe</th><th>Links</th></tr></thead><tbody>{"".join(_day_row(d) for d in days)}</tbody></table></div>
-<div class="m" style="margin-top:14px">Exploratory research only. XAUUSD uses Binance PAXGUSDT proxy; ETHUSDT uses Binance ETHUSDT; NASDAQ uses Binance QQQUSDT proxy.</div>
+<div class="m" style="margin-top:14px">Exploratory research only. XAUUSD uses Binance PAXGUSDT proxy; ETHUSDT uses Binance ETHUSDT; NASDAQ uses Binance QQQUSDT proxy; GSR uses real Valetax MT5 XAUUSD/XAGUSD 2-leg pairs (per-bar spread + swap).</div>
 </div><script>(function(){{if(!window.parent||window.parent===window)return;document.documentElement.style.minHeight="0";document.body.style.minHeight="0";document.body.style.overflowY="hidden";var l=0;function p(){{var h=Math.ceil(Math.max(document.body.offsetHeight||0,document.body.scrollHeight||0));if(h>0&&Math.abs(h-l)>4){{l=h;try{{window.parent.postMessage({{type:"writetime-lab-height",height:h}},"*");}}catch(e){{}}}}}}window.addEventListener("load",p);window.addEventListener("resize",p);if(typeof ResizeObserver!=="undefined")new ResizeObserver(p).observe(document.body);setTimeout(p,120);setTimeout(p,500);}})();</script></body></html>
 """

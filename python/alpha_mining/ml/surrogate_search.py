@@ -735,6 +735,11 @@ def extract_alpha_features(record_or_spec: dict[str, Any] | AlphaSpec) -> dict[s
             feats[f"comp_comb:{str(params['combine']).lower()}"] = 1.0
         if params.get("mode"):
             feats[f"param_mode:{fam}:{str(params['mode']).lower()}"] = 1.0
+        if params.get("hedge_mode"):
+            hm = str(params["hedge_mode"]).strip().lower()
+            feats[f"hedge_mode:{hm}"] = 1.0
+            feats[f"ix:sym={sym}|hedge_mode={hm}"] = 1.0
+            feats[f"ix:fam={fam}|hedge_mode={hm}"] = 1.0
         if fam == "symbolic_gp" and params.get("dna"):
             from .symbolic_gp import extract_gp_ast_features
 

@@ -74,6 +74,18 @@ ASSETS: dict[str, AssetConfig] = {
         min_start_date=date(2026, 4, 6),
         description="NASDAQ-100. Public feed = Binance USD-M QQQUSDT perpetual proxy (listed 2026-04-06); 5 bps/side (taker fee + slippage).",
     ),
+    "GSR": AssetConfig(
+        symbol="GSR",
+        vision_symbol="XAUUSD/XAGUSD",
+        market="mt5_pairs",
+        cost_bps_per_side=3.0,
+        is_proxy=False,
+        source="mt5_vault",
+        description=(
+            "Gold/Silver Ratio (XAUUSD / XAGUSD) 2-leg Market-Neutral Pairs Trading at 1.0x Gross Exposure. "
+            "Real Valetax MT5 OHLCV + per-bar spread + asymmetric overnight swap (3x Wed) via Google Drive Vault."
+        ),
+    ),
 }
 
 # Lookback window (days) per timeframe: long enough for >=100 trades on slow models, short enough for CI.

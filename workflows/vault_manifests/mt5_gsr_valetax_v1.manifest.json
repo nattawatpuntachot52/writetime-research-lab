@@ -1,0 +1,95 @@
+{
+  "schema_version": "1.0",
+  "artifact_id": "mt5_gsr_valetax_v1",
+  "category": "dataset",
+  "created_at_utc": "2026-12-23T16:00:34Z",
+  "source_commit": "191f376dd5adbe473d19ee2f51eec55eb60d4d6a",
+  "compression": "tar.gz",
+  "archive_name": "mt5_gsr_valetax_v1.tar.gz",
+  "archive_sha256": "f7256064c4edb95f5482edada856a9ac2c8526795442582f3882bc61bfad9287",
+  "archive_bytes": 10549712,
+  "uncompressed_bytes": 35417658,
+  "cache_key": "alpha-vault-dataset-mt5_gsr_valetax_v1-f7256064c4edb95f",
+  "gdrive_folder_id": "12q4OVX65a0R1fubWJuey5kqkXUNoDXsX",
+  "gdrive_folder_name": "datasets",
+  "gdrive_file_id": "1rtjcbAhEyxsiZdMlstGB28mmD-zbymxt",
+  "gdrive_url": "https://drive.google.com/file/d/1rtjcbAhEyxsiZdMlstGB28mmD-zbymxt/view",
+  "files": [
+    {
+      "relpath": "XAGUSD_15m.csv",
+      "sha256": "f4df5183644996e1f08ff2974ba57d2e11b5d713ca563a4fcd2db40b8ce65450",
+      "bytes": 3062075
+    },
+    {
+      "relpath": "XAGUSD_1d.csv",
+      "sha256": "6e881562980d1d7b39f9f09f08f0fbd9ebd6dcca8f0da1feebd5997bfc05cfa8",
+      "bytes": 104194
+    },
+    {
+      "relpath": "XAGUSD_1h.csv",
+      "sha256": "f4ac764a397ef6f4cc4434b5576dcb03b435bef8c024b1b1410e753f266dd6ca",
+      "bytes": 959729
+    },
+    {
+      "relpath": "XAGUSD_1m.csv",
+      "sha256": "dd112ecbcb5b049678193fec109ab90120e6f530cd548caa49ebf088ca5c5635",
+      "bytes": 4857560
+    },
+    {
+      "relpath": "XAGUSD_30m.csv",
+      "sha256": "90cf22087ad609a912a90ebc21608ee6cd170b8f466d3849b666127646363d36",
+      "bytes": 1664297
+    },
+    {
+      "relpath": "XAGUSD_4h.csv",
+      "sha256": "2f54ff6ed6c1413a901289014af630fd28b7e96a6876c2dc7df3902dd28c07e5",
+      "bytes": 307628
+    },
+    {
+      "relpath": "XAGUSD_5m.csv",
+      "sha256": "83e6e99c59f1d32512373188ed019b14528759091a5d95cf8ee9d44e411aff88",
+      "bytes": 4915300
+    },
+    {
+      "relpath": "XAUUSD_15m.csv",
+      "sha256": "b7bdaf0f6e5d1720114f13d64412355c470fbf8fcc45a31158a8ef51da782264",
+      "bytes": 3769021
+    },
+    {
+      "relpath": "XAUUSD_1d.csv",
+      "sha256": "1dae390cc84c3c974fc95c1a0ee270265cb2c217489d3e4b75ae0be80a9bb28c",
+      "bytes": 114101
+    },
+    {
+      "relpath": "XAUUSD_1h.csv",
+      "sha256": "06564279e96dd07047d3e1e510af3f04eb4aeafc34ab2bda28715b62f467fb0a",
+      "bytes": 1874402
+    },
+    {
+      "relpath": "XAUUSD_1m.csv",
+      "sha256": "3a862a99fabfbd14dd6bbeadb35a24a895e7b1b9cbf12586b3a541cc25671595",
+      "bytes": 5291489
+    },
+    {
+      "relpath": "XAUUSD_30m.csv",
+      "sha256": "74574c9b17ae22b657bd2ea8b6942c6087bb0a8b8f85ad6c14f8fec4e4d074cc",
+      "bytes": 2490984
+    },
+    {
+      "relpath": "XAUUSD_4h.csv",
+      "sha256": "58ef2c4737d7d69223700203fd1542e8a8d50d41042ecc205a0c4d583f232251",
+      "bytes": 643516
+    },
+    {
+      "relpath": "XAUUSD_5m.csv",
+      "sha256": "5fce1922885a200a4d9259ce3be0217b9f176008b95aba327c8a4c402a162bb0",
+      "bytes": 5356589
+    },
+    {
+      "relpath": "broker_specs.json",
+      "sha256": "a5224b4a417d3b086c05aab6b67fcf9bda71c0c2db870648da3dc61a05f71e8b",
+      "bytes": 6773
+    }
+  ],
+  "last_pushed_utc": "2026-12-23T16:02:22Z"
+}

@@ -577,7 +577,14 @@ def batch_rounds(doc: dict, kind: str) -> list[int]:
     if kind == "alpha":
         # Rows are persisted even when a gate fails. Their round tags prove an
         # attempt took place, not that its passing-model quota was achieved.
-        return sorted({int(m["round_no"]) for m in doc.get("models", []) if m.get("round_no") is not None})
+        # Exclude dedicated GSR Pairs rounds so GSR never masks Core Alpha progress.
+        return sorted(
+            {
+                int(m["round_no"])
+                for m in doc.get("models", [])
+                if m.get("round_no") is not None and str(m.get("symbol", "")).upper() != "GSR"
+            }
+        )
     count = int(doc.get("model_count", len(doc.get("models") or [])))
     return [int(r) for r in (doc.get("rounds") or ([1] if count > 0 else []))]
 

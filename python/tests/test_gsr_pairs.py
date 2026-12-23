@@ -1,0 +1,367 @@
+"""Unit, causality, accounting, pass-only storage, and CLI tests for GSR Pairs Alpha Mining."""
+
+from __future__ import annotations
+
+import contextlib
+import importlib.util
+import io
+import json
+import math
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+from unittest.mock import patch
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+PYTHON_SRC = REPO_ROOT / "python"
+if str(PYTHON_SRC) not in sys.path:
+    sys.path.insert(0, str(PYTHON_SRC))
+
+from alpha_mining.ml.surrogate_search import extract_alpha_features  # noqa: E402
+from alpha_mining.research.alpha_backtest import AlphaBacktestOptions  # noqa: E402
+from alpha_mining.research.alpha_innovator import generate_novel_alpha_specs  # noqa: E402
+from alpha_mining.research.alpha_signals import TIMEFRAME_MS, build_positions  # noqa: E402
+from alpha_mining.research.alpha_spec import GSR_HEDGE_MODES, parse_spec  # noqa: E402
+from alpha_mining.research.alpha_store import AlphaModelStore, spec_key_hash  # noqa: E402
+from alpha_mining.research.gsr_pairs import (  # noqa: E402
+    PairBrokerSpecs,
+    PairSeries,
+    compute_causal_hedge_weights,
+    load_gsr_pair_series,
+    run_gsr_pairs_backtest,
+)
+from alpha_mining.research.portal_hub import humanize_alpha_model  # noqa: E402
+
+
+def _make_synthetic_pair(
+    n: int = 320,
+    tf: str = "1h",
+    *,
+    specs: PairBrokerSpecs | None = None,
+) -> PairSeries:
+    tf_ms = TIMEFRAME_MS[tf]
+    # 2025-01-06T00:00:00Z is Monday
+    t0 = int(datetime(2025, 1, 6, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
+    ts: list[int] = []
+    ao, ah, al, ac, av, asp = [], [], [], [], [], []
+    bo, bh, bl, bc, bv, bsp = [], [], [], [], [], []
+    pa = 3000.0
+    pb = 36.0
+    for i in range(n):
+        # Common precious-metals factor (Silver has ~2x volatility of Gold) + mean-reverting ratio spread
+        factor = 0.004 * math.sin(i / 6.0) + 0.002 * math.cos(i / 13.0)
+        spread_osc = 0.006 * math.sin(i / 5.0)
+        na = pa * math.exp(factor + 0.5 * spread_osc)
+        nb = pb * math.exp(2.0 * factor - 0.5 * spread_osc)
+        ts.append(t0 + i * tf_ms)
+        ao.append(pa)
+        ah.append(max(pa, na) * 1.001)
+        al.append(min(pa, na) * 0.999)
+        ac.append(na)
+        av.append(120.0)
+        asp.append(28.0)
+
+        bo.append(pb)
+        bh.append(max(pb, nb) * 1.002)
+        bl.append(min(pb, nb) * 0.998)
+        bc.append(nb)
+        bv.append(90.0)
+        bsp.append(50.0)
+        pa, pb = na, nb
+    return PairSeries(
+        t=tuple(ts),
+        a_o=tuple(ao),
+        a_h=tuple(ah),
+        a_l=tuple(al),
+        a_c=tuple(ac),
+        a_v=tuple(av),
+        a_sp=tuple(asp),
+        b_o=tuple(bo),
+        b_h=tuple(bh),
+        b_l=tuple(bl),
+        b_c=tuple(bc),
+        b_v=tuple(bv),
+        b_sp=tuple(bsp),
+        tf_ms=tf_ms,
+        broker_specs=specs or PairBrokerSpecs(),
+    )
+
+
+class TestGsrPairsEngineAndCausality(unittest.TestCase):
+    def test_hedge_weights_are_strictly_causal_and_gross_exposure_1x(self) -> None:
+        pair = _make_synthetic_pair(280, tf="1h")
+        cut = 180
+        pref = pair.truncate(cut)
+        for mode in GSR_HEDGE_MODES:
+            wa_full, wb_full = compute_causal_hedge_weights(pair, hedge_mode=mode, hedge_window=60)
+            wa_pref, wb_pref = compute_causal_hedge_weights(pref, hedge_mode=mode, hedge_window=60)
+            self.assertEqual(wa_full[:cut], wa_pref, f"lookahead in w_a for {mode}")
+            self.assertEqual(wb_full[:cut], wb_pref, f"lookahead in w_b for {mode}")
+            for i in range(len(pair)):
+                self.assertAlmostEqual(wa_full[i] + wb_full[i], 1.0, places=12)
+                self.assertGreaterEqual(wa_full[i], 0.20 - 1e-12)
+                self.assertLessEqual(wa_full[i], 0.80 + 1e-12)
+
+        # Since Silver has ~2x Gold volatility in _make_synthetic_pair, both vol_parity & ols_beta weight Gold > Silver.
+        wa_vp, _ = compute_causal_hedge_weights(pair, hedge_mode="vol_parity", hedge_window=60)
+        wa_ols, _ = compute_causal_hedge_weights(pair, hedge_mode="ols_beta", hedge_window=60)
+        wa_dn, _ = compute_causal_hedge_weights(pair, hedge_mode="dollar_neutral", hedge_window=60)
+        self.assertGreater(wa_vp[-1], 0.58)
+        self.assertGreater(wa_ols[-1], 0.55)
+        self.assertAlmostEqual(wa_dn[-1], 0.50, places=12)
+
+    def test_exact_2leg_pnl_spread_and_wednesday_3x_swap_accounting(self) -> None:
+        # 2025-01-08 is Wednesday (weekday=2); rollover into 2025-01-09 (Thu) incurs 3x swap on MT5 rollover3days=3.
+        tf_ms = TIMEFRAME_MS["1h"]
+        t0 = int(datetime(2025, 1, 8, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
+        n = 72  # Wed 00:00 -> Fri 23:00
+        ts = tuple(t0 + i * tf_ms for i in range(n))
+        # Flat prices everywhere EXCEPT Gold +2% and Silver -2% during bars 10..30 (crossing Wed->Thu at bar 24).
+        ao = [3000.0] * n
+        ac = [3000.0] * n
+        bo = [40.0] * n
+        bc = [40.0] * n
+        for i in range(11, n):
+            ao[i] = 3060.0 if i >= 30 else 3000.0
+            ac[i] = 3060.0 if i >= 29 else 3000.0
+            bo[i] = 39.2 if i >= 30 else 40.0
+            bc[i] = 39.2 if i >= 29 else 40.0
+
+        specs = PairBrokerSpecs(
+            point_a=0.01,
+            point_b=0.001,
+            default_spread_pts_a=30.0,
+            default_spread_pts_b=40.0,
+            swap_long_a=-23.7,
+            swap_short_a=0.0,
+            rollover3days_a=3,
+            swap_long_b=-8.2,
+            swap_short_b=0.0,
+            rollover3days_b=3,
+            extra_slippage_bps_per_side=0.0,
+        )
+        pair = PairSeries(
+            t=ts,
+            a_o=tuple(ao),
+            a_h=tuple(ao),
+            a_l=tuple(ao),
+            a_c=tuple(ac),
+            a_v=tuple([100.0] * n),
+            a_sp=tuple([30.0] * n),
+            b_o=tuple(bo),
+            b_h=tuple(bo),
+            b_l=tuple(bo),
+            b_c=tuple(bc),
+            b_v=tuple([100.0] * n),
+            b_sp=tuple([40.0] * n),
+            tf_ms=tf_ms,
+            broker_specs=specs,
+        )
+        # Enter Long GSR (+1) at bar 10 open (signal at bar 9), exit at bar 30 open (signal 0 at bar 29).
+        # Crosses Wed->Thu rollover ONCE at bar 24 -> 3x swap on Long XAU (-23.7 pts) + 0 on Short XAG.
+        desired = [1 if 9 <= i < 29 else 0 for i in range(n)]
+        res = run_gsr_pairs_backtest(
+            pair,
+            desired,
+            AlphaBacktestOptions(cost_bps_per_side=0.0, oos_fraction=0.30),
+            hedge_mode="dollar_neutral",
+            timeframe="1h",
+            direction="long_short",
+        )
+        # Expected exact math:
+        # w_a = w_b = 0.5
+        # gross_r = 0.5 * (3060/3000 - 1) - 0.5 * (39.2/40.0 - 1) = 0.5*(+0.02) - 0.5*(-0.02) = +0.02 (+2.00%)
+        # entry_cost = 0.5*(0.5*0.30/3000) + 0.5*(0.5*0.040/40.0) = 0.000025 + 0.000250 = 0.000275
+        # exit_cost  = 0.5*(0.5*0.30/3060) + 0.5*(0.5*0.040/39.2)
+        # wed_3x_swap = 3 * (-23.7 * 0.01 / 3000.0) * 0.5 = -0.0001185 (-0.01185%)
+        entry_cost = 0.5 * (0.5 * 0.30 / 3000.0) + 0.5 * (0.5 * 0.040 / 40.0)
+        exit_cost = 0.5 * (0.5 * 0.30 / 3060.0) + 0.5 * (0.5 * 0.040 / 39.2)
+        wed_swap = 3.0 * (-23.7 * 0.01 / 3000.0) * 0.5
+        expected_net_pct = (0.02 - entry_cost - exit_cost + wed_swap) * 100.0
+        self.assertEqual(res.metrics["trades"], 1)
+        self.assertAlmostEqual(res.metrics["total_return_pct"], expected_net_pct, places=3)
+        self.assertAlmostEqual(res.metrics["total_swap_pnl_pct"], wed_swap * 100.0, places=3)
+
+        # Intraday EOD-flat closes before UTC day rollover -> strictly 0 overnight trades and 0 swap!
+        res_eod = run_gsr_pairs_backtest(
+            pair,
+            desired,
+            AlphaBacktestOptions(cost_bps_per_side=0.0, eod_flat_hour_utc=20, oos_fraction=0.30),
+            hedge_mode="dollar_neutral",
+            timeframe="1h",
+            direction="long_short",
+        )
+        self.assertEqual(res_eod.metrics["overnight_trades"], 0)
+        self.assertEqual(res_eod.metrics["total_swap_pnl_pct"], 0.0)
+
+    def test_loader_inner_joins_strictly_and_floors_zero_historical_spreads(self) -> None:
+        tf_ms = TIMEFRAME_MS["1h"]
+        t0 = int(datetime(2025, 1, 1, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            xau_lines = ["open_time_ms,open,high,low,close,volume,spread"]
+            xag_lines = ["open_time_ms,open,high,low,close,volume,spread"]
+            for i in range(260):
+                ts = t0 + i * tf_ms
+                xau_lines.append(f"{ts},3000.00,3005.00,2995.00,3002.00,100,0")
+                if i != 50:  # drop bar 50 from XAGUSD -> inner join MUST drop bar 50 (no forward-fill!)
+                    xag_lines.append(f"{ts},40.000,40.200,39.800,40.050,80,0")
+            (root / "XAUUSD_1h.csv").write_text("\n".join(xau_lines) + "\n", encoding="utf-8")
+            (root / "XAGUSD_1h.csv").write_text("\n".join(xag_lines) + "\n", encoding="utf-8")
+
+            pair, meta = load_gsr_pair_series("1h", days=365, local_dir=root)
+            self.assertEqual(len(pair), 259, "missing Silver bar must be dropped via strict inner join")
+            self.assertEqual(meta["spread_floor_applied_bars"], {"xau": 259, "xag": 259})
+            self.assertTrue(all(sp == pair.broker_specs.default_spread_pts_a for sp in pair.a_sp))
+            self.assertTrue(all(sp == pair.broker_specs.default_spread_pts_b for sp in pair.b_sp))
+
+
+class TestPassOnlyStorageAndGsrCLI(unittest.TestCase):
+    def test_gsr_queue_and_innovator_cover_all_three_hedge_modes(self) -> None:
+        qpath = REPO_ROOT / "config" / "alpha_mining" / "gsr_queue.json"
+        self.assertTrue(qpath.is_file())
+        q = json.loads(qpath.read_text(encoding="utf-8"))
+        self.assertEqual(q["symbols"], ["GSR"])
+        self.assertEqual(q["rounds_per_day"], 5)
+        seen: set[str] = set()
+        hedges: set[str] = set()
+        tfs: set[str] = set()
+        for entry in q["candidates"]:
+            spec = parse_spec(entry)
+            self.assertEqual(spec.symbol, "GSR")
+            k = spec.key()
+            self.assertNotIn(k, seen, f"duplicate spec in gsr_queue.json: {entry}")
+            seen.add(k)
+            hedges.add(str(spec.params.get("hedge_mode", "")))
+            tfs.add(spec.timeframe)
+        self.assertEqual(hedges, set(GSR_HEDGE_MODES))
+        self.assertTrue({"5m", "15m", "30m", "1h", "4h", "1d"}.issubset(tfs))
+
+        # Check surrogate features & humanized naming include hedge_mode
+        sample = parse_spec(q["candidates"][0])
+        feats = extract_alpha_features(sample)
+        self.assertEqual(feats.get("hedge_mode:vol_parity"), 1.0)
+        self.assertEqual(feats.get("ix:sym=GSR|hedge_mode=vol_parity"), 1.0)
+        label = humanize_alpha_model(
+            {
+                "model_id": "alpha_901_gsr_1h_gsr_zscore_reversion_vp",
+                "trial_number": 901,
+                "symbol": "GSR",
+                "timeframe": "1h",
+                "family": "gsr_zscore_reversion",
+                "direction": "long_short",
+                "params": {"hedge_mode": "vol_parity"},
+            }
+        )
+        self.assertIn("[VP]", label)
+        self.assertIn("GSR 1H", label)
+
+        # Innovator yields diverse unmined GSR specs across all 3 hedge modes & skips rejected hashes
+        with tempfile.TemporaryDirectory() as tmp:
+            store = AlphaModelStore(Path(tmp) / "store")
+            specs1 = generate_novel_alpha_specs(store, "GSR", 12, min_intraday_share=0.50)
+            self.assertEqual(len(specs1), 12)
+            self.assertEqual({s.params.get("hedge_mode") for s in specs1}, set(GSR_HEDGE_MODES))
+            # Mark first 6 as rejected without writing model folders
+            store.record_rejected_trials([s.key() for s in specs1[:6]])
+            self.assertEqual(store.load_catalog()["total_trials"], 6)
+            self.assertEqual(len(store.list_model_ids()), 0)
+            specs2 = generate_novel_alpha_specs(store, "GSR", 12, min_intraday_share=0.50)
+            rej_hashes = {spec_key_hash(s.key()) for s in specs1[:6]}
+            for s in specs2:
+                self.assertNotIn(spec_key_hash(s.key()), rej_hashes)
+
+    def test_store_passed_only_and_per_symbol_round_isolation(self) -> None:
+        module_spec = importlib.util.spec_from_file_location(
+            "alpha_cli_gsr_test", REPO_ROOT / "scripts" / "alpha_mining.py"
+        )
+        cli = importlib.util.module_from_spec(module_spec)
+        module_spec.loader.exec_module(cli)
+
+        pair = _make_synthetic_pair(260, tf="1h")
+        calls = {"n": 0}
+
+        def controlled_gsr_bt(p, des, opt, **kwargs):
+            res = run_gsr_pairs_backtest(p, des, opt, **kwargs)
+            calls["n"] += 1
+            # Only the 3rd attempt passes gate -> attempts 1 & 2 must be rejected cleanly with zero model folders!
+            if calls["n"] == 3:
+                res.metrics.update(
+                    liquidated=False, trades=45, max_drawdown_pct=12.0, oos_return_pct=6.5, oos_sharpe_ann=1.45
+                )
+            else:
+                res.metrics.update(
+                    liquidated=False, trades=45, max_drawdown_pct=18.0, oos_return_pct=-2.5, oos_sharpe_ann=-0.6
+                )
+            return res
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            store_dir = root / "store"
+            q = root / "gsr_q.json"
+            q.write_text(
+                json.dumps(
+                    {
+                        "auto_innovate": False,
+                        "candidates": [
+                            {
+                                "symbol": "GSR",
+                                "timeframe": "1h",
+                                "family": "gsr_zscore_reversion",
+                                "params": {"window": 48, "z_entry": 1.8, "z_exit": 0.2, "hedge_mode": hm},
+                                "direction": "long_short",
+                            }
+                            for hm in GSR_HEDGE_MODES
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with patch.object(cli, "load_gsr_pair_series", return_value=(pair, {"source": "synthetic-mt5"})), \
+                 patch.object(cli, "run_gsr_pairs_backtest", side_effect=controlled_gsr_bt), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                rc = cli.main(
+                    [
+                        "--store-dir", str(store_dir), "run-daily",
+                        "--date", "2026-12-23", "--queue-file", str(q),
+                        "--symbols", "GSR", "--per-symbol", "1",
+                        "--max-rounds", "5", "--require-gate-pass", "--store-passed-only",
+                        "--max-attempts-per-symbol", "3", "--min-trades", "30", "--max-dd-gate", "50",
+                    ]
+                )
+            self.assertEqual(rc, 0)
+            store = AlphaModelStore(store_dir)
+            # Only the 1 passing model has a folder; total_trials == 3 (honest DSR); 2 hashes in rejected_keys.json!
+            self.assertEqual(len(store.list_model_ids()), 1)
+            self.assertEqual(store.load_catalog()["total_trials"], 3)
+            self.assertEqual(len(store.load_rejected_key_hashes()), 2)
+            batch = store.load_daily_batch("2026-12-23")
+            self.assertEqual(batch["model_count"], 1)
+            self.assertEqual(batch["rounds_by_symbol"], {"GSR": [1]})
+
+            # Verify dashboard contains GSR pill & passes offline zero-CDN check
+            dash = (store_dir / "daily" / "2026-12-23" / "dashboard.html").read_text(encoding="utf-8")
+            self.assertNotIn("https://", dash)
+            self.assertNotIn("http://", dash)
+            self.assertIn("#sym=GSR", dash)
+            self.assertIn("ALPHA · GSR (XAU/XAG)", dash)
+
+            # Verify per-symbol round isolation: GSR hitting --max-rounds 1 skips GSR,
+            # while Core (XAUUSD) is NOT blocked because XAUUSD has 0 rounds on 2026-12-23!
+            out_buf = io.StringIO()
+            with contextlib.redirect_stdout(out_buf):
+                rc_skip = cli.main(
+                    [
+                        "--store-dir", str(store_dir), "run-daily",
+                        "--date", "2026-12-23", "--queue-file", str(q),
+                        "--symbols", "GSR", "--per-symbol", "1", "--max-rounds", "1",
+                    ]
+                )
+            self.assertEqual(rc_skip, 0)
+            self.assertIn("nothing to mine", out_buf.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

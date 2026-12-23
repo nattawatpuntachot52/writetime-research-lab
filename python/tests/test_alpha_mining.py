@@ -140,6 +140,40 @@ SAMPLE_PARAMS: dict[str, dict] = {
         "max_hold": 12,
         "mode": "fade",
     },
+    "gsr_zscore_reversion": {
+        "window": 48,
+        "z_entry": 1.8,
+        "z_exit": 0.2,
+        "z_stop": 3.5,
+        "trend_window": 96,
+        "hedge_mode": "vol_parity",
+        "hedge_window": 48,
+    },
+    "gsr_ou_halflife": {
+        "window": 60,
+        "z_entry": 1.8,
+        "z_exit": 0.2,
+        "min_halflife": 2.0,
+        "max_halflife": 45.0,
+        "hedge_mode": "ols_beta",
+        "hedge_window": 60,
+    },
+    "gsr_kalman_spread": {
+        "q_noise": 0.0001,
+        "r_noise": 0.01,
+        "z_entry": 1.8,
+        "z_exit": 0.2,
+        "mode": "reversion",
+        "hedge_mode": "dollar_neutral",
+    },
+    "gsr_ratio_trend": {
+        "fast": 10,
+        "slow": 36,
+        "er_period": 16,
+        "er_min": 0.2,
+        "band_z": 0.1,
+        "hedge_mode": "vol_parity",
+    },
 }
 
 

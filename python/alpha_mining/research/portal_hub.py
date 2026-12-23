@@ -51,6 +51,10 @@ _FAMILY_LABELS = {
     "intraday_squeeze_breakout": "Intraday Squeeze",
     "intraday_cvd_imbalance": "Intraday CVD",
     "overnight_gap_intraday": "Overnight Gap",
+    "gsr_zscore_reversion": "GSR Z-Score",
+    "gsr_ou_halflife": "GSR OU Half-Life",
+    "gsr_kalman_spread": "GSR Kalman",
+    "gsr_ratio_trend": "GSR Trend",
 }
 
 _DIR_LABELS = {
@@ -139,6 +143,12 @@ def humanize_alpha_model(row: dict[str, Any]) -> str:
     elif fam in {"rsi_reversion", "rsi_regime"} and "period" in params:
         kind = "Rev" if fam == "rsi_reversion" else "Trend"
         strat = f"RSI({params['period']}) {kind}"
+
+    if sym == "GSR":
+        hm = str(row.get("hedge_mode") or params.get("hedge_mode") or "").lower()
+        hm_tag = {"vol_parity": "VP", "ols_beta": "OLS", "dollar_neutral": "DN"}.get(hm, "")
+        if hm_tag:
+            strat = f"{strat} [{hm_tag}]"
 
     ctx_parts = [p for p in (sym, tf) if p]
     ctx = " ".join(ctx_parts)
@@ -396,10 +406,12 @@ def collect_unified_portal_payload(
     xau_leaders, xau_qual = _leaders_for_symbol(alpha_rank, "XAUUSD", limit=3)
     eth_leaders, eth_qual = _leaders_for_symbol(alpha_rank, "ETHUSDT", limit=3)
     nas_leaders, nas_qual = _leaders_for_symbol(alpha_rank, "NASDAQ", limit=3)
+    gsr_leaders, gsr_qual = _leaders_for_symbol(alpha_rank, "GSR", limit=3)
     all_alpha_models = list(alpha_rank.get("top_ranked") or []) + list(alpha_rank.get("disqualified") or [])
     xau_total = sum(1 for m in all_alpha_models if m.get("symbol") == "XAUUSD")
     eth_total = sum(1 for m in all_alpha_models if m.get("symbol") == "ETHUSDT")
     nas_total = sum(1 for m in all_alpha_models if m.get("symbol") == "NASDAQ")
+    gsr_total = sum(1 for m in all_alpha_models if m.get("symbol") == "GSR")
 
     all_dates = sorted(
         {d["batch_date"] for d in alpha_days} | {d["batch_date"] for d in beta_days},
@@ -441,6 +453,7 @@ def collect_unified_portal_payload(
             "xau": {"total": xau_total, "qualified": xau_qual, "leaders": xau_leaders},
             "eth": {"total": eth_total, "qualified": eth_qual, "leaders": eth_leaders},
             "nas": {"total": nas_total, "qualified": nas_qual, "leaders": nas_leaders},
+            "gsr": {"total": gsr_total, "qualified": gsr_qual, "leaders": gsr_leaders},
         },
         "beta": {
             "prefix": beta_prefix.strip("/"),
@@ -497,6 +510,8 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
       --blue-soft: rgba(59, 130, 246, 0.14);
       --purple: #a855f7;
       --purple-soft: rgba(168, 85, 247, 0.14);
+      --teal: #14b8a6;
+      --teal-soft: rgba(20, 184, 166, 0.14);
       --ok: #22c55e;
       --ok-soft: rgba(34, 197, 94, 0.13);
       --warn: #eab308;
@@ -523,6 +538,8 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
       --blue-soft: rgba(29, 78, 216, 0.10);
       --purple: #7e22ce;
       --purple-soft: rgba(126, 34, 206, 0.10);
+      --teal: #0f766e;
+      --teal-soft: rgba(15, 118, 110, 0.10);
       --ok: #15803d;
       --ok-soft: rgba(21, 128, 61, 0.10);
       --warn: #a16207;
@@ -684,6 +701,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
     .badge.gold {{ background: var(--gold-soft); color: var(--gold); }}
     .badge.cyan {{ background: var(--cyan-soft); color: var(--cyan); }}
     .badge.purple {{ background: var(--purple-soft); color: var(--purple); }}
+    .badge.teal {{ background: var(--teal-soft); color: var(--teal); }}
     .badge.blue {{ background: var(--blue-soft); color: var(--blue); }}
     .cat h3 {{ margin: 10px 0 4px; font-size: 18px; font-weight: 800; letter-spacing: -0.01em; }}
     .cat-sub {{ margin: 0; color: var(--mut); font-size: 13px; }}
@@ -722,6 +740,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
     .cta.gold {{ background: var(--gold); color: #090d14; }}
     .cta.cyan {{ background: var(--cyan); color: #061318; }}
     .cta.purple {{ background: var(--purple); color: #ffffff; }}
+    .cta.teal {{ background: var(--teal); color: #041514; }}
     .cta.blue {{ background: var(--blue); color: #ffffff; }}
 
     /* Model Library Spotlight & Archive */
@@ -774,6 +793,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
         <a class="m-link" href="{a_base}#sym=XAUUSD">ALPHA · ทองคำ (XAUUSD)</a>
         <a class="m-link" href="{a_base}#sym=ETHUSDT">ALPHA · ETH</a>
         <a class="m-link" href="{a_base}#sym=NASDAQ">ALPHA · NASDAQ</a>
+        <a class="m-link" href="{a_base}#sym=GSR">ALPHA · GSR (XAU/XAG)</a>
         <a class="m-link" href="{b_base}">BETA · ETH Grid</a>
         <button id="theme-toggle" type="button" class="theme-btn">สลับโหมดสี</button>
       </div>
@@ -784,7 +804,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
     <header class="masthead">
       <div>
         <h1>WriteTime Research Lab</h1>
-        <p id="intro-sub">ศูนย์รวมงานวิจัยกลยุทธ์เชิงปริมาณ แยกสาย Alpha (จับทิศทาง XAUUSD / ETH / NASDAQ) และ Beta (ETH Grid Cashflow) พร้อมตาราง Matrix สรุปผลงานและ Dashboard รายโมเดลแบบละเอียด</p>
+        <p id="intro-sub">ศูนย์รวมงานวิจัยกลยุทธ์เชิงปริมาณ แยกสาย Alpha (XAUUSD / ETH / NASDAQ / GSR Pairs) และ Beta (ETH Grid Cashflow) พร้อมตาราง Matrix สรุปผลงานและ Dashboard รายโมเดลแบบละเอียด</p>
       </div>
       <div class="mast-actions">
         <a class="btn-pri" href="library.html">เปิดห้องสมุดโมเดล &amp; Dashboard รายตัว →</a>
@@ -887,6 +907,27 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
           <div class="cta-row">
             <a class="cta purple" href="{a_base}#sym=NASDAQ">เข้าดูกราฟ ALPHA NASDAQ →</a>
             <a class="cta sub-cta" href="{a_base}#sym=NASDAQ&amp;tab=ranking">ดูอันดับ Top 9 แบบ 9-Panel →</a>
+          </div>
+        </article>
+
+        <!-- 3b. ALPHA TRACK: GSR PAIRS -->
+        <article class="cat">
+          <div>
+            <div class="cat-top">
+              <span class="badge teal">ALPHA TRACK · GSR PAIRS</span>
+              <span class="mono" style="font-size:11.5px;color:var(--mut);">M5–D1 · 5 รอบ/วัน · 1.0x Gross</span>
+            </div>
+            <h3>Gold/Silver Ratio — Pairs Trading (GSR)</h3>
+            <p class="cat-sub">Market-Neutral 2 ขา (XAUUSD / XAGUSD) จากข้อมูลจริง Valetax MT5 แข่ง vol_parity / ols_beta / dollar_neutral พร้อมหัก Spread &amp; Swap จริง</p>
+            <div class="stat-strip" id="stat-gsr"></div>
+          </div>
+          <div class="leader-list">
+            <div class="leader-hdr"><span>โมเดลเด่น (เรียงตาม OOS)</span><span>คลิกเพื่อดู Dashboard</span></div>
+            <div id="list-gsr" class="leader-list"></div>
+          </div>
+          <div class="cta-row">
+            <a class="cta teal" href="{a_base}#sym=GSR">เข้าดูกราฟ ALPHA GSR Pairs →</a>
+            <a class="cta sub-cta" href="{a_base}#sym=GSR&amp;tab=ranking">ดูอันดับ Top 9 แบบ 9-Panel →</a>
           </div>
         </article>
 
@@ -1017,6 +1058,16 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
           libHref: "library.html#cat=ALPHA_NASDAQ"
         }},
         {{
+          badge: `<span class="badge teal">ALPHA · GSR Pairs</span>`,
+          asset: "XAUUSD / XAGUSD 2-Leg (Valetax MT5, 1.0x)",
+          total: (a.gsr && a.gsr.total) || 0,
+          qual: (a.gsr && a.gsr.qualified) || 0,
+          top: (a.gsr && a.gsr.leaders && a.gsr.leaders[0]) || null,
+          isBeta: false,
+          dashHref: A_BASE + "#sym=GSR",
+          libHref: "library.html#cat=ALPHA_GSR"
+        }},
+        {{
           badge: `<span class="badge blue">BETA · Grid</span>`,
           asset: "ETHUSDT Grid Cashflow (LGB154)",
           total: b.total_models || 0,
@@ -1129,6 +1180,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
     renderAlphaCard("stat-xau", "list-xau", DATA.alpha && DATA.alpha.xau);
     renderAlphaCard("stat-eth", "list-eth", DATA.alpha && DATA.alpha.eth);
     renderAlphaCard("stat-nas", "list-nas", DATA.alpha && DATA.alpha.nas);
+    renderAlphaCard("stat-gsr", "list-gsr", DATA.alpha && DATA.alpha.gsr);
     renderBetaCard();
     renderHistory();
 

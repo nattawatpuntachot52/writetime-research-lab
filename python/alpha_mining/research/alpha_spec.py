@@ -10,8 +10,11 @@ from typing import Any, Mapping
 
 from .alpha_signals import DIRECTIONS, FAMILIES, TIMEFRAME_MS, AlphaSpecError
 
-KNOWN_SYMBOLS = ("XAUUSD", "ETHUSDT", "NASDAQ")
+KNOWN_SYMBOLS = ("XAUUSD", "ETHUSDT", "NASDAQ", "GSR")
+CORE_SYMBOLS = ("XAUUSD", "ETHUSDT", "NASDAQ")
 INTRADAY_TIMEFRAMES = ("5m", "15m", "30m")
+GSR_HEDGE_MODES = ("vol_parity", "ols_beta", "dollar_neutral")
+_HEDGE_CODE = {"vol_parity": "vp", "ols_beta": "ols", "dollar_neutral": "dn"}
 _DIR_CODE = {"long_only": "lo", "short_only": "so", "long_short": "ls"}
 
 
@@ -62,11 +65,21 @@ class AlphaSpec:
             bits = ["gp", dna, eth]
         else:
             bits = [self.family]
-            for v in self.params.values():
-                if isinstance(v, (list, tuple, dict)):
+            if "hedge_mode" in self.params:
+                hm = str(self.params["hedge_mode"]).lower()
+                bits.append(_HEDGE_CODE.get(hm, hm))
+            for k, v in self.params.items():
+                if k == "hedge_mode":
+                    continue
+                if k == "hedge_window":
+                    bits.append(f"hw{v}")
+                elif isinstance(v, (list, tuple, dict)):
                     bits.append("x")
                 else:
                     bits.append(str(v))
+        if self.family in {"compositional_signal", "symbolic_gp"} and "hedge_mode" in self.params:
+            hm = str(self.params["hedge_mode"]).lower()
+            bits.append(_HEDGE_CODE.get(hm, hm))
         bits.append(_DIR_CODE[self.direction])
         if self.sl_pct > 0 or self.tp_pct > 0:
             bits.append(f"sl{self.sl_pct:g}tp{self.tp_pct:g}")
@@ -118,6 +131,14 @@ def parse_spec(entry: Mapping[str, Any]) -> AlphaSpec:
     params = entry.get("params", {})
     if not isinstance(params, dict):
         raise AlphaSpecError("params must be an object")
+    if "hedge_mode" in params:
+        hm = str(params["hedge_mode"]).strip().lower()
+        if hm not in GSR_HEDGE_MODES:
+            raise AlphaSpecError(f"invalid hedge_mode {params['hedge_mode']!r}; expected one of {GSR_HEDGE_MODES}")
+    if "hedge_window" in params:
+        hw = params["hedge_window"]
+        if isinstance(hw, bool) or not isinstance(hw, int) or hw < 10:
+            raise AlphaSpecError(f"hedge_window must be an integer >= 10, got {hw!r}")
     sl = _num(entry, "sl_pct", 0.0)
     if sl >= 100.0:
         raise AlphaSpecError("sl_pct must be < 100")
