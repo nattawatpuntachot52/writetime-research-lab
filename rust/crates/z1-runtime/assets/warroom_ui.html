@@ -1996,7 +1996,7 @@
             <small id="meCapitalHint" class="dim"></small>
           </label>
           <label>เพดาน O12 รวมพอร์ตหลัก (USD)
-            <input id="meO12" type="number" step="10" min="1" max="1000000" required>
+            <input id="meO12" type="number" step="0.01" min="1" max="1000000" required>
             <small id="meO12Hint" class="dim"></small>
           </label>
         </div>
@@ -2048,7 +2048,7 @@
         </div>
         <div class="pf-dlg-grid">
           <label>วงเงินประกัน (Allocated Capital USD)
-            <input id="csCapital" type="number" step="10" min="1" required>
+            <input id="csCapital" type="number" step="0.01" min="1" required>
             <small id="csCapitalHint" class="dim"></small>
           </label>
           <label id="csQtyLabel">เพดาน Inventory (ETH)
@@ -2058,7 +2058,7 @@
         </div>
         <div class="pf-dlg-field">
           <label for="csO12">เพดาน O12 ราย Sub-Account (USD)</label>
-          <input id="csO12" type="number" step="1" min="1" required>
+          <input id="csO12" type="number" step="0.01" min="1" required>
           <small id="csO12Hint" class="dim">คำนวณตามสัดส่วนวงเงินอัตโนมัติ (ปรับเองได้ไม่เกิน O12 คงเหลือของพอร์ตหลัก)</small>
         </div>
         <div id="createSleeveErr" class="pf-dlg-err hidden"></div>
@@ -2085,7 +2085,7 @@
         </div>
         <div class="pf-dlg-grid">
           <label>วงเงินประกัน (Allocated Capital USD)
-            <input id="sbCapital" type="number" step="10" min="1" required>
+            <input id="sbCapital" type="number" step="0.01" min="1" required>
             <small id="sbCapitalHint" class="dim"></small>
           </label>
           <label id="sbQtyLabel">เพดาน Inventory
@@ -2094,7 +2094,7 @@
         </div>
         <div class="pf-dlg-field">
           <label for="sbO12">เพดาน O12 ของถุงนี้ (USD)</label>
-          <input id="sbO12" type="number" step="1" min="1" required>
+          <input id="sbO12" type="number" step="0.01" min="1" required>
           <small id="sbO12Hint" class="dim"></small>
         </div>
         <div id="sleeveBudgetErr" class="pf-dlg-err hidden"></div>
