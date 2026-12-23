@@ -35,7 +35,8 @@ pub use dispatcher::{
 };
 pub use engine::{EngineDecision, LiveBuyAction, RuntimeTelemetry, Z1RuntimeEngine};
 pub use master_portfolio::{
-    MasterPortfolioRecord, PortfolioManifest, PortfolioRegistry, SleeveRecord, SleeveStatus,
+    CashflowEntry, CashflowKind, MasterPortfolioRecord, PortfolioManifest, PortfolioRegistry,
+    SleeveRecord, SleeveStatus,
 };
 pub use options_gate::{evaluate_gate_h_options_cycle, GateHOptionsDecision, GateHOptionsInput};
 pub use portfolio::PortfolioExposureBook;

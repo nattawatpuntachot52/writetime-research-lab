@@ -35,7 +35,7 @@ use crate::dispatcher::{
     reconcile_with_venue, StopCancelReport,
 };
 use crate::engine::{validate_o12_loss_cap, Z1RuntimeEngine};
-use crate::master_portfolio::{BinancePmHealth, PortfolioRegistry};
+use crate::master_portfolio::{BinancePmHealth, CashflowKind, PortfolioRegistry};
 
 const WARROOM_HTML_TEMPLATE: &str = include_str!("../assets/warroom_ui.html");
 const CSRF_PLACEHOLDER: &str = "__Z1_CSRF_TOKEN__";
@@ -3975,6 +3975,156 @@ async fn post_portfolio_sleeve_archive(
     )
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RecordCashflowReq {
+    master_id: String,
+    kind: String,
+    amount_usd: f64,
+    effective_utc: Option<String>,
+    note: Option<String>,
+}
+
+async fn post_portfolio_cashflow(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: RecordCashflowReq = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let Some(kind) = CashflowKind::parse_user_kind(&req.kind) else {
+        return control_error(
+            StatusCode::BAD_REQUEST,
+            "ประเภทรายการต้องเป็น DEPOSIT, WITHDRAW_PRINCIPAL หรือ WITHDRAW_PROFIT",
+        );
+    };
+    let _session_guard = state.session_lock.lock().await;
+    match state.portfolio.record_cashflow(
+        &state.engines,
+        &req.master_id,
+        kind,
+        req.amount_usd,
+        req.effective_utc.as_deref(),
+        req.note.as_deref(),
+    ) {
+        Ok(entry) => {
+            let overview = state
+                .portfolio
+                .build_overview(&state.engines, state.binance_pm_health());
+            with_security_headers(
+                (
+                    StatusCode::OK,
+                    Json(json!({ "entry": entry, "overview": overview })),
+                )
+                    .into_response(),
+                false,
+            )
+        }
+        Err(msg) => control_error(StatusCode::CONFLICT, &msg),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RecordTransferReq {
+    from_master_id: String,
+    to_master_id: String,
+    amount_usd: f64,
+    effective_utc: Option<String>,
+    note: Option<String>,
+}
+
+async fn post_portfolio_cashflow_transfer(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: RecordTransferReq = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let _session_guard = state.session_lock.lock().await;
+    match state.portfolio.record_transfer(
+        &state.engines,
+        &req.from_master_id,
+        &req.to_master_id,
+        req.amount_usd,
+        req.effective_utc.as_deref(),
+        req.note.as_deref(),
+    ) {
+        Ok((transfer_group_id, entries)) => {
+            let overview = state
+                .portfolio
+                .build_overview(&state.engines, state.binance_pm_health());
+            with_security_headers(
+                (
+                    StatusCode::OK,
+                    Json(json!({
+                        "transfer_group_id": transfer_group_id,
+                        "entries": entries,
+                        "overview": overview,
+                    })),
+                )
+                    .into_response(),
+                false,
+            )
+        }
+        Err(msg) => control_error(StatusCode::CONFLICT, &msg),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct VoidCashflowReq {
+    entry_id: String,
+    reason: Option<String>,
+}
+
+async fn post_portfolio_cashflow_void(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: VoidCashflowReq = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let _session_guard = state.session_lock.lock().await;
+    match state
+        .portfolio
+        .void_cashflow(&state.engines, &req.entry_id, req.reason.as_deref())
+    {
+        Ok(voided_entry_ids) => {
+            let overview = state
+                .portfolio
+                .build_overview(&state.engines, state.binance_pm_health());
+            with_security_headers(
+                (
+                    StatusCode::OK,
+                    Json(json!({
+                        "voided_entry_ids": voided_entry_ids,
+                        "overview": overview,
+                    })),
+                )
+                    .into_response(),
+                false,
+            )
+        }
+        Err(msg) => control_error(StatusCode::CONFLICT, &msg),
+    }
+}
+
 /// Build the complete Axum router with embedded War Room UI and CSRF-protected control routes.
 pub fn build_router(state: Arc<AppState>) -> Router {
     Router::new()
@@ -3987,6 +4137,15 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/orderbook", get(get_orderbook))
         .route("/api/portfolio/overview", get(get_portfolio_overview))
         .route("/api/portfolio/masters", post(post_portfolio_master))
+        .route("/api/portfolio/cashflow", post(post_portfolio_cashflow))
+        .route(
+            "/api/portfolio/cashflow/transfer",
+            post(post_portfolio_cashflow_transfer),
+        )
+        .route(
+            "/api/portfolio/cashflow/void",
+            post(post_portfolio_cashflow_void),
+        )
         .route("/api/portfolio/sleeves", post(post_portfolio_sleeve))
         .route(
             "/api/portfolio/sleeves/budget",

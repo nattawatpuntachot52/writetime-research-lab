@@ -38,7 +38,29 @@ const requiredIds = [
   "btnBackToPortfolio",
   "btnDrainToggle",
   "btnGrandToAnalytics",
+  "btnGrandCashflow",
+  "pfGrandCashflowChips",
+  "pfGrandCashflowRows",
+  "pfToggleVoidGrand",
   "btnMasterToAnalytics",
+  "btnMasterCashflow",
+  "pfMasterCashflowChips",
+  "pfMasterCashflowRows",
+  "pfToggleVoidMaster",
+  "btnMasterToCashflow",
+  "cashflowDialog",
+  "cashflowForm",
+  "cfModeTabs",
+  "cfMasterSelect",
+  "cfToMasterWrap",
+  "cfToMasterSelect",
+  "cfAmount",
+  "cfQuickBtns",
+  "cfEffectiveLocal",
+  "cfNote",
+  "cfPreviewBox",
+  "cfErr",
+  "btnCashflowSubmit",
   "anaScopeTabs",
   "anaSummaryStrip",
   "chartDailyCf",
@@ -54,6 +76,9 @@ for (const id of requiredIds) {
 assert.match(script, /isPortfolioRoute\s*=\s*String\(path\s*\|\|\s*""\)\.indexOf\("\/api\/portfolio\/"\)\s*===\s*0/);
 assert.match(script, /\/api\/portfolio\/overview/);
 assert.match(script, /\/api\/portfolio\/masters/);
+assert.match(script, /\/api\/portfolio\/cashflow/);
+assert.match(script, /\/api\/portfolio\/cashflow\/transfer/);
+assert.match(script, /\/api\/portfolio\/cashflow\/void/);
 assert.match(script, /\/api\/portfolio\/sleeves/);
 assert.match(script, /\/api\/portfolio\/sleeves\/budget/);
 assert.match(script, /\/api\/portfolio\/sleeves\/drain/);

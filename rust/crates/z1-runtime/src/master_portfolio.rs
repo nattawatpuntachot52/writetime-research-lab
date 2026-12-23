@@ -24,7 +24,7 @@ use crate::engine::validate_o12_loss_cap;
 use crate::server::EngineSlot;
 
 const MANIFEST_FILENAME: &str = "portfolio_manifest.json";
-const MANIFEST_SCHEMA_VERSION: u32 = 1;
+const MANIFEST_SCHEMA_VERSION: u32 = 2;
 const MAX_CURVE_POINTS: usize = 240;
 
 fn utc_now_str() -> String {
@@ -161,11 +161,116 @@ pub struct SleeveRecord {
     pub archived_utc: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum CashflowKind {
+    OpeningBalance,
+    Deposit,
+    WithdrawPrincipal,
+    WithdrawProfit,
+    TransferOut,
+    TransferIn,
+}
+
+impl CashflowKind {
+    #[must_use]
+    pub fn parse_user_kind(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_uppercase().as_str() {
+            "DEPOSIT" => Some(Self::Deposit),
+            "WITHDRAW_PRINCIPAL" => Some(Self::WithdrawPrincipal),
+            "WITHDRAW_PROFIT" => Some(Self::WithdrawProfit),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub const fn principal_delta(self, amount_usd: f64) -> f64 {
+        match self {
+            Self::OpeningBalance | Self::Deposit | Self::TransferIn => amount_usd,
+            Self::WithdrawPrincipal | Self::TransferOut => -amount_usd,
+            Self::WithdrawProfit => 0.0,
+        }
+    }
+
+    /// Signed external cashflow affecting TWR sub-period boundary (excluding OpeningBalance).
+    /// Set `include_transfers = true` for Master Portfolio scope, `false` for Grand Total scope.
+    #[must_use]
+    pub const fn twr_flow_delta(self, amount_usd: f64, include_transfers: bool) -> f64 {
+        match self {
+            Self::OpeningBalance => 0.0,
+            Self::Deposit => amount_usd,
+            Self::WithdrawPrincipal | Self::WithdrawProfit => -amount_usd,
+            Self::TransferIn => {
+                if include_transfers {
+                    amount_usd
+                } else {
+                    0.0
+                }
+            }
+            Self::TransferOut => {
+                if include_transfers {
+                    -amount_usd
+                } else {
+                    0.0
+                }
+            }
+        }
+    }
+
+    #[must_use]
+    pub const fn nav_delta(self, amount_usd: f64) -> f64 {
+        match self {
+            Self::OpeningBalance | Self::Deposit | Self::TransferIn => amount_usd,
+            Self::WithdrawPrincipal | Self::WithdrawProfit | Self::TransferOut => -amount_usd,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CashflowEntry {
+    pub entry_id: String,
+    pub master_id: String,
+    pub kind: CashflowKind,
+    pub amount_usd: f64,
+    pub effective_utc: String,
+    pub recorded_utc: String,
+    #[serde(default)]
+    pub note: String,
+    #[serde(default)]
+    pub transfer_group_id: Option<String>,
+    #[serde(default)]
+    pub counterparty_master_id: Option<String>,
+    #[serde(default)]
+    pub master_pnl_at_effective_usd: Option<f64>,
+    #[serde(default)]
+    pub grand_pnl_at_effective_usd: Option<f64>,
+    #[serde(default)]
+    pub voided: bool,
+    #[serde(default)]
+    pub voided_utc: Option<String>,
+    #[serde(default)]
+    pub void_reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Default)]
+struct MasterCashflowTotals {
+    opening_capital_usd: f64,
+    total_deposits_usd: f64,
+    principal_withdrawn_usd: f64,
+    transfer_in_usd: f64,
+    transfer_out_usd: f64,
+    net_principal_usd: f64,
+    profit_withdrawn_usd: f64,
+    active_entries_count: usize,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PortfolioManifest {
     pub schema_version: u32,
     pub masters: Vec<MasterPortfolioRecord>,
     pub sleeves: Vec<SleeveRecord>,
+    #[serde(default)]
+    pub cashflow_ledger: Vec<CashflowEntry>,
 }
 
 impl Default for PortfolioManifest {
@@ -174,6 +279,7 @@ impl Default for PortfolioManifest {
             schema_version: MANIFEST_SCHEMA_VERSION,
             masters: Vec::new(),
             sleeves: Vec::new(),
+            cashflow_ledger: Vec::new(),
         }
     }
 }
@@ -427,8 +533,27 @@ impl PortfolioRegistry {
             .map(|s| s.allocated_capital_usd)
             .sum();
         if let Some(master) = guard.masters.iter_mut().find(|m| m.master_id == master_id) {
-            if allocated_sum > master.capital_usd {
-                master.capital_usd = round_dp(allocated_sum, 2);
+            if allocated_sum > master.capital_usd + 1e-6 {
+                let delta = round_dp(allocated_sum - master.capital_usd, 2);
+                let now = utc_now_str();
+                let entry_id = next_cashflow_entry_id(&guard.cashflow_ledger);
+                guard.cashflow_ledger.push(CashflowEntry {
+                    entry_id,
+                    master_id: master_id.clone(),
+                    kind: CashflowKind::Deposit,
+                    amount_usd: delta,
+                    effective_utc: now.clone(),
+                    recorded_utc: now,
+                    note: "ปรับเพิ่มทุนอัตโนมัติจากคำสั่ง Legacy".into(),
+                    transfer_group_id: None,
+                    counterparty_master_id: None,
+                    master_pnl_at_effective_usd: None,
+                    grand_pnl_at_effective_usd: None,
+                    voided: false,
+                    voided_utc: None,
+                    void_reason: None,
+                });
+                sync_master_capitals_from_ledger(&mut guard);
             }
         }
         let _ = Self::persist_locked(self.manifest_path.as_deref(), &guard);
@@ -575,10 +700,56 @@ impl PortfolioRegistry {
             .filter(|s| s.master_id == master_id && !s.status.is_archived())
             .map(|s| s.allocated_capital_usd)
             .sum();
-        if let Some(master) = guard.masters.iter_mut().find(|m| m.master_id == master_id) {
-            if allocated_sum > master.capital_usd {
-                master.capital_usd = round_dp(allocated_sum, 2);
-            }
+        let has_opening = guard
+            .cashflow_ledger
+            .iter()
+            .any(|e| e.master_id == master_id && e.kind == CashflowKind::OpeningBalance && !e.voided);
+        let cur_master_cap = guard
+            .masters
+            .iter()
+            .find(|m| m.master_id == master_id)
+            .map_or(0.0, |m| m.capital_usd);
+        if !has_opening {
+            let open_cap = round_dp(cur_master_cap.max(allocated_sum).max(1.0), 2);
+            let now = utc_now_str();
+            guard.cashflow_ledger.push(CashflowEntry {
+                entry_id: format!("cf_open_{master_id}"),
+                master_id: master_id.clone(),
+                kind: CashflowKind::OpeningBalance,
+                amount_usd: open_cap,
+                effective_utc: now.clone(),
+                recorded_utc: now,
+                note: "ยอดทุนตั้งต้นยกมาอัตโนมัติ (Opening Balance)".into(),
+                transfer_group_id: None,
+                counterparty_master_id: None,
+                master_pnl_at_effective_usd: None,
+                grand_pnl_at_effective_usd: None,
+                voided: false,
+                voided_utc: None,
+                void_reason: None,
+            });
+            sync_master_capitals_from_ledger(&mut guard);
+        } else if allocated_sum > cur_master_cap + 1e-6 {
+            let delta = round_dp(allocated_sum - cur_master_cap, 2);
+            let now = utc_now_str();
+            let entry_id = next_cashflow_entry_id(&guard.cashflow_ledger);
+            guard.cashflow_ledger.push(CashflowEntry {
+                entry_id,
+                master_id: master_id.clone(),
+                kind: CashflowKind::Deposit,
+                amount_usd: delta,
+                effective_utc: now.clone(),
+                recorded_utc: now,
+                note: "ปรับเพิ่มทุนอัตโนมัติจากคำสั่ง Legacy".into(),
+                transfer_group_id: None,
+                counterparty_master_id: None,
+                master_pnl_at_effective_usd: None,
+                grand_pnl_at_effective_usd: None,
+                voided: false,
+                voided_utc: None,
+                void_reason: None,
+            });
+            sync_master_capitals_from_ledger(&mut guard);
         }
         let _ = Self::persist_locked(self.manifest_path.as_deref(), &guard);
     }
@@ -640,9 +811,16 @@ impl PortfolioRegistry {
             .map(|s| s.o12_cap_usd)
             .sum();
 
+        let current_cap = guard.masters[master_idx].capital_usd;
         if let Some(cap) = capital_usd {
             if !cap.is_finite() || cap < 1.0 {
                 return Err("วงเงิน Master Portfolio ต้องไม่น้อยกว่า 1 USD".into());
+            }
+            if (cap - current_cap).abs() > 0.005 {
+                return Err(
+                    "การเพิ่มหรือลดวงเงินพอร์ตหลักต้องทำผ่านสมุดบัญชีฝาก / ถอน / โอน (Cashflow Ledger) เพื่อให้ยอดเงินต้นและ TWR %ROI ตรง 100%"
+                        .into(),
+                );
             }
             if cap + 1e-6 < allocated_cap {
                 return Err(format!(
@@ -670,9 +848,6 @@ impl PortfolioRegistry {
         if let Some(new_label) = label.map(str::trim).filter(|s| !s.is_empty()) {
             guard.masters[master_idx].label = new_label.chars().take(64).collect();
         }
-        if let Some(cap) = capital_usd {
-            guard.masters[master_idx].capital_usd = round_dp(cap, 2);
-        }
         if let Some(norm) = validated_o12_dec {
             let norm_f = norm.to_f64().unwrap_or(0.0);
             guard.masters[master_idx].o12_cap_usd = round_dp(norm_f, 2);
@@ -695,6 +870,341 @@ impl PortfolioRegistry {
         let updated = guard.masters[master_idx].clone();
         Self::persist_locked(self.manifest_path.as_deref(), &guard)?;
         Ok(updated)
+    }
+
+    /// Record a Deposit, Principal Withdrawal, or Profit Withdrawal into the Cashflow Ledger.
+    pub fn record_cashflow(
+        &self,
+        slots: &[Arc<EngineSlot>],
+        master_id: &str,
+        kind: CashflowKind,
+        amount_usd: f64,
+        effective_utc: Option<&str>,
+        note: Option<&str>,
+    ) -> Result<CashflowEntry, String> {
+        if !matches!(
+            kind,
+            CashflowKind::Deposit | CashflowKind::WithdrawPrincipal | CashflowKind::WithdrawProfit
+        ) {
+            return Err("ประเภทรายการต้องเป็น DEPOSIT, WITHDRAW_PRINCIPAL หรือ WITHDRAW_PROFIT".into());
+        }
+        if !amount_usd.is_finite() || amount_usd < 0.01 || amount_usd > 100_000_000.0 {
+            return Err("จำนวนเงินต้องอยู่ระหว่าง $0.01 ถึง $100,000,000".into());
+        }
+        let clean_amt = round_dp(amount_usd, 2);
+
+        let mut guard = self.manifest.lock().expect("portfolio manifest mutex");
+        let master = guard
+            .masters
+            .iter()
+            .find(|m| m.master_id.eq_ignore_ascii_case(master_id))
+            .cloned()
+            .ok_or_else(|| format!("ไม่พบ Master Portfolio: {master_id}"))?;
+
+        let opening_ms = opening_timestamp_ms(&guard.cashflow_ledger, &master.master_id);
+        let (eff_str, is_live_now) = resolve_effective_utc(effective_utc, opening_ms)?;
+
+        let totals = compute_master_cashflow_totals(&guard.cashflow_ledger, &master.master_id);
+        let allocated_cap: f64 = guard
+            .sleeves
+            .iter()
+            .filter(|s| s.master_id == master.master_id && !s.status.is_archived())
+            .map(|s| s.allocated_capital_usd)
+            .sum();
+        let reserve = (totals.net_principal_usd - allocated_cap).max(0.0);
+
+        let (master_realized, master_unrealized, grand_realized, grand_unrealized) =
+            compute_pnl_snapshots(&guard, slots, &master.master_id);
+
+        match kind {
+            CashflowKind::Deposit => {}
+            CashflowKind::WithdrawPrincipal => {
+                if clean_amt > reserve + 1e-6 {
+                    return Err(format!(
+                        "ยอดถอนเงินต้น (${clean_amt:.2}) เกินวงเงินสำรองที่ว่างอยู่ (${reserve:.2}) กรุณาลดวงเงินหรือ Archive Sub-Account ก่อน"
+                    ));
+                }
+                if totals.net_principal_usd - clean_amt < 1.0 - 1e-6 {
+                    return Err("ไม่สามารถถอนเงินต้นจนพอร์ตหลักเหลือน้อยกว่า $1.00 ได้".into());
+                }
+            }
+            CashflowKind::WithdrawProfit => {
+                let withdrawable = (master_realized - totals.profit_withdrawn_usd).max(0.0);
+                if clean_amt > withdrawable + 1e-6 {
+                    return Err(format!(
+                        "ยอดถอนกำไร (${clean_amt:.2}) เกินกำไรคงค้างที่ถอนได้ (${withdrawable:.2}) · กำไรสะสม ${master_realized:.2} / ถอนไปแล้ว ${:.2}",
+                        totals.profit_withdrawn_usd
+                    ));
+                }
+            }
+            _ => unreachable!(),
+        }
+
+        let clean_note: String = note
+            .map(str::trim)
+            .unwrap_or("")
+            .chars()
+            .take(160)
+            .collect();
+        let entry = CashflowEntry {
+            entry_id: next_cashflow_entry_id(&guard.cashflow_ledger),
+            master_id: master.master_id.clone(),
+            kind,
+            amount_usd: clean_amt,
+            effective_utc: eff_str,
+            recorded_utc: utc_now_str(),
+            note: clean_note,
+            transfer_group_id: None,
+            counterparty_master_id: None,
+            master_pnl_at_effective_usd: if is_live_now {
+                Some(round_dp(master_realized + master_unrealized, 4))
+            } else {
+                None
+            },
+            grand_pnl_at_effective_usd: if is_live_now {
+                Some(round_dp(grand_realized + grand_unrealized, 4))
+            } else {
+                None
+            },
+            voided: false,
+            voided_utc: None,
+            void_reason: None,
+        };
+        guard.cashflow_ledger.push(entry.clone());
+        sync_master_capitals_from_ledger(&mut guard);
+        Self::persist_locked(self.manifest_path.as_deref(), &guard)?;
+        Ok(entry)
+    }
+
+    /// Atomically transfer Unallocated Reserve between two Master Portfolios ($0 Grand Total net flow).
+    pub fn record_transfer(
+        &self,
+        slots: &[Arc<EngineSlot>],
+        from_master_id: &str,
+        to_master_id: &str,
+        amount_usd: f64,
+        effective_utc: Option<&str>,
+        note: Option<&str>,
+    ) -> Result<(String, Vec<CashflowEntry>), String> {
+        if !amount_usd.is_finite() || amount_usd < 0.01 || amount_usd > 100_000_000.0 {
+            return Err("จำนวนเงินโอนต้องอยู่ระหว่าง $0.01 ถึง $100,000,000".into());
+        }
+        let clean_amt = round_dp(amount_usd, 2);
+
+        let mut guard = self.manifest.lock().expect("portfolio manifest mutex");
+        let from_master = guard
+            .masters
+            .iter()
+            .find(|m| m.master_id.eq_ignore_ascii_case(from_master_id))
+            .cloned()
+            .ok_or_else(|| format!("ไม่พบพอร์ตต้นทาง: {from_master_id}"))?;
+        let to_master = guard
+            .masters
+            .iter()
+            .find(|m| m.master_id.eq_ignore_ascii_case(to_master_id))
+            .cloned()
+            .ok_or_else(|| format!("ไม่พบพอร์ตปลายทาง: {to_master_id}"))?;
+        if from_master.master_id == to_master.master_id {
+            return Err("พอร์ตต้นทางและปลายทางต้องเป็นคนละ Master Portfolio".into());
+        }
+
+        let open_from = opening_timestamp_ms(&guard.cashflow_ledger, &from_master.master_id);
+        let open_to = opening_timestamp_ms(&guard.cashflow_ledger, &to_master.master_id);
+        let min_open = match (open_from, open_to) {
+            (Some(a), Some(b)) => Some(a.max(b)),
+            (Some(a), None) => Some(a),
+            (None, Some(b)) => Some(b),
+            (None, None) => None,
+        };
+        let (eff_str, is_live_now) = resolve_effective_utc(effective_utc, min_open)?;
+
+        let from_totals =
+            compute_master_cashflow_totals(&guard.cashflow_ledger, &from_master.master_id);
+        let from_allocated: f64 = guard
+            .sleeves
+            .iter()
+            .filter(|s| s.master_id == from_master.master_id && !s.status.is_archived())
+            .map(|s| s.allocated_capital_usd)
+            .sum();
+        let from_reserve = (from_totals.net_principal_usd - from_allocated).max(0.0);
+        if clean_amt > from_reserve + 1e-6 {
+            return Err(format!(
+                "Reserve ว่างใน {} ไม่พอโอน (เหลือ ${from_reserve:.2} แต่ขอโอน ${clean_amt:.2})",
+                from_master.label
+            ));
+        }
+        if from_totals.net_principal_usd - clean_amt < 1.0 - 1e-6 {
+            return Err(format!(
+                "ไม่สามารถโอนจน {} เหลือเงินต้นต่ำกว่า $1.00 ได้",
+                from_master.label
+            ));
+        }
+
+        let (from_r, from_u, grand_r, grand_u) =
+            compute_pnl_snapshots(&guard, slots, &from_master.master_id);
+        let (to_r, to_u, _, _) = compute_pnl_snapshots(&guard, slots, &to_master.master_id);
+
+        let group_id = next_transfer_group_id(&guard.cashflow_ledger);
+        let clean_note: String = note
+            .map(str::trim)
+            .unwrap_or("")
+            .chars()
+            .take(160)
+            .collect();
+        let rec_utc = utc_now_str();
+
+        let out_id = next_cashflow_entry_id(&guard.cashflow_ledger);
+        let out_entry = CashflowEntry {
+            entry_id: out_id,
+            master_id: from_master.master_id.clone(),
+            kind: CashflowKind::TransferOut,
+            amount_usd: clean_amt,
+            effective_utc: eff_str.clone(),
+            recorded_utc: rec_utc.clone(),
+            note: clean_note.clone(),
+            transfer_group_id: Some(group_id.clone()),
+            counterparty_master_id: Some(to_master.master_id.clone()),
+            master_pnl_at_effective_usd: if is_live_now {
+                Some(round_dp(from_r + from_u, 4))
+            } else {
+                None
+            },
+            grand_pnl_at_effective_usd: if is_live_now {
+                Some(round_dp(grand_r + grand_u, 4))
+            } else {
+                None
+            },
+            voided: false,
+            voided_utc: None,
+            void_reason: None,
+        };
+        guard.cashflow_ledger.push(out_entry.clone());
+
+        let in_id = next_cashflow_entry_id(&guard.cashflow_ledger);
+        let in_entry = CashflowEntry {
+            entry_id: in_id,
+            master_id: to_master.master_id.clone(),
+            kind: CashflowKind::TransferIn,
+            amount_usd: clean_amt,
+            effective_utc: eff_str,
+            recorded_utc: rec_utc,
+            note: clean_note,
+            transfer_group_id: Some(group_id.clone()),
+            counterparty_master_id: Some(from_master.master_id.clone()),
+            master_pnl_at_effective_usd: if is_live_now {
+                Some(round_dp(to_r + to_u, 4))
+            } else {
+                None
+            },
+            grand_pnl_at_effective_usd: if is_live_now {
+                Some(round_dp(grand_r + grand_u, 4))
+            } else {
+                None
+            },
+            voided: false,
+            voided_utc: None,
+            void_reason: None,
+        };
+        guard.cashflow_ledger.push(in_entry.clone());
+        sync_master_capitals_from_ledger(&mut guard);
+        Self::persist_locked(self.manifest_path.as_deref(), &guard)?;
+        Ok((group_id, vec![out_entry, in_entry]))
+    }
+
+    /// Audit-safe VOID of a Cashflow Ledger entry (atomically voids both legs for Transfers,
+    /// enforcing post-void principal & profit conservation across all affected Masters).
+    pub fn void_cashflow(
+        &self,
+        slots: &[Arc<EngineSlot>],
+        entry_id: &str,
+        reason: Option<&str>,
+    ) -> Result<Vec<String>, String> {
+        let mut guard = self.manifest.lock().expect("portfolio manifest mutex");
+        let target = guard
+            .cashflow_ledger
+            .iter()
+            .find(|e| e.entry_id == entry_id)
+            .cloned()
+            .ok_or_else(|| format!("ไม่พบรายการสมุดบัญชี: {entry_id}"))?;
+
+        if target.kind == CashflowKind::OpeningBalance {
+            return Err("ไม่สามารถยกเลิกรายการยอดยกมาตั้งต้น (Opening Balance) ได้".into());
+        }
+        if target.voided {
+            return Err("รายการนี้ถูกยกเลิก (Void) ไปแล้ว".into());
+        }
+
+        let target_ids: Vec<String> = if let Some(ref gid) = target.transfer_group_id {
+            guard
+                .cashflow_ledger
+                .iter()
+                .filter(|e| e.transfer_group_id.as_deref() == Some(gid.as_str()) && !e.voided)
+                .map(|e| e.entry_id.clone())
+                .collect()
+        } else {
+            vec![target.entry_id.clone()]
+        };
+
+        let mut simulated = guard.cashflow_ledger.clone();
+        let mut affected_masters: Vec<String> = Vec::new();
+        for e in &mut simulated {
+            if target_ids.contains(&e.entry_id) {
+                e.voided = true;
+                if !affected_masters.contains(&e.master_id) {
+                    affected_masters.push(e.master_id.clone());
+                }
+            }
+        }
+        for mid in &affected_masters {
+            let sim_tot = compute_master_cashflow_totals(&simulated, mid);
+            let alloc: f64 = guard
+                .sleeves
+                .iter()
+                .filter(|s| s.master_id == *mid && !s.status.is_archived())
+                .map(|s| s.allocated_capital_usd)
+                .sum();
+            let m_label = guard
+                .masters
+                .iter()
+                .find(|m| m.master_id == *mid)
+                .map_or_else(|| mid.clone(), |m| m.label.clone());
+            if sim_tot.net_principal_usd + 1e-6 < alloc {
+                return Err(format!(
+                    "ยกเลิกรายการนี้ไม่ได้ เพราะเงินต้นคงเหลือของ {m_label} (${:.2}) จะต่ำกว่ายอดที่แบ่งให้ Sub-Account Active (${alloc:.2}) กรุณาลดวงเงิน Sub-Account ก่อน",
+                    sim_tot.net_principal_usd
+                ));
+            }
+            if sim_tot.net_principal_usd < 1.0 - 1e-6 {
+                return Err(format!(
+                    "ยกเลิกรายการนี้ไม่ได้ เพราะเงินต้นของ {m_label} จะต่ำกว่า $1.00"
+                ));
+            }
+            let (m_realized, _, _, _) = compute_pnl_snapshots(&guard, slots, mid);
+            if sim_tot.profit_withdrawn_usd > m_realized.max(0.0) + 1e-6 {
+                return Err(format!(
+                    "ยกเลิกรายการนี้ไม่ได้ เพราะยอดถอนกำไรสะสมของ {m_label} จะเกินกำไรจริง"
+                ));
+            }
+        }
+
+        let now = utc_now_str();
+        let clean_reason: String = reason
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("ยกเลิกรายการโดยผู้ใช้")
+            .chars()
+            .take(120)
+            .collect();
+        for e in &mut guard.cashflow_ledger {
+            if target_ids.contains(&e.entry_id) {
+                e.voided = true;
+                e.voided_utc = Some(now.clone());
+                e.void_reason = Some(clean_reason.clone());
+            }
+        }
+        sync_master_capitals_from_ledger(&mut guard);
+        Self::persist_locked(self.manifest_path.as_deref(), &guard)?;
+        Ok(target_ids)
     }
 
     /// Validate that allocating `requested_capital` and `requested_o12` for a sleeve inside
@@ -1014,6 +1524,11 @@ impl PortfolioRegistry {
 
         // Grand total accumulators
         let mut grand_capital = 0.0;
+        let mut grand_opening_capital = 0.0;
+        let mut grand_deposits = 0.0;
+        let mut grand_principal_withdrawn = 0.0;
+        let mut grand_profit_withdrawn = 0.0;
+        let mut grand_cashflow_count = 0usize;
         let mut grand_allocated = 0.0;
         let mut grand_reserve = 0.0;
         let mut grand_realized = 0.0;
@@ -1223,16 +1738,40 @@ impl PortfolioRegistry {
                 }));
             }
 
-            let m_reserve = (master.capital_usd - m_allocated).max(0.0);
+            let cf_tot = compute_master_cashflow_totals(&manifest.cashflow_ledger, &master.master_id);
+            let m_net_principal = if cf_tot.active_entries_count > 0 {
+                cf_tot.net_principal_usd
+            } else {
+                master.capital_usd
+            };
+            let m_opening_cap = if cf_tot.opening_capital_usd > 0.0 {
+                cf_tot.opening_capital_usd
+            } else {
+                m_net_principal
+            };
+            let m_reserve = (m_net_principal - m_allocated).max(0.0);
             let m_net_pnl = m_realized + m_unrealized;
-            let m_nav = master.capital_usd + m_net_pnl;
-            let m_roi = if master.capital_usd > 0.0 {
-                round_dp((m_net_pnl / master.capital_usd) * 100.0, 2)
+            let m_retained_realized = m_realized - cf_tot.profit_withdrawn_usd;
+            let m_withdrawable_profit = m_retained_realized.max(0.0);
+            let m_withdrawable_principal = m_reserve.min((m_net_principal - 1.0).max(0.0));
+            let m_nav = m_net_principal + m_retained_realized + m_unrealized;
+            let m_simple_roi = if m_net_principal > 0.0 {
+                round_dp((m_net_pnl / m_net_principal) * 100.0, 2)
             } else {
                 0.0
             };
-            let m_eff_lev = if master.capital_usd > 0.0 {
-                round_dp(m_open_notional / master.capital_usd, 2)
+            let m_curve = merge_curves(&master_sleeve_curves);
+            let m_twr_flows = collect_twr_flows(&manifest.cashflow_ledger, Some(&master.master_id), true);
+            let m_twr_roi = compute_twr_roi_pct(
+                m_opening_cap,
+                &m_twr_flows,
+                &m_curve,
+                m_net_pnl,
+                m_unrealized,
+            );
+            let m_roi = m_twr_roi;
+            let m_eff_lev = if m_net_principal > 0.0 {
+                round_dp(m_open_notional / m_net_principal, 2)
             } else {
                 0.0
             };
@@ -1243,16 +1782,19 @@ impl PortfolioRegistry {
             };
             let m_o12_rem = (master.o12_cap_usd - m_o12_used).max(0.0);
             let m_o12_unallocated = (master.o12_cap_usd - m_o12_allocated).max(0.0);
-            let m_curve = merge_curves(&master_sleeve_curves);
-            let (m_dd_usd, m_dd_pct) = compute_max_drawdown(&m_curve, master.capital_usd);
+            let (m_dd_usd, m_dd_pct) = compute_max_drawdown(&m_curve, m_net_principal);
             let m_bench_label = if master.product_type == "COIN_M" {
                 master.symbol.trim_end_matches("USD_PERP").to_string()
             } else {
                 master.qty_unit.clone()
             };
+            let m_ext_flow_pairs: Vec<(i64, f64)> =
+                m_twr_flows.iter().map(|(ts, delta, _)| (*ts, *delta)).collect();
             let m_analytics = build_consolidated_analytics(
                 &master_analytics_inputs,
-                master.capital_usd,
+                m_opening_cap,
+                m_net_principal,
+                &m_ext_flow_pairs,
                 m_open_notional,
                 m_inv_cost,
                 m_pending_buy_usd,
@@ -1286,7 +1828,12 @@ impl PortfolioRegistry {
                 vec![json!({"id": "B428", "label": "B-428", "signal_spec": "tf30m:rsi_trend_21_50_50"})]
             };
 
-            grand_capital += master.capital_usd;
+            grand_capital += m_net_principal;
+            grand_opening_capital += m_opening_cap;
+            grand_deposits += cf_tot.total_deposits_usd;
+            grand_principal_withdrawn += cf_tot.principal_withdrawn_usd;
+            grand_profit_withdrawn += cf_tot.profit_withdrawn_usd;
+            grand_cashflow_count += cf_tot.active_entries_count;
             grand_allocated += m_allocated;
             grand_reserve += m_reserve;
             grand_realized += m_realized;
@@ -1308,11 +1855,22 @@ impl PortfolioRegistry {
                 "product_type": master.product_type,
                 "contract_size_usd": master.contract_size_usd,
                 "qty_unit": master.qty_unit,
-                "capital_usd": round_dp(master.capital_usd, 2),
+                "capital_usd": round_dp(m_net_principal, 2),
+                "net_principal_usd": round_dp(m_net_principal, 2),
+                "opening_capital_usd": round_dp(m_opening_cap, 2),
+                "total_deposits_usd": round_dp(cf_tot.total_deposits_usd, 2),
+                "principal_withdrawn_usd": round_dp(cf_tot.principal_withdrawn_usd, 2),
+                "transfer_in_usd": round_dp(cf_tot.transfer_in_usd, 2),
+                "transfer_out_usd": round_dp(cf_tot.transfer_out_usd, 2),
+                "profit_withdrawn_usd": round_dp(cf_tot.profit_withdrawn_usd, 2),
+                "retained_realized_usd": round_dp(m_retained_realized, 4),
+                "withdrawable_profit_usd": round_dp(m_withdrawable_profit, 2),
+                "withdrawable_principal_usd": round_dp(m_withdrawable_principal, 2),
+                "cashflow_count": cf_tot.active_entries_count,
                 "allocated_capital_usd": round_dp(m_allocated, 2),
                 "unallocated_reserve_usd": round_dp(m_reserve, 2),
-                "allocation_pct": if master.capital_usd > 0.0 {
-                    round_dp((m_allocated / master.capital_usd) * 100.0, 1)
+                "allocation_pct": if m_net_principal > 0.0 {
+                    round_dp((m_allocated / m_net_principal) * 100.0, 1)
                 } else { 0.0 },
                 "o12_cap_usd": round_dp(master.o12_cap_usd, 2),
                 "o12_allocated_usd": round_dp(m_o12_allocated, 2),
@@ -1328,6 +1886,8 @@ impl PortfolioRegistry {
                 "net_pnl_usd": round_dp(m_net_pnl, 4),
                 "total_fees_usd": round_dp(m_fees, 4),
                 "roi_pct": m_roi,
+                "twr_roi_pct": m_twr_roi,
+                "simple_roi_pct": m_simple_roi,
                 "net_open_qty": round_dp(m_net_open_qty, 6),
                 "total_max_open_qty": round_dp(m_total_max_qty, 6),
                 "inventory_cost_usd": round_dp(m_inv_cost, 2),
@@ -1351,12 +1911,25 @@ impl PortfolioRegistry {
         }
 
         let grand_net_pnl = grand_realized + grand_unrealized;
-        let grand_nav = grand_capital + grand_net_pnl;
-        let grand_roi = if grand_capital > 0.0 {
+        let grand_retained_realized = grand_realized - grand_profit_withdrawn;
+        let grand_withdrawable_profit = grand_retained_realized.max(0.0);
+        let grand_total_withdrawn = grand_principal_withdrawn + grand_profit_withdrawn;
+        let grand_nav = grand_capital + grand_retained_realized + grand_unrealized;
+        let grand_simple_roi = if grand_capital > 0.0 {
             round_dp((grand_net_pnl / grand_capital) * 100.0, 2)
         } else {
             0.0
         };
+        let grand_curve = merge_curves(&grand_curves);
+        let grand_twr_flows = collect_twr_flows(&manifest.cashflow_ledger, None, false);
+        let grand_twr_roi = compute_twr_roi_pct(
+            grand_opening_capital,
+            &grand_twr_flows,
+            &grand_curve,
+            grand_net_pnl,
+            grand_unrealized,
+        );
+        let grand_roi = grand_twr_roi;
         let grand_eff_lev = if grand_capital > 0.0 {
             round_dp(grand_open_notional / grand_capital, 2)
         } else {
@@ -1367,23 +1940,38 @@ impl PortfolioRegistry {
         } else {
             0.0
         };
-        let grand_curve = merge_curves(&grand_curves);
         let (grand_dd_usd, grand_dd_pct) = compute_max_drawdown(&grand_curve, grand_capital);
+        let grand_ext_flow_pairs: Vec<(i64, f64)> = grand_twr_flows
+            .iter()
+            .map(|(ts, delta, _)| (*ts, *delta))
+            .collect();
         let grand_analytics = build_consolidated_analytics(
             &grand_analytics_inputs,
+            grand_opening_capital,
             grand_capital,
+            &grand_ext_flow_pairs,
             grand_open_notional,
             grand_inventory_cost,
             grand_pending_buy_usd,
             "ETH",
             None,
         );
+        let cashflow_ledger_view = build_cashflow_ledger_view(&manifest);
 
         json!({
             "schema_version": MANIFEST_SCHEMA_VERSION,
             "as_of_utc": utc_now_str(),
             "grand_total": {
                 "total_capital_usd": round_dp(grand_capital, 2),
+                "net_principal_usd": round_dp(grand_capital, 2),
+                "opening_capital_usd": round_dp(grand_opening_capital, 2),
+                "total_deposits_usd": round_dp(grand_deposits, 2),
+                "principal_withdrawn_usd": round_dp(grand_principal_withdrawn, 2),
+                "profit_withdrawn_usd": round_dp(grand_profit_withdrawn, 2),
+                "total_withdrawn_usd": round_dp(grand_total_withdrawn, 2),
+                "retained_realized_usd": round_dp(grand_retained_realized, 4),
+                "withdrawable_profit_usd": round_dp(grand_withdrawable_profit, 2),
+                "cashflow_count": grand_cashflow_count,
                 "allocated_capital_usd": round_dp(grand_allocated, 2),
                 "unallocated_reserve_usd": round_dp(grand_reserve, 2),
                 "allocation_pct": if grand_capital > 0.0 {
@@ -1395,9 +1983,11 @@ impl PortfolioRegistry {
                 "net_pnl_usd": round_dp(grand_net_pnl, 4),
                 "total_fees_usd": round_dp(grand_fees, 4),
                 "roi_pct": grand_roi,
+                "twr_roi_pct": grand_twr_roi,
+                "simple_roi_pct": grand_simple_roi,
+                "effective_leverage": grand_eff_lev,
                 "inventory_cost_usd": round_dp(grand_inventory_cost, 2),
                 "open_notional_usd": round_dp(grand_open_notional, 2),
-                "effective_leverage": grand_eff_lev,
                 "closed_lots": grand_closed_lots,
                 "winning_lots": grand_winning_lots,
                 "win_rate_pct": grand_win_rate,
@@ -1413,6 +2003,7 @@ impl PortfolioRegistry {
             "binance_pm_health": pm_health,
             "masters": master_values,
             "archived_by_model": archived_by_model,
+            "cashflow_ledger": cashflow_ledger_view,
         })
     }
 }
@@ -1570,6 +2161,7 @@ fn bootstrap_from_slots(slots: &[Arc<EngineSlot>]) -> PortfolioManifest {
     for mid in master_ids {
         rebalance_sleeve_o12_within_master(&mut manifest, &mid, slots);
     }
+    ensure_cashflow_opening_balances(&mut manifest, slots);
     manifest
 }
 
@@ -1611,6 +2203,7 @@ fn reconcile_manifest_with_slots(manifest: &mut PortfolioManifest, slots: &[Arc<
             }
         }
     }
+    ensure_cashflow_opening_balances(manifest, slots);
 }
 
 fn rebalance_sleeve_o12_within_master(
@@ -1956,19 +2549,29 @@ fn parse_iso_week(ts_str: &str) -> String {
 /// Build full consolidated analytics (Weekly CF, Daily CF, Accumulated CF, Aligned Equity vs Benchmark,
 /// Capital Utilization history, Executed Volume & Maker Ratio, Realized Beta/Corr/MTM Drawdown/Sharpe,
 /// and Profit Factor/Expectancy) across a set of sleeves (Grand Total or single Master Portfolio).
+/// Applies sub-period chain-linked TWR across external cashflows so deposits/withdrawals never distort
+/// return curves, Sharpe, Beta, or MTM Drawdown.
+#[allow(clippy::too_many_arguments)]
 fn build_consolidated_analytics(
     sleeves: &[SleeveAnalyticsInput],
-    capital_usd: f64,
+    opening_capital_usd: f64,
+    current_capital_usd: f64,
+    external_flows: &[(i64, f64)],
     open_notional_usd: f64,
     inventory_cost_usd: f64,
     pending_buy_usd: f64,
     bench_label: &str,
     qty_unit: Option<&str>,
 ) -> Value {
-    let safe_cap = if capital_usd.is_finite() && capital_usd > 0.0 {
-        capital_usd
+    let safe_cap = if current_capital_usd.is_finite() && current_capital_usd > 0.0 {
+        current_capital_usd
     } else {
         1.0
+    };
+    let open_cap = if opening_capital_usd.is_finite() && opening_capital_usd > 0.0 {
+        opening_capital_usd
+    } else {
+        safe_cap
     };
 
     // 1. Merge closed-lot events chronologically for Weekly CF, Daily CF, Accumulated CF & Profit Metrics.
@@ -2134,9 +2737,16 @@ fn build_consolidated_analytics(
     let mut daily_eq_map: BTreeMap<String, (f64, f64)> = BTreeMap::new();
     let mut snap_bot_rets: Vec<f64> = Vec::new();
     let mut snap_bench_rets: Vec<f64> = Vec::new();
-    let mut prev_nav = safe_cap;
+    let mut flow_idx = 0usize;
+    let mut applied_cf_usd = 0.0_f64;
+    let mut period_base_eq = open_cap;
+    let mut period_start_delta = 0.0_f64;
+    let mut linked_twr_factor = 1.0_f64;
+    let mut prev_comb_delta = 0.0_f64;
+    let mut prev_twr_factor = 1.0_f64;
     let mut prev_bench = 0.0_f64;
-    let mut peak_nav = safe_cap;
+    let mut peak_twr = 1.0_f64;
+    let mut peak_nav_unadjusted = open_cap;
     let mut mtm_max_dd_usd = 0.0_f64;
     let mut mtm_max_dd_pct = 0.0_f64;
 
@@ -2182,40 +2792,73 @@ fn build_consolidated_analytics(
             inception_date = ts_utc[..10].to_string();
         }
 
+        while flow_idx < external_flows.len() && external_flows[flow_idx].0 <= *bucket_ms {
+            let cf = external_flows[flow_idx].1;
+            let sub_ret = if period_base_eq > 1e-6 {
+                (prev_comb_delta - period_start_delta) / period_base_eq
+            } else {
+                0.0
+            };
+            linked_twr_factor *= (1.0 + sub_ret).max(0.0001);
+            applied_cf_usd += cf;
+            period_base_eq = (open_cap + applied_cf_usd + prev_comb_delta).max(1.0);
+            period_start_delta = prev_comb_delta;
+            flow_idx += 1;
+        }
+
         let comb_delta: f64 = latest_delta.iter().sum();
         let comb_inv: f64 = latest_inv.iter().sum();
         let comb_pend: f64 = latest_pend.iter().sum();
-        let nav = safe_cap + comb_delta;
-        if nav > peak_nav {
-            peak_nav = nav;
-        }
-        let dd_usd = (peak_nav - nav).max(0.0);
-        let dd_pct = if peak_nav > 0.0 {
-            (dd_usd / peak_nav) * 100.0
+        let nav = open_cap + applied_cf_usd + comb_delta;
+        let cur_sub_ret = if period_base_eq > 1e-6 {
+            (comb_delta - period_start_delta) / period_base_eq
         } else {
             0.0
         };
-        if dd_usd > mtm_max_dd_usd {
+        let cur_twr_factor = linked_twr_factor * (1.0 + cur_sub_ret).max(0.0001);
+        if cur_twr_factor > peak_twr {
+            peak_twr = cur_twr_factor;
+        }
+        if external_flows.is_empty() && nav > peak_nav_unadjusted {
+            peak_nav_unadjusted = nav;
+        }
+        let dd_pct = if peak_twr > 0.0 {
+            ((peak_twr - cur_twr_factor).max(0.0) / peak_twr) * 100.0
+        } else {
+            0.0
+        };
+        let dd_usd = if external_flows.is_empty() {
+            (peak_nav_unadjusted - nav).max(0.0)
+        } else {
+            (dd_pct / 100.0) * period_base_eq.max(nav)
+        };
+        if dd_pct > mtm_max_dd_pct + 1e-9 || (external_flows.is_empty() && dd_usd > mtm_max_dd_usd) {
             mtm_max_dd_usd = dd_usd;
             mtm_max_dd_pct = dd_pct;
         }
 
-        let bot_ret_pct = (nav / safe_cap - 1.0) * 100.0;
+        let bot_ret_pct = (cur_twr_factor - 1.0) * 100.0;
         let bench_ret_pct = if bench0 > 0.0 && latest_bench_px > 0.0 {
             (latest_bench_px / bench0 - 1.0) * 100.0
         } else {
             0.0
         };
-        let cap_util_pct = ((comb_inv + comb_pend) / safe_cap) * 100.0;
+        let eff_cap_at_bucket = (open_cap + applied_cf_usd).max(1.0);
+        let cap_util_pct = ((comb_inv + comb_pend) / eff_cap_at_bucket) * 100.0;
 
         if ts_utc.len() >= 10 && latest_bench_px > 0.0 {
-            daily_eq_map.insert(ts_utc[..10].to_string(), (nav, latest_bench_px));
+            daily_eq_map.insert(ts_utc[..10].to_string(), (cur_twr_factor, latest_bench_px));
         }
-        if !eq_raw.is_empty() && prev_nav > 0.0 && prev_bench > 0.0 && latest_bench_px > 0.0 {
-            snap_bot_rets.push((nav - prev_nav) / prev_nav);
+        if !eq_raw.is_empty()
+            && prev_twr_factor > 0.0
+            && prev_bench > 0.0
+            && latest_bench_px > 0.0
+        {
+            snap_bot_rets.push((cur_twr_factor - prev_twr_factor) / prev_twr_factor);
             snap_bench_rets.push((latest_bench_px - prev_bench) / prev_bench);
         }
-        prev_nav = nav;
+        prev_comb_delta = comb_delta;
+        prev_twr_factor = cur_twr_factor;
         if latest_bench_px > 0.0 {
             prev_bench = latest_bench_px;
         }
@@ -2482,4 +3125,419 @@ fn compute_max_drawdown(curve: &[CurvePoint], capital_base: f64) -> (f64, f64) {
         0.0
     };
     (round_dp(max_dd, 4), dd_pct)
+}
+
+/* ==================== CASHFLOW LEDGER & TWR HELPERS ==================== */
+
+fn next_cashflow_entry_id(entries: &[CashflowEntry]) -> String {
+    let max_n = entries
+        .iter()
+        .filter_map(|e| e.entry_id.strip_prefix("cf_")?.parse::<u64>().ok())
+        .max()
+        .unwrap_or(0);
+    format!("cf_{:04}", max_n + 1)
+}
+
+fn next_transfer_group_id(entries: &[CashflowEntry]) -> String {
+    let max_n = entries
+        .iter()
+        .filter_map(|e| {
+            e.transfer_group_id
+                .as_deref()?
+                .strip_prefix("xf_")?
+                .parse::<u64>()
+                .ok()
+        })
+        .max()
+        .unwrap_or(0);
+    format!("xf_{:04}", max_n + 1)
+}
+
+fn opening_timestamp_ms(entries: &[CashflowEntry], master_id: &str) -> Option<i64> {
+    entries
+        .iter()
+        .filter(|e| {
+            !e.voided
+                && e.master_id == master_id
+                && e.kind == CashflowKind::OpeningBalance
+        })
+        .filter_map(|e| parse_rfc3339_ms(&e.effective_utc))
+        .min()
+}
+
+fn resolve_effective_utc(
+    raw: Option<&str>,
+    opening_ms: Option<i64>,
+) -> Result<(String, bool), String> {
+    let now = Utc::now();
+    let now_ms = now.timestamp_millis();
+    let Some(trimmed) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok((now.to_rfc3339_opts(SecondsFormat::Millis, true), true));
+    };
+    let parsed = DateTime::parse_from_rfc3339(trimmed)
+        .map_err(|_| "รูปแบบวัน-เวลา (effective_utc) ไม่ถูกต้อง กรุณาใช้รูปแบบ RFC3339 เช่น 2026-12-23T05:00:00Z".to_string())?
+        .with_timezone(&Utc);
+    let ts_ms = parsed.timestamp_millis();
+    if ts_ms > now_ms + 300_000 {
+        return Err("วัน-เวลารายการต้องไม่อยู่ในอนาคต".into());
+    }
+    if let Some(open_ms) = opening_ms {
+        if ts_ms < open_ms {
+            return Err("วัน-เวลารายการต้องไม่ก่อนวันที่ยอดยกมาตั้งต้น (Opening Balance)".into());
+        }
+    }
+    let is_live_now = (now_ms - ts_ms).abs() <= 60_000;
+    Ok((parsed.to_rfc3339_opts(SecondsFormat::Secs, true), is_live_now))
+}
+
+fn compute_master_cashflow_totals(
+    entries: &[CashflowEntry],
+    master_id: &str,
+) -> MasterCashflowTotals {
+    let mut tot = MasterCashflowTotals::default();
+    for e in entries {
+        if e.voided || e.master_id != master_id {
+            continue;
+        }
+        tot.active_entries_count += 1;
+        match e.kind {
+            CashflowKind::OpeningBalance => tot.opening_capital_usd += e.amount_usd,
+            CashflowKind::Deposit => tot.total_deposits_usd += e.amount_usd,
+            CashflowKind::WithdrawPrincipal => tot.principal_withdrawn_usd += e.amount_usd,
+            CashflowKind::WithdrawProfit => tot.profit_withdrawn_usd += e.amount_usd,
+            CashflowKind::TransferIn => tot.transfer_in_usd += e.amount_usd,
+            CashflowKind::TransferOut => tot.transfer_out_usd += e.amount_usd,
+        }
+    }
+    tot.opening_capital_usd = round_dp(tot.opening_capital_usd, 2);
+    tot.total_deposits_usd = round_dp(tot.total_deposits_usd, 2);
+    tot.principal_withdrawn_usd = round_dp(tot.principal_withdrawn_usd, 2);
+    tot.transfer_in_usd = round_dp(tot.transfer_in_usd, 2);
+    tot.transfer_out_usd = round_dp(tot.transfer_out_usd, 2);
+    tot.profit_withdrawn_usd = round_dp(tot.profit_withdrawn_usd, 2);
+    tot.net_principal_usd = round_dp(
+        tot.opening_capital_usd + tot.total_deposits_usd - tot.principal_withdrawn_usd
+            + tot.transfer_in_usd
+            - tot.transfer_out_usd,
+        2,
+    );
+    tot
+}
+
+fn sync_master_capitals_from_ledger(manifest: &mut PortfolioManifest) {
+    let ledger = manifest.cashflow_ledger.clone();
+    for master in &mut manifest.masters {
+        let tot = compute_master_cashflow_totals(&ledger, &master.master_id);
+        if tot.active_entries_count > 0 {
+            master.capital_usd = round_dp(tot.net_principal_usd.max(1.0), 2);
+        }
+    }
+}
+
+fn earliest_master_timestamp_ms(
+    manifest: &PortfolioManifest,
+    slots: &[Arc<EngineSlot>],
+    master_id: &str,
+) -> i64 {
+    let now_ms = Utc::now().timestamp_millis();
+    let mut earliest = manifest
+        .masters
+        .iter()
+        .find(|m| m.master_id == master_id)
+        .and_then(|m| parse_rfc3339_ms(&m.created_utc))
+        .unwrap_or(now_ms);
+    let slot_map: BTreeMap<&str, &Arc<EngineSlot>> =
+        slots.iter().map(|s| (s.engine_id.as_str(), s)).collect();
+
+    for sleeve in manifest.sleeves.iter().filter(|s| s.master_id == master_id) {
+        if let Some(ms) = parse_rfc3339_ms(&sleeve.created_utc) {
+            earliest = earliest.min(ms);
+        }
+        if sleeve.status.is_archived() {
+            if let Some(path) = sleeve.archive_db_path.as_deref() {
+                if let Ok(store) = LedgerStore::open_readonly(
+                    path,
+                    &sleeve.client_prefix,
+                    sleeve.contract_size_usd,
+                ) {
+                    if let Ok(lots) = store.list_lots(None) {
+                        for lot in lots {
+                            if let Some(ms) = parse_rfc3339_ms(&lot.created_utc) {
+                                earliest = earliest.min(ms);
+                            }
+                            if let Some(ms) = parse_rfc3339_ms(&lot.updated_utc) {
+                                earliest = earliest.min(ms);
+                            }
+                        }
+                    }
+                    if let Ok(snaps) = store.list_equity_snapshots(10) {
+                        for sn in snaps {
+                            if sn.ts_ms > 0 {
+                                earliest = earliest.min(sn.ts_ms);
+                            }
+                        }
+                    }
+                }
+            }
+        } else if let Some(slot_id) = sleeve.slot_id.as_deref() {
+            if let Some(slot) = slot_map.get(slot_id) {
+                let eng = slot.engine.lock().expect("engine mutex");
+                if let Ok(lots) = eng.ledger.list_lots(None) {
+                    for lot in lots {
+                        if let Some(ms) = parse_rfc3339_ms(&lot.created_utc) {
+                            earliest = earliest.min(ms);
+                        }
+                        if let Some(ms) = parse_rfc3339_ms(&lot.updated_utc) {
+                            earliest = earliest.min(ms);
+                        }
+                    }
+                }
+                if let Ok(snaps) = eng.ledger.list_equity_snapshots(10) {
+                    for sn in snaps {
+                        if sn.ts_ms > 0 {
+                            earliest = earliest.min(sn.ts_ms);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // Place Opening Balance 1 second before the earliest recorded event so all trades & backdates >= opening.
+    (earliest - 1_000).min(now_ms)
+}
+
+fn ensure_cashflow_opening_balances(manifest: &mut PortfolioManifest, slots: &[Arc<EngineSlot>]) {
+    let masters_snapshot: Vec<(String, f64)> = manifest
+        .masters
+        .iter()
+        .map(|m| (m.master_id.clone(), m.capital_usd))
+        .collect();
+    let now = utc_now_str();
+    for (mid, cap) in masters_snapshot {
+        let has_opening = manifest.cashflow_ledger.iter().any(|e| {
+            !e.voided && e.master_id == mid && e.kind == CashflowKind::OpeningBalance
+        });
+        if !has_opening {
+            let open_ms = earliest_master_timestamp_ms(manifest, slots, &mid);
+            let open_utc = DateTime::<Utc>::from_timestamp_millis(open_ms)
+                .map(|d| d.to_rfc3339_opts(SecondsFormat::Secs, true))
+                .unwrap_or_else(|| now.clone());
+            manifest.cashflow_ledger.push(CashflowEntry {
+                entry_id: format!("cf_open_{mid}"),
+                master_id: mid,
+                kind: CashflowKind::OpeningBalance,
+                amount_usd: round_dp(cap.max(1.0), 2),
+                effective_utc: open_utc,
+                recorded_utc: now.clone(),
+                note: "ยอดทุนตั้งต้นยกมาอัตโนมัติ (Opening Balance)".into(),
+                transfer_group_id: None,
+                counterparty_master_id: None,
+                master_pnl_at_effective_usd: Some(0.0),
+                grand_pnl_at_effective_usd: Some(0.0),
+                voided: false,
+                voided_utc: None,
+                void_reason: None,
+            });
+        }
+    }
+    sync_master_capitals_from_ledger(manifest);
+    manifest.schema_version = MANIFEST_SCHEMA_VERSION;
+}
+
+fn compute_pnl_snapshots(
+    manifest: &PortfolioManifest,
+    slots: &[Arc<EngineSlot>],
+    target_master_id: &str,
+) -> (f64, f64, f64, f64) {
+    let slot_map: BTreeMap<&str, &Arc<EngineSlot>> =
+        slots.iter().map(|s| (s.engine_id.as_str(), s)).collect();
+    let mut m_real = 0.0;
+    let mut m_unreal = 0.0;
+    let mut g_real = 0.0;
+    let mut g_unreal = 0.0;
+
+    for sleeve in &manifest.sleeves {
+        let zone_low = manifest
+            .masters
+            .iter()
+            .find(|m| m.master_id == sleeve.master_id)
+            .map_or(0.0, |m| m.zone_low);
+        let stats = if sleeve.status.is_archived() {
+            compute_archived_sleeve_stats(sleeve)
+        } else if let Some(slot_id) = sleeve.slot_id.as_deref() {
+            slot_map
+                .get(slot_id)
+                .map_or_else(SleeveStats::default, |s| compute_live_sleeve_stats(s, zone_low))
+        } else {
+            SleeveStats::default()
+        };
+        g_real += stats.realized_pnl_usd;
+        if !sleeve.status.is_archived() {
+            g_unreal += stats.unrealized_pnl_usd;
+        }
+        if sleeve.master_id == target_master_id {
+            m_real += stats.realized_pnl_usd;
+            if !sleeve.status.is_archived() {
+                m_unreal += stats.unrealized_pnl_usd;
+            }
+        }
+    }
+    (m_real, m_unreal, g_real, g_unreal)
+}
+
+/// Collect chronologically sorted external TWR cashflows: `(ts_ms, signed_delta_usd, optional_pnl_snapshot)`.
+fn collect_twr_flows(
+    entries: &[CashflowEntry],
+    master_filter: Option<&str>,
+    include_transfers: bool,
+) -> Vec<(i64, f64, Option<f64>)> {
+    let mut raw: Vec<(i64, usize, f64, Option<f64>)> = Vec::new();
+    for (idx, e) in entries.iter().enumerate() {
+        if e.voided {
+            continue;
+        }
+        if let Some(mid) = master_filter {
+            if e.master_id != mid {
+                continue;
+            }
+        }
+        let delta = e.kind.twr_flow_delta(e.amount_usd, include_transfers);
+        if delta.abs() < 1e-9 {
+            continue;
+        }
+        let ts_ms = parse_rfc3339_ms(&e.effective_utc).unwrap_or(0);
+        let snap_pnl = if master_filter.is_some() {
+            e.master_pnl_at_effective_usd
+        } else {
+            e.grand_pnl_at_effective_usd
+        };
+        raw.push((ts_ms, idx, delta, snap_pnl));
+    }
+    raw.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    raw.into_iter()
+        .map(|(ts_ms, _, delta, snap_pnl)| (ts_ms, delta, snap_pnl))
+        .collect()
+}
+
+fn realized_at_or_before(curve: &[CurvePoint], ts_ms: i64) -> f64 {
+    let idx = curve.partition_point(|p| p.ts_ms <= ts_ms);
+    if idx == 0 {
+        0.0
+    } else {
+        curve[idx - 1].cum_pnl_usd
+    }
+}
+
+/// Exact sub-period chain-linked Time-Weighted Return (TWR %ROI).
+/// Eliminates distortion from Deposits, Principal Withdrawals, Profit Withdrawals, and Transfers.
+fn compute_twr_roi_pct(
+    opening_capital_usd: f64,
+    flows: &[(i64, f64, Option<f64>)],
+    realized_curve: &[CurvePoint],
+    final_net_pnl_usd: f64,
+    current_unrealized_usd: f64,
+) -> f64 {
+    if !opening_capital_usd.is_finite() || opening_capital_usd <= 0.0 {
+        return 0.0;
+    }
+    if flows.is_empty() {
+        return round_dp((final_net_pnl_usd / opening_capital_usd) * 100.0, 2);
+    }
+
+    let last_curve_ts = realized_curve.last().map_or(i64::MIN, |p| p.ts_ms);
+    let mut factor = 1.0_f64;
+    let mut cur_eq = opening_capital_usd;
+    let mut prev_pnl = 0.0_f64;
+
+    for &(t_k, cf_k, snap_pnl_k) in flows {
+        let p_k = if let Some(sp) = snap_pnl_k {
+            sp
+        } else {
+            let r = realized_at_or_before(realized_curve, t_k);
+            if t_k >= last_curve_ts {
+                r + current_unrealized_usd
+            } else {
+                r
+            }
+        };
+        let delta_p = p_k - prev_pnl;
+        if cur_eq > 1e-6 {
+            let r_k = delta_p / cur_eq;
+            factor *= (1.0 + r_k).max(0.0001);
+        }
+        cur_eq = (cur_eq + delta_p + cf_k).max(1.0);
+        prev_pnl = p_k;
+    }
+
+    let delta_final = final_net_pnl_usd - prev_pnl;
+    if cur_eq > 1e-6 {
+        let r_final = delta_final / cur_eq;
+        factor *= (1.0 + r_final).max(0.0001);
+    }
+    round_dp((factor - 1.0) * 100.0, 2)
+}
+
+fn build_cashflow_ledger_view(manifest: &PortfolioManifest) -> Vec<Value> {
+    let label_map: BTreeMap<&str, &str> = manifest
+        .masters
+        .iter()
+        .map(|m| (m.master_id.as_str(), m.label.as_str()))
+        .collect();
+
+    let mut ordered: Vec<(i64, usize, &CashflowEntry)> = manifest
+        .cashflow_ledger
+        .iter()
+        .enumerate()
+        .map(|(i, e)| (parse_rfc3339_ms(&e.effective_utc).unwrap_or(0), i, e))
+        .collect();
+    ordered.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+
+    let mut running_principal: BTreeMap<&str, f64> = BTreeMap::new();
+    let mut rows: Vec<Value> = Vec::with_capacity(ordered.len());
+    for (_, _, e) in ordered {
+        let p_delta = if e.voided {
+            0.0
+        } else {
+            e.kind.principal_delta(e.amount_usd)
+        };
+        let n_delta = if e.voided {
+            0.0
+        } else {
+            e.kind.nav_delta(e.amount_usd)
+        };
+        let bal = running_principal.entry(e.master_id.as_str()).or_insert(0.0);
+        *bal = round_dp(*bal + p_delta, 2);
+
+        let master_label = label_map
+            .get(e.master_id.as_str())
+            .copied()
+            .unwrap_or(e.master_id.as_str());
+        let counterparty_label = e
+            .counterparty_master_id
+            .as_deref()
+            .map(|cid| label_map.get(cid).copied().unwrap_or(cid));
+
+        rows.push(json!({
+            "entry_id": e.entry_id,
+            "master_id": e.master_id,
+            "master_label": master_label,
+            "kind": e.kind,
+            "amount_usd": round_dp(e.amount_usd, 2),
+            "signed_principal_delta_usd": round_dp(p_delta, 2),
+            "signed_nav_delta_usd": round_dp(n_delta, 2),
+            "running_master_principal_usd": *bal,
+            "effective_utc": e.effective_utc,
+            "recorded_utc": e.recorded_utc,
+            "note": e.note,
+            "transfer_group_id": e.transfer_group_id,
+            "counterparty_master_id": e.counterparty_master_id,
+            "counterparty_label": counterparty_label,
+            "voided": e.voided,
+            "voided_utc": e.voided_utc,
+            "void_reason": e.void_reason,
+            "can_void": !e.voided && e.kind != CashflowKind::OpeningBalance,
+        }));
+    }
+    rows.reverse();
+    rows
 }

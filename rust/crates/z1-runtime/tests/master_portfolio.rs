@@ -499,3 +499,328 @@ async fn drain_only_cancels_open_buy_allows_tp_close_and_sleeve_o12_gates_entrie
         "Per-sleeve O12 MUST block entry even when Master O12 has $988+ headroom"
     );
 }
+
+#[tokio::test]
+async fn cashflow_ledger_deposit_withdraw_profit_transfer_twr_and_audit_void() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = build_four_slot_fleet(dir.path(), ExecutionMode::Shadow);
+
+    // 1. Opening Balance auto-seeded (schema v2) & immutable.
+    let (st0, ov0) = get_json(&state, "/api/portfolio/overview").await;
+    assert_eq!(st0, StatusCode::OK);
+    assert_eq!(ov0["schema_version"].as_u64().unwrap(), 2);
+    let m_eth0 = ov0["masters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["master_id"] == "master_eth")
+        .unwrap();
+    assert_eq!(m_eth0["opening_capital_usd"].as_f64().unwrap(), 3900.0);
+    assert_eq!(m_eth0["net_principal_usd"].as_f64().unwrap(), 3900.0);
+    assert_eq!(m_eth0["profit_withdrawn_usd"].as_f64().unwrap(), 0.0);
+    let initial_eth_twr = m_eth0["twr_roi_pct"].as_f64().unwrap();
+    let initial_eth_realized = m_eth0["realized_pnl_usd"].as_f64().unwrap();
+    let initial_eth_nav = m_eth0["nav_usd"].as_f64().unwrap();
+    assert!(
+        (initial_eth_twr - 2.02).abs() < 0.02,
+        "Expected ~2.02% initial ETH TWR on $78.69/$3,900, got {initial_eth_twr}"
+    );
+    assert!((initial_eth_nav - (3900.0 + initial_eth_realized)).abs() < 0.02);
+
+    // Cannot void Opening Balance.
+    let (st_void_open, _) = post_json(
+        &state,
+        "/api/portfolio/cashflow/void",
+        json!({ "entry_id": "cf_open_master_eth", "reason": "test" }),
+    )
+    .await;
+    assert_eq!(st_void_open, StatusCode::CONFLICT);
+
+    // Direct arbitrary capital_usd overwrite on /api/portfolio/masters MUST reject with 409.
+    let (st_direct_cap, _) = post_json(
+        &state,
+        "/api/portfolio/masters",
+        json!({ "master_id": "master_eth", "capital_usd": 5000.0 }),
+    )
+    .await;
+    assert_eq!(st_direct_cap, StatusCode::CONFLICT);
+
+    // 2. Deposit +$3,900 into master_eth -> Principal doubles to $7,800, Reserve = $4,200,
+    //    Simple ROI halves (~1.01%), while TWR %ROI MUST stay unchanged (~2.02%)!
+    let (st_dep, dep_res) = post_json(
+        &state,
+        "/api/portfolio/cashflow",
+        json!({
+            "master_id": "master_eth",
+            "kind": "DEPOSIT",
+            "amount_usd": 3900.0,
+            "note": "เติมทุนรอบ 2"
+        }),
+    )
+    .await;
+    assert_eq!(st_dep, StatusCode::OK, "Deposit failed: {dep_res}");
+    let dep_entry_id = dep_res["entry"]["entry_id"].as_str().unwrap().to_string();
+    let m_eth_dep = dep_res["overview"]["masters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["master_id"] == "master_eth")
+        .unwrap();
+    assert_eq!(m_eth_dep["net_principal_usd"].as_f64().unwrap(), 7800.0);
+    assert_eq!(m_eth_dep["unallocated_reserve_usd"].as_f64().unwrap(), 4200.0);
+    assert!((m_eth_dep["nav_usd"].as_f64().unwrap() - (initial_eth_nav + 3900.0)).abs() < 0.02);
+    assert!(
+        (m_eth_dep["twr_roi_pct"].as_f64().unwrap() - initial_eth_twr).abs() < 0.01,
+        "TWR must NOT shrink when depositing principal (got {}, expected {})",
+        m_eth_dep["twr_roi_pct"],
+        initial_eth_twr
+    );
+    assert!(
+        (m_eth_dep["simple_roi_pct"].as_f64().unwrap() - 1.01).abs() < 0.02,
+        "Simple ROI should reflect halved ratio (~1.01%), got {}",
+        m_eth_dep["simple_roi_pct"]
+    );
+
+    // Close a new lot on eth_z1 earning +$78.79 (~1.00% on post-deposit equity $7,878.69).
+    // Chain-linked TWR must compound: (1.020177) * (1.01) - 1 ≈ +3.04%!
+    {
+        let s1 = state.slot("eth_z1").unwrap();
+        let eng = s1.engine.lock().unwrap();
+        seed_closed_lot(&eng.ledger, "Z1B218", "B206", 99, 2000.0, 0.1, 2787.90);
+    }
+    let (_, ov_after_trade) = get_json(&state, "/api/portfolio/overview").await;
+    let m_eth_t2 = ov_after_trade["masters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["master_id"] == "master_eth")
+        .unwrap();
+    let twr_t2 = m_eth_t2["twr_roi_pct"].as_f64().unwrap();
+    assert!(
+        (twr_t2 - 3.04).abs() < 0.03,
+        "Chain-linked TWR should compound to ~3.04%, got {twr_t2}"
+    );
+
+    // 3. Profit Withdrawal: over-withdrawing rejected (409), valid -$50.00 reduces NAV & Retained
+    //    WITHOUT altering Principal, Reserve, Lifetime Realized, or TWR %ROI!
+    let (st_pw_over, _) = post_json(
+        &state,
+        "/api/portfolio/cashflow",
+        json!({
+            "master_id": "master_eth",
+            "kind": "WITHDRAW_PROFIT",
+            "amount_usd": 500.0
+        }),
+    )
+    .await;
+    assert_eq!(st_pw_over, StatusCode::CONFLICT);
+
+    let (st_pw, pw_res) = post_json(
+        &state,
+        "/api/portfolio/cashflow",
+        json!({
+            "master_id": "master_eth",
+            "kind": "WITHDRAW_PROFIT",
+            "amount_usd": 50.0,
+            "note": "ถอนกำไรใช้จ่าย"
+        }),
+    )
+    .await;
+    assert_eq!(st_pw, StatusCode::OK, "Profit withdraw failed: {pw_res}");
+    let m_eth_pw = pw_res["overview"]["masters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["master_id"] == "master_eth")
+        .unwrap();
+    assert_eq!(m_eth_pw["net_principal_usd"].as_f64().unwrap(), 7800.0);
+    assert_eq!(m_eth_pw["unallocated_reserve_usd"].as_f64().unwrap(), 4200.0);
+    assert_eq!(m_eth_pw["profit_withdrawn_usd"].as_f64().unwrap(), 50.0);
+    assert!(
+        (m_eth_pw["retained_realized_usd"].as_f64().unwrap()
+            - (m_eth_pw["realized_pnl_usd"].as_f64().unwrap() - 50.0))
+            .abs()
+            < 1e-3
+    );
+    assert!(
+        (m_eth_pw["nav_usd"].as_f64().unwrap() - (m_eth_t2["nav_usd"].as_f64().unwrap() - 50.0))
+            .abs()
+            < 0.02
+    );
+    assert!((m_eth_pw["twr_roi_pct"].as_f64().unwrap() - twr_t2).abs() < 0.01);
+
+    // 4. Principal Withdrawal: over-reserve rejected (409), valid -$1,000 succeeds.
+    let (st_wp_over, _) = post_json(
+        &state,
+        "/api/portfolio/cashflow",
+        json!({
+            "master_id": "master_eth",
+            "kind": "WITHDRAW_PRINCIPAL",
+            "amount_usd": 5000.0
+        }),
+    )
+    .await;
+    assert_eq!(st_wp_over, StatusCode::CONFLICT);
+
+    let (st_wp, wp_res) = post_json(
+        &state,
+        "/api/portfolio/cashflow",
+        json!({
+            "master_id": "master_eth",
+            "kind": "WITHDRAW_PRINCIPAL",
+            "amount_usd": 1000.0,
+            "note": "ถอนเงินต้นบางส่วน"
+        }),
+    )
+    .await;
+    assert_eq!(st_wp, StatusCode::OK, "Principal withdraw failed: {wp_res}");
+    let gt_before_xfer = wp_res["overview"]["grand_total"].clone();
+    assert_eq!(gt_before_xfer["total_capital_usd"].as_f64().unwrap(), 7400.0);
+
+    // 5. Internal Transfer: $200 from master_eth -> master_sol.
+    //    Grand Total capital, NAV, deposits, and TWR MUST change by $0.00!
+    let (st_xf_same, _) = post_json(
+        &state,
+        "/api/portfolio/cashflow/transfer",
+        json!({
+            "from_master_id": "master_eth",
+            "to_master_id": "master_eth",
+            "amount_usd": 100.0
+        }),
+    )
+    .await;
+    assert_eq!(st_xf_same, StatusCode::CONFLICT);
+
+    let (st_xf, xf_res) = post_json(
+        &state,
+        "/api/portfolio/cashflow/transfer",
+        json!({
+            "from_master_id": "master_eth",
+            "to_master_id": "master_sol",
+            "amount_usd": 200.0,
+            "note": "โยก Reserve ไปเติม SOL"
+        }),
+    )
+    .await;
+    assert_eq!(st_xf, StatusCode::OK, "Transfer failed: {xf_res}");
+    let xf_out_id = xf_res["entries"][0]["entry_id"].as_str().unwrap().to_string();
+    let gt_after_xfer = &xf_res["overview"]["grand_total"];
+    assert_eq!(
+        gt_after_xfer["total_capital_usd"].as_f64().unwrap(),
+        gt_before_xfer["total_capital_usd"].as_f64().unwrap()
+    );
+    assert_eq!(
+        gt_after_xfer["grand_nav_usd"].as_f64().unwrap(),
+        gt_before_xfer["grand_nav_usd"].as_f64().unwrap()
+    );
+    assert_eq!(
+        gt_after_xfer["twr_roi_pct"].as_f64().unwrap(),
+        gt_before_xfer["twr_roi_pct"].as_f64().unwrap()
+    );
+    let m_sol_xf = xf_res["overview"]["masters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["master_id"] == "master_sol")
+        .unwrap();
+    assert_eq!(m_sol_xf["net_principal_usd"].as_f64().unwrap(), 800.0);
+    assert_eq!(m_sol_xf["unallocated_reserve_usd"].as_f64().unwrap(), 200.0);
+
+    // 6. Backdate validation: future rejected, pre-opening rejected.
+    let (st_future, _) = post_json(
+        &state,
+        "/api/portfolio/cashflow",
+        json!({
+            "master_id": "master_sol",
+            "kind": "DEPOSIT",
+            "amount_usd": 50.0,
+            "effective_utc": "2099-01-01T00:00:00Z"
+        }),
+    )
+    .await;
+    assert_eq!(st_future, StatusCode::CONFLICT);
+    let (st_pre_open, _) = post_json(
+        &state,
+        "/api/portfolio/cashflow",
+        json!({
+            "master_id": "master_sol",
+            "kind": "DEPOSIT",
+            "amount_usd": 50.0,
+            "effective_utc": "2020-01-01T00:00:00Z"
+        }),
+    )
+    .await;
+    assert_eq!(st_pre_open, StatusCode::CONFLICT);
+
+    // 7. Audit-Safe VOID:
+    //    (a) Voiding ONE leg of the Transfer atomically voids BOTH legs!
+    let (st_vx, vx_res) = post_json(
+        &state,
+        "/api/portfolio/cashflow/void",
+        json!({ "entry_id": xf_out_id, "reason": "โอนผิดฝั่ง" }),
+    )
+    .await;
+    assert_eq!(st_vx, StatusCode::OK, "Transfer void failed: {vx_res}");
+    assert_eq!(vx_res["voided_entry_ids"].as_array().unwrap().len(), 2);
+    let m_sol_post_v = vx_res["overview"]["masters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["master_id"] == "master_sol")
+        .unwrap();
+    assert_eq!(m_sol_post_v["net_principal_usd"].as_f64().unwrap(), 600.0);
+    assert_eq!(m_sol_post_v["unallocated_reserve_usd"].as_f64().unwrap(), 0.0);
+
+    //    (b) Post-void conservation guard: voiding the +$3,900 Deposit AFTER -$1,000 Principal Withdraw
+    //        would leave master_eth principal at $2,900 < $3,600 allocated -> MUST REJECT (409)!
+    let (st_v_dep_fail, _) = post_json(
+        &state,
+        "/api/portfolio/cashflow/void",
+        json!({ "entry_id": dep_entry_id, "reason": "should fail conservation" }),
+    )
+    .await;
+    assert_eq!(st_v_dep_fail, StatusCode::CONFLICT);
+
+    // 8. Verify full disk persistence on reload (including voided audit trail & v2 schema).
+    let expected_eth_cap = 6800.0; // 3900 + 3900 - 1000 (transfer voided)
+    let reloaded = z1_runtime::PortfolioRegistry::load_or_bootstrap(&state.engines);
+    let ov_reloaded = reloaded.build_overview(&state.engines, state.binance_pm_health());
+    let m_eth_rel = ov_reloaded["masters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["master_id"] == "master_eth")
+        .unwrap();
+    assert_eq!(m_eth_rel["net_principal_usd"].as_f64().unwrap(), expected_eth_cap);
+    assert_eq!(m_eth_rel["profit_withdrawn_usd"].as_f64().unwrap(), 50.0);
+    let voided_cnt = ov_reloaded["cashflow_ledger"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["voided"].as_bool() == Some(true))
+        .count();
+    assert_eq!(voided_cnt, 2, "Both voided transfer legs must remain in audit ledger");
+}
+
+#[tokio::test]
+async fn legacy_v1_manifest_auto_migrates_cleanly_to_v2_cashflow_ledger() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = build_four_slot_fleet(dir.path(), ExecutionMode::Shadow);
+
+    // Overwrite portfolio_manifest.json with a strict v1 JSON (no cashflow_ledger key).
+    let manifest_path = dir.path().join("portfolio_manifest.json");
+    let mut raw: Value =
+        serde_json::from_str(&std::fs::read_to_string(&manifest_path).unwrap()).unwrap();
+    raw["schema_version"] = json!(1);
+    raw.as_object_mut().unwrap().remove("cashflow_ledger");
+    std::fs::write(&manifest_path, serde_json::to_string_pretty(&raw).unwrap()).unwrap();
+
+    // Reload registry -> must auto-upgrade cleanly to schema v2 with Opening Balances intact!
+    let migrated = z1_runtime::PortfolioRegistry::load_or_bootstrap(&state.engines);
+    let ov = migrated.build_overview(&state.engines, state.binance_pm_health());
+    assert_eq!(ov["schema_version"].as_u64().unwrap(), 2);
+    assert_eq!(ov["grand_total"]["total_capital_usd"].as_f64().unwrap(), 4500.0);
+    let ledger = ov["cashflow_ledger"].as_array().unwrap();
+    assert_eq!(ledger.len(), 2, "Must seed exactly 2 Opening Balance entries (ETH + SOL)");
+    assert!(ledger.iter().all(|e| e["kind"] == "OPENING_BALANCE" && e["voided"] == false));
+}

@@ -1477,6 +1477,38 @@
   .pf-badge.drain { background: var(--amber-soft); color: var(--amber-text); border-color: rgba(246,185,85,0.4); }
   .pf-badge.paused { background: rgba(146,164,186,0.12); color: var(--text-secondary); border-color: var(--border-default); }
   .pf-badge.archived { background: rgba(96,116,138,0.14); color: var(--text-muted); border-color: var(--border-subtle); }
+  .pf-badge.opening { background: rgba(146,164,186,0.14); color: var(--text-secondary); border-color: var(--border-default); }
+  .pf-badge.deposit { background: var(--bull-soft); color: var(--bull-text); border-color: rgba(60,212,167,0.4); }
+  .pf-badge.w-profit { background: rgba(192,132,252,0.14); color: #d8b4fe; border-color: rgba(192,132,252,0.42); }
+  .pf-badge.w-principal { background: var(--bear-soft); color: var(--bear-text); border-color: rgba(255,112,130,0.42); }
+  .pf-badge.transfer { background: rgba(96,165,250,0.14); color: #93c5fd; border-color: rgba(96,165,250,0.42); }
+  .pf-badge.voided { background: rgba(96,116,138,0.12); color: var(--text-muted); border-color: var(--border-subtle); text-decoration: line-through; }
+  .pf-table tr.is-voided td { opacity: 0.52; background: rgba(9,15,23,0.42); }
+  .pf-table tr.is-voided td.cf-strike { text-decoration: line-through; }
+  .pf-cf-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .pf-cf-chip {
+    display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 10px; border-radius: 8px;
+    border: 1px solid var(--border-subtle); background: var(--bg-inset); font-size: 11.5px; color: var(--text-secondary);
+  }
+  .pf-cf-chip b { font: 700 12.5px var(--font-mono); color: var(--text-primary); }
+  .pf-cf-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .pf-cf-tab {
+    padding: 7px 6px; border-radius: 8px; border: 1px solid var(--border-default);
+    background: var(--bg-inset); color: var(--text-secondary); font: 600 11.5px var(--font-ui);
+    cursor: pointer; text-align: center; transition: 0.14s ease;
+  }
+  .pf-cf-tab:hover { border-color: var(--border-strong); color: var(--text-primary); }
+  .pf-cf-tab.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
+  .pf-cf-tab.active[data-cf-mode="WITHDRAW_PROFIT"] { border-color: rgba(192,132,252,0.7); background: rgba(192,132,252,0.16); color: #e9d5ff; }
+  .pf-cf-tab.active[data-cf-mode="WITHDRAW_PRINCIPAL"] { border-color: rgba(255,112,130,0.7); background: var(--bear-soft); color: var(--bear-text); }
+  .pf-cf-tab.active[data-cf-mode="TRANSFER"] { border-color: rgba(96,165,250,0.7); background: rgba(96,165,250,0.16); color: #bfdbfe; }
+  .pf-cf-quick { display: inline-flex; gap: 5px; flex-wrap: wrap; margin-top: 4px; }
+  .pf-cf-preview {
+    border: 1px solid var(--border-default); background: var(--bg-inset); border-radius: 10px;
+    padding: 9px 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; font-size: 11.5px;
+  }
+  .pf-cf-preview-row { display: flex; justify-content: space-between; gap: 6px; color: var(--text-secondary); }
+  .pf-cf-preview-row b { font-family: var(--font-mono); color: var(--text-primary); }
   .pf-actions { display: inline-flex; gap: 4px; align-items: center; flex-wrap: nowrap; }
   .pf-btn-xs {
     padding: 3.5px 7px; font: 600 11px var(--font-ui); border-radius: 6px; cursor: pointer;
@@ -1735,7 +1767,10 @@
               <h2 class="pf-card-title">พอร์ตหลักแยกตามเหรียญ (Master Portfolios)</h2>
               <div class="pf-card-sub">แต่ละพอร์ตหลักแยกวงเงินประกัน, เพดาน O12 ตาม Zone Low ของเหรียญนั้น, และกราฟวิเคราะห์ออกจากกัน</div>
             </div>
-            <button id="btnGrandToAnalytics" class="btn btn-sm" type="button">📊 วิเคราะห์พอร์ตรวม (Grand Total)</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="btnGrandCashflow" class="btn btn-primary btn-sm" type="button">💸 ฝาก / ถอน / โอน</button>
+              <button id="btnGrandToAnalytics" class="btn btn-sm" type="button">📊 วิเคราะห์พอร์ตรวม (Grand Total)</button>
+            </div>
           </div>
           <div id="pfMasterCards" class="pf-master-grid"></div>
         </div>
@@ -1791,6 +1826,43 @@
             </table>
           </div>
         </div>
+
+        <div class="pf-card" style="margin-top:14px;">
+          <div class="pf-card-head">
+            <div>
+              <h2 class="pf-card-title">📒 สมุดบัญชีฝาก-ถอนรวมทุกพอร์ต (Cashflow Ledger)</h2>
+              <div class="pf-card-sub">บันทึกทุกการฝากเงินต้น, ถอนเงินต้น, ถอนกำไร และโอนข้าม Master แบบ Audit-Safe (คำนวณ TWR %ROI และ Real NAV อัตโนมัติ)</div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <button class="pf-btn-xs primary" data-pf-open-cf="DEPOSIT" type="button">+ ฝากเงิน</button>
+              <button class="pf-btn-xs" data-pf-open-cf="WITHDRAW_PROFIT" type="button">- ถอนกำไร</button>
+              <button class="pf-btn-xs warn" data-pf-open-cf="WITHDRAW_PRINCIPAL" type="button">- ถอนต้น</button>
+              <button class="pf-btn-xs" data-pf-open-cf="TRANSFER" type="button">⇄ โอนข้าม Master</button>
+              <label class="pf-check-lbl">
+                <input id="pfToggleVoidGrand" type="checkbox"> แสดงรายการที่ Void
+              </label>
+            </div>
+          </div>
+          <div id="pfGrandCashflowChips" class="pf-cf-chips"></div>
+          <div class="pf-table-wrap">
+            <table class="pf-table">
+              <thead>
+                <tr>
+                  <th>วัน-เวลา</th>
+                  <th>พอร์ตหลัก</th>
+                  <th>ประเภท</th>
+                  <th>จำนวน (USD)</th>
+                  <th>ผลต่อเงินต้น</th>
+                  <th>ผลต่อ NAV</th>
+                  <th>เงินต้นคงเหลือ</th>
+                  <th>หมายเหตุ</th>
+                  <th>จัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="pfGrandCashflowRows"></tbody>
+            </table>
+          </div>
+        </div>
       </div>
 
       <!-- LEVEL 2: SELECTED MASTER PORTFOLIO -->
@@ -1802,9 +1874,10 @@
               <div id="pfMasterSubtitle" class="pf-card-sub">—</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="btnMasterCashflow" class="btn btn-primary btn-sm" type="button">💸 ฝาก / ถอน / โอน</button>
               <button id="btnMasterToAnalytics" class="btn btn-sm" type="button">📊 วิเคราะห์พอร์ตหลักนี้</button>
-              <button id="btnEditMaster" class="btn btn-sm" type="button">⚙ ตั้งค่าวงเงิน &amp; O12 พอร์ตหลัก</button>
-              <button id="btnOpenCreateSleeve" class="btn btn-primary btn-sm" type="button">+ สร้าง Sub-Account ใหม่</button>
+              <button id="btnEditMaster" class="btn btn-sm" type="button">⚙ ชื่อ &amp; O12 พอร์ตหลัก</button>
+              <button id="btnOpenCreateSleeve" class="btn btn-sm" type="button">+ สร้าง Sub-Account ใหม่</button>
             </div>
           </div>
         </div>
@@ -1862,6 +1935,43 @@
             </table>
           </div>
         </div>
+
+        <div class="pf-card" style="margin-top:14px;">
+          <div class="pf-card-head">
+            <div>
+              <h2 class="pf-card-title">📒 สมุดบัญชีฝาก-ถอนของพอร์ตหลักนี้ (Master Cashflow Ledger)</h2>
+              <div class="pf-card-sub">แยกยอดเงินต้นสุทธิ vs กำไรที่ถอนแล้ว vs กำไรคงค้างในพอร์ต พร้อมรองรับการยกเลิกรายการแบบ Audit-Safe (Void)</div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <button class="pf-btn-xs primary" data-pf-open-cf="DEPOSIT" type="button">+ ฝากเงิน</button>
+              <button class="pf-btn-xs" data-pf-open-cf="WITHDRAW_PROFIT" type="button">- ถอนกำไร</button>
+              <button class="pf-btn-xs warn" data-pf-open-cf="WITHDRAW_PRINCIPAL" type="button">- ถอนต้น</button>
+              <button class="pf-btn-xs" data-pf-open-cf="TRANSFER" type="button">⇄ โอนข้าม Master</button>
+              <label class="pf-check-lbl">
+                <input id="pfToggleVoidMaster" type="checkbox"> แสดงรายการที่ Void
+              </label>
+            </div>
+          </div>
+          <div id="pfMasterCashflowChips" class="pf-cf-chips"></div>
+          <div class="pf-table-wrap">
+            <table class="pf-table">
+              <thead>
+                <tr>
+                  <th>วัน-เวลา</th>
+                  <th>พอร์ตหลัก</th>
+                  <th>ประเภท</th>
+                  <th>จำนวน (USD)</th>
+                  <th>ผลต่อเงินต้น</th>
+                  <th>ผลต่อ NAV</th>
+                  <th>เงินต้นคงเหลือ</th>
+                  <th>หมายเหตุ</th>
+                  <th>จัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="pfMasterCashflowRows"></tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -1870,7 +1980,7 @@
       <form id="masterEditForm">
         <div class="pf-dlg-head">
           <div>
-            <h2 id="masterEditTitle">ตั้งค่า Master Portfolio</h2>
+            <h2 id="masterEditTitle">ตั้งค่าชื่อ &amp; O12 พอร์ตหลัก</h2>
             <div id="masterEditSub" class="pf-dlg-sub">—</div>
           </div>
           <button id="btnMasterEditClose" class="pf-dlg-close" type="button" aria-label="ปิด">×</button>
@@ -1880,8 +1990,8 @@
           <input id="meLabel" type="text" maxlength="64" required>
         </div>
         <div class="pf-dlg-grid">
-          <label>วงเงินประกันรวมพอร์ตหลัก (USD)
-            <input id="meCapital" type="number" step="10" min="1" required>
+          <label>เงินต้นสุทธิปัจจุบัน (จากสมุดฝาก-ถอน)
+            <input id="meCapital" type="number" step="0.01" readonly style="opacity:0.75;cursor:not-allowed;">
             <small id="meCapitalHint" class="dim"></small>
           </label>
           <label>เพดาน O12 รวมพอร์ตหลัก (USD)
@@ -1891,8 +2001,8 @@
         </div>
         <div id="masterEditErr" class="pf-dlg-err hidden"></div>
         <div class="pf-dlg-foot">
-          <span class="dim" style="font-size:12px;">ห้ามลดต่ำกว่ายอดที่ Sub-Account Active ใช้อยู่</span>
-          <button class="btn btn-primary" id="btnMasterEditSave" type="submit">บันทึกพอร์ตหลัก</button>
+          <button class="btn btn-sm" id="btnMasterToCashflow" type="button">💸 เพิ่ม / ลดทุนในสมุดฝาก-ถอน →</button>
+          <button class="btn btn-primary" id="btnMasterEditSave" type="submit">บันทึกชื่อ &amp; O12</button>
         </div>
       </form>
     </dialog>
@@ -1987,6 +2097,54 @@
         <div class="pf-dlg-foot">
           <span class="dim" style="font-size:12px;">ส่วนต่างวงเงินจะคืน/หักจาก Master Reserve อัตโนมัติ</span>
           <button class="btn btn-primary" id="btnSleeveBudgetSave" type="submit">บันทึกการปรับงบ</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- DIALOG 4: CASHFLOW LEDGER (DEPOSIT / WITHDRAW / TRANSFER) -->
+    <dialog id="cashflowDialog" class="pf-dialog" aria-labelledby="cashflowTitle">
+      <form id="cashflowForm">
+        <div class="pf-dlg-head">
+          <div>
+            <h2 id="cashflowTitle">บันทึกรายการฝาก / ถอน / โอนเงิน</h2>
+            <div id="cashflowSub" class="pf-dlg-sub">Audit-Safe Cashflow Ledger · ปรับยอดเงินต้น / Reserve / NAV อัตโนมัติ</div>
+          </div>
+          <button id="btnCashflowClose" class="pf-dlg-close" type="button" aria-label="ปิด">×</button>
+        </div>
+        <div id="cfModeTabs" class="pf-cf-tabs" role="tablist" aria-label="ประเภทรายการเงิน">
+          <button class="pf-cf-tab active" data-cf-mode="DEPOSIT" type="button">+ ฝากเงินต้น</button>
+          <button class="pf-cf-tab" data-cf-mode="WITHDRAW_PROFIT" type="button">- ถอนกำไร</button>
+          <button class="pf-cf-tab" data-cf-mode="WITHDRAW_PRINCIPAL" type="button">- ถอนเงินต้น</button>
+          <button class="pf-cf-tab" data-cf-mode="TRANSFER" type="button">⇄ โอนข้าม Master</button>
+        </div>
+        <div class="pf-dlg-grid">
+          <label><span id="cfMasterLbl">พอร์ตหลัก (Master Portfolio)</span>
+            <select id="cfMasterSelect"></select>
+          </label>
+          <label id="cfToMasterWrap" class="hidden">ไปพอร์ตปลายทาง (Destination)
+            <select id="cfToMasterSelect"></select>
+          </label>
+          <label id="cfAmountWrap">จำนวนเงิน (USD)
+            <input id="cfAmount" type="number" step="0.01" min="0.01" required placeholder="เช่น 100.00">
+            <div id="cfQuickBtns" class="pf-cf-quick"></div>
+            <small id="cfAmountHint" class="dim"></small>
+          </label>
+        </div>
+        <div class="pf-dlg-grid">
+          <label>วัน-เวลารายการ (ย้อนหลังได้ · ว่าง = ตอนนี้)
+            <input id="cfEffectiveLocal" type="datetime-local">
+            <small class="dim">ใช้เป็นจุดแบ่งช่วงเวลาคำนวณ TWR %ROI</small>
+          </label>
+          <label>หมายเหตุ (Note)
+            <input id="cfNote" type="text" maxlength="160" placeholder="เช่น ถอนกำไรรอบสัปดาห์ / เติมทุนเพิ่ม">
+            <small class="dim">บันทึกติดไว้ในสมุดบัญชีถาวร</small>
+          </label>
+        </div>
+        <div id="cfPreviewBox" class="pf-cf-preview"></div>
+        <div id="cfErr" class="pf-dlg-err hidden"></div>
+        <div class="pf-dlg-foot">
+          <span id="cfFootHint" class="dim" style="font-size:11.5px;">ทุกรายการสามารถกด Void ยกเลิกแบบเก็บประวัติได้</span>
+          <button class="btn btn-primary" id="btnCashflowSubmit" type="submit">บันทึกรายการ</button>
         </div>
       </form>
     </dialog>
@@ -2508,6 +2666,7 @@
   var editingMasterId = "";
   var editingSleeveId = "";
   var creatingMasterId = "";
+  var cashflowMode = "DEPOSIT";
   var csO12Touched = false;
   var activeSubTab = "active";
   var chartTf = "5m";
@@ -5125,9 +5284,11 @@
     // 1. Consolidated Summary KPI Strip (5 cards)
     var pfText = pm.profit_factor != null ? fmt(pm.profit_factor, 2) : (Number(pm.gross_profit_usd || 0) > 0 ? "∞ (0 loss)" : "—");
     var sharpeText = beta.sharpe_ann != null ? fmt(beta.sharpe_ann, 2) : ("รอ ≥3 วัน (" + (beta.day_count || 0) + "d)");
+    var profWithdrawn = Number(target.profit_withdrawn_usd || 0);
+    var profRetained = target.retained_realized_usd != null ? Number(target.retained_realized_usd) : (realPnl - profWithdrawn);
     $("anaSummaryStrip").innerHTML =
-      '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>' + (isGrand ? "Grand Bot NAV" : esc(target.label) + " NAV") + '</span><span class="' + pnlClass(roi) + '">' + (roi >= 0 ? "+" : "") + fmt(roi, 2) + '% ROI</span></div>' +
-      '<div class="pf-kpi-val">$' + fmtComma(nav, 2) + '</div><div class="pf-kpi-sub">Real ' + fmtSignedUsd(realPnl, 2) + ' · uPnL ' + fmtSignedUsd(upnl, 2) + '</div></div>' +
+      '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>' + (isGrand ? "Grand Real NAV" : esc(target.label) + " NAV") + '</span><span class="' + pnlClass(roi) + '">' + (roi >= 0 ? "+" : "") + fmt(roi, 2) + '% TWR</span></div>' +
+      '<div class="pf-kpi-val">$' + fmtComma(nav, 2) + '</div><div class="pf-kpi-sub">สะสม ' + fmtSignedUsd(realPnl, 2) + (profWithdrawn > 0 ? ' · ถอนกำไร -$' + fmtComma(profWithdrawn, 2) + ' · คงค้าง ' + fmtSignedUsd(profRetained, 2) : ' · uPnL ' + fmtSignedUsd(upnl, 2)) + '</div></div>' +
 
       '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>MTM Max Drawdown</span><span>Sharpe ' + esc(sharpeText) + '</span></div>' +
       '<div class="pf-kpi-val ' + (Number(beta.mtm_max_drawdown_usd || 0) > 0 ? "neg" : "pos") + '">-$' + fmtComma(beta.mtm_max_drawdown_usd || 0, 2) + '</div>' +
@@ -5406,18 +5567,20 @@
     if (portfolioScope === "grand") {
       // LEVEL 1: GRAND TOTAL
       var allocRatio = gt.total_capital_usd > 0 ? Math.min(100, (gt.allocated_capital_usd / gt.total_capital_usd) * 100) : 0;
+      var gtPw = Number(gt.profit_withdrawn_usd || 0);
+      var gtRet = gt.retained_realized_usd != null ? Number(gt.retained_realized_usd) : (Number(gt.realized_pnl_usd || 0) - gtPw);
       $("pfGrandKpis").innerHTML =
-        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Grand Bot NAV (Z1* Only)</span><span class="' + pnlClass(gt.roi_pct) + '">' + (gt.roi_pct >= 0 ? "+" : "") + fmt(gt.roi_pct, 2) + '% ROI</span></div>' +
-        '<div class="pf-kpi-val">$' + fmtComma(gt.grand_nav_usd, 2) + '</div><div class="pf-kpi-sub">Total Capital $' + fmtComma(gt.total_capital_usd, 0) + ' · ' + gt.masters_count + ' Masters</div></div>' +
+        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Grand Real NAV (Z1* Only)</span><span class="' + pnlClass(gt.roi_pct) + '">' + (gt.roi_pct >= 0 ? "+" : "") + fmt(gt.roi_pct, 2) + '% TWR</span></div>' +
+        '<div class="pf-kpi-val">$' + fmtComma(gt.grand_nav_usd, 2) + '</div><div class="pf-kpi-sub">เงินต้นสุทธิ $' + fmtComma(gt.total_capital_usd, 2) + (gtPw > 0 ? ' · ถอนกำไรแล้ว $' + fmtComma(gtPw, 2) : ' · ' + gt.masters_count + ' Masters') + '</div></div>' +
 
         '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>วงเงินประกัน / สำรอง (Reserve)</span><span>' + fmt(allocRatio, 1) + '%</span></div>' +
         '<div class="pf-kpi-val">$' + fmtComma(gt.allocated_capital_usd, 0) + '</div>' +
         '<div class="pf-bar"><i style="width:' + allocRatio + '%"></i></div>' +
         '<div class="pf-kpi-sub">Reserve ว่าง: <b class="accent">$' + fmtComma(gt.unallocated_reserve_usd, 2) + '</b></div></div>' +
 
-        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>กำไรสุทธิรวม (Realized + uPnL)</span><span>Fees $' + fmtComma(gt.total_fees_usd, 2) + '</span></div>' +
+        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>กำไรสุทธิสะสม (Lifetime)</span><span>uPnL ' + fmtSignedUsd(gt.unrealized_pnl_usd, 2) + '</span></div>' +
         '<div class="pf-kpi-val ' + pnlClass(gt.net_pnl_usd) + '">' + fmtSignedUsd(gt.net_pnl_usd, 2) + '</div>' +
-        '<div class="pf-kpi-sub">Realized ' + fmtSignedUsd(gt.realized_pnl_usd, 2) + ' · uPnL ' + fmtSignedUsd(gt.unrealized_pnl_usd, 2) + '</div></div>' +
+        '<div class="pf-kpi-sub">สะสม ' + fmtSignedUsd(gt.realized_pnl_usd, 2) + ' · ถอน $' + fmtComma(gtPw, 2) + ' · คงค้าง ' + fmtSignedUsd(gtRet, 2) + '</div></div>' +
 
         '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Exposure รวม &amp; Eff. Leverage</span><span>' + gt.open_lots + ' open lots</span></div>' +
         '<div class="pf-kpi-val">$' + fmtComma(gt.open_notional_usd, 0) + '</div>' +
@@ -5432,14 +5595,15 @@
         var aPct = m.capital_usd > 0 ? Math.min(100, (m.allocated_capital_usd / m.capital_usd) * 100) : 0;
         var o12Pct = m.o12_cap_usd > 0 ? Math.min(100, (m.o12_used_usd / m.o12_cap_usd) * 100) : 0;
         var o12Cls = o12Pct >= 95 ? "danger" : (o12Pct >= 80 ? "warn" : "");
+        var mPw = Number(m.profit_withdrawn_usd || 0);
         return '<div class="pf-master-card">' +
           '<div class="pf-mc-head"><div><h3 class="pf-mc-title">' + esc(m.label) + ' <span class="pill">' + esc(m.symbol) + '</span></h3>' +
           '<div class="pf-mc-sub">Price $' + fmtComma(m.last_price, m.product_type === "COIN_M" ? 3 : 2) + ' · Zone $' + fmtComma(m.zone_low, 0) + '–$' + fmtComma(m.zone_high, 0) + ' · ' + m.active_sleeves_count + ' Active / ' + m.archived_sleeves_count + ' Archived</div></div>' +
           '<div style="text-align:right;"><div class="mono ' + pnlClass(m.net_pnl_usd) + '" style="font-size:17px;font-weight:700;">' + fmtSignedUsd(m.net_pnl_usd, 2) + '</div>' +
-          '<div class="mono dim" style="font-size:11.5px;">NAV $' + fmtComma(m.nav_usd, 2) + ' (' + (m.roi_pct >= 0 ? "+" : "") + fmt(m.roi_pct, 2) + '%)</div></div></div>' +
+          '<div class="mono dim" style="font-size:11.5px;">NAV $' + fmtComma(m.nav_usd, 2) + ' (' + (m.roi_pct >= 0 ? "+" : "") + fmt(m.roi_pct, 2) + '% TWR)</div></div></div>' +
 
           '<div class="pf-mc-metrics">' +
-            '<div class="pf-mc-stat"><span>Capital / Reserve</span><b>$' + fmtComma(m.capital_usd, 0) + ' <small class="accent">(ว่าง $' + fmtComma(m.unallocated_reserve_usd, 0) + ')</small></b></div>' +
+            '<div class="pf-mc-stat"><span>เงินต้น / Reserve</span><b>$' + fmtComma(m.capital_usd, 0) + ' <small class="accent">(ว่าง $' + fmtComma(m.unallocated_reserve_usd, 0) + ')</small></b></div>' +
             '<div class="pf-mc-stat"><span>Net Exposure</span><b>' + fmt(m.net_open_qty, dec) + ' / ' + fmt(m.total_max_open_qty, dec) + ' ' + esc(m.qty_unit) + '</b></div>' +
             '<div class="pf-mc-stat"><span>Master O12 Used</span><b>$' + fmtComma(m.o12_used_usd, 1) + ' / $' + fmtComma(m.o12_cap_usd, 0) + '</b></div>' +
             '<div class="pf-mc-stat"><span>Closed · Win Rate</span><b>' + m.closed_lots + ' · ' + fmt(m.win_rate_pct, 1) + '%</b></div>' +
@@ -5449,10 +5613,11 @@
           '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><div class="pf-bar"><i style="width:' + aPct + '%"></i></div><div class="pf-bar"><i class="' + o12Cls + '" style="width:' + o12Pct + '%"></i></div></div></div>' +
 
           '<div class="pf-mc-foot">' +
-            '<span class="mono dim" style="font-size:11.5px;">Realized ' + fmtSignedUsd(m.realized_pnl_usd, 2) + ' · uPnL ' + fmtSignedUsd(m.unrealized_pnl_usd, 2) + ' · Eff.Lev ' + fmt(m.effective_leverage, 2) + 'x</span>' +
+            '<span class="mono dim" style="font-size:11.5px;">Realized ' + fmtSignedUsd(m.realized_pnl_usd, 2) + (mPw > 0 ? ' · ถอน -$' + fmtComma(mPw, 2) : ' · uPnL ' + fmtSignedUsd(m.unrealized_pnl_usd, 2)) + '</span>' +
             '<div style="display:flex;gap:6px;">' +
-              '<button class="pf-btn-xs" data-pf-edit-master="' + esc(m.master_id) + '" type="button">⚙ วงเงิน / O12</button>' +
-              '<button class="pf-btn-xs primary" data-pf-scope="' + esc(m.master_id) + '" type="button">เจาะลึก Master →</button>' +
+              '<button class="pf-btn-xs" data-pf-open-cf="DEPOSIT" data-cf-master="' + esc(m.master_id) + '" type="button">💸 ฝาก/ถอน</button>' +
+              '<button class="pf-btn-xs" data-pf-edit-master="' + esc(m.master_id) + '" type="button">⚙ O12</button>' +
+              '<button class="pf-btn-xs primary" data-pf-scope="' + esc(m.master_id) + '" type="button">เจาะลึก →</button>' +
             '</div></div></div>';
       }).join("");
 
@@ -5477,6 +5642,7 @@
         });
       });
       $("pfGrandSleeveRows").innerHTML = allRows.length ? allRows.join("") : '<tr><td colspan="9" class="dim" style="text-align:center;padding:18px;">ยังไม่มี Sub-Account</td></tr>';
+      renderCashflowLedgerTable("pfGrandCashflowRows", "pfGrandCashflowChips", ov, null, !!($("pfToggleVoidGrand") && $("pfToggleVoidGrand").checked));
     } else {
       // LEVEL 2: SELECTED MASTER PORTFOLIO
       var m = masters.find(function (x) { return x.master_id === portfolioScope; });
@@ -5485,24 +5651,27 @@
       var aPct = m.capital_usd > 0 ? Math.min(100, (m.allocated_capital_usd / m.capital_usd) * 100) : 0;
       var o12Pct = m.o12_cap_usd > 0 ? Math.min(100, (m.o12_used_usd / m.o12_cap_usd) * 100) : 0;
       var o12Cls = o12Pct >= 95 ? "danger" : (o12Pct >= 80 ? "warn" : "");
+      var mPw = Number(m.profit_withdrawn_usd || 0);
+      var mRet = m.retained_realized_usd != null ? Number(m.retained_realized_usd) : (Number(m.realized_pnl_usd || 0) - mPw);
 
       $("pfMasterTitle").textContent = m.label + " · " + m.symbol;
       $("pfMasterSubtitle").textContent = "Price $" + fmtComma(m.last_price, m.product_type === "COIN_M" ? 3 : 2) +
         " · Zone $" + fmtComma(m.zone_low, 0) + "–$" + fmtComma(m.zone_high, 0) +
         " · Reserve ว่าง $" + fmtComma(m.unallocated_reserve_usd, 2) +
+        " · ถอนกำไรได้ $" + fmtComma(m.withdrawable_profit_usd || 0, 2) +
         " · O12 ว่าง $" + fmtComma(m.o12_unallocated_usd, 2) +
         " · ช่องว่าง " + (m.free_slots || []).length + " ช่อง";
       var canCreate = m.product_type === "USD_M" && (m.free_slots || []).length > 0 && m.unallocated_reserve_usd >= 1;
       $("btnOpenCreateSleeve").disabled = !canCreate;
       $("btnOpenCreateSleeve").title = canCreate ? "สร้าง Sub-Account ใหม่ในพอร์ตหลักนี้"
         : (m.product_type !== "USD_M" ? "รองรับการเพิ่ม Sub-Account อัตโนมัติสำหรับ Master ETH"
-        : ((m.free_slots || []).length === 0 ? "ช่อง Engine เต็มแล้ว กรุณา Archive ถุงเก่าหรือเปิดโปรแกรมด้วย --eth-bots เพิ่ม" : "Master Reserve เหลือไม่พอ กรุณาเพิ่มวงเงินพอร์ตหลักหรือลดงบถุงอื่น"));
+        : ((m.free_slots || []).length === 0 ? "ช่อง Engine เต็มแล้ว กรุณา Archive ถุงเก่าหรือเปิดโปรแกรมด้วย --eth-bots เพิ่ม" : "Master Reserve เหลือไม่พอ กรุณาฝากเงินเพิ่มในสมุดบัญชีหรือลดงบถุงอื่น"));
 
       $("pfMasterKpis").innerHTML =
-        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Master NAV</span><span class="' + pnlClass(m.roi_pct) + '">' + (m.roi_pct >= 0 ? "+" : "") + fmt(m.roi_pct, 2) + '% ROI</span></div>' +
-        '<div class="pf-kpi-val">$' + fmtComma(m.nav_usd, 2) + '</div><div class="pf-kpi-sub">Realized ' + fmtSignedUsd(m.realized_pnl_usd, 2) + ' · uPnL ' + fmtSignedUsd(m.unrealized_pnl_usd, 2) + '</div></div>' +
+        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Master Real NAV</span><span class="' + pnlClass(m.roi_pct) + '">' + (m.roi_pct >= 0 ? "+" : "") + fmt(m.roi_pct, 2) + '% TWR</span></div>' +
+        '<div class="pf-kpi-val">$' + fmtComma(m.nav_usd, 2) + '</div><div class="pf-kpi-sub">สะสม ' + fmtSignedUsd(m.realized_pnl_usd, 2) + ' · ถอน $' + fmtComma(mPw, 2) + ' · คงค้าง ' + fmtSignedUsd(mRet, 2) + '</div></div>' +
 
-        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Allocated / Master Capital</span><span>' + fmt(aPct, 1) + '%</span></div>' +
+        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Allocated / เงินต้นสุทธิ</span><span>' + fmt(aPct, 1) + '%</span></div>' +
         '<div class="pf-kpi-val">$' + fmtComma(m.allocated_capital_usd, 0) + ' / $' + fmtComma(m.capital_usd, 0) + '</div>' +
         '<div class="pf-bar"><i style="width:' + aPct + '%"></i></div>' +
         '<div class="pf-kpi-sub">Reserve ว่าง: <b class="accent">$' + fmtComma(m.unallocated_reserve_usd, 2) + '</b></div></div>' +
@@ -5546,7 +5715,87 @@
         return renderSleeveRowHtml(sl, m.label, false);
       });
       $("pfMasterSleeveRows").innerHTML = mRows.length ? mRows.join("") : '<tr><td colspan="9" class="dim" style="text-align:center;padding:18px;">ยังไม่มี Sub-Account ในพอร์ตหลักนี้</td></tr>';
+      renderCashflowLedgerTable("pfMasterCashflowRows", "pfMasterCashflowChips", ov, m.master_id, !!($("pfToggleVoidMaster") && $("pfToggleVoidMaster").checked));
     }
+  }
+
+  function cashflowKindBadgeHtml(kind, voided) {
+    var k = String(kind || "").toUpperCase();
+    var cls = "opening", lbl = k;
+    if (k === "OPENING_BALANCE") { cls = "opening"; lbl = "ยอดยกมา"; }
+    else if (k === "DEPOSIT") { cls = "deposit"; lbl = "+ ฝากเงินต้น"; }
+    else if (k === "WITHDRAW_PROFIT") { cls = "w-profit"; lbl = "- ถอนกำไร"; }
+    else if (k === "WITHDRAW_PRINCIPAL") { cls = "w-principal"; lbl = "- ถอนเงินต้น"; }
+    else if (k === "TRANSFER_IN") { cls = "transfer"; lbl = "⇄ โอนเข้า"; }
+    else if (k === "TRANSFER_OUT") { cls = "transfer"; lbl = "⇄ โอนออก"; }
+    return '<span class="pf-badge ' + (voided ? "voided" : cls) + '">' + lbl + (voided ? " (VOID)" : "") + '</span>';
+  }
+
+  function fmtLocalDateTime(isoStr) {
+    if (!isoStr) return "—";
+    var d = new Date(isoStr);
+    if (isNaN(d.getTime())) return String(isoStr).slice(0, 16).replace("T", " ");
+    var pad = function (n) { return (n < 10 ? "0" : "") + n; };
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+
+  function renderCashflowLedgerTable(tbodyId, chipsId, ov, masterId, showVoid) {
+    var tbody = $(tbodyId), chips = $(chipsId);
+    if (!tbody || !chips || !ov) return;
+    var gt = ov.grand_total || {};
+    var target = masterId ? (ov.masters || []).find(function (x) { return x.master_id === masterId; }) : gt;
+    if (target) {
+      var openCap = Number(target.opening_capital_usd || 0);
+      var dep = Number(target.total_deposits_usd || 0);
+      var wPrin = Number(target.principal_withdrawn_usd || 0);
+      var wProf = Number(target.profit_withdrawn_usd || 0);
+      var retReal = Number(target.retained_realized_usd || 0);
+      var netPrin = Number(target.net_principal_usd != null ? target.net_principal_usd : (target.total_capital_usd || target.capital_usd || 0));
+      var xferHtml = "";
+      if (masterId && (Number(target.transfer_in_usd || 0) > 0 || Number(target.transfer_out_usd || 0) > 0)) {
+        xferHtml = '<span class="pf-cf-chip">โอนเข้า/ออก <b>+$' + fmtComma(target.transfer_in_usd || 0, 2) + ' / -$' + fmtComma(target.transfer_out_usd || 0, 2) + '</b></span>';
+      }
+      chips.innerHTML =
+        '<span class="pf-cf-chip">ทุนตั้งต้น <b>$' + fmtComma(openCap, 2) + '</b></span>' +
+        '<span class="pf-cf-chip">ฝากเพิ่ม <b class="pos">+$' + fmtComma(dep, 2) + '</b></span>' +
+        '<span class="pf-cf-chip">ถอนเงินต้น <b class="neg">-$' + fmtComma(wPrin, 2) + '</b></span>' +
+        xferHtml +
+        '<span class="pf-cf-chip">เงินต้นสุทธิ <b>$' + fmtComma(netPrin, 2) + '</b></span>' +
+        '<span class="pf-cf-chip">ถอนกำไรแล้ว <b style="color:#d8b4fe;">-$' + fmtComma(wProf, 2) + '</b></span>' +
+        '<span class="pf-cf-chip">กำไรคงค้าง (ถอนได้) <b class="' + pnlClass(retReal) + '">' + fmtSignedUsd(retReal, 2) + '</b></span>';
+    }
+    var allEntries = ov.cashflow_ledger || [];
+    var rows = allEntries.filter(function (e) {
+      if (masterId && e.master_id !== masterId) return false;
+      if (!showVoid && e.voided) return false;
+      return true;
+    });
+    if (!rows.length) {
+      tbody.innerHTML = '<tr><td colspan="9" class="dim" style="text-align:center;padding:16px;">ยังไม่มีรายการฝาก-ถอน</td></tr>';
+      return;
+    }
+    tbody.innerHTML = rows.map(function (e) {
+      var pDelta = Number(e.signed_principal_delta_usd || 0);
+      var nDelta = Number(e.signed_nav_delta_usd || 0);
+      var pTxt = e.voided ? "—" : (Math.abs(pDelta) < 1e-6 ? '<span class="dim">$0.00</span>' : ('<span class="' + pnlClass(pDelta) + '">' + fmtSignedUsd(pDelta, 2) + '</span>'));
+      var nTxt = e.voided ? "—" : ('<span class="' + pnlClass(nDelta) + '">' + fmtSignedUsd(nDelta, 2) + '</span>');
+      var cpTxt = e.counterparty_label ? ('<div class="dim" style="font-size:10.5px;">' + (e.kind === "TRANSFER_OUT" ? "→ " : "← ") + esc(e.counterparty_label) + '</div>') : '';
+      var noteTxt = esc(e.note || "—") + (e.voided && e.void_reason ? ('<div class="dim" style="font-size:10.5px;">เหตุผล Void: ' + esc(e.void_reason) + '</div>') : '');
+      var actHtml = e.can_void
+        ? '<button class="pf-btn-xs danger" data-pf-void-cf="' + esc(e.entry_id) + '" data-cf-xfer="' + (e.transfer_group_id ? "1" : "0") + '" type="button">Void</button>'
+        : (e.voided ? '<span class="dim" style="font-size:11px;">Voided</span>' : '<span class="dim" style="font-size:11px;">ตั้งต้น</span>');
+      return '<tr class="' + (e.voided ? "is-voided" : "") + '">' +
+        '<td class="mono" style="white-space:nowrap;">' + esc(fmtLocalDateTime(e.effective_utc)) + '</td>' +
+        '<td><b>' + esc(e.master_label || e.master_id) + '</b>' + cpTxt + '</td>' +
+        '<td>' + cashflowKindBadgeHtml(e.kind, e.voided) + '</td>' +
+        '<td class="mono cf-strike"><b>$' + fmtComma(e.amount_usd, 2) + '</b></td>' +
+        '<td class="mono cf-strike">' + pTxt + '</td>' +
+        '<td class="mono cf-strike">' + nTxt + '</td>' +
+        '<td class="mono">$' + fmtComma(e.running_master_principal_usd, 2) + '</td>' +
+        '<td class="cf-strike" style="max-width:220px;white-space:normal;">' + noteTxt + '</td>' +
+        '<td>' + actHtml + '</td>' +
+      '</tr>';
+    }).join("");
   }
 
   function openMasterEditDialog(masterId) {
@@ -5557,13 +5806,148 @@
     $("masterEditSub").textContent = m.symbol + " · " + m.product_type + " · แบ่งให้ถุงแล้ว $" + fmtComma(m.allocated_capital_usd, 2);
     $("meLabel").value = m.label;
     $("meCapital").value = m.capital_usd;
-    $("meCapital").min = Math.max(1, m.allocated_capital_usd);
-    $("meCapitalHint").textContent = "ขั้นต่ำ $" + fmtComma(m.allocated_capital_usd, 2) + " (ตามยอดที่ Allocate อยู่)";
+    $("meCapitalHint").textContent = "Reserve ว่าง $" + fmtComma(m.unallocated_reserve_usd, 2) + " · ปรับเพิ่ม/ลดผ่านสมุดฝาก-ถอน";
     $("meO12").value = m.o12_cap_usd;
     $("meO12").min = Math.max(1, m.o12_allocated_usd);
     $("meO12Hint").textContent = "ขั้นต่ำ $" + fmtComma(m.o12_allocated_usd, 2) + " (ตามผลรวม O12 ของถุง Active)";
     $("masterEditErr").classList.add("hidden");
     $("masterEditDialog").showModal();
+  }
+
+  function openCashflowDialog(mode, preMasterId) {
+    if (!lastPortfolioOverview) return;
+    var masters = lastPortfolioOverview.masters || [];
+    if (!masters.length) return;
+    cashflowMode = mode || "DEPOSIT";
+    $("cashflowForm").reset();
+    $("cfErr").classList.add("hidden");
+
+    var optsHtml = masters.map(function (m) {
+      return '<option value="' + esc(m.master_id) + '">' + esc(m.label) + ' (Reserve $' + fmtComma(m.unallocated_reserve_usd, 0) + ' · กำไรคงค้าง $' + fmtComma(m.withdrawable_profit_usd || 0, 2) + ')</option>';
+    }).join("");
+    $("cfMasterSelect").innerHTML = optsHtml;
+    $("cfToMasterSelect").innerHTML = optsHtml;
+
+    var chosen = preMasterId || (portfolioScope !== "grand" ? portfolioScope : masters[0].master_id);
+    if (masters.some(function (x) { return x.master_id === chosen; })) {
+      $("cfMasterSelect").value = chosen;
+    }
+    var other = masters.find(function (x) { return x.master_id !== $("cfMasterSelect").value; });
+    if (other) $("cfToMasterSelect").value = other.master_id;
+
+    updateCashflowDialogUi();
+    $("cashflowDialog").showModal();
+  }
+
+  function updateCashflowDialogUi() {
+    if (!lastPortfolioOverview) return;
+    var masters = lastPortfolioOverview.masters || [];
+    var isXfer = cashflowMode === "TRANSFER";
+    if (isXfer && masters.length < 2) {
+      cashflowMode = "DEPOSIT";
+      isXfer = false;
+    }
+    $("cfModeTabs").querySelectorAll(".pf-cf-tab").forEach(function (b) {
+      var m = b.getAttribute("data-cf-mode");
+      b.classList.toggle("active", m === cashflowMode);
+      if (m === "TRANSFER") b.disabled = masters.length < 2;
+    });
+
+    $("cfMasterLbl").textContent = isXfer ? "จากพอร์ตต้นทาง (From Master)" : "พอร์ตหลัก (Master Portfolio)";
+    $("cfToMasterWrap").classList.toggle("hidden", !isXfer);
+    if (isXfer && $("cfToMasterSelect").value === $("cfMasterSelect").value) {
+      var alt = masters.find(function (x) { return x.master_id !== $("cfMasterSelect").value; });
+      if (alt) $("cfToMasterSelect").value = alt.master_id;
+    }
+
+    var m = masters.find(function (x) { return x.master_id === $("cfMasterSelect").value; });
+    if (!m) return;
+    var maxAllowed = null;
+    if (cashflowMode === "DEPOSIT") {
+      $("cfAmount").removeAttribute("max");
+      $("cfAmountHint").textContent = "เพิ่มเข้าเงินต้นสุทธิและ Reserve ว่างของ " + m.label + " ทันที";
+      $("cfQuickBtns").innerHTML = [100, 500, 1000].map(function (v) {
+        return '<button class="pf-btn-xs" data-cf-preset="' + v + '" type="button">+$' + v + '</button>';
+      }).join("");
+      $("btnCashflowSubmit").textContent = "+ บันทึกการฝากเงิน";
+    } else if (cashflowMode === "WITHDRAW_PROFIT") {
+      maxAllowed = Math.max(0, Number(m.withdrawable_profit_usd || 0));
+      $("cfAmount").max = maxAllowed;
+      $("cfAmountHint").textContent = "ถอนกำไรได้สูงสุด $" + fmtComma(maxAllowed, 2) + " (ไม่กระทบเงินต้นหรือวงเงิน Sub-Account)";
+      $("cfQuickBtns").innerHTML = maxAllowed >= 0.01
+        ? [0.25, 0.5, 1.0].map(function (r) {
+            var v = Math.floor(maxAllowed * r * 100) / 100;
+            return '<button class="pf-btn-xs" data-cf-preset="' + v.toFixed(2) + '" type="button">' + (r === 1 ? "Max ($" + fmtComma(v, 2) + ")" : Math.round(r * 100) + "%") + '</button>';
+          }).join("")
+        : '<span class="dim" style="font-size:11px;">ยังไม่มีกำไร Realized คงค้างให้ถอน</span>';
+      $("btnCashflowSubmit").textContent = "- บันทึกการถอนกำไร";
+    } else if (cashflowMode === "WITHDRAW_PRINCIPAL") {
+      maxAllowed = Math.max(0, Number(m.withdrawable_principal_usd || 0));
+      $("cfAmount").max = maxAllowed;
+      $("cfAmountHint").textContent = "ถอนเงินต้นได้สูงสุด $" + fmtComma(maxAllowed, 2) + " (เฉพาะ Reserve ที่ว่างอยู่)";
+      $("cfQuickBtns").innerHTML = maxAllowed >= 0.01
+        ? [0.25, 0.5, 1.0].map(function (r) {
+            var v = Math.floor(maxAllowed * r * 100) / 100;
+            return '<button class="pf-btn-xs" data-cf-preset="' + v.toFixed(2) + '" type="button">' + (r === 1 ? "Max ($" + fmtComma(v, 2) + ")" : Math.round(r * 100) + "%") + '</button>';
+          }).join("")
+        : '<span class="dim" style="font-size:11px;">Reserve ว่างไม่พอ (ต้องลดงบหรือ Archive ถุงก่อน)</span>';
+      $("btnCashflowSubmit").textContent = "- บันทึกการถอนเงินต้น";
+    } else if (cashflowMode === "TRANSFER") {
+      maxAllowed = Math.max(0, Number(m.withdrawable_principal_usd || 0));
+      $("cfAmount").max = maxAllowed;
+      $("cfAmountHint").textContent = "โอนได้สูงสุด $" + fmtComma(maxAllowed, 2) + " (Reserve ว่างของต้นทาง · Grand Total สุทธิ $0)";
+      $("cfQuickBtns").innerHTML = maxAllowed >= 0.01
+        ? [0.5, 1.0].map(function (r) {
+            var v = Math.floor(maxAllowed * r * 100) / 100;
+            return '<button class="pf-btn-xs" data-cf-preset="' + v.toFixed(2) + '" type="button">' + (r === 1 ? "Max ($" + fmtComma(v, 2) + ")" : "50%") + '</button>';
+          }).join("")
+        : '<span class="dim" style="font-size:11px;">Reserve ต้นทางว่างไม่พอโอน</span>';
+      $("btnCashflowSubmit").textContent = "⇄ บันทึกการโอนข้าม Master";
+    }
+    updateCashflowPreview();
+  }
+
+  function updateCashflowPreview() {
+    if (!lastPortfolioOverview || !$("cfPreviewBox")) return;
+    var masters = lastPortfolioOverview.masters || [];
+    var m = masters.find(function (x) { return x.master_id === $("cfMasterSelect").value; });
+    if (!m) return;
+    var amt = Math.max(0, Number($("cfAmount").value || 0));
+    if (!isFinite(amt)) amt = 0;
+
+    var curPrin = Number(m.capital_usd || 0);
+    var curRes = Number(m.unallocated_reserve_usd || 0);
+    var curNav = Number(m.nav_usd || 0);
+    var curRet = Number(m.retained_realized_usd || 0);
+
+    if (cashflowMode === "DEPOSIT") {
+      $("cfPreviewBox").innerHTML =
+        '<div class="pf-cf-preview-row"><span>เงินต้น ' + esc(m.label) + '</span><b>$' + fmtComma(curPrin, 2) + ' → $' + fmtComma(curPrin + amt, 2) + '</b></div>' +
+        '<div class="pf-cf-preview-row"><span>Reserve ว่าง</span><b class="pos">$' + fmtComma(curRes, 2) + ' → $' + fmtComma(curRes + amt, 2) + '</b></div>' +
+        '<div class="pf-cf-preview-row"><span>Master Real NAV</span><b>$' + fmtComma(curNav, 2) + ' → $' + fmtComma(curNav + amt, 2) + '</b></div>' +
+        '<div class="pf-cf-preview-row"><span>ผลต่อ TWR %ROI</span><b class="accent">ไม่เพี้ยน (Chain-Linked)</b></div>';
+    } else if (cashflowMode === "WITHDRAW_PROFIT") {
+      $("cfPreviewBox").innerHTML =
+        '<div class="pf-cf-preview-row"><span>เงินต้น &amp; Sub-Account</span><b class="accent">ไม่เปลี่ยน ($' + fmtComma(curPrin, 2) + ')</b></div>' +
+        '<div class="pf-cf-preview-row"><span>กำไรคงค้างในพอร์ต</span><b style="color:#d8b4fe;">' + fmtSignedUsd(curRet, 2) + ' → ' + fmtSignedUsd(curRet - amt, 2) + '</b></div>' +
+        '<div class="pf-cf-preview-row"><span>Master Real NAV</span><b>$' + fmtComma(curNav, 2) + ' → $' + fmtComma(curNav - amt, 2) + '</b></div>' +
+        '<div class="pf-cf-preview-row"><span>กำไรสะสมตลอดชีพ</span><b>' + fmtSignedUsd(m.realized_pnl_usd, 2) + ' (คงเดิม)</b></div>';
+    } else if (cashflowMode === "WITHDRAW_PRINCIPAL") {
+      $("cfPreviewBox").innerHTML =
+        '<div class="pf-cf-preview-row"><span>เงินต้น ' + esc(m.label) + '</span><b class="neg">$' + fmtComma(curPrin, 2) + ' → $' + fmtComma(curPrin - amt, 2) + '</b></div>' +
+        '<div class="pf-cf-preview-row"><span>Reserve ว่าง</span><b>$' + fmtComma(curRes, 2) + ' → $' + fmtComma(curRes - amt, 2) + '</b></div>' +
+        '<div class="pf-cf-preview-row"><span>Master Real NAV</span><b>$' + fmtComma(curNav, 2) + ' → $' + fmtComma(curNav - amt, 2) + '</b></div>' +
+        '<div class="pf-cf-preview-row"><span>Sub-Account Active</span><b class="accent">ไม่กระทบ ($' + fmtComma(m.allocated_capital_usd, 0) + ')</b></div>';
+    } else {
+      var dst = masters.find(function (x) { return x.master_id === $("cfToMasterSelect").value; });
+      var dPrin = dst ? Number(dst.capital_usd || 0) : 0;
+      var dRes = dst ? Number(dst.unallocated_reserve_usd || 0) : 0;
+      $("cfPreviewBox").innerHTML =
+        '<div class="pf-cf-preview-row"><span>ต้นทาง (' + esc(m.label) + ')</span><b class="neg">$' + fmtComma(curPrin, 2) + ' → $' + fmtComma(curPrin - amt, 2) + '</b></div>' +
+        '<div class="pf-cf-preview-row"><span>ปลายทาง (' + esc(dst ? dst.label : "—") + ')</span><b class="pos">$' + fmtComma(dPrin, 2) + ' → $' + fmtComma(dPrin + amt, 2) + '</b></div>' +
+        '<div class="pf-cf-preview-row"><span>Reserve ปลายทาง</span><b>$' + fmtComma(dRes, 2) + ' → $' + fmtComma(dRes + amt, 2) + '</b></div>' +
+        '<div class="pf-cf-preview-row"><span>Grand Total สุทธิ</span><b class="accent">$0.00 (Internal Transfer)</b></div>';
+    }
   }
 
   function refreshCreateSleeveHistoryPrompt(preselectResumeId) {
@@ -5663,6 +6047,30 @@
       openMasterEditDialog(editMBtn.getAttribute("data-pf-edit-master"));
       return;
     }
+    var openCfBtn = ev.target.closest("[data-pf-open-cf]");
+    if (openCfBtn) {
+      openCashflowDialog(openCfBtn.getAttribute("data-pf-open-cf"), openCfBtn.getAttribute("data-cf-master") || null);
+      return;
+    }
+    var voidCfBtn = ev.target.closest("[data-pf-void-cf]");
+    if (voidCfBtn) {
+      var entryId = voidCfBtn.getAttribute("data-pf-void-cf");
+      var isXfer = voidCfBtn.getAttribute("data-cf-xfer") === "1";
+      var msg = isXfer
+        ? "ยืนยัน Void รายการโอนข้าม Master นี้ (ระบบจะยกเลิกทั้งขาออกและขาเข้าพร้อมกัน และเก็บประวัติขีดฆ่าไว้)\nระบุเหตุผล:"
+        : "ยืนยัน Void รายการฝาก/ถอนนี้ (เก็บประวัติขีดฆ่าไว้ ไม่ลบทิ้ง)\nระบุเหตุผล:";
+      var reason = window.prompt(msg, "ลงตัวเลขผิด");
+      if (reason === null) return;
+      showErr("pfErr", "");
+      try {
+        var vr = await apiPost("/api/portfolio/cashflow/void", { entry_id: entryId, reason: reason.trim() || null });
+        if (vr.overview) { lastPortfolioOverview = vr.overview; renderPortfolioOverview(vr.overview); }
+        showToast("Void รายการสมุดบัญชีเรียบร้อย");
+      } catch (e) {
+        showErr("pfErr", e.message);
+      }
+      return;
+    }
     var actBtn = ev.target.closest("[data-pf-act]");
     if (!actBtn || actBtn.disabled) return;
     var act = actBtn.getAttribute("data-pf-act");
@@ -5721,12 +6129,79 @@
 
   if ($("pfToggleArchivedGrand")) $("pfToggleArchivedGrand").onchange = function () { if (lastPortfolioOverview) renderPortfolioOverview(lastPortfolioOverview); };
   if ($("pfToggleArchivedMaster")) $("pfToggleArchivedMaster").onchange = function () { if (lastPortfolioOverview) renderPortfolioOverview(lastPortfolioOverview); };
+  if ($("pfToggleVoidGrand")) $("pfToggleVoidGrand").onchange = function () { if (lastPortfolioOverview) renderPortfolioOverview(lastPortfolioOverview); };
+  if ($("pfToggleVoidMaster")) $("pfToggleVoidMaster").onchange = function () { if (lastPortfolioOverview) renderPortfolioOverview(lastPortfolioOverview); };
+  if ($("btnGrandCashflow")) $("btnGrandCashflow").onclick = function () { openCashflowDialog("DEPOSIT", null); };
+  if ($("btnMasterCashflow")) $("btnMasterCashflow").onclick = function () { openCashflowDialog("DEPOSIT", portfolioScope !== "grand" ? portfolioScope : null); };
+  if ($("btnMasterToCashflow")) $("btnMasterToCashflow").onclick = function () {
+    $("masterEditDialog").close();
+    openCashflowDialog("DEPOSIT", editingMasterId || null);
+  };
   if ($("btnEditMaster")) $("btnEditMaster").onclick = function () { if (portfolioScope !== "grand") openMasterEditDialog(portfolioScope); };
   if ($("btnOpenCreateSleeve")) $("btnOpenCreateSleeve").onclick = function () { if (portfolioScope !== "grand") openCreateSleeveDialog(portfolioScope, null, null); };
 
   if ($("btnMasterEditClose")) $("btnMasterEditClose").onclick = function () { $("masterEditDialog").close(); };
   if ($("btnCreateSleeveClose")) $("btnCreateSleeveClose").onclick = function () { $("createSleeveDialog").close(); };
   if ($("btnSleeveBudgetClose")) $("btnSleeveBudgetClose").onclick = function () { $("sleeveBudgetDialog").close(); };
+  if ($("btnCashflowClose")) $("btnCashflowClose").onclick = function () { $("cashflowDialog").close(); };
+
+  if ($("cfModeTabs")) $("cfModeTabs").addEventListener("click", function (ev) {
+    var b = ev.target.closest("[data-cf-mode]");
+    if (!b || b.disabled) return;
+    cashflowMode = b.getAttribute("data-cf-mode");
+    $("cfErr").classList.add("hidden");
+    updateCashflowDialogUi();
+  });
+  if ($("cfQuickBtns")) $("cfQuickBtns").addEventListener("click", function (ev) {
+    var b = ev.target.closest("[data-cf-preset]");
+    if (!b) return;
+    $("cfAmount").value = b.getAttribute("data-cf-preset");
+    updateCashflowPreview();
+  });
+  if ($("cfMasterSelect")) $("cfMasterSelect").onchange = updateCashflowDialogUi;
+  if ($("cfToMasterSelect")) $("cfToMasterSelect").onchange = updateCashflowPreview;
+  if ($("cfAmount")) $("cfAmount").oninput = updateCashflowPreview;
+
+  if ($("cashflowForm")) $("cashflowForm").onsubmit = async function (ev) {
+    ev.preventDefault();
+    $("cfErr").classList.add("hidden");
+    try {
+      var amt = Number($("cfAmount").value);
+      if (!isFinite(amt) || amt < 0.01) throw new Error("กรุณากรอกจำนวนเงินอย่างน้อย $0.01");
+      var effRaw = $("cfEffectiveLocal").value ? $("cfEffectiveLocal").value.trim() : "";
+      var effUtc = null;
+      if (effRaw) {
+        var parsed = new Date(effRaw);
+        if (isNaN(parsed.getTime())) throw new Error("วัน-เวลาไม่ถูกต้อง");
+        effUtc = parsed.toISOString();
+      }
+      var note = $("cfNote").value.trim() || null;
+      var res;
+      if (cashflowMode === "TRANSFER") {
+        res = await apiPost("/api/portfolio/cashflow/transfer", {
+          from_master_id: $("cfMasterSelect").value,
+          to_master_id: $("cfToMasterSelect").value,
+          amount_usd: amt,
+          effective_utc: effUtc,
+          note: note
+        });
+      } else {
+        res = await apiPost("/api/portfolio/cashflow", {
+          master_id: $("cfMasterSelect").value,
+          kind: cashflowMode,
+          amount_usd: amt,
+          effective_utc: effUtc,
+          note: note
+        });
+      }
+      $("cashflowDialog").close();
+      if (res.overview) { lastPortfolioOverview = res.overview; renderPortfolioOverview(res.overview); }
+      showToast(cashflowMode === "TRANSFER" ? "บันทึกการโอนข้าม Master เรียบร้อย" : "บันทึกรายการลงสมุดบัญชีเรียบร้อย");
+    } catch (e) {
+      $("cfErr").textContent = e.message;
+      $("cfErr").classList.remove("hidden");
+    }
+  };
 
   if ($("csO12")) $("csO12").oninput = function () { csO12Touched = true; };
   if ($("csCapital")) $("csCapital").oninput = function () {
@@ -5744,12 +6219,11 @@
       var res = await apiPost("/api/portfolio/masters", {
         master_id: editingMasterId,
         label: $("meLabel").value.trim(),
-        capital_usd: Number($("meCapital").value),
         o12_cap_usd: Number($("meO12").value)
       });
       $("masterEditDialog").close();
       if (res.overview) { lastPortfolioOverview = res.overview; renderPortfolioOverview(res.overview); }
-      showToast("อัปเดต Master Portfolio เรียบร้อย");
+      showToast("อัปเดตชื่อและ O12 พอร์ตหลักเรียบร้อย");
     } catch (e) {
       $("masterEditErr").textContent = e.message;
       $("masterEditErr").classList.remove("hidden");
