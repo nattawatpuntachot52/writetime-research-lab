@@ -824,3 +824,73 @@ async fn legacy_v1_manifest_auto_migrates_cleanly_to_v2_cashflow_ledger() {
     assert_eq!(ledger.len(), 2, "Must seed exactly 2 Opening Balance entries (ETH + SOL)");
     assert!(ledger.iter().all(|e| e["kind"] == "OPENING_BALANCE" && e["voided"] == false));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_state_polling_and_cashflow_mutations_never_deadlock() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = build_four_slot_fleet(dir.path(), ExecutionMode::Shadow);
+
+    let result = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        let s_poll1 = Arc::clone(&state);
+        let s_poll2 = Arc::clone(&state);
+        let s_mut = Arc::clone(&state);
+
+        let poller_state = tokio::spawn(async move {
+            for _ in 0..80 {
+                let (st, _) = get_json(&s_poll1, "/api/state?engine=eth_z1").await;
+                assert_eq!(st, StatusCode::OK);
+                let (st2, _) = get_json(&s_poll1, "/api/state?engine=sol_b428").await;
+                assert_eq!(st2, StatusCode::OK);
+            }
+        });
+        let poller_ov = tokio::spawn(async move {
+            for _ in 0..40 {
+                let (st, _) = get_json(&s_poll2, "/api/portfolio/overview").await;
+                assert_eq!(st, StatusCode::OK);
+            }
+        });
+        let mutator = tokio::spawn(async move {
+            for i in 0..10 {
+                let (sd, dep) = post_json(
+                    &s_mut,
+                    "/api/portfolio/cashflow",
+                    json!({
+                        "master_id": "master_eth",
+                        "kind": "DEPOSIT",
+                        "amount_usd": 100.0,
+                        "note": format!("stress-dep-{i}")
+                    }),
+                )
+                .await;
+                assert_eq!(sd, StatusCode::OK, "Deposit failed: {dep}");
+                let (sx, xf) = post_json(
+                    &s_mut,
+                    "/api/portfolio/cashflow/transfer",
+                    json!({
+                        "from_master_id": "master_eth",
+                        "to_master_id": "master_sol",
+                        "amount_usd": 50.0,
+                        "note": format!("stress-xf-{i}")
+                    }),
+                )
+                .await;
+                assert_eq!(sx, StatusCode::OK, "Transfer failed: {xf}");
+                let out_id = xf["entries"][0]["entry_id"].as_str().unwrap().to_string();
+                let (sv, vres) = post_json(
+                    &s_mut,
+                    "/api/portfolio/cashflow/void",
+                    json!({ "entry_id": out_id, "reason": "stress-void" }),
+                )
+                .await;
+                assert_eq!(sv, StatusCode::OK, "Void failed: {vres}");
+            }
+        });
+
+        poller_state.await.unwrap();
+        poller_ov.await.unwrap();
+        mutator.await.unwrap();
+    })
+    .await;
+
+    assert!(result.is_ok(), "Deadlock detected between /api/state polling and cashflow mutations!");
+}

@@ -589,35 +589,36 @@ impl PortfolioRegistry {
     }
 
     /// Sync manifest when legacy `/api/o12` updates the Master O12 ceiling.
+    /// Zero nested locks: never holds `self.manifest` while locking `slot.engine`.
     pub fn sync_legacy_o12(&self, slots: &[Arc<EngineSlot>], slot_id: &str, new_master_o12: f64) {
-        let mut guard = self.manifest.lock().expect("portfolio manifest mutex");
-        let master_id = guard
-            .sleeves
-            .iter()
-            .find(|s| !s.status.is_archived() && s.slot_id.as_deref() == Some(slot_id))
-            .map(|s| s.master_id.clone())
-            .or_else(|| {
-                slots
-                    .iter()
-                    .find(|s| s.engine_id == slot_id)
-                    .map(|s| {
-                        let eng = s.engine.lock().expect("engine mutex");
-                        master_id_for(&eng.config.symbol, eng.config.product_type)
-                    })
-            });
-        let Some(master_id) = master_id else {
-            return;
+        let fallback_master_id = slots.iter().find(|s| s.engine_id == slot_id).map(|s| {
+            let eng = s.engine.lock().expect("engine mutex");
+            master_id_for(&eng.config.symbol, eng.config.product_type)
+        });
+        let slot_updates: Vec<(String, f64)> = {
+            let mut guard = self.manifest.lock().expect("portfolio manifest mutex");
+            let master_id = guard
+                .sleeves
+                .iter()
+                .find(|s| !s.status.is_archived() && s.slot_id.as_deref() == Some(slot_id))
+                .map(|s| s.master_id.clone())
+                .or(fallback_master_id);
+            let Some(master_id) = master_id else {
+                return;
+            };
+            if let Some(master) = guard.masters.iter_mut().find(|m| m.master_id == master_id) {
+                master.o12_cap_usd = round_dp(new_master_o12, 2);
+            }
+            let updates = compute_rebalanced_sleeve_o12(&mut guard, &master_id);
+            let _ = Self::persist_locked(self.manifest_path.as_deref(), &guard);
+            updates
         };
-        if let Some(master) = guard.masters.iter_mut().find(|m| m.master_id == master_id) {
-            master.o12_cap_usd = round_dp(new_master_o12, 2);
-        }
-        rebalance_sleeve_o12_within_master(&mut guard, &master_id, slots);
-        let _ = Self::persist_locked(self.manifest_path.as_deref(), &guard);
+        apply_sleeve_o12_updates_to_slots(slots, &slot_updates);
     }
 
     /// Sync manifest when legacy `POST /api/eth-bots` allocates a spare slot directly.
+    /// Zero nested locks: reads `slot.engine` before acquiring `self.manifest`.
     pub fn register_legacy_slot_allocation(&self, slot: &Arc<EngineSlot>) {
-        let mut guard = self.manifest.lock().expect("portfolio manifest mutex");
         let (symbol, pt, model_id, model_label, client_prefix, cap, max_qty, mult, zone_low, zone_high, master_o12) = {
             let eng = slot.engine.lock().expect("engine mutex");
             let (mid, mlabel) = model_tag_and_label(&eng.config.signal_spec, &slot.model_label);
@@ -639,6 +640,7 @@ impl PortfolioRegistry {
                 eng.config.max_portfolio_loss_usd.to_f64().unwrap_or(400.0),
             )
         };
+        let mut guard = self.manifest.lock().expect("portfolio manifest mutex");
         let master_id = master_id_for(&symbol, pt);
         if !guard.masters.iter().any(|m| m.master_id == master_id) {
             guard.masters.push(MasterPortfolioRecord {
@@ -845,15 +847,27 @@ impl PortfolioRegistry {
             None
         };
 
-        if let Some(new_label) = label.map(str::trim).filter(|s| !s.is_empty()) {
-            guard.masters[master_idx].label = new_label.chars().take(64).collect();
-        }
-        if let Some(norm) = validated_o12_dec {
-            let norm_f = norm.to_f64().unwrap_or(0.0);
-            guard.masters[master_idx].o12_cap_usd = round_dp(norm_f, 2);
-            // Propagate Master O12 onto all slots belonging to this Master Portfolio.
-            let master_symbol = guard.masters[master_idx].symbol.clone();
-            let master_pt = guard.masters[master_idx].product_type.clone();
+        let (updated, propagate_o12) = {
+            if let Some(new_label) = label.map(str::trim).filter(|s| !s.is_empty()) {
+                guard.masters[master_idx].label = new_label.chars().take(64).collect();
+            }
+            let prop = if let Some(norm) = validated_o12_dec {
+                let norm_f = norm.to_f64().unwrap_or(0.0);
+                guard.masters[master_idx].o12_cap_usd = round_dp(norm_f, 2);
+                Some((
+                    guard.masters[master_idx].symbol.clone(),
+                    guard.masters[master_idx].product_type.clone(),
+                    norm,
+                ))
+            } else {
+                None
+            };
+            let updated = guard.masters[master_idx].clone();
+            Self::persist_locked(self.manifest_path.as_deref(), &guard)?;
+            (updated, prop)
+        };
+        drop(guard);
+        if let Some((master_symbol, master_pt, norm)) = propagate_o12 {
             for slot in slots {
                 let mut eng = slot.engine.lock().expect("engine mutex");
                 if eng.config.symbol.eq_ignore_ascii_case(&master_symbol)
@@ -867,12 +881,11 @@ impl PortfolioRegistry {
                 }
             }
         }
-        let updated = guard.masters[master_idx].clone();
-        Self::persist_locked(self.manifest_path.as_deref(), &guard)?;
         Ok(updated)
     }
 
     /// Record a Deposit, Principal Withdrawal, or Profit Withdrawal into the Cashflow Ledger.
+    /// Zero nested locks: computes P/L snapshot before acquiring `self.manifest`.
     pub fn record_cashflow(
         &self,
         slots: &[Arc<EngineSlot>],
@@ -893,11 +906,21 @@ impl PortfolioRegistry {
         }
         let clean_amt = round_dp(amount_usd, 2);
 
+        let snap_manifest = self.manifest_snapshot();
+        let canonical_master_id = snap_manifest
+            .masters
+            .iter()
+            .find(|m| m.master_id.eq_ignore_ascii_case(master_id))
+            .map(|m| m.master_id.clone())
+            .ok_or_else(|| format!("ไม่พบ Master Portfolio: {master_id}"))?;
+        let (master_realized, master_unrealized, grand_realized, grand_unrealized) =
+            compute_pnl_snapshots(&snap_manifest, slots, &canonical_master_id);
+
         let mut guard = self.manifest.lock().expect("portfolio manifest mutex");
         let master = guard
             .masters
             .iter()
-            .find(|m| m.master_id.eq_ignore_ascii_case(master_id))
+            .find(|m| m.master_id == canonical_master_id)
             .cloned()
             .ok_or_else(|| format!("ไม่พบ Master Portfolio: {master_id}"))?;
 
@@ -912,9 +935,6 @@ impl PortfolioRegistry {
             .map(|s| s.allocated_capital_usd)
             .sum();
         let reserve = (totals.net_principal_usd - allocated_cap).max(0.0);
-
-        let (master_realized, master_unrealized, grand_realized, grand_unrealized) =
-            compute_pnl_snapshots(&guard, slots, &master.master_id);
 
         match kind {
             CashflowKind::Deposit => {}
@@ -977,6 +997,7 @@ impl PortfolioRegistry {
     }
 
     /// Atomically transfer Unallocated Reserve between two Master Portfolios ($0 Grand Total net flow).
+    /// Zero nested locks: computes P/L snapshots before acquiring `self.manifest`.
     pub fn record_transfer(
         &self,
         slots: &[Arc<EngineSlot>],
@@ -991,22 +1012,39 @@ impl PortfolioRegistry {
         }
         let clean_amt = round_dp(amount_usd, 2);
 
+        let snap_manifest = self.manifest_snapshot();
+        let from_id = snap_manifest
+            .masters
+            .iter()
+            .find(|m| m.master_id.eq_ignore_ascii_case(from_master_id))
+            .map(|m| m.master_id.clone())
+            .ok_or_else(|| format!("ไม่พบพอร์ตต้นทาง: {from_master_id}"))?;
+        let to_id = snap_manifest
+            .masters
+            .iter()
+            .find(|m| m.master_id.eq_ignore_ascii_case(to_master_id))
+            .map(|m| m.master_id.clone())
+            .ok_or_else(|| format!("ไม่พบพอร์ตปลายทาง: {to_master_id}"))?;
+        if from_id == to_id {
+            return Err("พอร์ตต้นทางและปลายทางต้องเป็นคนละ Master Portfolio".into());
+        }
+        let (from_r, from_u, grand_r, grand_u) =
+            compute_pnl_snapshots(&snap_manifest, slots, &from_id);
+        let (to_r, to_u, _, _) = compute_pnl_snapshots(&snap_manifest, slots, &to_id);
+
         let mut guard = self.manifest.lock().expect("portfolio manifest mutex");
         let from_master = guard
             .masters
             .iter()
-            .find(|m| m.master_id.eq_ignore_ascii_case(from_master_id))
+            .find(|m| m.master_id == from_id)
             .cloned()
             .ok_or_else(|| format!("ไม่พบพอร์ตต้นทาง: {from_master_id}"))?;
         let to_master = guard
             .masters
             .iter()
-            .find(|m| m.master_id.eq_ignore_ascii_case(to_master_id))
+            .find(|m| m.master_id == to_id)
             .cloned()
             .ok_or_else(|| format!("ไม่พบพอร์ตปลายทาง: {to_master_id}"))?;
-        if from_master.master_id == to_master.master_id {
-            return Err("พอร์ตต้นทางและปลายทางต้องเป็นคนละ Master Portfolio".into());
-        }
 
         let open_from = opening_timestamp_ms(&guard.cashflow_ledger, &from_master.master_id);
         let open_to = opening_timestamp_ms(&guard.cashflow_ledger, &to_master.master_id);
@@ -1039,10 +1077,6 @@ impl PortfolioRegistry {
                 from_master.label
             ));
         }
-
-        let (from_r, from_u, grand_r, grand_u) =
-            compute_pnl_snapshots(&guard, slots, &from_master.master_id);
-        let (to_r, to_u, _, _) = compute_pnl_snapshots(&guard, slots, &to_master.master_id);
 
         let group_id = next_transfer_group_id(&guard.cashflow_ledger);
         let clean_note: String = note
@@ -1113,12 +1147,27 @@ impl PortfolioRegistry {
 
     /// Audit-safe VOID of a Cashflow Ledger entry (atomically voids both legs for Transfers,
     /// enforcing post-void principal & profit conservation across all affected Masters).
+    /// Zero nested locks: computes P/L snapshots before acquiring `self.manifest`.
     pub fn void_cashflow(
         &self,
         slots: &[Arc<EngineSlot>],
         entry_id: &str,
         reason: Option<&str>,
     ) -> Result<Vec<String>, String> {
+        let snap_manifest = self.manifest_snapshot();
+        let snap_target = snap_manifest
+            .cashflow_ledger
+            .iter()
+            .find(|e| e.entry_id == entry_id)
+            .cloned()
+            .ok_or_else(|| format!("ไม่พบรายการสมุดบัญชี: {entry_id}"))?;
+        let mut realized_by_master: BTreeMap<String, f64> = BTreeMap::new();
+        for m in &snap_manifest.masters {
+            let (m_real, _, _, _) = compute_pnl_snapshots(&snap_manifest, slots, &m.master_id);
+            realized_by_master.insert(m.master_id.clone(), m_real);
+        }
+        let _ = snap_target;
+
         let mut guard = self.manifest.lock().expect("portfolio manifest mutex");
         let target = guard
             .cashflow_ledger
@@ -1179,7 +1228,7 @@ impl PortfolioRegistry {
                     "ยกเลิกรายการนี้ไม่ได้ เพราะเงินต้นของ {m_label} จะต่ำกว่า $1.00"
                 ));
             }
-            let (m_realized, _, _, _) = compute_pnl_snapshots(&guard, slots, mid);
+            let m_realized = realized_by_master.get(mid).copied().unwrap_or(0.0);
             if sim_tot.profit_withdrawn_usd > m_realized.max(0.0) + 1e-6 {
                 return Err(format!(
                     "ยกเลิกรายการนี้ไม่ได้ เพราะยอดถอนกำไรสะสมของ {m_label} จะเกินกำไรจริง"
@@ -1320,6 +1369,7 @@ impl PortfolioRegistry {
 
     /// Register a newly created fresh sleeve or transition an archived sleeve back to Paused
     /// (zero double-counting: Resume mutates the existing SleeveRecord in place).
+    /// Zero nested locks: updates `slot.engine` outside `self.manifest` lock.
     #[allow(clippy::too_many_arguments)]
     pub fn commit_sleeve_activation(
         &self,
@@ -1332,13 +1382,15 @@ impl PortfolioRegistry {
         o12_cap_usd: f64,
         resume_sleeve_id: Option<&str>,
     ) -> Result<SleeveRecord, String> {
-        let mut guard = self.manifest.lock().expect("portfolio manifest mutex");
-        let master = guard
-            .masters
-            .iter()
-            .find(|m| m.master_id.eq_ignore_ascii_case(master_id))
-            .ok_or_else(|| format!("ไม่พบ Master Portfolio: {master_id}"))?
-            .clone();
+        let master = {
+            let guard = self.manifest.lock().expect("portfolio manifest mutex");
+            guard
+                .masters
+                .iter()
+                .find(|m| m.master_id.eq_ignore_ascii_case(master_id))
+                .ok_or_else(|| format!("ไม่พบ Master Portfolio: {master_id}"))?
+                .clone()
+        };
 
         let (client_prefix, size_multiplier) = {
             let mut eng = slot.engine.lock().expect("engine mutex");
@@ -1351,6 +1403,8 @@ impl PortfolioRegistry {
             }
             (eng.config.client_prefix.clone(), eng.config.size_multiplier)
         };
+
+        let mut guard = self.manifest.lock().expect("portfolio manifest mutex");
 
         let result_record = if let Some(resume_id) = resume_sleeve_id {
             let sleeve = guard
@@ -2206,18 +2260,17 @@ fn reconcile_manifest_with_slots(manifest: &mut PortfolioManifest, slots: &[Arc<
     ensure_cashflow_opening_balances(manifest, slots);
 }
 
-fn rebalance_sleeve_o12_within_master(
+fn compute_rebalanced_sleeve_o12(
     manifest: &mut PortfolioManifest,
     master_id: &str,
-    slots: &[Arc<EngineSlot>],
-) {
+) -> Vec<(String, f64)> {
     let Some((master_cap, master_o12)) = manifest
         .masters
         .iter()
         .find(|m| m.master_id == master_id)
         .map(|m| (m.capital_usd, m.o12_cap_usd))
     else {
-        return;
+        return Vec::new();
     };
     let active_indices: Vec<usize> = manifest
         .sleeves
@@ -2227,7 +2280,7 @@ fn rebalance_sleeve_o12_within_master(
         .map(|(i, _)| i)
         .collect();
     if active_indices.is_empty() {
-        return;
+        return Vec::new();
     }
     let total_alloc: f64 = active_indices
         .iter()
@@ -2238,6 +2291,7 @@ fn rebalance_sleeve_o12_within_master(
     let denom = master_cap.max(total_alloc);
     let mut remaining = round_dp(master_o12, 2);
     let count = active_indices.len();
+    let mut updates = Vec::with_capacity(count);
     for (pos, &idx) in active_indices.iter().enumerate() {
         let share = if denom > 0.0 {
             let raw = (manifest.sleeves[idx].allocated_capital_usd / denom) * master_o12;
@@ -2249,15 +2303,31 @@ fn rebalance_sleeve_o12_within_master(
         };
         remaining = round_dp((remaining - share).max(0.0), 2);
         manifest.sleeves[idx].o12_cap_usd = round_dp(share, 2);
-        if let Some(slot_id) = manifest.sleeves[idx].slot_id.as_deref() {
-            if let Some(slot) = slots.iter().find(|s| s.engine_id == slot_id) {
-                let mut eng = slot.engine.lock().expect("engine mutex");
-                if let Some(d) = Decimal::from_f64(manifest.sleeves[idx].o12_cap_usd) {
-                    let _ = eng.set_sleeve_o12_cap(Some(d));
-                }
+        if let Some(slot_id) = manifest.sleeves[idx].slot_id.clone() {
+            updates.push((slot_id, manifest.sleeves[idx].o12_cap_usd));
+        }
+    }
+    updates
+}
+
+fn apply_sleeve_o12_updates_to_slots(slots: &[Arc<EngineSlot>], updates: &[(String, f64)]) {
+    for (slot_id, o12_usd) in updates {
+        if let Some(slot) = slots.iter().find(|s| s.engine_id == *slot_id) {
+            let mut eng = slot.engine.lock().expect("engine mutex");
+            if let Some(d) = Decimal::from_f64(*o12_usd) {
+                let _ = eng.set_sleeve_o12_cap(Some(d));
             }
         }
     }
+}
+
+fn rebalance_sleeve_o12_within_master(
+    manifest: &mut PortfolioManifest,
+    master_id: &str,
+    slots: &[Arc<EngineSlot>],
+) {
+    let updates = compute_rebalanced_sleeve_o12(manifest, master_id);
+    apply_sleeve_o12_updates_to_slots(slots, &updates);
 }
 
 fn compute_live_sleeve_stats(slot: &Arc<EngineSlot>, master_zone_low: f64) -> SleeveStats {

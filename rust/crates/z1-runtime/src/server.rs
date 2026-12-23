@@ -610,6 +610,7 @@ impl AppState {
 
     fn snapshot_json_for(&self, slot: &EngineSlot) -> Value {
         let engines_summary = self.engines_summary_json();
+        let sleeve_meta = self.portfolio.sleeve_for_slot(&slot.engine_id);
         let eng = slot.engine.lock().expect("engine mutex");
         let logged_in = slot.signed_client.lock().expect("client mutex").is_some();
         let now_ms = Utc::now().timestamp_millis();
@@ -726,7 +727,7 @@ impl AppState {
             "settings_saved": eng.settings_saved,
             "manual_kill_saved": eng.manual_kill_saved,
             "label": live_slot_label(&slot.label, &eng),
-            "sleeve": self.portfolio.sleeve_for_slot(&slot.engine_id),
+            "sleeve": sleeve_meta,
             "model_label": live_model_label(&slot.model_label, &eng),
             "active_model": eng.active_model().map(|m| m.tag()),
             "model_options": model_options_json(&eng),
@@ -3040,16 +3041,18 @@ async fn post_sizing(
             ),
         );
     }
-    {
+    let (sz_max_qty, sz_mult, sz_zlow, sz_zhigh) = {
         let eng = slot.engine.lock().expect("engine mutex");
-        state.portfolio.sync_legacy_sizing(
-            &slot.engine_id,
+        (
             eng.config.max_open_qty.to_f64().unwrap_or(0.0),
             eng.config.size_multiplier,
             eng.config.zone_low.to_f64().unwrap_or(0.0),
             eng.config.zone_high.to_f64().unwrap_or(0.0),
-        );
-    }
+        )
+    };
+    state
+        .portfolio
+        .sync_legacy_sizing(&slot.engine_id, sz_max_qty, sz_mult, sz_zlow, sz_zhigh);
     with_security_headers(
         (StatusCode::OK, Json(state.snapshot_json_for(&slot))).into_response(),
         false,
@@ -3279,21 +3282,24 @@ async fn post_capital(
             eng.refresh_dynamic_tp();
         }
     }
-    {
+    let (cap_now_opt, c_max_qty, c_mult, c_zlow, c_zhigh) = {
         let eng = slot.engine.lock().expect("engine mutex");
-        if let Ok(cap_now) = eng.ledger.get_capital_base_usdc() {
-            state
-                .portfolio
-                .sync_legacy_capital(&slot.engine_id, cap_now);
-        }
-        state.portfolio.sync_legacy_sizing(
-            &slot.engine_id,
+        (
+            eng.ledger.get_capital_base_usdc().ok(),
             eng.config.max_open_qty.to_f64().unwrap_or(0.0),
             eng.config.size_multiplier,
             eng.config.zone_low.to_f64().unwrap_or(0.0),
             eng.config.zone_high.to_f64().unwrap_or(0.0),
-        );
+        )
+    };
+    if let Some(cap_now) = cap_now_opt {
+        state
+            .portfolio
+            .sync_legacy_capital(&slot.engine_id, cap_now);
     }
+    state
+        .portfolio
+        .sync_legacy_sizing(&slot.engine_id, c_max_qty, c_mult, c_zlow, c_zhigh);
     let payload = json!({ "capital_result": cap_res, "state": state.snapshot_json_for(&slot) });
     with_security_headers((StatusCode::OK, Json(payload)).into_response(), false)
 }
