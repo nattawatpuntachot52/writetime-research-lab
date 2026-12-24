@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_9554_nasdaq_5m_intraday_orb_7_0_60_20_0_0_1_0_breakout_1_l",
+  "trial_number": 9554,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"eod_flat_hour_utc\":20,\"family\":\"intraday_orb\",\"params\":{\"buffer_frac\":0.0,\"eod_hour_utc\":20,\"max_range_pct\":1.0,\"max_trades_per_day\":1,\"mode\":\"breakout\",\"orb_minutes\":60,\"orb_start_hour_utc\":7,\"orb_start_min_utc\":0},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"5m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "5m",
+  "family": "intraday_orb",
+  "params": {
+    "orb_start_hour_utc": 7,
+    "orb_start_min_utc": 0,
+    "orb_minutes": 60,
+    "eod_hour_utc": 20,
+    "buffer_frac": 0.0,
+    "max_range_pct": 1.0,
+    "mode": "breakout",
+    "max_trades_per_day": 1
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_orb_london_1h",
+  "hypothesis": "Intraday LONDON_1H ORB (breakout, buf=0.0, max_rng=1.0%) on NASDAQ 5m, flat at 20:00 UTC.",
+  "eod_flat_hour_utc": 20,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-24",
+  "updated_at_utc": "2026-12-24T05:58:18Z",
+  "spec_sha256": "sha256:41ed49fd1855ec665904543dda1a3ca98ae44c7be21cb2703639de77d853d96e"
+}
