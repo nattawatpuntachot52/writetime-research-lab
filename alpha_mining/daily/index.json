@@ -1,9 +1,10 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-23T12:37:42Z",
-  "latest_date": "2026-12-23",
-  "total_days": 30,
+  "generated_at_utc": "2026-12-24T01:39:38Z",
+  "latest_date": "2026-12-24",
+  "total_days": 31,
   "dates": [
+    "2026-12-24",
     "2026-12-23",
     "2026-12-22",
     "2026-12-21",
@@ -36,6 +37,36 @@
     "2026-11-24"
   ],
   "days": [
+    {
+      "batch_date": "2026-12-24",
+      "generated_at_utc": "2026-12-24T01:39:38Z",
+      "model_count": 10,
+      "rounds": [
+        1
+      ],
+      "by_symbol": {
+        "GSR": 10
+      },
+      "model_ids": [
+        "alpha_9369_gsr_1h_gsr_zscore_reversion_ols_72_2_0_0_25_hw72_ls",
+        "alpha_9374_gsr_4h_gsr_ou_halflife_vp_60_1_8_0_2_2_0_35_0_hw60_ls",
+        "alpha_9375_gsr_4h_gsr_ou_halflife_ols_60_1_8_0_2_2_0_35_0_hw60_l",
+        "alpha_9395_gsr_1h_gsr_zscore_reversion_vp_96_1_8_0_0_hw96_lo",
+        "alpha_9396_gsr_1h_gsr_zscore_reversion_ols_96_1_8_0_0_hw96_lo",
+        "alpha_9404_gsr_1h_damped_oscillator_reversion_vp_36_14_1_0_1_5_1",
+        "alpha_9405_gsr_30m_session_gated_reversal_vp_7_20_10_25_0_75_0_5",
+        "alpha_9406_gsr_30m_session_gated_reversal_ols_7_20_10_25_0_75_0",
+        "alpha_9415_gsr_30m_session_gated_reversal_ols_7_20_8_24_0_76_0_5",
+        "alpha_9420_gsr_30m_daily_anchored_vwap_ols_0_7_21_1_7_0_2_6_18_m"
+      ],
+      "best_oos_sharpe_model_id": "alpha_9395_gsr_1h_gsr_zscore_reversion_vp_96_1_8_0_0_hw96_lo",
+      "best_oos_sharpe": 1.871,
+      "profitable_oos_count": 10,
+      "has_dashboard": true,
+      "has_summary": true,
+      "dashboard_rel_path": "daily/2026-12-24/dashboard.html",
+      "summary_rel_path": "daily/2026-12-24/daily_summary.md"
+    },
     {
       "batch_date": "2026-12-23",
       "generated_at_utc": "2026-12-23T12:37:42Z",
