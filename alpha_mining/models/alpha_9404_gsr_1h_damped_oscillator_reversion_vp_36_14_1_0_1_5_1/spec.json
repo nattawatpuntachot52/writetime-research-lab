@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_9404_gsr_1h_damped_oscillator_reversion_vp_36_14_1_0_1_5_1",
+  "trial_number": 9404,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"damped_oscillator_reversion\",\"params\":{\"atr_period\":14,\"damping\":1.5,\"eq_period\":36,\"hedge_mode\":\"vol_parity\",\"hedge_window\":72,\"k\":1.0,\"z_entry\":1.8},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"1h\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "1h",
+  "family": "damped_oscillator_reversion",
+  "params": {
+    "eq_period": 36,
+    "atr_period": 14,
+    "k": 1.0,
+    "damping": 1.5,
+    "z_entry": 1.8,
+    "hedge_mode": "vol_parity",
+    "hedge_window": 72
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "gsr_r5_physics_ratio",
+  "hypothesis": "H1 Hooke damped spring oscillator applied to GSR ratio with vol_parity 2-leg execution.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-24",
+  "updated_at_utc": "2026-12-24T01:39:22Z",
+  "spec_sha256": "sha256:866a5d2b6ac5ec27e17ee5386fee13f2426507011ff80dbc4772990847a27bcd"
+}
