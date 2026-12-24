@@ -141,6 +141,10 @@ _ALPHA_SIGNAL_EXPLAINERS: dict[str, str] = {
     "intraday_squeeze_breakout": "Intraday Volatility Squeeze Breakout: ตรวจจับช่วงบีบตัวของความผันผวน (Bollinger อยู่ใน Keltner) ระหว่างวัน แล้วเข้าตามทิศเบรกเอาต์เมื่อปริมาณซื้อขายขยายตัว ปิดจบวัน",
     "intraday_cvd_imbalance": "Intraday Cumulative Volume Delta (CVD): สะสมแรงซื้อ-ขายสุทธิรายวันจากสัดส่วนเนื้อเทียน×Volume เพื่อจับแรงไหล Order-Flow (Trend) หรือสัญญาณขัดแย้งราคา-แรงซื้อ (Divergence) ปิดจบวัน",
     "overnight_gap_intraday": "Overnight Drift Fade / Opening Drive: วัดระยะห่างราคาเปิดเซสชันเทียบราคาปิดอ้างอิงวันก่อน เพื่อเทรดดึงกลับ (Gap Fade) หรือตามแรงเปิดตลาด (Opening Drive) และปิดจบวัน",
+    "gsr_zscore_reversion": "GSR Pairs Log-Ratio Z-Score Mean Reversion: คำนวณ Z-score ของ ln(XAU/XAG) แบบ Causal เข้าเปิดคู่ 2 ขา (Long XAU+Short XAG เมื่อ Z ≤ -z_entry หรือ Short XAU+Long XAG เมื่อ Z ≥ +z_entry) ที่ Gross Exposure 1.0x",
+    "gsr_ou_halflife": "GSR Ornstein-Uhlenbeck Half-Life Reversion: ประมาณค่า AR(1) Half-Life แบบ Causal ยอมเปิดคู่ Mean Reversion เฉพาะช่วง Spread มีคุณสมบัติ Stationary และบังคับปิดเมื่อสภาวะหลุดกรอบเทรนด์",
+    "gsr_kalman_spread": "GSR 1D Kalman Filter Spread: ติดตามจุดสมดุล ln(XAU/XAG) แบบปรับตัว (Kalman Gain) เทรดส่วนต่างนวัตกรรม (Residual Reversion) หรือแรงส่งความเร็ว (Velocity Trend) บนคู่ 2 ขา",
+    "gsr_ratio_trend": "GSR Secular Ratio Trend: จับเทรนด์ระยะกลาง-ยาวของอัตราส่วนทอง/เงินด้วย Dual-EMA บน ln(XAU/XAG) กรองด้วย Efficiency Ratio เพื่อเกาะรอบที่เงินหรือทองวิ่งนำต่อเนื่อง",
 }
 
 
@@ -219,6 +223,18 @@ def _describe_alpha_details(spec: dict[str, Any], metrics: dict[str, Any]) -> di
     if ts:
         risk_parts.append(f"Time-Stop {ts} แท่ง")
     exit_txt = " · ".join(risk_parts) if risk_parts else "ออกตามสัญญาณกลับทิศ / หมดเงื่อนไข (Signal Exit)"
+    if sym == "GSR":
+        hm = str(metrics.get("hedge_mode") or params.get("hedge_mode") or "vol_parity")
+        wa = float(metrics.get("avg_w_xau", 0.65) or 0.65) * 100.0
+        wb = float(metrics.get("avg_w_xag", 0.35) or 0.35) * 100.0
+        rt_sp = float(metrics.get("avg_rt_spread_bps", 0.0) or 0.0)
+        sw_pnl = float(metrics.get("total_swap_pnl_pct", 0.0) or 0.0)
+        return {
+            "entry_rule": f"Pairs 2 ขา (XAUUSD / XAGUSD) ปิดแท่ง {tf} → เข้าที่ Open แท่งถัดไปพร้อมกัน ({direction})",
+            "exit_rule": f"{exit_txt} · Real Valetax Spread เฉลี่ย {rt_sp:.1f} bps RT + Swap สุทธิ {sw_pnl:+.2f}%",
+            "size_rule": f"1.0x Gross Exposure · Hedge={hm} (เฉลี่ย XAU {wa:.1f}% / XAG {wb:.1f}% · Beta XAU {float(metrics.get('beta_to_xau', 0.0)):+.2f})",
+            "signal_formula": f"{_ALPHA_SIGNAL_EXPLAINERS.get(fam, fam)} | พารามิเตอร์: {param_str}",
+        }
     cost = "2 bps/ขา (PAXG proxy)" if sym == "XAUUSD" else ("5 bps/ขา (QQQUSDT proxy)" if sym == "NASDAQ" else "5 bps/ขา")
     return {
         "entry_rule": f"ปิดแท่ง {tf} แล้วเข้าที่ Open แท่งถัดไป ({direction}) · {sym}",
@@ -301,7 +317,11 @@ def _describe_alpha_conditions(spec: dict[str, Any], metrics: dict[str, Any]) ->
     if ts:
         risk_parts.append(f"Time-Stop {ts} แท่ง")
     risk_txt = " · ".join(risk_parts) if risk_parts else "ออกตามสัญญาณกลับทิศ (Signal Exit)"
-    cost = "2 bps/ขา (PAXG proxy)" if sym == "XAUUSD" else ("5 bps/ขา (QQQUSDT Binance USD-M Perp proxy)" if sym == "NASDAQ" else "5 bps/ขา (Binance USD-M Perp)")
+    cost = (
+        "Real Valetax MT5 2-leg per-bar Spread + Asymmetric Swap (3x Wed)"
+        if sym == "GSR"
+        else ("2 bps/ขา (PAXG proxy)" if sym == "XAUUSD" else ("5 bps/ขา (QQQUSDT Binance USD-M Perp proxy)" if sym == "NASDAQ" else "5 bps/ขา (Binance USD-M Perp)"))
+    )
     oos_pct = int(round(float(metrics.get("oos_fraction", 0.3)) * 100))
     return [
         f"สินทรัพย์ / Timeframe: {sym} · {tf} · {direction}",
@@ -566,6 +586,8 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       --blue-soft: rgba(59, 130, 246, 0.14);
       --purple: #a855f7;
       --purple-soft: rgba(168, 85, 247, 0.14);
+      --teal: #14b8a6;
+      --teal-soft: rgba(20, 184, 166, 0.14);
       --ok: #22c55e;
       --ok-soft: rgba(34, 197, 94, 0.13);
       --err: #ef4444;
@@ -592,6 +614,8 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       --blue-soft: rgba(29, 78, 216, 0.10);
       --purple: #7e22ce;
       --purple-soft: rgba(126, 34, 206, 0.10);
+      --teal: #0f766e;
+      --teal-soft: rgba(15, 118, 110, 0.10);
       --ok: #15803d;
       --ok-soft: rgba(21, 128, 61, 0.10);
       --err: #b91c1c;
@@ -677,6 +701,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
     .pill.on.gold {{ background: var(--gold); border-color: var(--gold); color: #090d14; }}
     .pill.on.cyan {{ background: var(--cyan); border-color: var(--cyan); color: #061318; }}
     .pill.on.nas {{ background: var(--purple); border-color: var(--purple); color: #ffffff; }}
+    .pill.on.gsr {{ background: var(--teal); border-color: var(--teal); color: #041514; }}
     input[type="search"], select {{
       padding: 7px 11px; border-radius: 8px; border: 1px solid var(--bd);
       background: var(--surf); color: var(--fg); font-size: 12.5px; font-family: var(--sans);
@@ -705,6 +730,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
     .b-xau {{ background: var(--gold-soft); color: var(--gold); }}
     .b-eth {{ background: var(--cyan-soft); color: var(--cyan); }}
     .b-nas {{ background: var(--purple-soft); color: var(--purple); }}
+    .b-gsr {{ background: var(--teal-soft); color: var(--teal); }}
     .b-beta {{ background: var(--blue-soft); color: var(--blue); }}
     .b-pass {{ background: var(--ok-soft); color: var(--ok); }}
     .b-fail {{ background: var(--err-soft); color: var(--err); }}
@@ -804,6 +830,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
         <a class="m-link" href="{a_base}#sym=XAUUSD">ALPHA · ทองคำ (XAUUSD)</a>
         <a class="m-link" href="{a_base}#sym=ETHUSDT">ALPHA · ETH</a>
         <a class="m-link" href="{a_base}#sym=NASDAQ">ALPHA · NASDAQ</a>
+        <a class="m-link" href="{a_base}#sym=GSR">ALPHA · GSR (XAU/XAG)</a>
         <a class="m-link" href="{b_base}">BETA · ETH Grid</a>
         <button id="theme-toggle" type="button" class="theme-btn">สลับโหมดสี</button>
       </div>
@@ -826,6 +853,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
           <button type="button" class="pill gold" data-cat="ALPHA_XAUUSD">ALPHA · XAUUSD</button>
           <button type="button" class="pill cyan" data-cat="ALPHA_ETHUSDT">ALPHA · ETHUSDT</button>
           <button type="button" class="pill nas" data-cat="ALPHA_NASDAQ">ALPHA · NASDAQ</button>
+          <button type="button" class="pill gsr" data-cat="ALPHA_GSR">ALPHA · GSR Pairs</button>
           <button type="button" class="pill" data-cat="BETA_ETH_GRID">BETA · ETH Grid</button>
         </div>
         <div class="grp">
@@ -920,6 +948,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       if (m.category === "ALPHA_XAUUSD") return `<span class="badge b-xau">ALPHA · XAU</span>`;
       if (m.category === "ALPHA_ETHUSDT") return `<span class="badge b-eth">ALPHA · ETH</span>`;
       if (m.category === "ALPHA_NASDAQ") return `<span class="badge b-nas">ALPHA · NASDAQ</span>`;
+      if (m.category === "ALPHA_GSR") return `<span class="badge b-gsr">ALPHA · GSR</span>`;
       return `<span class="badge b-beta">BETA · Grid</span>`;
     }}
 
@@ -927,6 +956,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       if (m.category === "ALPHA_XAUUSD") return "#eab308";
       if (m.category === "ALPHA_ETHUSDT") return "#06b6d4";
       if (m.category === "ALPHA_NASDAQ") return "#a855f7";
+      if (m.category === "ALPHA_GSR") return "#14b8a6";
       return "#3b82f6";
     }}
 
@@ -1491,7 +1521,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       Compare.leave();
       const mid = params.get("model");
       const cat = params.get("cat");
-      if (cat && ["ALL", "ALPHA_XAUUSD", "ALPHA_ETHUSDT", "ALPHA_NASDAQ", "BETA_ETH_GRID"].includes(cat)) {{
+      if (cat && ["ALL", "ALPHA_XAUUSD", "ALPHA_ETHUSDT", "ALPHA_NASDAQ", "ALPHA_GSR", "BETA_ETH_GRID"].includes(cat)) {{
         ST.cat = cat;
         document.querySelectorAll("#cat-pills .pill").forEach((x) => x.classList.toggle("on", x.dataset.cat === cat));
       }}

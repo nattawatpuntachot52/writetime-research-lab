@@ -40,6 +40,11 @@ def _now_utc_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
+def spec_key_hash(spec_key: str) -> str:
+    """Compact 16-hex-char SHA-256 fingerprint for deduplicating rejected trials without disk bloat."""
+    return hashlib.sha256(str(spec_key).encode("utf-8")).hexdigest()[:16]
+
+
 def _sha256_json(payload: Any) -> str:
     raw = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     return f"sha256:{hashlib.sha256(raw).hexdigest()}"
@@ -82,6 +87,7 @@ class AlphaModelStore:
         self.models_dir = self.root_dir / "models"
         self.daily_dir = self.root_dir / "daily"
         self.catalog_path = self.root_dir / "catalog.json"
+        self.rejected_keys_path = self.root_dir / "rejected_keys.json"
         self.ranking_path = self.root_dir / "ranking_top9.json"
         self.daily_index_path = self.daily_dir / "index.json"
         self.portal_index_path = self.root_dir / "index.html"
@@ -118,6 +124,51 @@ class AlphaModelStore:
         cat["updated_at_utc"] = _now_utc_iso()
         _atomic_write_json(self.catalog_path, cat)
         return int(cat["total_trials"])
+
+    def load_rejected_key_hashes(self) -> set[str]:
+        """Return compact SHA-256 hashes of gate-failed spec keys persisted without model folders."""
+        if not self.rejected_keys_path.is_file():
+            return set()
+        try:
+            doc = json.loads(self.rejected_keys_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return set()
+        if isinstance(doc, dict) and isinstance(doc.get("hashes"), list):
+            return {str(h) for h in doc["hashes"] if h}
+        return set()
+
+    def record_rejected_trials(self, spec_keys: Sequence[str]) -> int:
+        """Persist rejected spec-key hashes (pass-only bloat guard) and honestly increment total_trials for DSR."""
+        if not spec_keys:
+            return int(self.load_catalog().get("total_trials", 0))
+        self.ensure_initialized()
+        existing = self.load_rejected_key_hashes()
+        new_hashes = [spec_key_hash(k) for k in spec_keys if k]
+        merged = sorted(existing | set(new_hashes))
+        ts = _now_utc_iso()
+        _atomic_write_json(
+            self.rejected_keys_path,
+            {
+                "schema_version": SCHEMA_VERSION,
+                "updated_at_utc": ts,
+                "count": len(merged),
+                "hashes": merged,
+            },
+        )
+        return self.increment_trials(len(spec_keys))
+
+    def is_spec_tried(
+        self,
+        spec_key: str,
+        *,
+        mined_keys: set[str] | None = None,
+        rejected_hashes: set[str] | None = None,
+    ) -> bool:
+        keys = self.mined_spec_keys() if mined_keys is None else mined_keys
+        if spec_key in keys:
+            return True
+        hashes = self.load_rejected_key_hashes() if rejected_hashes is None else rejected_hashes
+        return spec_key_hash(spec_key) in hashes
 
     # ------------------------------------------------------------------ models
     def record_model_run(
@@ -468,22 +519,40 @@ class AlphaModelStore:
         summary_markdown: str,
         dashboard_html: str,
         loader_meta: dict[str, Any] | None = None,
+        rounds_by_symbol: dict[str, list[int]] | None = None,
     ) -> Path:
         bdate = validate_date_str(batch_date)
         ddir = self._daily_date_dir(bdate)
         ddir.mkdir(parents=True, exist_ok=True)
+        existing_batch = self.load_daily_batch(bdate) or {}
         top_rank_map = {r["model_id"]: r["rank"] for r in ranking_board.get("top_ranked", [])}
         rows = []
         for m in batch_metrics:
             row = dict(m)
             row["current_top9_rank"] = top_rank_map.get(m["model_id"])
             rows.append(row)
+        merged_rbs: dict[str, set[int]] = {}
+        for sym, rlist in (existing_batch.get("rounds_by_symbol") or {}).items():
+            if isinstance(rlist, list):
+                merged_rbs.setdefault(str(sym), set()).update(int(r) for r in rlist if r is not None)
+        for r in rows:
+            sym_r = str(r.get("symbol", "")).upper()
+            if sym_r and r.get("round_no") is not None:
+                merged_rbs.setdefault(sym_r, set()).add(int(r["round_no"]))
+        if rounds_by_symbol:
+            for sym, rlist in rounds_by_symbol.items():
+                merged_rbs.setdefault(str(sym).upper(), set()).update(int(r) for r in rlist)
+        all_rounds = sorted(
+            {int(r["round_no"]) for r in rows if r.get("round_no") is not None}
+            | {r for s in merged_rbs.values() for r in s}
+        )
         payload = {
             "schema_version": SCHEMA_VERSION,
             "batch_date": bdate,
             "generated_at_utc": _now_utc_iso(),
             "model_count": len(rows),
-            "rounds": sorted({int(r["round_no"]) for r in rows if r.get("round_no") is not None}),
+            "rounds": all_rounds,
+            "rounds_by_symbol": {sym: sorted(rs) for sym, rs in sorted(merged_rbs.items())},
             "loader": loader_meta or {},
             "models": rows,
         }
@@ -502,4 +571,5 @@ __all__ = [
     "deflated_sharpe_approx",
     "expected_max_sharpe",
     "merge_batch_models",
+    "spec_key_hash",
 ]

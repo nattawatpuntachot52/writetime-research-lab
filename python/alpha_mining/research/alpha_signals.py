@@ -1705,6 +1705,276 @@ def sig_overnight_gap_intraday(s: Series, p: dict[str, Any], allow_long: bool, a
     return _mask_direction(out, allow_long, allow_short)
 
 
+def sig_gsr_zscore_reversion(s: Series, p: dict[str, Any], allow_long: bool, allow_short: bool) -> list[int]:
+    """Causal log-ratio Z-score spread mean reversion for GSR Pairs Trading (with optional trend gate & EOD flat)."""
+    win = _p(p, "window", 60, int)
+    z_entry = _p(p, "z_entry", 2.0)
+    z_exit = _p(p, "z_exit", 0.25)
+    z_stop = _p(p, "z_stop", 0.0)
+    max_hold = _p(p, "max_hold", 0, int)
+    trend_win = _p(p, "trend_window", 0, int)
+    sess_start = _p(p, "session_start_hour_utc", -1, int)
+    eod_h = _p(p, "eod_hour_utc", -1, int)
+    if win < 10 or z_entry <= 0.0 or z_exit < -1.0 or z_stop < 0.0 or max_hold < 0 or trend_win < 0:
+        raise AlphaSpecError("invalid gsr_zscore_reversion parameters")
+    if z_stop > 0.0 and z_stop <= z_entry:
+        raise AlphaSpecError("gsr_zscore_reversion requires z_stop > z_entry when set")
+
+    n = len(s)
+    log_c = [math.log(max(c, 1e-12)) for c in s.c]
+    mu = sma(log_c, win)
+    sd = rolling_std(log_c, win)
+    trend_ma = ema(log_c, trend_win) if trend_win >= 2 else []
+
+    out = [0] * n
+    pos = 0
+    held = 0
+    stopped_dir = 0
+    use_sess = 0 <= sess_start < eod_h <= 24
+    for i in range(n):
+        if use_sess:
+            nxt = s.t[i] + s.tf_ms
+            nxt_day = nxt // DAY_MS
+            day = s.t[i] // DAY_MS
+            nxt_hour = (nxt // HOUR_MS) % 24
+            if nxt_day != day or nxt_hour < sess_start or nxt_hour >= eod_h:
+                pos = 0
+                held = 0
+                stopped_dir = 0
+                out[i] = 0
+                continue
+        if not _finite(mu[i], sd[i]) or sd[i] <= 1e-12:
+            out[i] = 0
+            continue
+        z = (log_c[i] - mu[i]) / sd[i]
+        if stopped_dir != 0 and abs(z) < max(0.5, z_exit):
+            stopped_dir = 0
+
+        if pos != 0:
+            held += 1
+            if max_hold > 0 and held >= max_hold:
+                pos = 0
+                held = 0
+            elif z_stop > 0.0 and ((pos == 1 and z <= -z_stop) or (pos == -1 and z >= z_stop)):
+                stopped_dir = pos
+                pos = 0
+                held = 0
+            elif (pos == 1 and z >= -z_exit) or (pos == -1 and z <= z_exit):
+                pos = 0
+                held = 0
+
+        if pos == 0:
+            long_trend_ok = (trend_win < 2) or (not _finite(trend_ma[i])) or (log_c[i] >= trend_ma[i] - 2.5 * sd[i])
+            short_trend_ok = (trend_win < 2) or (not _finite(trend_ma[i])) or (log_c[i] <= trend_ma[i] + 2.5 * sd[i])
+            if allow_long and stopped_dir != 1 and long_trend_ok and z <= -z_entry:
+                pos = 1
+                held = 0
+            elif allow_short and stopped_dir != -1 and short_trend_ok and z >= z_entry:
+                pos = -1
+                held = 0
+        out[i] = pos
+    return _mask_direction(out, allow_long, allow_short)
+
+
+def sig_gsr_ou_halflife(s: Series, p: dict[str, Any], allow_long: bool, allow_short: bool) -> list[int]:
+    """Causal Ornstein-Uhlenbeck (AR(1) rolling half-life gated) spread mean reversion on log-ratio."""
+    win = _p(p, "window", 80, int)
+    z_entry = _p(p, "z_entry", 1.8)
+    z_exit = _p(p, "z_exit", 0.2)
+    min_hl = _p(p, "min_halflife", 2.0)
+    max_hl = _p(p, "max_halflife", 45.0)
+    max_hold = _p(p, "max_hold", 0, int)
+    if win < 20 or z_entry <= 0.0 or min_hl <= 0.0 or max_hl <= min_hl or max_hold < 0:
+        raise AlphaSpecError("invalid gsr_ou_halflife parameters")
+
+    n = len(s)
+    log_c = [math.log(max(c, 1e-12)) for c in s.c]
+    out = [0] * n
+    pos = 0
+    held = 0
+
+    # O(N) rolling sums for AR(1): y_k = log_c[k], x_k = log_c[k-1]
+    sx = sy = sxx = sxy = syy = 0.0
+    cnt = 0
+    for i in range(1, n):
+        x = log_c[i - 1]
+        y = log_c[i]
+        sx += x
+        sy += y
+        sxx += x * x
+        sxy += x * y
+        syy += y * y
+        cnt += 1
+        if cnt > win:
+            ox = log_c[i - win - 1]
+            oy = log_c[i - win]
+            sx -= ox
+            sy -= oy
+            sxx -= ox * ox
+            sxy -= ox * oy
+            syy -= oy * oy
+            cnt = win
+        if cnt < win:
+            out[i] = 0
+            continue
+
+        inv_c = 1.0 / cnt
+        mx = sx * inv_c
+        my = sy * inv_c
+        vx = max(sxx * inv_c - mx * mx, 0.0)
+        vy = max(syy * inv_c - my * my, 0.0)
+        cov = sxy * inv_c - mx * my
+        sd = math.sqrt(vy)
+        if vx <= 1e-15 or sd <= 1e-12:
+            out[i] = 0
+            continue
+        phi = cov / vx
+        is_stationary = 0.0 < phi < 0.995
+        hl = (-math.log(2.0) / math.log(phi)) if is_stationary else 1e9
+        ou_ok = is_stationary and (min_hl <= hl <= max_hl)
+        z = (y - my) / sd
+
+        if pos != 0:
+            held += 1
+            if max_hold > 0 and held >= max_hold:
+                pos = 0
+                held = 0
+            elif not is_stationary:
+                # Flatten defensively if spread enters a non-stationary runaway regime
+                pos = 0
+                held = 0
+            elif (pos == 1 and z >= -z_exit) or (pos == -1 and z <= z_exit):
+                pos = 0
+                held = 0
+
+        if pos == 0 and ou_ok:
+            if allow_long and z <= -z_entry:
+                pos = 1
+                held = 0
+            elif allow_short and z >= z_entry:
+                pos = -1
+                held = 0
+        out[i] = pos
+    return _mask_direction(out, allow_long, allow_short)
+
+
+def sig_gsr_kalman_spread(s: Series, p: dict[str, Any], allow_long: bool, allow_short: bool) -> list[int]:
+    """Causal 1D Kalman Filter tracking equilibrium log(GSR) with residual reversion or velocity trend mode."""
+    q_noise = _p(p, "q_noise", 1e-4)
+    r_noise = _p(p, "r_noise", 1e-2)
+    z_entry = _p(p, "z_entry", 1.8)
+    z_exit = _p(p, "z_exit", 0.2)
+    max_hold = _p(p, "max_hold", 0, int)
+    mode = str(p.get("mode", "reversion")).strip().lower()
+    if q_noise <= 0.0 or r_noise <= 0.0 or z_entry <= 0.0 or max_hold < 0:
+        raise AlphaSpecError("invalid gsr_kalman_spread parameters")
+    if mode not in {"reversion", "trend"}:
+        raise AlphaSpecError(f"unknown gsr_kalman_spread mode {mode!r}")
+
+    n = len(s)
+    if n == 0:
+        return []
+    log_c = [math.log(max(c, 1e-12)) for c in s.c]
+    out = [0] * n
+    x_hat = log_c[0]
+    p_var = r_noise
+    pos = 0
+    held = 0
+    warmup = 20
+
+    for i in range(1, n):
+        # Predict
+        p_pred = p_var + q_noise
+        # Innovation
+        innov = log_c[i] - x_hat
+        s_var = p_pred + r_noise
+        k_gain = p_pred / s_var
+        x_hat = x_hat + k_gain * innov
+        p_var = (1.0 - k_gain) * p_pred
+        if i < warmup:
+            out[i] = 0
+            continue
+        z_innov = innov / math.sqrt(max(s_var, 1e-15))
+
+        if pos != 0:
+            held += 1
+            if max_hold > 0 and held >= max_hold:
+                pos = 0
+                held = 0
+            elif mode == "reversion":
+                if (pos == 1 and z_innov >= -z_exit) or (pos == -1 and z_innov <= z_exit):
+                    pos = 0
+                    held = 0
+            else:
+                if (pos == 1 and z_innov <= -z_exit) or (pos == -1 and z_innov >= z_exit):
+                    pos = 0
+                    held = 0
+
+        if pos == 0:
+            if mode == "reversion":
+                if allow_long and z_innov <= -z_entry:
+                    pos = 1
+                    held = 0
+                elif allow_short and z_innov >= z_entry:
+                    pos = -1
+                    held = 0
+            else:
+                if allow_long and z_innov >= z_entry:
+                    pos = 1
+                    held = 0
+                elif allow_short and z_innov <= -z_entry:
+                    pos = -1
+                    held = 0
+        out[i] = pos
+    return _mask_direction(out, allow_long, allow_short)
+
+
+def sig_gsr_ratio_trend(s: Series, p: dict[str, Any], allow_long: bool, allow_short: bool) -> list[int]:
+    """Causal log-ratio dual-EMA trend follower gated by Efficiency Ratio for secular GSR shifts."""
+    fast = _p(p, "fast", 12, int)
+    slow = _p(p, "slow", 48, int)
+    er_period = _p(p, "er_period", 20, int)
+    er_min = _p(p, "er_min", 0.25)
+    band_z = _p(p, "band_z", 0.0)
+    if fast < 2 or slow <= fast or er_period < 4 or not (0.0 <= er_min < 1.0) or band_z < 0.0:
+        raise AlphaSpecError("invalid gsr_ratio_trend parameters")
+
+    n = len(s)
+    log_c = [math.log(max(c, 1e-12)) for c in s.c]
+    ef = ema(log_c, fast)
+    es = ema(log_c, slow)
+    sd = rolling_std(log_c, slow)
+    abs_diff = [0.0] + [abs(log_c[i] - log_c[i - 1]) for i in range(1, n)]
+
+    out = [0] * n
+    pos = 0
+    path_sum = 0.0
+    for i in range(1, n):
+        path_sum += abs_diff[i]
+        if i > er_period:
+            path_sum -= abs_diff[i - er_period]
+        if i < max(slow, er_period) or not _finite(ef[i], es[i], sd[i]):
+            out[i] = 0
+            continue
+        net = abs(log_c[i] - log_c[i - er_period])
+        er = (net / path_sum) if path_sum > 1e-12 else 0.0
+        spread_ema = ef[i] - es[i]
+        thresh = band_z * sd[i]
+
+        if pos == 1 and spread_ema < 0.0:
+            pos = 0
+        elif pos == -1 and spread_ema > 0.0:
+            pos = 0
+
+        if pos == 0 and er >= er_min:
+            if allow_long and spread_ema > thresh:
+                pos = 1
+            elif allow_short and spread_ema < -thresh:
+                pos = -1
+        out[i] = pos
+    return _mask_direction(out, allow_long, allow_short)
+
+
 FAMILIES: dict[str, Callable[[Series, dict[str, Any], bool, bool], list[int]]] = {
     "momentum_roc": sig_momentum_roc,
     "ma_cross": sig_ma_cross,
@@ -1737,6 +2007,10 @@ FAMILIES: dict[str, Callable[[Series, dict[str, Any], bool, bool], list[int]]] =
     "intraday_squeeze_breakout": sig_intraday_squeeze_breakout,
     "intraday_cvd_imbalance": sig_intraday_cvd_imbalance,
     "overnight_gap_intraday": sig_overnight_gap_intraday,
+    "gsr_zscore_reversion": sig_gsr_zscore_reversion,
+    "gsr_ou_halflife": sig_gsr_ou_halflife,
+    "gsr_kalman_spread": sig_gsr_kalman_spread,
+    "gsr_ratio_trend": sig_gsr_ratio_trend,
 }
 
 

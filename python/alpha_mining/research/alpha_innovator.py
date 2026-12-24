@@ -19,8 +19,8 @@ from ..ml.surrogate_search import (
     extract_alpha_features,
 )
 from ..ml.symbolic_gp import evolve_gp_formulas, format_gp_formula
-from .alpha_spec import AlphaSpec, INTRADAY_TIMEFRAMES, parse_spec
-from .alpha_store import AlphaModelStore
+from .alpha_spec import AlphaSpec, GSR_ALLOWED_TIMEFRAMES, GSR_HEDGE_MODES, GSR_INTRADAY_TIMEFRAMES, INTRADAY_TIMEFRAMES, parse_spec
+from .alpha_store import AlphaModelStore, spec_key_hash
 
 
 def _extract_historical_alpha_gp_records(
@@ -84,10 +84,12 @@ def _build_evolved_gp_alpha_specs(
         exclude_dnas=mined_dnas,
         seed_tag=f"alpha_{'intra_' if intraday_only else ''}{symbol}_{total_trials}_{len(mined_keys)}",
     )
+    is_gsr = symbol.upper() == "GSR"
     if intraday_only:
-        tfs = list(INTRADAY_TIMEFRAMES)
+        tfs = list(GSR_INTRADAY_TIMEFRAMES if is_gsr else INTRADAY_TIMEFRAMES)
     else:
-        tfs = list(dict.fromkeys([*preferred_tfs, "1h", "4h", "30m", "15m"]))
+        raw_tfs = list(dict.fromkeys([*preferred_tfs, "1h", "4h", "30m", "15m"]))
+        tfs = [t for t in raw_tfs if (not is_gsr or t in GSR_ALLOWED_TIMEFRAMES)] or ["1h", "4h", "30m", "15m"]
     # Prioritize downside-protection timing (`short_only`) alongside `long_short` and `long_only`
     dir_cycle = ("short_only", "short_only", "long_short", "long_only")
     th_cycle: tuple[tuple[float, float, int], ...] = (
@@ -101,7 +103,7 @@ def _build_evolved_gp_alpha_specs(
     for i, tree in enumerate(trees):
         dna = tree.to_dna()
         tf = tfs[i % len(tfs)]
-        direction = dir_cycle[i % len(dir_cycle)]
+        direction = ("long_short", "long_short", "long_only", "short_only")[i % 4] if is_gsr else dir_cycle[i % len(dir_cycle)]
         entry_th, exit_th, max_hold = th_cycle[i % len(th_cycle)]
         eod_flat = eod_cycle[i % len(eod_cycle)] if intraday_only else None
         formula_str = format_gp_formula(tree)
@@ -110,16 +112,23 @@ def _build_evolved_gp_alpha_specs(
             if direction == "short_only"
             else ("Upside Signal Timing (+1 upside / 0 flat)" if direction == "long_only" else "Bidirectional Symbolic GP Signal Timing")
         )
+        gp_params: dict[str, object] = {
+            "dna": dna,
+            "entry_th": entry_th,
+            "exit_th": exit_th,
+            "max_hold": max_hold,
+        }
+        hedge_note = ""
+        if is_gsr:
+            hm = GSR_HEDGE_MODES[i % len(GSR_HEDGE_MODES)]
+            gp_params["hedge_mode"] = hm
+            gp_params["hedge_window"] = 72
+            hedge_note = f", hedge={hm}"
         entry_dict: dict[str, object] = {
             "symbol": symbol,
             "timeframe": tf,
             "family": "symbolic_gp",
-            "params": {
-                "dna": dna,
-                "entry_th": entry_th,
-                "exit_th": exit_th,
-                "max_hold": max_hold,
-            },
+            "params": gp_params,
             "direction": direction,
             "theme": (
                 "innov_intraday_symbolic_gp"
@@ -128,7 +137,7 @@ def _build_evolved_gp_alpha_specs(
             ),
             "hypothesis": (
                 f"{'Intraday EOD-flat ' if intraday_only else ''}{mode_note} on {symbol} {tf}: score={formula_str} "
-                f"(entry_th={entry_th}, exit_th={exit_th}, max_hold={max_hold}; "
+                f"(entry_th={entry_th}, exit_th={exit_th}, max_hold={max_hold}{hedge_note}; "
                 f"nodes={tree.node_count}, depth={tree.depth})."
             ),
         }
@@ -140,6 +149,401 @@ def _build_evolved_gp_alpha_specs(
     return out
 
 
+def _gsr_intraday_candidate_stream() -> Iterator[AlphaSpec]:
+    """Dedicated EOD-flat (zero overnight Valetax swap) intraday GSR Pairs candidate generator across all 3 hedge modes (M15/M30 only)."""
+    intra_tfs = GSR_INTRADAY_TIMEFRAMES  # ("15m", "30m") — 1m/5m disabled for GSR
+    dirs = ("long_short", "long_only", "short_only")
+    streams: list[list[AlphaSpec]] = []
+
+    # 1. Intraday GSR Z-score Reversion (zero overnight swap)
+    s_z: list[AlphaSpec] = []
+    for tf in intra_tfs:
+        for win in (36, 48, 72, 96):
+            for z_e, z_x, mh in ((1.8, 0.2, 16), (2.1, 0.15, 24), (2.4, 0.25, 20), (2.0, 0.0, 0)):
+                for sess_s, eod in ((7, 21), (12, 20), (0, 21)):
+                    for hm in GSR_HEDGE_MODES:
+                        for d in dirs:
+                            s_z.append(
+                                parse_spec(
+                                    {
+                                        "symbol": "GSR",
+                                        "timeframe": tf,
+                                        "family": "gsr_zscore_reversion",
+                                        "params": {
+                                            "window": win,
+                                            "z_entry": z_e,
+                                            "z_exit": z_x,
+                                            "max_hold": mh,
+                                            "session_start_hour_utc": sess_s,
+                                            "eod_hour_utc": eod,
+                                            "hedge_mode": hm,
+                                            "hedge_window": max(60, win),
+                                        },
+                                        "direction": d,
+                                        "eod_flat_hour_utc": eod,
+                                        "theme": f"innov_gsr_intraday_z_{hm}",
+                                        "hypothesis": (
+                                            f"Intraday EOD-flat GSR Z-score reversion ({win}b, z={z_e}/{z_x}, "
+                                            f"{sess_s}-{eod} UTC, zero swap) using {hm} 1.0x gross exposure on {tf}."
+                                        ),
+                                    }
+                                )
+                            )
+    streams.append(s_z)
+
+    # 2. Intraday OU Half-Life Gated Spread Mean Reversion
+    s_ou: list[AlphaSpec] = []
+    for tf in intra_tfs:
+        for win in (60, 96, 120):
+            for z_e, max_hl in ((1.8, 30.0), (2.1, 45.0), (2.3, 25.0)):
+                for hm in GSR_HEDGE_MODES:
+                    for d in dirs:
+                        s_ou.append(
+                            parse_spec(
+                                {
+                                    "symbol": "GSR",
+                                    "timeframe": tf,
+                                    "family": "gsr_ou_halflife",
+                                    "params": {
+                                        "window": win,
+                                        "z_entry": z_e,
+                                        "z_exit": 0.2,
+                                        "min_halflife": 2.0,
+                                        "max_halflife": max_hl,
+                                        "max_hold": 24,
+                                        "hedge_mode": hm,
+                                        "hedge_window": win,
+                                    },
+                                    "direction": d,
+                                    "eod_flat_hour_utc": 21,
+                                    "theme": f"innov_gsr_intraday_ou_{hm}",
+                                    "hypothesis": (
+                                        f"Intraday EOD-flat GSR OU half-life spread reversion ({win}b, HL<={max_hl}, "
+                                        f"z={z_e}) using {hm} 1.0x gross exposure on {tf}."
+                                    ),
+                                }
+                            )
+                        )
+    streams.append(s_ou)
+
+    # 3. Intraday 1D Kalman Filter Spread (reversion & velocity trend)
+    s_kf: list[AlphaSpec] = []
+    for tf in intra_tfs:
+        for q_n, r_n in ((0.0001, 0.01), (0.00025, 0.01), (0.00005, 0.005)):
+            for mode in ("reversion", "trend"):
+                for z_e in (1.6, 2.0, 2.3):
+                    for hm in GSR_HEDGE_MODES:
+                        for d in dirs:
+                            s_kf.append(
+                                parse_spec(
+                                    {
+                                        "symbol": "GSR",
+                                        "timeframe": tf,
+                                        "family": "gsr_kalman_spread",
+                                        "params": {
+                                            "q_noise": q_n,
+                                            "r_noise": r_n,
+                                            "z_entry": z_e,
+                                            "z_exit": 0.2,
+                                            "max_hold": 20,
+                                            "mode": mode,
+                                            "hedge_mode": hm,
+                                            "hedge_window": 96,
+                                        },
+                                        "direction": d,
+                                        "eod_flat_hour_utc": 21,
+                                        "theme": f"innov_gsr_intraday_kf_{mode}_{hm}",
+                                        "hypothesis": (
+                                            f"Intraday EOD-flat GSR Kalman {mode} (q={q_n}, r={r_n}, z={z_e}) "
+                                            f"using {hm} 1.0x gross exposure on {tf}."
+                                        ),
+                                    }
+                                )
+                            )
+    streams.append(s_kf)
+
+    # 4. Intraday Daily Anchored VWAP & Session RSI Exhaustion on GSR Ratio
+    s_sess: list[AlphaSpec] = []
+    for tf in intra_tfs:
+        for hm in GSR_HEDGE_MODES:
+            for z_e in (1.7, 2.1):
+                for mode in ("mean_reversion", "trend_pullback"):
+                    for d in dirs:
+                        s_sess.append(
+                            parse_spec(
+                                {
+                                    "symbol": "GSR",
+                                    "timeframe": tf,
+                                    "family": "daily_anchored_vwap",
+                                    "params": {
+                                        "anchor_hour_utc": 0,
+                                        "session_start_hour_utc": 7,
+                                        "eod_hour_utc": 21,
+                                        "z_entry": z_e,
+                                        "z_exit": 0.2,
+                                        "min_bars": 6,
+                                        "max_hold": 18,
+                                        "mode": mode,
+                                        "hedge_mode": hm,
+                                        "hedge_window": 96,
+                                    },
+                                    "direction": d,
+                                    "eod_flat_hour_utc": 21,
+                                    "theme": f"innov_gsr_intraday_avwap_{hm}",
+                                    "hypothesis": f"Intraday EOD-flat GSR Daily Anchored VWAP ({mode}, z={z_e}) with {hm} on {tf}.",
+                                }
+                            )
+                        )
+            for rp, os_th, ob_th in ((8, 24.0, 76.0), (12, 28.0, 72.0)):
+                for d in dirs:
+                    s_sess.append(
+                        parse_spec(
+                            {
+                                "symbol": "GSR",
+                                "timeframe": tf,
+                                "family": "session_gated_reversal",
+                                "params": {
+                                    "start_hour_utc": 7,
+                                    "end_hour_utc": 20,
+                                    "rsi_period": rp,
+                                    "oversold": os_th,
+                                    "overbought": ob_th,
+                                    "exit_mid": 50.0,
+                                    "ibs_confirm": 0.35,
+                                    "hold_bars": 12,
+                                    "hedge_mode": hm,
+                                    "hedge_window": 96,
+                                },
+                                "direction": d,
+                                "eod_flat_hour_utc": 20,
+                                "theme": f"innov_gsr_intraday_rsi_{hm}",
+                                "hypothesis": f"Intraday EOD-flat GSR Session RSI({rp}) exhaustion reversal with {hm} on {tf}.",
+                            }
+                        )
+                    )
+    streams.append(s_sess)
+
+    max_len = max(len(st) for st in streams)
+    for idx in range(max_len):
+        for st in streams:
+            if idx < len(st):
+                yield st[idx]
+
+
+def _gsr_swing_candidate_stream(preferred_tfs: tuple[str, ...]) -> Iterator[AlphaSpec]:
+    """Dedicated multi-TF swing/macro GSR Pairs candidate stream competing vol_parity, ols_beta & dollar_neutral (M15–D1 only)."""
+    tfs = [
+        t
+        for t in dict.fromkeys([*preferred_tfs, "1h", "4h", "30m", "15m", "1d"])
+        if t in GSR_ALLOWED_TIMEFRAMES
+    ]
+    dirs = ("long_short", "long_only", "short_only")
+    streams: list[list[AlphaSpec]] = []
+
+    # Stream 1: GSR Log-Ratio Z-Score Mean Reversion (with optional z_stop & trend_window)
+    s_z: list[AlphaSpec] = []
+    for tf in tfs:
+        for win in (36, 48, 72, 96, 144):
+            for z_e, z_x, z_s in ((1.6, 0.1, 0.0), (2.0, 0.2, 0.0), (2.3, 0.0, 3.8), (1.8, 0.25, 3.5)):
+                for tw in (0, 120):
+                    for hm in GSR_HEDGE_MODES:
+                        for d in dirs:
+                            s_z.append(
+                                parse_spec(
+                                    {
+                                        "symbol": "GSR",
+                                        "timeframe": tf,
+                                        "family": "gsr_zscore_reversion",
+                                        "params": {
+                                            "window": win,
+                                            "z_entry": z_e,
+                                            "z_exit": z_x,
+                                            "z_stop": z_s,
+                                            "trend_window": tw,
+                                            "hedge_mode": hm,
+                                            "hedge_window": max(40, min(120, win)),
+                                        },
+                                        "direction": d,
+                                        "theme": f"innov_gsr_zscore_{hm}",
+                                        "hypothesis": (
+                                            f"GSR log-ratio Z-score reversion ({win}b, z={z_e}/{z_x}, z_stop={z_s}, "
+                                            f"tw={tw}) using {hm} 1.0x gross exposure on {tf}."
+                                        ),
+                                    }
+                                )
+                            )
+    streams.append(s_z)
+
+    # Stream 2: Ornstein-Uhlenbeck Half-Life Gated Spread Mean Reversion
+    s_ou: list[AlphaSpec] = []
+    for tf in tfs:
+        for win in (48, 72, 100, 140):
+            for z_e, z_x, max_hl in ((1.6, 0.15, 30.0), (1.9, 0.2, 45.0), (2.2, 0.0, 60.0)):
+                for hm in GSR_HEDGE_MODES:
+                    for d in dirs:
+                        s_ou.append(
+                            parse_spec(
+                                {
+                                    "symbol": "GSR",
+                                    "timeframe": tf,
+                                    "family": "gsr_ou_halflife",
+                                    "params": {
+                                        "window": win,
+                                        "z_entry": z_e,
+                                        "z_exit": z_x,
+                                        "min_halflife": 2.0,
+                                        "max_halflife": max_hl,
+                                        "hedge_mode": hm,
+                                        "hedge_window": max(40, min(120, win)),
+                                    },
+                                    "direction": d,
+                                    "theme": f"innov_gsr_ou_{hm}",
+                                    "hypothesis": (
+                                        f"GSR Ornstein-Uhlenbeck AR(1) stationary reversion ({win}b, HL<={max_hl}, "
+                                        f"z={z_e}/{z_x}) using {hm} on {tf}."
+                                    ),
+                                }
+                            )
+                        )
+    streams.append(s_ou)
+
+    # Stream 3: 1D Kalman Filter Equilibrium Spread (Reversion & Trend)
+    s_kf: list[AlphaSpec] = []
+    for tf in tfs:
+        for q_n, r_n in ((0.00005, 0.01), (0.0001, 0.01), (0.0003, 0.01), (0.0001, 0.004)):
+            for mode in ("reversion", "trend"):
+                for z_e, z_x in ((1.5, 0.15), (1.9, 0.2), (2.3, 0.1)):
+                    for hm in GSR_HEDGE_MODES:
+                        for d in dirs:
+                            s_kf.append(
+                                parse_spec(
+                                    {
+                                        "symbol": "GSR",
+                                        "timeframe": tf,
+                                        "family": "gsr_kalman_spread",
+                                        "params": {
+                                            "q_noise": q_n,
+                                            "r_noise": r_n,
+                                            "z_entry": z_e,
+                                            "z_exit": z_x,
+                                            "mode": mode,
+                                            "hedge_mode": hm,
+                                            "hedge_window": 72,
+                                        },
+                                        "direction": d,
+                                        "theme": f"innov_gsr_kalman_{mode}_{hm}",
+                                        "hypothesis": (
+                                            f"GSR 1D Kalman {mode} (q={q_n}, r={r_n}, z={z_e}/{z_x}) using {hm} on {tf}."
+                                        ),
+                                    }
+                                )
+                            )
+    streams.append(s_kf)
+
+    # Stream 4: Secular GSR Ratio Trend Following & Regime Breakouts
+    s_tr: list[AlphaSpec] = []
+    for tf in tfs:
+        for fast, slow in ((8, 32), (12, 48), (16, 64), (20, 80)):
+            for er_min, bz in ((0.18, 0.0), (0.25, 0.1), (0.32, 0.2)):
+                for hm in GSR_HEDGE_MODES:
+                    for d in dirs:
+                        s_tr.append(
+                            parse_spec(
+                                {
+                                    "symbol": "GSR",
+                                    "timeframe": tf,
+                                    "family": "gsr_ratio_trend",
+                                    "params": {
+                                        "fast": fast,
+                                        "slow": slow,
+                                        "er_period": max(12, fast * 2),
+                                        "er_min": er_min,
+                                        "band_z": bz,
+                                        "hedge_mode": hm,
+                                        "hedge_window": slow,
+                                    },
+                                    "direction": d,
+                                    "theme": f"innov_gsr_trend_{hm}",
+                                    "hypothesis": (
+                                        f"GSR secular ratio trend (EMA {fast}/{slow}, ER>={er_min}, band={bz}) "
+                                        f"using {hm} on {tf}."
+                                    ),
+                                }
+                            )
+                        )
+    streams.append(s_tr)
+
+    # Stream 5: Physics / Statistical Regime & Compositional Cross-Pollination on GSR Ratio
+    s_phys: list[AlphaSpec] = []
+    for tf in tfs:
+        for hm in GSR_HEDGE_MODES:
+            for d in dirs:
+                for eq_p, damp, z_e in ((24, 1.5, 1.6), (36, 1.8, 1.9)):
+                    s_phys.append(
+                        parse_spec(
+                            {
+                                "symbol": "GSR",
+                                "timeframe": tf,
+                                "family": "damped_oscillator_reversion",
+                                "params": {
+                                    "eq_period": eq_p,
+                                    "atr_period": 14,
+                                    "k": 1.0,
+                                    "damping": damp,
+                                    "z_entry": z_e,
+                                    "hedge_mode": hm,
+                                    "hedge_window": 60,
+                                },
+                                "direction": d,
+                                "theme": f"innov_gsr_hooke_{hm}",
+                                "hypothesis": f"GSR Hooke damped spring reversion (eq={eq_p}, z={z_e}) with {hm} on {tf}.",
+                            }
+                        )
+                    )
+                for win, vr_b, z_e in ((36, 0.10, 1.6), (48, 0.14, 1.8)):
+                    s_phys.append(
+                        parse_spec(
+                            {
+                                "symbol": "GSR",
+                                "timeframe": tf,
+                                "family": "hurst_variance_regime",
+                                "params": {
+                                    "lag_q": 4,
+                                    "window": win,
+                                    "vr_band": vr_b,
+                                    "z_entry": z_e,
+                                    "hedge_mode": hm,
+                                    "hedge_window": 60,
+                                },
+                                "direction": d,
+                                "theme": f"innov_gsr_hurst_{hm}",
+                                "hypothesis": f"GSR Hurst VR regime switcher ({win}b, band={vr_b}) with {hm} on {tf}.",
+                            }
+                        )
+                    )
+                for ent, ex in ((20, 8), (35, 14), (50, 20)):
+                    s_phys.append(
+                        parse_spec(
+                            {
+                                "symbol": "GSR",
+                                "timeframe": tf,
+                                "family": "donchian_breakout",
+                                "params": {"entry": ent, "exit": ex, "hedge_mode": hm, "hedge_window": 60},
+                                "direction": d,
+                                "theme": f"innov_gsr_donchian_{hm}",
+                                "hypothesis": f"GSR Donchian {ent}/{ex} ratio breakout with {hm} on {tf}.",
+                            }
+                        )
+                    )
+    streams.append(s_phys)
+
+    max_len = max(len(st) for st in streams)
+    for idx in range(max_len):
+        for st in streams:
+            if idx < len(st):
+                yield st[idx]
+
+
 def _intraday_candidate_stream_for_symbol(symbol: str) -> Iterator[AlphaSpec]:
     """Dedicated round-robin generator of pure Intraday (`5m`/`15m`/`30m`, EOD-flat) strategies.
 
@@ -148,6 +552,9 @@ def _intraday_candidate_stream_for_symbol(symbol: str) -> Iterator[AlphaSpec]:
     Intraday Cumulative Volume Delta (Trend/Divergence), Overnight Drift Fade/Drive, and
     EOD-flat Compositional Intraday Regimes.
     """
+    if symbol.upper() == "GSR":
+        yield from _gsr_intraday_candidate_stream()
+        return
     intra_tfs = INTRADAY_TIMEFRAMES  # ("5m", "15m", "30m")
     dirs_all = ("long_short", "long_only", "short_only")
     streams: list[list[AlphaSpec]] = []
@@ -485,6 +892,9 @@ def _intraday_candidate_stream_for_symbol(symbol: str) -> Iterator[AlphaSpec]:
 
 def _candidate_stream_for_symbol(symbol: str, preferred_tfs: tuple[str, ...]) -> Iterator[AlphaSpec]:
     """Deterministic, open-ended generator of Signal-only AlphaSpecs (`sl=0, tp=0, time_stop=0`)."""
+    if symbol.upper() == "GSR":
+        yield from _gsr_swing_candidate_stream(preferred_tfs)
+        return
     tfs = list(dict.fromkeys([*preferred_tfs, "1h", "4h", "30m", "15m", "1d", "5m"]))
     dirs_for_sym = ("short_only", "long_short", "long_only")
 
@@ -759,6 +1169,7 @@ def _select_diverse_from_pool(
     fam_counts: Counter[str] = Counter()
     tf_counts: Counter[str] = Counter()
     dir_counts: Counter[str] = Counter()
+    hedge_counts: Counter[str] = Counter()
     combo_counts: Counter[tuple[str, str]] = Counter()
 
     remaining = [s for s in pool if s.key() not in mined_keys]
@@ -768,6 +1179,7 @@ def _select_diverse_from_pool(
         best_score = float("inf")
         for idx, spec in enumerate(remaining):
             k = spec.key()
+            hm = str((spec.params or {}).get("hedge_mode", "")).lower()
             novel_bonus = 0.0
             if mined_fam_dir[(spec.family, spec.direction)] < 5:
                 if spec.family == "symbolic_gp" and spec.direction == "short_only" and dir_counts["short_only"] == 0:
@@ -779,6 +1191,7 @@ def _select_diverse_from_pool(
                 + 6.0 * fam_counts[spec.family]
                 + tf_penalty * tf_counts[spec.timeframe]
                 + 1.5 * dir_counts[spec.direction]
+                + (3.5 * hedge_counts[hm] if hm else 0.0)
                 - 4.0 * ucb_by_key[k]
                 - novel_bonus
                 + idx * 1e-6
@@ -791,6 +1204,9 @@ def _select_diverse_from_pool(
         fam_counts[chosen.family] += 1
         tf_counts[chosen.timeframe] += 1
         dir_counts[chosen.direction] += 1
+        ch_hm = str((chosen.params or {}).get("hedge_mode", "")).lower()
+        if ch_hm:
+            hedge_counts[ch_hm] += 1
         combo_counts[(chosen.family, chosen.timeframe)] += 1
         picked.append(chosen)
     return picked
@@ -815,8 +1231,12 @@ def generate_novel_alpha_specs(
         return []
     catalog = store.load_catalog()
     mined_keys = {str(info.get("spec_key", "")) for info in (catalog.get("models") or {}).values()}
+    rejected_hashes = store.load_rejected_key_hashes() if hasattr(store, "load_rejected_key_hashes") else set()
     if exclude_keys:
         mined_keys |= set(exclude_keys)
+
+    def _is_tried(spec_k: str) -> bool:
+        return (spec_k in mined_keys) or (bool(rejected_hashes) and spec_key_hash(spec_k) in rejected_hashes)
 
     # Inspect OOS Sharpe by timeframe for this symbol so high-signal timeframes are prioritized first
     tf_scores: dict[str, list[float]] = {}
@@ -861,19 +1281,19 @@ def generate_novel_alpha_specs(
         intra_gp = _build_evolved_gp_alpha_specs(
             store,
             symbol,
-            INTRADAY_TIMEFRAMES,
+            GSR_INTRADAY_TIMEFRAMES if symbol.upper() == "GSR" else INTRADAY_TIMEFRAMES,
             mined_keys,
             count=max(9, intra_quota),
             intraday_only=True,
         )
         for spec in intra_gp:
             k = spec.key()
-            if k not in mined_keys and k not in seen_intra:
+            if not _is_tried(k) and k not in seen_intra:
                 seen_intra.add(k)
                 intra_pool.append(spec)
         for spec in _intraday_candidate_stream_for_symbol(symbol):
             k = spec.key()
-            if k in mined_keys or k in seen_intra:
+            if _is_tried(k) or k in seen_intra:
                 continue
             seen_intra.add(k)
             intra_pool.append(spec)
@@ -908,7 +1328,7 @@ def generate_novel_alpha_specs(
                 if spec is None:
                     break
                 k = spec.key()
-                if k in mined_keys:
+                if _is_tried(k):
                     continue
                 mined_keys.add(k)
                 general_picked.append(spec)
@@ -918,12 +1338,12 @@ def generate_novel_alpha_specs(
             seen_pool: set[str] = set()
             for spec in gp_specs:
                 k = spec.key()
-                if k not in mined_keys and k not in seen_pool:
+                if not _is_tried(k) and k not in seen_pool:
                     seen_pool.add(k)
                     pool.append(spec)
             for spec in _candidate_stream_for_symbol(symbol, preferred_tfs):
                 k = spec.key()
-                if k in mined_keys or k in seen_pool:
+                if _is_tried(k) or k in seen_pool:
                     continue
                 seen_pool.add(k)
                 pool.append(spec)
