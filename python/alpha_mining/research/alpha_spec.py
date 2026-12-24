@@ -13,6 +13,8 @@ from .alpha_signals import DIRECTIONS, FAMILIES, TIMEFRAME_MS, AlphaSpecError
 KNOWN_SYMBOLS = ("XAUUSD", "ETHUSDT", "NASDAQ", "GSR")
 CORE_SYMBOLS = ("XAUUSD", "ETHUSDT", "NASDAQ")
 INTRADAY_TIMEFRAMES = ("5m", "15m", "30m")
+GSR_ALLOWED_TIMEFRAMES = ("15m", "30m", "1h", "4h", "1d")
+GSR_INTRADAY_TIMEFRAMES = ("15m", "30m")
 GSR_HEDGE_MODES = ("vol_parity", "ols_beta", "dollar_neutral")
 _HEDGE_CODE = {"vol_parity": "vp", "ols_beta": "ols", "dollar_neutral": "dn"}
 _DIR_CODE = {"long_only": "lo", "short_only": "so", "long_short": "ls"}
@@ -122,6 +124,10 @@ def parse_spec(entry: Mapping[str, Any]) -> AlphaSpec:
     tf = str(entry.get("timeframe", "")).lower()
     if tf not in TIMEFRAME_MS:
         raise AlphaSpecError(f"unknown timeframe {tf!r}; known: {sorted(TIMEFRAME_MS)}")
+    if symbol == "GSR" and tf not in GSR_ALLOWED_TIMEFRAMES:
+        raise AlphaSpecError(
+            f"GSR minimum timeframe is 15m (1m/5m disabled), got {tf!r}; allowed: {GSR_ALLOWED_TIMEFRAMES}"
+        )
     family = str(entry.get("family", ""))
     if family not in FAMILIES:
         raise AlphaSpecError(f"unknown family {family!r}; known: {sorted(FAMILIES)}")

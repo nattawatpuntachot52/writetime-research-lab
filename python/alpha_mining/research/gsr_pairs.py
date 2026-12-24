@@ -38,13 +38,13 @@ from .alpha_backtest import AlphaBacktestOptions, AlphaResult, _beta_corr, _iso,
 from .alpha_signals import DAY_MS, HOUR_MS, TIMEFRAME_MS, Series
 
 HEDGE_MODES: tuple[str, ...] = ("vol_parity", "ols_beta", "dollar_neutral")
+GSR_ALLOWED_TIMEFRAMES: tuple[str, ...] = ("15m", "30m", "1h", "4h", "1d")
+GSR_INTRADAY_TIMEFRAMES: tuple[str, ...] = ("15m", "30m")
 DEFAULT_GSR_HEDGE_MODE = "vol_parity"
 DEFAULT_GSR_HEDGE_WINDOW = 60
 
-# Calibrated to dense Valetax MT5 overlapping history (2+ years on 15m..1d, max available on 5m/1m).
+# Calibrated to dense Valetax MT5 overlapping history (M15 minimum; 1m and 5m disabled).
 DEFAULT_GSR_DAYS_BY_TIMEFRAME: dict[str, int] = {
-    "1m": 120,
-    "5m": 540,
     "15m": 730,
     "30m": 730,
     "1h": 730,
@@ -93,7 +93,7 @@ class PairBrokerSpecs:
 
         def _med_live_spread(leg: dict[str, Any], fallback: float) -> float:
             tfs = leg.get("timeframes") if isinstance(leg.get("timeframes"), dict) else {}
-            for tf_k in ("5m", "15m", "30m", "1m"):
+            for tf_k in ("15m", "30m", "1h", "4h"):
                 info = tfs.get(tf_k)
                 if isinstance(info, dict):
                     val = float(info.get("median_spread_pts", 0.0) or 0.0)
@@ -294,9 +294,11 @@ def load_gsr_pair_series(
     repo_root: Path | None = None,
 ) -> tuple[PairSeries, dict[str, Any]]:
     """Load strictly inner-joined Valetax MT5 ``XAUUSD`` + ``XAGUSD`` bars for ``GSR`` pairs trading."""
-    tf_ms = TIMEFRAME_MS.get(timeframe)
-    if tf_ms is None:
-        raise ValueError(f"unknown timeframe {timeframe!r}; known: {sorted(TIMEFRAME_MS)}")
+    if timeframe not in GSR_ALLOWED_TIMEFRAMES:
+        raise ValueError(
+            f"unsupported GSR timeframe {timeframe!r}; minimum timeframe is 15m (allowed: {GSR_ALLOWED_TIMEFRAMES})"
+        )
+    tf_ms = TIMEFRAME_MS[timeframe]
 
     data_dir = resolve_gsr_data_dir(local_dir=local_dir, cache_dir=cache_dir, repo_root=repo_root)
     if data_dir is None:
@@ -317,7 +319,7 @@ def load_gsr_pair_series(
         native = data_dir / f"{leg}_{timeframe}.csv"
         if native.is_file():
             return _read_mt5_csv(native), f"native:{native.name}"
-        for base_tf in ("1m", "5m", "15m", "30m", "1h"):
+        for base_tf in ("15m", "30m", "1h"):
             base_ms = TIMEFRAME_MS[base_tf]
             base_file = data_dir / f"{leg}_{base_tf}.csv"
             if base_ms < tf_ms and base_file.is_file():
@@ -856,6 +858,8 @@ __all__ = [
     "DEFAULT_GSR_DAYS_BY_TIMEFRAME",
     "DEFAULT_GSR_HEDGE_MODE",
     "DEFAULT_GSR_HEDGE_WINDOW",
+    "GSR_ALLOWED_TIMEFRAMES",
+    "GSR_INTRADAY_TIMEFRAMES",
     "HEDGE_MODES",
     "PairBrokerSpecs",
     "PairSeries",

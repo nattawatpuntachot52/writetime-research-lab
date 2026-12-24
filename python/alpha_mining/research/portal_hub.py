@@ -915,7 +915,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
           <div>
             <div class="cat-top">
               <span class="badge teal">ALPHA TRACK · GSR PAIRS</span>
-              <span class="mono" style="font-size:11.5px;color:var(--mut);">M5–D1 · 5 รอบ/วัน · 1.0x Gross</span>
+              <span class="mono" style="font-size:11.5px;color:var(--mut);">M15–D1 · 5 รอบ/วัน · 1.0x Gross</span>
             </div>
             <h3>Gold/Silver Ratio — Pairs Trading (GSR)</h3>
             <p class="cat-sub">Market-Neutral 2 ขา (XAUUSD / XAGUSD) จากข้อมูลจริง Valetax MT5 แข่ง vol_parity / ols_beta / dollar_neutral พร้อมหัก Spread &amp; Swap จริง</p>

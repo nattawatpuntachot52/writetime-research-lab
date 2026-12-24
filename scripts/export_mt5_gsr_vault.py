@@ -4,8 +4,8 @@
 Outputs a deterministic, dependency-free staging directory suitable for packing with
 ``scripts/vault_sync.py pack --category dataset`` (pure-Python stdlib CSV + ``broker_specs.json``):
     <out_dir>/broker_specs.json
-    <out_dir>/XAUUSD_{1m,5m,15m,30m,1h,4h,1d}.csv
-    <out_dir>/XAGUSD_{1m,5m,15m,30m,1h,4h,1d}.csv
+    <out_dir>/XAUUSD_{15m,30m,1h,4h,1d}.csv
+    <out_dir>/XAGUSD_{15m,30m,1h,4h,1d}.csv
 
 Each CSV stores strictly ascending UTC timestamps with exact broker per-bar spread points:
     open_time_ms,open,high,low,close,volume,spread
@@ -26,10 +26,9 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUT_DIR = REPO_ROOT / ".vault_staging" / "mt5_gsr_valetax_v1"
 
 # MT5 copy_rates_range caps at ~99,999 bars per single call; chunk windows safely below that.
+# GSR Pairs minimum timeframe is 15m (1m and 5m intentionally excluded to avoid Silver spread erosion).
 TF_FETCH_SPECS: tuple[tuple[str, str, int, int], ...] = (
     # (canonical_tf, mt5_attr, target_days, chunk_days)
-    ("1m", "TIMEFRAME_M1", 730, 30),
-    ("5m", "TIMEFRAME_M5", 730, 120),
     ("15m", "TIMEFRAME_M15", 1095, 365),
     ("30m", "TIMEFRAME_M30", 1460, 730),
     ("1h", "TIMEFRAME_H1", 2190, 1095),
@@ -205,9 +204,8 @@ def export_mt5_gsr(
             "legs": legs_meta,
             "overlap_by_timeframe": overlap_summary,
             "notes": (
-                "Real Valetax MT5 broker OHLCV + per-bar spread points + swap rates. "
-                "Inner-join timestamps only (never forward-fill a missing leg). "
-                "To extend M1/M5 beyond terminal_maxbars, set MT5 Tools->Options->Charts->Max bars in chart=Unlimited and re-run."
+                "Real Valetax MT5 broker OHLCV + per-bar spread points + swap rates (15m..1d; 1m & 5m excluded). "
+                "Inner-join timestamps only (never forward-fill a missing leg)."
             ),
         }
         specs_path = out_dir / "broker_specs.json"

@@ -237,7 +237,24 @@ class TestPassOnlyStorageAndGsrCLI(unittest.TestCase):
             hedges.add(str(spec.params.get("hedge_mode", "")))
             tfs.add(spec.timeframe)
         self.assertEqual(hedges, set(GSR_HEDGE_MODES))
-        self.assertTrue({"5m", "15m", "30m", "1h", "4h", "1d"}.issubset(tfs))
+        self.assertEqual(tfs, {"15m", "30m", "1h", "4h", "1d"})
+        self.assertNotIn("1m", tfs)
+        self.assertNotIn("5m", tfs)
+
+        # GSR enforces M15 minimum in both spec parser and pair data loader (1m & 5m rejected).
+        for bad_tf in ("1m", "5m"):
+            with self.assertRaises(Exception):
+                parse_spec(
+                    {
+                        "symbol": "GSR",
+                        "timeframe": bad_tf,
+                        "family": "gsr_zscore_reversion",
+                        "params": {"window": 48, "z_entry": 2.0, "hedge_mode": "vol_parity"},
+                        "direction": "long_short",
+                    }
+                )
+            with self.assertRaises(ValueError):
+                load_gsr_pair_series(bad_tf)
 
         # Check surrogate features & humanized naming include hedge_mode
         sample = parse_spec(q["candidates"][0])
@@ -264,6 +281,7 @@ class TestPassOnlyStorageAndGsrCLI(unittest.TestCase):
             specs1 = generate_novel_alpha_specs(store, "GSR", 12, min_intraday_share=0.50)
             self.assertEqual(len(specs1), 12)
             self.assertEqual({s.params.get("hedge_mode") for s in specs1}, set(GSR_HEDGE_MODES))
+            self.assertTrue(all(s.timeframe not in {"1m", "5m"} for s in specs1))
             # Mark first 6 as rejected without writing model folders
             store.record_rejected_trials([s.key() for s in specs1[:6]])
             self.assertEqual(store.load_catalog()["total_trials"], 6)

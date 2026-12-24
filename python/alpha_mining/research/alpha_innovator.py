@@ -19,7 +19,7 @@ from ..ml.surrogate_search import (
     extract_alpha_features,
 )
 from ..ml.symbolic_gp import evolve_gp_formulas, format_gp_formula
-from .alpha_spec import AlphaSpec, GSR_HEDGE_MODES, INTRADAY_TIMEFRAMES, parse_spec
+from .alpha_spec import AlphaSpec, GSR_ALLOWED_TIMEFRAMES, GSR_HEDGE_MODES, GSR_INTRADAY_TIMEFRAMES, INTRADAY_TIMEFRAMES, parse_spec
 from .alpha_store import AlphaModelStore, spec_key_hash
 
 
@@ -84,10 +84,12 @@ def _build_evolved_gp_alpha_specs(
         exclude_dnas=mined_dnas,
         seed_tag=f"alpha_{'intra_' if intraday_only else ''}{symbol}_{total_trials}_{len(mined_keys)}",
     )
+    is_gsr = symbol.upper() == "GSR"
     if intraday_only:
-        tfs = list(INTRADAY_TIMEFRAMES)
+        tfs = list(GSR_INTRADAY_TIMEFRAMES if is_gsr else INTRADAY_TIMEFRAMES)
     else:
-        tfs = list(dict.fromkeys([*preferred_tfs, "1h", "4h", "30m", "15m"]))
+        raw_tfs = list(dict.fromkeys([*preferred_tfs, "1h", "4h", "30m", "15m"]))
+        tfs = [t for t in raw_tfs if (not is_gsr or t in GSR_ALLOWED_TIMEFRAMES)] or ["1h", "4h", "30m", "15m"]
     # Prioritize downside-protection timing (`short_only`) alongside `long_short` and `long_only`
     dir_cycle = ("short_only", "short_only", "long_short", "long_only")
     th_cycle: tuple[tuple[float, float, int], ...] = (
@@ -97,7 +99,6 @@ def _build_evolved_gp_alpha_specs(
         (0.50, 0.15, 0),
     )
     eod_cycle = (20, 21, 22, 0)
-    is_gsr = symbol.upper() == "GSR"
     out: list[AlphaSpec] = []
     for i, tree in enumerate(trees):
         dna = tree.to_dna()
@@ -149,8 +150,8 @@ def _build_evolved_gp_alpha_specs(
 
 
 def _gsr_intraday_candidate_stream() -> Iterator[AlphaSpec]:
-    """Dedicated EOD-flat (zero overnight Valetax swap) intraday GSR Pairs candidate generator across all 3 hedge modes."""
-    intra_tfs = INTRADAY_TIMEFRAMES  # ("5m", "15m", "30m")
+    """Dedicated EOD-flat (zero overnight Valetax swap) intraday GSR Pairs candidate generator across all 3 hedge modes (M15/M30 only)."""
+    intra_tfs = GSR_INTRADAY_TIMEFRAMES  # ("15m", "30m") — 1m/5m disabled for GSR
     dirs = ("long_short", "long_only", "short_only")
     streams: list[list[AlphaSpec]] = []
 
@@ -330,8 +331,12 @@ def _gsr_intraday_candidate_stream() -> Iterator[AlphaSpec]:
 
 
 def _gsr_swing_candidate_stream(preferred_tfs: tuple[str, ...]) -> Iterator[AlphaSpec]:
-    """Dedicated multi-TF swing/macro GSR Pairs candidate stream competing vol_parity, ols_beta & dollar_neutral."""
-    tfs = list(dict.fromkeys([*preferred_tfs, "1h", "4h", "30m", "15m", "1d", "5m"]))
+    """Dedicated multi-TF swing/macro GSR Pairs candidate stream competing vol_parity, ols_beta & dollar_neutral (M15–D1 only)."""
+    tfs = [
+        t
+        for t in dict.fromkeys([*preferred_tfs, "1h", "4h", "30m", "15m", "1d"])
+        if t in GSR_ALLOWED_TIMEFRAMES
+    ]
     dirs = ("long_short", "long_only", "short_only")
     streams: list[list[AlphaSpec]] = []
 
@@ -1276,7 +1281,7 @@ def generate_novel_alpha_specs(
         intra_gp = _build_evolved_gp_alpha_specs(
             store,
             symbol,
-            INTRADAY_TIMEFRAMES,
+            GSR_INTRADAY_TIMEFRAMES if symbol.upper() == "GSR" else INTRADAY_TIMEFRAMES,
             mined_keys,
             count=max(9, intra_quota),
             intraday_only=True,
