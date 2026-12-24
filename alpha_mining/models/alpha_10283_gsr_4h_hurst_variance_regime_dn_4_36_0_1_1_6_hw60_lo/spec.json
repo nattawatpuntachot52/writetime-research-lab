@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_10283_gsr_4h_hurst_variance_regime_dn_4_36_0_1_1_6_hw60_lo",
+  "trial_number": 10283,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"hurst_variance_regime\",\"params\":{\"hedge_mode\":\"dollar_neutral\",\"hedge_window\":60,\"lag_q\":4,\"vr_band\":0.1,\"window\":36,\"z_entry\":1.6},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "4h",
+  "family": "hurst_variance_regime",
+  "params": {
+    "lag_q": 4,
+    "window": 36,
+    "vr_band": 0.1,
+    "z_entry": 1.6,
+    "hedge_mode": "dollar_neutral",
+    "hedge_window": 60
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_gsr_hurst_dollar_neutral",
+  "hypothesis": "GSR Hurst VR regime switcher (36b, band=0.1) with dollar_neutral on 4h.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-24",
+  "updated_at_utc": "2026-12-24T17:43:08Z",
+  "spec_sha256": "sha256:4a4bc7040851eeb186b3b0551140a3519c2846adaa1b10239e4ed6940a5ca598"
+}
