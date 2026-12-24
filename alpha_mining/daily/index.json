@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-24T12:24:14Z",
+  "generated_at_utc": "2026-12-24T13:57:37Z",
   "latest_date": "2026-12-24",
   "total_days": 31,
   "dates": [
@@ -39,15 +39,15 @@
   "days": [
     {
       "batch_date": "2026-12-24",
-      "generated_at_utc": "2026-12-24T12:24:13Z",
-      "model_count": 91,
+      "generated_at_utc": "2026-12-24T13:57:37Z",
+      "model_count": 100,
       "rounds": [
         1,
         2,
         3
       ],
       "by_symbol": {
-        "GSR": 10,
+        "GSR": 19,
         "XAUUSD": 30,
         "ETHUSDT": 28,
         "NASDAQ": 23
@@ -143,11 +143,20 @@
         "alpha_9944_nasdaq_1h_gp_ema20_min2_eff_8_min2_re_0_3_ls",
         "alpha_9973_nasdaq_5m_intraday_orb_7_0_60_20_0_15_1_5_retest_1_ls",
         "alpha_9987_nasdaq_15m_asia_range_breakout_0_6_18_0_0_ls_eod18",
-        "alpha_10001_nasdaq_15m_session_gated_reversal_7_13_8_22_0_78_0_5"
+        "alpha_10001_nasdaq_15m_session_gated_reversal_7_13_8_22_0_78_0_5",
+        "alpha_10008_gsr_1d_gsr_ratio_trend_vp_10_40_20_0_2_0_0_hw60_ls",
+        "alpha_10009_gsr_1d_gsr_ratio_trend_ols_10_40_20_0_2_0_0_hw60_ls",
+        "alpha_10011_gsr_4h_gsr_ou_halflife_vp_48_1_6_0_15_2_0_30_0_hw48",
+        "alpha_10017_gsr_1h_gsr_zscore_reversion_vp_36_1_6_0_1_0_0_0_hw40",
+        "alpha_10024_gsr_30m_session_gated_reversal_vp_7_20_8_24_0_76_0_5",
+        "alpha_10031_gsr_1h_gsr_ou_halflife_ols_48_1_6_0_15_2_0_30_0_hw48",
+        "alpha_10040_gsr_30m_session_gated_reversal_vp_7_20_12_28_0_72_0",
+        "alpha_10041_gsr_4h_damped_oscillator_reversion_vp_24_14_1_0_1_5",
+        "alpha_10053_gsr_30m_session_gated_reversal_ols_7_20_12_28_0_72_0"
       ],
       "best_oos_sharpe_model_id": "alpha_9593_nasdaq_1h_vwap_volume_dislocation_48_2_0_1_45_absorpt",
       "best_oos_sharpe": 3.093,
-      "profitable_oos_count": 91,
+      "profitable_oos_count": 100,
       "has_dashboard": true,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-24/dashboard.html",
