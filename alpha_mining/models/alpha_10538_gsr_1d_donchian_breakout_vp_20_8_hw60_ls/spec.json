@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_10538_gsr_1d_donchian_breakout_vp_20_8_hw60_ls",
+  "trial_number": 10538,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"donchian_breakout\",\"params\":{\"entry\":20,\"exit\":8,\"hedge_mode\":\"vol_parity\",\"hedge_window\":60},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"1d\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "1d",
+  "family": "donchian_breakout",
+  "params": {
+    "entry": 20,
+    "exit": 8,
+    "hedge_mode": "vol_parity",
+    "hedge_window": 60
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_gsr_donchian_vol_parity",
+  "hypothesis": "GSR Donchian 20/8 ratio breakout with vol_parity on 1d.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-24",
+  "updated_at_utc": "2026-12-24T21:16:37Z",
+  "spec_sha256": "sha256:82583b4eca290e44911ad8cadafe2ea69980ac808587296f00b573f437459995"
+}

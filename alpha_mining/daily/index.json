@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-24T20:41:13Z",
+  "generated_at_utc": "2026-12-24T21:16:51Z",
   "latest_date": "2026-12-24",
   "total_days": 31,
   "dates": [
@@ -39,8 +39,8 @@
   "days": [
     {
       "batch_date": "2026-12-24",
-      "generated_at_utc": "2026-12-24T20:41:12Z",
-      "model_count": 152,
+      "generated_at_utc": "2026-12-24T21:16:51Z",
+      "model_count": 162,
       "rounds": [
         1,
         2,
@@ -49,7 +49,7 @@
         5
       ],
       "by_symbol": {
-        "GSR": 29,
+        "GSR": 39,
         "XAUUSD": 50,
         "ETHUSDT": 38,
         "NASDAQ": 35
@@ -206,11 +206,21 @@
         "alpha_10451_nasdaq_5m_asia_range_breakout_0_6_18_0_8_lo_eod18",
         "alpha_10470_nasdaq_30m_vwap_volume_dislocation_72_2_0_1_45_thrus",
         "alpha_10504_nasdaq_30m_vwap_volume_dislocation_72_2_0_1_45_thrus",
-        "alpha_10505_nasdaq_15m_session_gated_reversal_7_13_8_22_0_78_0_5"
+        "alpha_10505_nasdaq_15m_session_gated_reversal_7_13_8_22_0_78_0_5",
+        "alpha_10514_gsr_4h_gsr_ou_halflife_vp_48_1_6_0_15_2_0_30_0_hw48",
+        "alpha_10522_gsr_1h_gsr_zscore_reversion_ols_36_1_6_0_1_0_0_0_hw4",
+        "alpha_10530_gsr_1h_damped_oscillator_reversion_ols_24_14_1_0_1_5",
+        "alpha_10538_gsr_1d_donchian_breakout_vp_20_8_hw60_ls",
+        "alpha_10543_gsr_30m_session_gated_reversal_ols_7_20_8_24_0_76_0",
+        "alpha_10544_gsr_4h_damped_oscillator_reversion_vp_24_14_1_0_1_5",
+        "alpha_10558_gsr_4h_gsr_ou_halflife_ols_48_1_6_0_15_2_0_30_0_hw48",
+        "alpha_10560_gsr_30m_session_gated_reversal_ols_7_20_12_28_0_72_0",
+        "alpha_10567_gsr_30m_session_gated_reversal_dn_7_20_8_24_0_76_0_5",
+        "alpha_10572_gsr_30m_session_gated_reversal_ols_7_20_8_24_0_76_0"
       ],
       "best_oos_sharpe_model_id": "alpha_9593_nasdaq_1h_vwap_volume_dislocation_48_2_0_1_45_absorpt",
       "best_oos_sharpe": 3.093,
-      "profitable_oos_count": 152,
+      "profitable_oos_count": 162,
       "has_dashboard": true,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-24/dashboard.html",
