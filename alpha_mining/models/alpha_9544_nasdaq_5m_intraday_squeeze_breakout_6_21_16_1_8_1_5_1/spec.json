@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_9544_nasdaq_5m_intraday_squeeze_breakout_6_21_16_1_8_1_5_1",
+  "trial_number": 9544,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":21,\"family\":\"intraday_squeeze_breakout\",\"params\":{\"bb_k\":1.8,\"bb_period\":16,\"eod_hour_utc\":21,\"hold_bars\":18,\"kc_mult\":1.5,\"session_start_hour_utc\":6,\"vol_mult\":1.5},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"5m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "5m",
+  "family": "intraday_squeeze_breakout",
+  "params": {
+    "session_start_hour_utc": 6,
+    "eod_hour_utc": 21,
+    "bb_period": 16,
+    "bb_k": 1.8,
+    "kc_mult": 1.5,
+    "vol_mult": 1.5,
+    "hold_bars": 18
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_squeeze",
+  "hypothesis": "Intraday BB(16,1.8)/KC(1.5) squeeze breakout (vol>=1.5x) on NASDAQ 5m, flat at 21:00 UTC.",
+  "eod_flat_hour_utc": 21,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-24",
+  "updated_at_utc": "2026-12-24T00:37:21Z",
+  "spec_sha256": "sha256:f3f3f4b3a7699c0b41d416ae003ee9ca8c3cec27a5dc5f4d3716a5adbe50deb8"
+}

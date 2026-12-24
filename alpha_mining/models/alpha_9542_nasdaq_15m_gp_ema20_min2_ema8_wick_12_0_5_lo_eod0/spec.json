@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_9542_nasdaq_15m_gp_ema20_min2_ema8_wick_12_0_5_lo_eod0",
+  "trial_number": 9542,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"eod_flat_hour_utc\":0,\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"ema20-min2-ema8-wick_12-ltm05-vsurge_20\",\"entry_th\":0.5,\"exit_th\":0.15,\"max_hold\":0},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "15m",
+  "family": "symbolic_gp",
+  "params": {
+    "dna": "ema20-min2-ema8-wick_12-ltm05-vsurge_20",
+    "entry_th": 0.5,
+    "exit_th": 0.15,
+    "max_hold": 0
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_symbolic_gp",
+  "hypothesis": "Intraday EOD-flat Upside Signal Timing (+1 upside / 0 flat) on NASDAQ 15m: score=EMA20(min(EMA8(wick_imb(12)), I(vol_surge(20)<-0.5))) (entry_th=0.5, exit_th=0.15, max_hold=0; nodes=6, depth=3).",
+  "eod_flat_hour_utc": 0,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-24",
+  "updated_at_utc": "2026-12-24T00:37:20Z",
+  "spec_sha256": "sha256:1cc5c731dd662d5693a4ed59f9c1c398a401bea7253841304cb1b1878f45724d"
+}

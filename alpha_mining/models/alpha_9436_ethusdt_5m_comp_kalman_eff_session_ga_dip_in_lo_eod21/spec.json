@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_9436_ethusdt_5m_comp_kalman_eff_session_ga_dip_in_lo_eod21",
+  "trial_number": 9436,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"eod_flat_hour_utc\":21,\"family\":\"compositional_signal\",\"params\":{\"combine\":\"dip_in_regime\",\"entry_family\":\"session_gated_reversal\",\"entry_params\":{\"end_hour_utc\":20,\"hold_bars\":10,\"ibs_confirm\":0.35,\"overbought\":72.0,\"oversold\":28.0,\"rsi_period\":10,\"start_hour_utc\":7},\"gate_family\":\"kalman_efficiency_trend\",\"gate_params\":{\"er_period\":14,\"slope_atr_thresh\":0.25,\"slope_bars\":4}},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"5m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "5m",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "kalman_efficiency_trend",
+    "gate_params": {
+      "er_period": 14,
+      "slope_bars": 4,
+      "slope_atr_thresh": 0.25
+    },
+    "entry_family": "session_gated_reversal",
+    "entry_params": {
+      "start_hour_utc": 7,
+      "end_hour_utc": 20,
+      "rsi_period": 10,
+      "oversold": 28.0,
+      "overbought": 72.0,
+      "ibs_confirm": 0.35,
+      "hold_bars": 10
+    },
+    "combine": "dip_in_regime"
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_compositional",
+  "hypothesis": "Intraday EOD-flat Compositional (kalman_efficiency_trend [dip_in_regime] session_gated_reversal) on ETHUSDT 5m, flat at 21:00 UTC.",
+  "eod_flat_hour_utc": 21,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-24",
+  "updated_at_utc": "2026-12-24T00:36:31Z",
+  "spec_sha256": "sha256:3a98c2b0594165f203760c45120dce10fcafcb07034891acbc266caa2af28f9d"
+}

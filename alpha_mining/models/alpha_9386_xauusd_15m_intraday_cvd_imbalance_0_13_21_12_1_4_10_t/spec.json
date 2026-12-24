@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_9386_xauusd_15m_intraday_cvd_imbalance_0_13_21_12_1_4_10_t",
+  "trial_number": 9386,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"eod_flat_hour_utc\":21,\"family\":\"intraday_cvd_imbalance\",\"params\":{\"anchor_hour_utc\":0,\"eod_hour_utc\":21,\"hold_bars\":10,\"lookback\":12,\"mode\":\"trend\",\"session_start_hour_utc\":13,\"z_thresh\":1.4},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "15m",
+  "family": "intraday_cvd_imbalance",
+  "params": {
+    "anchor_hour_utc": 0,
+    "session_start_hour_utc": 13,
+    "eod_hour_utc": 21,
+    "lookback": 12,
+    "z_thresh": 1.4,
+    "hold_bars": 10,
+    "mode": "trend"
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_cvd_tren",
+  "hypothesis": "Intraday CVD order-flow trend (anchor=0UTC, lb=12, z=1.4) on XAUUSD 15m, flat at 21:00 UTC.",
+  "eod_flat_hour_utc": 21,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-24",
+  "updated_at_utc": "2026-12-24T00:36:03Z",
+  "spec_sha256": "sha256:5b1a29116a30b83388ae4809cc4645804e1c40b60af7a9773bc396dd709cf5b1"
+}

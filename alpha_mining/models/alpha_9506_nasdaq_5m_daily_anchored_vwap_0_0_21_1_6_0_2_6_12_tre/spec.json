@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_9506_nasdaq_5m_daily_anchored_vwap_0_0_21_1_6_0_2_6_12_tre",
+  "trial_number": 9506,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":21,\"family\":\"daily_anchored_vwap\",\"params\":{\"anchor_hour_utc\":0,\"eod_hour_utc\":21,\"max_hold\":12,\"min_bars\":6,\"mode\":\"trend_pullback\",\"session_start_hour_utc\":0,\"z_entry\":1.6,\"z_exit\":0.2},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"5m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "5m",
+  "family": "daily_anchored_vwap",
+  "params": {
+    "anchor_hour_utc": 0,
+    "session_start_hour_utc": 0,
+    "eod_hour_utc": 21,
+    "z_entry": 1.6,
+    "z_exit": 0.2,
+    "min_bars": 6,
+    "max_hold": 12,
+    "mode": "trend_pullback"
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_avwap_tren",
+  "hypothesis": "Daily Anchored VWAP (anchor=0UTC, trend_pullback, z=1.6/0.2) on NASDAQ 5m, flat at 21:00 UTC.",
+  "eod_flat_hour_utc": 21,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-24",
+  "updated_at_utc": "2026-12-24T00:37:07Z",
+  "spec_sha256": "sha256:9b55c9670f106aea53e150d600b0b28c9ce07c09a579605c16dc2e5d49f9e4ab"
+}

@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_9404_xauusd_30m_gp_min2_ema20_volr_6_24_sub_0_5_lo_eod0",
+  "trial_number": 9404,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"eod_flat_hour_utc\":0,\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"min2-ema20-volr_6_24-sub-vsurge_12-ret_4\",\"entry_th\":0.5,\"exit_th\":0.15,\"max_hold\":0},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "30m",
+  "family": "symbolic_gp",
+  "params": {
+    "dna": "min2-ema20-volr_6_24-sub-vsurge_12-ret_4",
+    "entry_th": 0.5,
+    "exit_th": 0.15,
+    "max_hold": 0
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_symbolic_gp",
+  "hypothesis": "Intraday EOD-flat Upside Signal Timing (+1 upside / 0 flat) on XAUUSD 30m: score=min(EMA20(vol_ratio(6,24)), 0.5·(vol_surge(12) - ret_z(4))) (entry_th=0.5, exit_th=0.15, max_hold=0; nodes=6, depth=2).",
+  "eod_flat_hour_utc": 0,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-24",
+  "updated_at_utc": "2026-12-24T00:36:11Z",
+  "spec_sha256": "sha256:c3c6ae52a629589364e555ec35127875b51eb65ec65fd933dcb29ab00924cf3c"
+}
