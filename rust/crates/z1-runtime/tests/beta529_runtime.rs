@@ -259,13 +259,14 @@ fn model_switch_swaps_logic_keeps_portfolio_and_requires_stopped_bot() {
     let (mut engine, ledger) = engine_with(ExecutionMode::Paper, StrategyModel::B206, dir.path());
     assert_eq!(engine.active_model(), Some(StrategyModel::B206));
     let available = engine.available_models();
-    assert_eq!(available.len(), 5);
+    assert_eq!(available.len(), 6);
     for model in [
         StrategyModel::B206,
         StrategyModel::B280,
         StrategyModel::B529,
         StrategyModel::B129,
         StrategyModel::B179,
+        StrategyModel::B927,
     ] {
         assert!(available.contains(&model));
     }

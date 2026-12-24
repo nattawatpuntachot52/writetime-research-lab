@@ -391,6 +391,9 @@ impl LedgerStore {
         if matches!(signal, "reynolds_lam_30_0.45" | "B179" | "B-179") {
             return "B179".to_string();
         }
+        if matches!(signal, "tf5m:choppiness_grid_20_50" | "B927" | "B-927") {
+            return "B927".to_string();
+        }
         if model_spec == "tf30m:rsi_trend_21_50_50"
             || model_spec.starts_with("tf30m:rsi_trend_21_50_50@")
         {

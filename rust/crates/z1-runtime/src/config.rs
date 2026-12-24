@@ -63,10 +63,19 @@ pub enum StrategyModel {
     B129,
     /// B-179: `reynolds_lam_30_0.45` (1m) + fixed 0.40% spacing + fixed 1.0% net TP + `$25` constant-USD size.
     B179,
+    /// B-927: `tf5m:choppiness_grid_20_50` + asymmetric-convex spacing + vol-adaptive hourly time-decay TP + `$35` constant-USD size.
+    B927,
 }
 
 impl StrategyModel {
-    pub const ALL: [Self; 5] = [Self::B206, Self::B280, Self::B529, Self::B129, Self::B179];
+    pub const ALL: [Self; 6] = [
+        Self::B206,
+        Self::B280,
+        Self::B529,
+        Self::B129,
+        Self::B179,
+        Self::B927,
+    ];
 
     /// Ledger model tag used in client order ids (`Z1B218_<TAG>_...`).
     #[must_use]
@@ -77,6 +86,7 @@ impl StrategyModel {
             Self::B529 => "B529",
             Self::B129 => "B129",
             Self::B179 => "B179",
+            Self::B927 => "B927",
         }
     }
 
@@ -89,6 +99,7 @@ impl StrategyModel {
             Self::B529 => "B-529",
             Self::B129 => "B-129",
             Self::B179 => "B-179",
+            Self::B927 => "B-927",
         }
     }
 
@@ -100,6 +111,7 @@ impl StrategyModel {
             Self::B529 => "tf5m:ema_13_55",
             Self::B129 => "rsi_trend_28_50_50",
             Self::B179 => "reynolds_lam_30_0.45",
+            Self::B927 => "tf5m:choppiness_grid_20_50",
         }
     }
 
@@ -112,6 +124,7 @@ impl StrategyModel {
             "529" | "B529" | "B-529" => Some(Self::B529),
             "129" | "B129" | "B-129" => Some(Self::B129),
             "179" | "B179" | "B-179" => Some(Self::B179),
+            "927" | "B927" | "B-927" => Some(Self::B927),
             _ => None,
         }
     }
@@ -135,7 +148,10 @@ impl StrategyModel {
     /// and support `size_multiplier` (`0.5..=3.0`, step `0.1`).
     #[must_use]
     pub const fn uses_model_sizing(self) -> bool {
-        matches!(self, Self::B280 | Self::B529 | Self::B129 | Self::B179)
+        matches!(
+            self,
+            Self::B280 | Self::B529 | Self::B129 | Self::B179 | Self::B927
+        )
     }
 
     pub(crate) fn model_order_range(self) -> Option<std::ops::RangeInclusive<Decimal>> {
@@ -145,6 +161,7 @@ impl StrategyModel {
             Self::B529 => Some(Decimal::new(15, 3)..=Decimal::new(50, 3)),
             Self::B129 => Some(Decimal::new(5, 3)..=Decimal::new(250, 3)),
             Self::B179 => Some(Decimal::new(5, 3)..=Decimal::new(30, 3)),
+            Self::B927 => Some(Decimal::new(10, 3)..=Decimal::new(50, 3)),
         }
     }
 
@@ -225,6 +242,11 @@ impl StrategyModel {
                 cfg.spacing_spec = "fixed_0.40".into();
                 cfg.tp_spec = "net_fixed_1.0".into();
                 cfg.size_spec = Some("size_usd_25_0.005_0.03".into());
+            }
+            Self::B927 => {
+                cfg.spacing_spec = "asym_convex_0.1_1.8_4.2_3.0_0.1_1.4".into();
+                cfg.tp_spec = "net_vdecay_1.8_0.35_1.8_0.22_20".into();
+                cfg.size_spec = Some("size_usd_35_0.01_0.05".into());
             }
         }
     }
@@ -485,6 +507,19 @@ impl RuntimeConfig {
             ..Self::default()
         };
         StrategyModel::B179.apply(&mut cfg);
+        cfg
+    }
+
+    /// Owner-selected USD-M preset for `ETHUSDC` running Beta `B-927`
+    /// (`tf5m:choppiness_grid_20_50@asym_convex_0.1_1.8_4.2_3.0_0.1_1.4@net_vdecay_1.8_0.35_1.8_0.22_20@size_usd_35_0.01_0.05`).
+    /// Always boots paused (`start_paused = true`).
+    #[must_use]
+    pub fn eth_b927_usdm_default() -> Self {
+        let mut cfg = Self {
+            start_paused: true,
+            ..Self::default()
+        };
+        StrategyModel::B927.apply(&mut cfg);
         cfg
     }
     /// Effective exposure cap: strictly clamps `max_open_qty <= canary_max_open_qty` in `Canary` mode.

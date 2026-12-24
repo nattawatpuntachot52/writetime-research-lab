@@ -1541,7 +1541,7 @@ fn validate_size_multiplier_for_engine(
                 return Err((
                     StatusCode::BAD_REQUEST,
                     Json(json!({
-                        "error": "size_multiplier is only supported on model-sized strategies (B-280, B-529, B-129, B-179)"
+                        "error": "size_multiplier is only supported on model-sized strategies (B-280, B-529, B-129, B-179, B-927)"
                     })),
                 ));
             }
@@ -3536,7 +3536,7 @@ async fn post_portfolio_sleeve(
         Err(err) => return with_security_headers(err.into_response(), false),
     };
     let Some(model) = StrategyModel::parse(&req.model) else {
-        return control_error(StatusCode::BAD_REQUEST, "เลือกโมเดลที่รองรับ (B206 / B280 / B529 / B129 / B179)");
+        return control_error(StatusCode::BAD_REQUEST, "เลือกโมเดลที่รองรับ (B206 / B280 / B529 / B129 / B179 / B927)");
     };
     let Ok(cap_qty) = Decimal::from_str(&req.max_open_qty.to_string()) else {
         return control_error(StatusCode::BAD_REQUEST, "เพดานจำนวนเหรียญ (max_open_qty) ไม่ถูกต้อง");

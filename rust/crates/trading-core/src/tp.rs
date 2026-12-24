@@ -25,6 +25,9 @@ pub struct DynamicTpPolicy {
     pub exit_fee_buffer_pct: Decimal,
     pub decay_halflife_hours: f64,
     pub decay_floor_pct: f64,
+    /// When `> 0`, accelerates decay halflife under inventory load (`hl / (1 + gain * rho^2)`)
+    /// and expands initial TP with live volatility spacing (`net_vdecay`).
+    pub rho_accel_gain: f64,
 }
 
 impl Default for DynamicTpPolicy {
@@ -39,6 +42,7 @@ impl Default for DynamicTpPolicy {
             exit_fee_buffer_pct: Decimal::new(5, 2), // 0.05%
             decay_halflife_hours: 0.0,
             decay_floor_pct: 0.20,
+            rho_accel_gain: 0.0,
         }
     }
 }
@@ -51,21 +55,39 @@ impl DynamicTpPolicy {
         inventory_ratio: f64,
         hold_hours: f64,
     ) -> f64 {
+        self.target_net_pct_with_live_spacing(entry_spacing_pct, inventory_ratio, hold_hours, None)
+    }
+
+    #[must_use]
+    pub fn target_net_pct_with_live_spacing(
+        &self,
+        entry_spacing_pct: f64,
+        inventory_ratio: f64,
+        hold_hours: f64,
+        live_spacing_pct: Option<f64>,
+    ) -> f64 {
         let rho = inventory_ratio.clamp(0.0, 1.0);
+        let eff_sp = match live_spacing_pct {
+            Some(ls) if self.rho_accel_gain > 0.0 => entry_spacing_pct.max(ls),
+            _ => entry_spacing_pct,
+        };
         let relief = (1.0 - self.inv_relief_factor * rho).max(0.35);
-        let raw = self.beta_to_spacing * entry_spacing_pct * relief;
+        let raw = self.beta_to_spacing * eff_sp * relief;
         let base_pct = raw.clamp(self.min_net_pct, self.max_net_pct);
         if self.decay_halflife_hours > 0.0 && hold_hours > 0.0 {
             let floor_pct = base_pct.min(self.decay_floor_pct).max(0.10);
-            let decay = (-std::f64::consts::LN_2 * hold_hours / self.decay_halflife_hours).exp();
+            let eff_hl =
+                self.decay_halflife_hours / (1.0 + self.rho_accel_gain.max(0.0) * (rho * rho));
+            let decay = (-std::f64::consts::LN_2 * hold_hours / eff_hl.max(0.25)).exp();
             return (floor_pct + (base_pct - floor_pct) * decay).max(floor_pct);
         }
         base_pct
     }
 }
 
-/// Parse TP policy specification (`net_dyn`, `net_dyn_<beta>_<min>_<max>_<relief>`, `net_fixed_<pct>`,
-/// `net_decay_<init>_<floor>_<halflife_h>`).
+/// Parse TP policy specification (`legacy_ppc`, `net_dyn`, `net_dyn_<beta>_<min>_<max>_<relief>`,
+/// `net_fixed_<pct>`, `net_decay_<init>_<floor>_<halflife_h>`,
+/// `net_vdecay_<beta>_<min_init>_<max_init>_<floor_pct>_<halflife_h>`).
 pub fn create_tp_policy(spec: &str) -> CoreResult<DynamicTpPolicy> {
     let key = spec.trim().to_ascii_lowercase();
     if key == "net_dyn" {
@@ -153,6 +175,42 @@ pub fn create_tp_policy(spec: &str) -> CoreResult<DynamicTpPolicy> {
             inv_relief_factor: 0.0,
             decay_halflife_hours: halflife_h,
             decay_floor_pct: floor_pct,
+            ..DynamicTpPolicy::default()
+        });
+    }
+    if parts.len() == 7 && parts[0] == "net" && parts[1] == "vdecay" {
+        let bad = || CoreError::UnknownSpec(spec.to_string());
+        let beta: f64 = parts[2].parse().map_err(|_| bad())?;
+        let min_init: f64 = parts[3].parse().map_err(|_| bad())?;
+        let max_init: f64 = parts[4].parse().map_err(|_| bad())?;
+        let floor_pct: f64 = parts[5].parse().map_err(|_| bad())?;
+        let halflife_h: f64 = parts[6].parse().map_err(|_| bad())?;
+        if !(beta.is_finite()
+            && min_init.is_finite()
+            && max_init.is_finite()
+            && floor_pct.is_finite()
+            && halflife_h.is_finite()
+            && beta > 0.0
+            && 0.10 <= floor_pct
+            && floor_pct <= min_init
+            && min_init <= max_init
+            && max_init <= 10.0
+            && (1.0..=720.0).contains(&halflife_h))
+        {
+            return Err(CoreError::InvalidParameter(format!(
+                "invalid net_vdecay TP spec {spec:?}"
+            )));
+        }
+        return Ok(DynamicTpPolicy {
+            name: key,
+            use_net_protection: true,
+            beta_to_spacing: beta,
+            min_net_pct: min_init,
+            max_net_pct: max_init,
+            inv_relief_factor: 0.25,
+            decay_halflife_hours: halflife_h,
+            decay_floor_pct: floor_pct,
+            rho_accel_gain: 2.5,
             ..DynamicTpPolicy::default()
         });
     }

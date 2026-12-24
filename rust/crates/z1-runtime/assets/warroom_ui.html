@@ -2975,7 +2975,7 @@
     $("addEthForm").reset();
     $("newEthIdentity").textContent=botTitle(slot)+"  ·  "+slot.symbol+"  ·  "+slot.client_prefix+"  ·  "+slot.mode;
     $("allocError").hidden=true;
-    var descriptions={B206:"Spring · 5 นาที / ตั้งขนาดไม้เอง", B280:"RSI · 30 นาที / TP สุทธิ 1.5% / 0.010–0.050 ETH",B529:"EMA · 5 นาที / TP ลดตามเวลา / 0.015–0.050 ETH",B129:"RSI · 1 นาที / กริด 1.0% / TP สุทธิ 4.0% / ~$85 ต่อไม้",B179:"Reynolds · 1 นาที / กริด 0.40% / TP สุทธิ 1.0% / ~$25 ต่อไม้"};
+    var descriptions={B206:"Spring · 5 นาที / ตั้งขนาดไม้เอง", B280:"RSI · 30 นาที / TP สุทธิ 1.5% / 0.010–0.050 ETH",B529:"EMA · 5 นาที / TP ลดตามเวลา / 0.015–0.050 ETH",B129:"RSI · 1 นาที / กริด 1.0% / TP สุทธิ 4.0% / ~$85 ต่อไม้",B179:"Reynolds · 1 นาที / กริด 0.40% / TP สุทธิ 1.0% / ~$25 ต่อไม้",B927:"Choppiness · 5 นาที / AsymConvex / TP ผันผวนลดตามเวลา (1 ชม.) / ~$35 ต่อไม้"};
     $("strategyChoices").innerHTML=slot.model_options.map(function (m) {
       return '<label><input type="radio" required name="ethModel" value="'+esc(m.id)+'"><b>'+esc(m.label)+'</b><small>'+esc(descriptions[m.id]||m.signal_spec)+'</small></label>';
     }).join("");
@@ -4833,7 +4833,7 @@
 
   // ---- Strategy model selector (same portfolio, logic swap; only while the bot is stopped) ----
   function hasModelSizing(s) {
-    return !!s && (s.active_model === "B280" || s.active_model === "B529" || s.active_model === "B129" || s.active_model === "B179");
+    return !!s && (s.active_model === "B280" || s.active_model === "B529" || s.active_model === "B129" || s.active_model === "B179" || s.active_model === "B927");
   }
   function needsProgressiveHistory(s) {
     return !!s && (s.active_model === "B280" || s.active_model === "B529");
@@ -4887,6 +4887,7 @@
       var target = "TP ตามโมเดล";
       if (tp[1] === "fixed") target = "TP สุทธิคงที่ " + tp[2] + "%";
       if (tp[1] === "decay") target = "TP " + tp[2] + " → " + tp[3] + "% · ครึ่งชีวิต " + tp[4] + " ชม. · ทบทวนราคาขายทุก 8 ชม.";
+      if (tp[1] === "vdecay") target = "TP ผันผวน " + tp[3] + "–" + tp[4] + "% → พื้น " + tp[5] + "% · ครึ่งชีวิต " + tp[6] + " ชม. (เร่งตามของค้าง · ทบทวนทุก 1 ชม.)";
       summary = range + " · " + target;
     }
     ["setSizeMode", "setSizeVal", "setTpMode", "setTpPct"].forEach(function (id) {
@@ -6096,7 +6097,7 @@
     $("csO12").value = $("csCapital").value;
     $("csO12Hint").textContent = "";
 
-    var descMap = { B206: "Spring · 5m · Dynamic TP", B280: "RSI · 30m · Fixed 1.5% TP · 0.010–0.050 ETH", B529: "EMA · 5m · Time-Decay TP · 0.015–0.050 ETH", B129: "RSI · 1m · Grid 1.0% · Fixed 4.0% TP · ~$85/ไม้", B179: "Reynolds · 1m · Grid 0.40% · Fixed 1.0% TP · ~$25/ไม้", B428: "RSI · 30m · COIN-M SOL" };
+    var descMap = { B206: "Spring · 5m · Dynamic TP", B280: "RSI · 30m · Fixed 1.5% TP · 0.010–0.050 ETH", B529: "EMA · 5m · Time-Decay TP · 0.015–0.050 ETH", B129: "RSI · 1m · Grid 1.0% · Fixed 4.0% TP · ~$85/ไม้", B179: "Reynolds · 1m · Grid 0.40% · Fixed 1.0% TP · ~$25/ไม้", B927: "Choppiness · 5m · AsymConvex · Vol-Decay TP (1h) · ~$35/ไม้", B428: "RSI · 30m · COIN-M SOL" };
     var opts = m.model_options || [];
     $("csModelChoices").innerHTML = opts.map(function (opt, i) {
       var isSel = preModelId ? opt.id === preModelId : i === 0;

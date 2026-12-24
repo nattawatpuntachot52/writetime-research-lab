@@ -342,8 +342,8 @@ impl SpacingProvider for AsymmetricDownsideVolSpacing {
             return self.default_pct;
         }
         let nf = n as f64;
-        let up_sum: f64 = self.up_sq.iter().sum();
-        let dn_sum: f64 = self.dn_sq.iter().sum();
+        let up_sum = python_float_sum(self.up_sq.iter().copied());
+        let dn_sum = python_float_sum(self.dn_sq.iter().copied());
         let sig_up_pct = 100.0 * (up_sum / nf).sqrt();
         let sig_dn_pct = 100.0 * (dn_sum / nf).sqrt();
         let raw = if self.last_ret < 0.0 || sig_dn_pct > sig_up_pct * 1.15 {
@@ -593,6 +593,119 @@ impl SpacingProvider for InventoryConvexSpacing {
     }
 }
 
+/// Family 8 (`asym_convex`): Rebound micro-churn + asymmetric downside semivariance × inventory convexity.
+///
+/// Exact 1:1 streaming parity with Python `lgb154.py::AsymmetricConvexSpacing` (B-927).
+#[derive(Debug, Clone)]
+pub struct AsymmetricConvexSpacing {
+    base_pct: f64,
+    up_mult: f64,
+    down_mult: f64,
+    convex_gain: f64,
+    asym: AsymmetricDownsideVolSpacing,
+    min_pct: f64,
+    max_pct: f64,
+    name: String,
+}
+
+impl AsymmetricConvexSpacing {
+    pub const DEFAULT_WINDOW: usize = 60;
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        base_pct: f64,
+        up_mult: f64,
+        down_mult: f64,
+        convex_gain: f64,
+        window: usize,
+        min_pct: f64,
+        max_pct: f64,
+        name: Option<String>,
+    ) -> CoreResult<Self> {
+        if !(base_pct.is_finite()
+            && up_mult.is_finite()
+            && down_mult.is_finite()
+            && convex_gain.is_finite())
+            || base_pct <= 0.0
+            || up_mult < 0.0
+            || down_mult < 0.0
+            || convex_gain < 0.0
+            || window < 5
+        {
+            return Err(CoreError::InvalidParameter(
+                "invalid AsymmetricConvexSpacing parameters".into(),
+            ));
+        }
+        if !(min_pct.is_finite()
+            && max_pct.is_finite()
+            && 0.02 <= min_pct
+            && min_pct <= max_pct
+            && max_pct <= 25.0)
+        {
+            return Err(CoreError::InvalidParameter(format!(
+                "invalid spacing bounds [{min_pct}, {max_pct}]"
+            )));
+        }
+        let asym = AsymmetricDownsideVolSpacing::new(
+            window,
+            up_mult.max(1e-6),
+            down_mult.max(1e-6),
+            0.02,
+            25.0,
+            None,
+        )?;
+        Ok(Self {
+            base_pct,
+            up_mult,
+            down_mult,
+            convex_gain,
+            asym,
+            min_pct,
+            max_pct,
+            name: name.unwrap_or_else(|| {
+                format!(
+                    "asym_convex_{base_pct}_{up_mult}_{down_mult}_{convex_gain}_{min_pct}_{max_pct}"
+                )
+            }),
+        })
+    }
+}
+
+impl SpacingProvider for AsymmetricConvexSpacing {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn min_spacing_pct(&self) -> f64 {
+        self.min_pct
+    }
+
+    fn max_spacing_pct(&self) -> f64 {
+        self.max_pct
+    }
+
+    fn reset(&mut self) {
+        self.asym.reset();
+    }
+
+    fn on_closed_bar(&mut self, bar: &Bar) {
+        self.asym.on_closed_bar(bar);
+    }
+
+    fn current_spacing_pct(&self, inventory_ratio: f64) -> f64 {
+        let rho = inventory_ratio.clamp(0.0, 1.0);
+        let asym_sp = if self.up_mult > 0.0 || self.down_mult > 0.0 {
+            self.asym.current_spacing_pct(rho)
+        } else {
+            self.base_pct
+        };
+        let rebound_damp = if rho < 0.35 { 0.85 } else { 1.0 };
+        let core = self.base_pct.max(asym_sp * rebound_damp);
+        let scaled = core * (1.0 + self.convex_gain * (rho * rho));
+        clamp_f64(scaled, self.min_pct, self.max_pct)
+    }
+}
+
 /// EWMA log-return volatility spacing with downside amplification (`ewma_logret_<hl>_<mult>_<down>[_<min>_<max>]`).
 ///
 /// Exact streaming parity with Python `EwmaAsymmetricSpacing` (`ewma_asymmetric` family).
@@ -818,6 +931,32 @@ pub fn create_spacing_provider(spec: &str) -> CoreResult<Box<dyn SpacingProvider
             vol_mult,
             gain,
             InventoryConvexSpacing::DEFAULT_WINDOW,
+            min_pct,
+            max_pct,
+            Some(key),
+        )?));
+    }
+    if (parts.len() == 6 || parts.len() == 8) && parts[0] == "asym" && parts[1] == "convex" {
+        let bad = || CoreError::UnknownSpec(spec.to_string());
+        let base: f64 = parts[2].parse().map_err(|_| bad())?;
+        let up_mult: f64 = parts[3].parse().map_err(|_| bad())?;
+        let down_mult: f64 = parts[4].parse().map_err(|_| bad())?;
+        let convex_gain: f64 = parts[5].parse().map_err(|_| bad())?;
+        // Python defaults when bounds are omitted: min 0.1, max 1.6.
+        let (min_pct, max_pct) = if parts.len() == 8 {
+            (
+                parts[6].parse::<f64>().map_err(|_| bad())?,
+                parts[7].parse::<f64>().map_err(|_| bad())?,
+            )
+        } else {
+            (0.1, 1.6)
+        };
+        return Ok(Box::new(AsymmetricConvexSpacing::new(
+            base,
+            up_mult,
+            down_mult,
+            convex_gain,
+            AsymmetricConvexSpacing::DEFAULT_WINDOW,
             min_pct,
             max_pct,
             Some(key),

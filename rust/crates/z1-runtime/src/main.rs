@@ -62,7 +62,7 @@ struct Cli {
     #[arg(long, default_value = "data/live_z1_sol")]
     sol_data_dir: PathBuf,
 
-    /// Pin the primary ETHUSDC strategy model at boot (b206 | b280 | b529 | b129 | b179). When omitted, the model last
+    /// Pin the primary ETHUSDC strategy model at boot (b206 | b280 | b529 | b129 | b179 | b927). When omitted, the model last
     /// selected in the War Room UI (ledger meta) is restored, else B-206. Same portfolio either way.
     #[arg(long, value_enum)]
     primary_model: Option<StrategyModel>,
@@ -117,6 +117,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             Some(StrategyModel::B529) => Some(RuntimeConfig::eth_b529_usdm_default()),
             Some(StrategyModel::B129) => Some(RuntimeConfig::eth_b129_usdm_default()),
             Some(StrategyModel::B179) => Some(RuntimeConfig::eth_b179_usdm_default()),
+            Some(StrategyModel::B927) => Some(RuntimeConfig::eth_b927_usdm_default()),
         },
     };
     if !cli.single_engine && launch.symbol.trim().eq_ignore_ascii_case("ETHUSDC") {

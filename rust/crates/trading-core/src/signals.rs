@@ -568,6 +568,133 @@ impl SignalProvider for EmaCrossSignal {
     }
 }
 
+/// Dreiss Choppiness Index Grid Signal (`choppiness_grid_<period>_<chop_min>`).
+///
+/// Exact 1:1 causal parity with Python `lgb154.py::ChoppinessGridSignal`:
+/// - Sideways/choppy markets (`CI >= chop_min`): `+1` when `close <= ema`, `-1` above `ema`.
+/// - Trending markets (`CI < chop_min`): `-1` when `close < ema` (blocks knife-catching),
+///   `+1` when `close >= ema` (buys shallow pullbacks in uptrends).
+#[derive(Debug, Clone)]
+pub struct ChoppinessGridSignal {
+    period: usize,
+    chop_min: f64,
+    log_n: f64,
+    ema_alpha: f64,
+    name: String,
+    trs: VecDeque<f64>,
+    highs: VecDeque<f64>,
+    lows: VecDeque<f64>,
+    prev_close: Option<f64>,
+    ema: Option<f64>,
+}
+
+impl ChoppinessGridSignal {
+    pub fn new(period: usize, chop_min: f64, name: Option<String>) -> CoreResult<Self> {
+        if period < 5 || !chop_min.is_finite() || !(20.0..=80.0).contains(&chop_min) {
+            return Err(CoreError::InvalidParameter(
+                "ChoppinessGridSignal requires period >= 5 and 20 <= chop_min <= 80".into(),
+            ));
+        }
+        let log_n = (period as f64).log10();
+        let ema_alpha = 2.0 / (((period / 2).max(4) as f64) + 1.0);
+        Ok(Self {
+            period,
+            chop_min,
+            log_n,
+            ema_alpha,
+            name: name.unwrap_or_else(|| format!("choppiness_grid_{period}_{chop_min}")),
+            trs: VecDeque::with_capacity(period),
+            highs: VecDeque::with_capacity(period),
+            lows: VecDeque::with_capacity(period),
+            prev_close: None,
+            ema: None,
+        })
+    }
+}
+
+impl SignalProvider for ChoppinessGridSignal {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn reset(&mut self) {
+        self.trs.clear();
+        self.highs.clear();
+        self.lows.clear();
+        self.prev_close = None;
+        self.ema = None;
+    }
+
+    fn on_closed_bar(&mut self, bar: &Bar) -> SignalValue {
+        let c = bar.close;
+        let h = bar.high;
+        let l = bar.low;
+        let tr = match self.prev_close {
+            None => h - l,
+            Some(pc) => (h - l).max((h - pc).abs()).max((l - pc).abs()),
+        };
+        if self.trs.len() == self.period {
+            self.trs.pop_front();
+        }
+        if self.highs.len() == self.period {
+            self.highs.pop_front();
+        }
+        if self.lows.len() == self.period {
+            self.lows.pop_front();
+        }
+        self.trs.push_back(tr);
+        self.highs.push_back(h);
+        self.lows.push_back(l);
+        let ema = match self.ema {
+            None => c,
+            Some(prev) => self.ema_alpha * c + (1.0 - self.ema_alpha) * prev,
+        };
+        self.ema = Some(ema);
+        self.prev_close = Some(c);
+        if self.trs.len() < self.period {
+            return if c <= ema {
+                SignalValue::Armed
+            } else {
+                SignalValue::Paused
+            };
+        }
+        let max_h = self
+            .highs
+            .iter()
+            .copied()
+            .fold(f64::NEG_INFINITY, f64::max);
+        let min_l = self.lows.iter().copied().fold(f64::INFINITY, f64::min);
+        let rng = max_h - min_l;
+        // Neumaier compensated sum matches CPython >= 3.12 sum().
+        let mut sum_tr = 0.0_f64;
+        let mut comp = 0.0_f64;
+        for &x in &self.trs {
+            let t = sum_tr + x;
+            if sum_tr.abs() >= x.abs() {
+                comp += (sum_tr - t) + x;
+            } else {
+                comp += (x - t) + sum_tr;
+            }
+            sum_tr = t;
+        }
+        if comp != 0.0 && comp.is_finite() {
+            sum_tr += comp;
+        }
+        let ci = 100.0 * (sum_tr / rng.max(1e-12)).max(1.0).log10() / self.log_n;
+        if ci >= self.chop_min {
+            if c <= ema {
+                SignalValue::Armed
+            } else {
+                SignalValue::Paused
+            }
+        } else if c < ema {
+            SignalValue::Paused
+        } else {
+            SignalValue::Armed
+        }
+    }
+}
+
 /// Build a `SignalProvider` from a compact Plan Z1 spec (e.g., `tf5m:spring_hooke_45_-0.5_0.6`).
 pub fn create_signal_provider(spec: &str) -> CoreResult<Box<dyn SignalProvider>> {
     let raw = spec.trim();
@@ -657,6 +784,23 @@ pub fn create_signal_provider(spec: &str) -> CoreResult<Box<dyn SignalProvider>>
             return Ok(Box::new(ReynoldsLaminarSignal::new(
                 period,
                 re_max,
+                Some(sig_part),
+            )?));
+        }
+    }
+
+    if let Some(rest) = sig_part.strip_prefix("choppiness_grid_") {
+        let parts: Vec<&str> = rest.split('_').collect();
+        if parts.len() == 2 {
+            let period: usize = parts[0]
+                .parse()
+                .map_err(|_| CoreError::UnknownSpec(spec.to_string()))?;
+            let chop_min: f64 = parts[1]
+                .parse()
+                .map_err(|_| CoreError::UnknownSpec(spec.to_string()))?;
+            return Ok(Box::new(ChoppinessGridSignal::new(
+                period,
+                chop_min,
                 Some(sig_part),
             )?));
         }

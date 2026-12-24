@@ -30,15 +30,17 @@ pub use options::{
     SyntheticChoice,
 };
 pub use signals::{
-    create_signal_provider, EmaCrossSignal, PureGridSignal, ReynoldsLaminarSignal, RsiTrendSignal,
-    SignalProvider, SpringHookeSignal, TimeframeSignalAdapter,
+    create_signal_provider, ChoppinessGridSignal, EmaCrossSignal, PureGridSignal,
+    ReynoldsLaminarSignal, RsiTrendSignal, SignalProvider, SpringHookeSignal,
+    TimeframeSignalAdapter,
 };
 pub use sizing::{
     create_size_provider, ConstantUsdSize, DepthProgressiveSize, FixedOrderSize, SizeProvider,
 };
 pub use spacing::{
-    create_spacing_provider, AsymmetricDownsideVolSpacing, AtrRangeSpacing, EwmaAsymmetricSpacing,
-    FixedSpacing, InventoryConvexSpacing, LogReturnVolSpacing, SpacingEstimator, SpacingProvider,
+    create_spacing_provider, AsymmetricConvexSpacing, AsymmetricDownsideVolSpacing,
+    AtrRangeSpacing, EwmaAsymmetricSpacing, FixedSpacing, InventoryConvexSpacing,
+    LogReturnVolSpacing, SpacingEstimator, SpacingProvider,
 };
 pub use tp::{
     compute_coinm_tp_threshold, compute_tp_price, create_tp_policy, DynamicTpPolicy, TpMode,

@@ -328,8 +328,9 @@ struct StandbyModel {
     last_signal: SignalValue,
 }
 
-/// Time-decay TP repricing cadence (matches the backtest's 8h funding-bucket refresh).
+/// Time-decay TP repricing cadence (8h funding-bucket refresh for `net_decay`; 1h hourly ratchet-down for `net_vdecay`).
 const DECAY_REPRICE_BUCKET_MS: i64 = 8 * 3_600_000;
+const VDECAY_REPRICE_BUCKET_MS: i64 = 3_600_000;
 pub(crate) const PROGRESSIVE_HISTORY_BARS: usize =
     trading_core::DepthProgressiveSize::DEFAULT_LOOKBACK_BARS as usize;
 
@@ -1375,17 +1376,30 @@ impl Z1RuntimeEngine {
             } else {
                 0.0
             };
+            let live_sp = if pol.rho_accel_gain > 0.0 {
+                Some(sp)
+            } else {
+                None
+            };
             return (
                 TpMode::NetDyn,
                 pol.clone(),
-                pol.target_net_pct(sp, inv_ratio, hold),
+                pol.target_net_pct_with_live_spacing(sp, inv_ratio, hold, live_sp),
             );
         }
         if self.tp_policy.decay_halflife_hours > 0.0 {
             let hold = self.lot_hold_hours(lot, now_ms);
-            let pct = self
-                .tp_policy
-                .target_net_pct(self.telemetry.spacing_pct, inv_ratio, hold);
+            let live_sp = if self.tp_policy.rho_accel_gain > 0.0 {
+                Some(self.telemetry.spacing_pct)
+            } else {
+                None
+            };
+            let pct = self.tp_policy.target_net_pct_with_live_spacing(
+                self.telemetry.spacing_pct,
+                inv_ratio,
+                hold,
+                live_sp,
+            );
             return (TpMode::NetDyn, self.tp_policy.clone(), pct);
         }
         (
@@ -1395,9 +1409,14 @@ impl Z1RuntimeEngine {
         )
     }
 
-    /// True once per 8h UTC bucket (and on the first call) — time-decay TP repricing cadence.
+    /// True once per cadence bucket (1h for `net_vdecay` with `rho_accel_gain > 0`, 8h for `net_decay`).
     pub fn decay_reprice_due(&mut self, now_ms: i64) -> bool {
-        let bucket = now_ms.div_euclid(DECAY_REPRICE_BUCKET_MS);
+        let bucket_ms = if self.tp_policy.rho_accel_gain > 0.0 {
+            VDECAY_REPRICE_BUCKET_MS
+        } else {
+            DECAY_REPRICE_BUCKET_MS
+        };
+        let bucket = now_ms.div_euclid(bucket_ms);
         if self.last_decay_bucket == Some(bucket) {
             return false;
         }

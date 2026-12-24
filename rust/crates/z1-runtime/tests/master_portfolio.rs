@@ -988,7 +988,10 @@ async fn b129_and_b179_sub_accounts_create_size_scale_and_trade_without_30d_warm
         .iter()
         .map(|o| o["id"].as_str().unwrap())
         .collect();
-    assert_eq!(model_ids, vec!["B206", "B280", "B529", "B129", "B179"]);
+    assert_eq!(
+        model_ids,
+        vec!["B206", "B280", "B529", "B129", "B179", "B927"]
+    );
 
     // Deposit reserve -> Master ETH 1x buying budget automatically rises to $4,400 (no manual O12 step!)
     let (sd, dep) = post_json(
@@ -1233,4 +1236,172 @@ async fn b129_and_b179_sub_accounts_create_size_scale_and_trade_without_30d_warm
     }
     assert_eq!(StrategyModel::parse("129"), Some(StrategyModel::B129));
     assert_eq!(StrategyModel::parse("179"), Some(StrategyModel::B179));
+    assert_eq!(StrategyModel::parse("927"), Some(StrategyModel::B927));
+}
+
+#[tokio::test]
+async fn b927_sub_account_create_size_scale_choppiness_asym_convex_and_hourly_vdecay_tp_ratchet() {
+    use std::str::FromStr;
+    use trading_core::Bar;
+
+    let dir = tempfile::tempdir().unwrap();
+    let state = build_four_slot_fleet(dir.path(), ExecutionMode::Shadow);
+
+    // 1. Create B-927 Sub-Account directly from Master Reserve (1x Buying Budget auto-bound!)
+    let (s, res) = post_json(
+        &state,
+        "/api/portfolio/sleeves",
+        json!({
+            "master_id": "master_eth",
+            "model": "B927",
+            "allocated_capital_usd": 250.0,
+            "max_open_qty": 0.30
+        }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "Create B-927 failed: {res}");
+    assert_eq!(res["sleeve"]["o12_cap_usd"].as_f64().unwrap(), 250.0);
+    let slot_id = res["sleeve"]["slot_id"].as_str().unwrap().to_string();
+
+    let (st_ok, st_body) = get_json(&state, &format!("/api/state?engine={slot_id}")).await;
+    assert_eq!(st_ok, StatusCode::OK);
+    assert_eq!(st_body["active_model"], "B927");
+    assert_eq!(st_body["config"]["signal_spec"], "tf5m:choppiness_grid_20_50");
+    assert_eq!(
+        st_body["config"]["spacing_spec"],
+        "asym_convex_0.1_1.8_4.2_3.0_0.1_1.4"
+    );
+    assert_eq!(
+        st_body["config"]["tp_spec"],
+        "net_vdecay_1.8_0.35_1.8_0.22_20"
+    );
+    assert_eq!(st_body["config"]["size_spec"], "size_usd_35_0.01_0.05");
+
+    // 2. Rejects manual base_order_qty, accepts size_multiplier (0.5..=3.0)
+    let (bad_s, _) = post_json(
+        &state,
+        &format!("/api/sizing?engine={slot_id}"),
+        json!({ "base_order_qty": 0.02 }),
+    )
+    .await;
+    assert_eq!(bad_s, StatusCode::BAD_REQUEST);
+    let (ok_s, scaled) = post_json(
+        &state,
+        &format!("/api/sizing?engine={slot_id}"),
+        json!({ "size_multiplier": 1.5 }),
+    )
+    .await;
+    assert_eq!(ok_s, StatusCode::OK, "B-927 size_multiplier failed: {scaled}");
+    assert!((scaled["config"]["size_multiplier"].as_f64().unwrap() - 1.5).abs() < 1e-9);
+
+    // 3. Direct runtime check: B-927 trades immediately after ~125 1m bars (25 x 5m bars, NO 30d block),
+    //    sizes ~$35/order ($35 / ~$1,495 = 0.023 ETH), tags _B927_, and triggers hourly vdecay ratchet-down!
+    let dec = |s: &str| Decimal::from_str(s).unwrap();
+    let db = Arc::new(LedgerStore::open(dir.path().join("direct_b927.db"), "Z1B218").unwrap());
+    let mut cfg = RuntimeConfig::eth_b927_usdm_default();
+    cfg.mode = ExecutionMode::Live;
+    cfg.max_open_qty = dec("0.50");
+    cfg.start_paused = false;
+    let mut eng = Z1RuntimeEngine::new(cfg, eth_filters(), Arc::clone(&db)).unwrap();
+    eng.telemetry.running = true;
+    // Aligned to 5m boundary using current UTC so lot created_utc aligns with future_ms = now_ms + 12h
+    let now_ms: i64 = (chrono::Utc::now().timestamp_millis() / 300_000) * 300_000;
+    eng.portfolio_uni_mmr = dec("10");
+    eng.portfolio_cash_usd = dec("5000");
+    eng.update_portfolio_equity(10_000.0, 10_000.0, now_ms);
+    eng.portfolio_book.record_snapshot(
+        exchange_binance::PortfolioRiskSnapshot {
+            equity_usd: dec("10000"),
+            uni_mmr: dec("10"),
+            ..Default::default()
+        },
+        now_ms,
+    );
+    // Feed 125 choppy 1m bars (25 x 5m bars) ending slightly below local EMA so ChoppinessGridSignal is Armed (+1)
+    for i in 0..125i64 {
+        let t = now_ms - (125 - i) * 60_000;
+        let phase = (i / 5) % 4;
+        let c = match phase {
+            0 => 1506.0,
+            1 => 1496.0,
+            2 => 1504.0,
+            _ => 1498.0,
+        };
+        let c = if i >= 120 { 1495.0 } else { c };
+        eng.on_closed_bar(&Bar {
+            open_time_ms: t,
+            open: c + 0.5,
+            high: c + 3.0,
+            low: c - 3.0,
+            close: c,
+            volume: 40.0,
+            close_time_ms: t + 59_999,
+        });
+    }
+    assert!(!eng.model_history_ready(now_ms), "125 bars is far short of 30d");
+    let bt = BookTicker {
+        symbol: "ETHUSDC".into(),
+        bid: dec("1495.00"),
+        ask: dec("1495.10"),
+        event_time_ms: now_ms,
+    };
+    eng.on_book_ticker(&bt, now_ms);
+    match eng.plan_live_buy_action(&bt, dec("1495.00"), now_ms) {
+        LiveBuyAction::PlaceOrder(approved) => {
+            assert!(
+                approved.order().client_order_id.contains("_B927_"),
+                "expected B927 tag in {}",
+                approved.order().client_order_id
+            );
+            // $35 / ~1490 = ~0.023 ETH (strictly within [0.010, 0.050])
+            assert!(
+                approved.order().qty >= dec("0.020") && approved.order().qty <= dec("0.026"),
+                "unexpected B927 qty {}",
+                approved.order().qty
+            );
+        }
+        other => panic!("expected B-927 PlaceOrder without 30d warmup, got {other:?}"),
+    }
+
+    // 4. Verify hourly (1h) cadence for net_vdecay + monotonic ratchet-down TP reprice
+    let hour_start = (now_ms / 3_600_000) * 3_600_000;
+    assert!(eng.decay_reprice_due(hour_start));
+    assert!(
+        !eng.decay_reprice_due(hour_start + 30 * 60_000),
+        "must not re-fire within same 1h bucket"
+    );
+    assert!(
+        eng.decay_reprice_due(hour_start + 3_600_000),
+        "net_vdecay must fire every 1h (not 8h)"
+    );
+
+    // Seed an aged B-927 OPEN_TP lot placed at +1.8% ($1,527.00 on $1,500 entry) -> after 12h hold,
+    // net_vdecay target drops far below $1,527 -> plan_decay_tp_reprices releases it for downward reprice!
+    let lot_id = db
+        .create_open_buy("Z1B218_B927_E1_BUY", "B927_1", 1500.0, 0.023, "B927")
+        .unwrap();
+    db.mark_buy_filled(lot_id, 0.023, 1500.0, 0.0).unwrap();
+    db.attach_tp_order(lot_id, "Z1B218_B927_X1527_TP1", "T927_1", 1527.0)
+        .unwrap();
+    let future_ms = now_ms + 12 * 3_600_000;
+    let to_reprice = eng.plan_decay_tp_reprices(future_ms);
+    assert_eq!(
+        to_reprice.len(),
+        1,
+        "Expected B-927 aged TP to ratchet down after 12h"
+    );
+    assert_eq!(to_reprice[0].0, lot_id);
+
+    // Monotonic invariant: a lot whose existing TP is already tight ($1,504.00) must NEVER be pulled upward!
+    let tight_id = db
+        .create_open_buy("Z1B218_B927_E2_BUY", "B927_2", 1500.0, 0.023, "B927")
+        .unwrap();
+    db.mark_buy_filled(tight_id, 0.023, 1500.0, 0.0).unwrap();
+    db.attach_tp_order(tight_id, "Z1B218_B927_X1504_TP2", "T927_2", 1504.0)
+        .unwrap();
+    let to_reprice2 = eng.plan_decay_tp_reprices(now_ms + 60_000);
+    assert!(
+        !to_reprice2.iter().any(|(id, _)| *id == tight_id),
+        "Monotonic ratchet must never cancel/raise a tighter resting TP"
+    );
 }
