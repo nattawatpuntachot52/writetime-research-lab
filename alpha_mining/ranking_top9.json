@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-25T01:21:08Z",
+  "generated_at_utc": "2026-12-25T05:53:53Z",
   "ranking_rule": {
     "primary": "oos_sharpe_ann DESC",
     "secondary": "max_drawdown_pct ASC",
@@ -12,14 +12,14 @@
       "require_oos_profit": true
     },
     "multiple_testing": {
-      "n_trials": 9851,
-      "expected_max_daily_sharpe_h0": 0.952074,
+      "n_trials": 10058,
+      "expected_max_daily_sharpe_h0": 0.952223,
       "dsr_note": "dsr_approx = P(SR > expected max SR of N_trials) under normal-returns approximation"
     }
   },
-  "total_trials": 9851,
-  "total_models": 9442,
-  "qualified_count": 1374,
+  "total_trials": 10058,
+  "total_models": 9467,
+  "qualified_count": 1399,
   "disqualified_count": 8068,
   "top_ranked": [
     {
@@ -2723,6 +2723,78 @@
     "XAUUSD": [
       {
         "schema_version": "1.0",
+        "model_id": "alpha_9862_xauusd_15m_asia_range_breakout_0_7_20_1_2_so_eod20",
+        "trial_number": 9862,
+        "run_id": "2026-12-25_run01",
+        "batch_date": "2026-12-25",
+        "round_no": 2,
+        "recorded_at_utc": "2026-12-25T05:52:57Z",
+        "evidence_status": "exploratory",
+        "spec_sha256": "sha256:078e0dced0491de70b4814ea7e5a261350634cbe6c4cad9bb9dcb93787c1b389",
+        "spec_key": "{\"direction\":\"short_only\",\"eod_flat_hour_utc\":20,\"family\":\"asia_range_breakout\",\"params\":{\"eod_hour_utc\":20,\"max_range_pct\":1.2,\"range_end_hour_utc\":7,\"range_start_hour_utc\":0},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+        "family": "asia_range_breakout",
+        "theme": "innov_intraday_asia_box",
+        "hypothesis": "Asia Box (00-07 UTC, max_rng=1.2%) breakout on XAUUSD 15m, flat at 20:00 UTC.",
+        "params": {
+          "range_start_hour_utc": 0,
+          "range_end_hour_utc": 7,
+          "eod_hour_utc": 20,
+          "max_range_pct": 1.2
+        },
+        "symbol": "XAUUSD",
+        "timeframe": "15m",
+        "direction": "short_only",
+        "bar_count": 86400,
+        "window_start_utc": "2024-07-08",
+        "window_end_utc": "2026-12-24",
+        "days_covered": 900.0,
+        "total_return_pct": -4.2978,
+        "cagr_pct": -1.767,
+        "max_drawdown_pct": 22.2386,
+        "sharpe_daily_ann": -0.227,
+        "sortino_daily_ann": -0.355,
+        "calmar_ratio": -0.0795,
+        "psr_vs_zero": 0.3619,
+        "daily_sharpe_raw": -0.011879,
+        "trades": 334,
+        "long_trades": 0,
+        "short_trades": 334,
+        "win_rate_pct": 40.72,
+        "profit_factor": 0.9449,
+        "avg_trade_pct": -0.0114,
+        "avg_hold_bars": 33.46,
+        "avg_hold_hours": 8.36,
+        "overnight_trades": 0,
+        "exposure_pct": 12.93,
+        "buy_hold_return_pct": 53.5529,
+        "excess_vs_buy_hold_pct": -57.8507,
+        "beta_to_underlying": -0.0847,
+        "corr_to_underlying": -0.2951,
+        "is_return_pct": -18.4561,
+        "is_sharpe_ann": -1.971,
+        "is_max_drawdown_pct": 21.6171,
+        "oos_return_pct": 17.3627,
+        "oos_sharpe_ann": 2.596,
+        "oos_max_drawdown_pct": 3.1317,
+        "oos_fraction": 0.3,
+        "oos_days": 271,
+        "initial_capital": 10000.0,
+        "ending_equity_usd": 9570.22,
+        "cost_bps_per_side": 2.0,
+        "sl_pct": 0.0,
+        "tp_pct": 0.0,
+        "time_stop_bars": 0,
+        "eod_flat_hour_utc": 20,
+        "liquidated": false,
+        "data_source": "binance_vision:spot:PAXGUSDT",
+        "data_is_proxy": true,
+        "dsr_approx": 0.0,
+        "gate_passed": true,
+        "disqualify_reasons": [],
+        "rank": 1
+      },
+      {
+        "schema_version": "1.0",
         "model_id": "alpha_9656_xauusd_5m_asia_range_breakout_0_7_20_1_2_so_eod20",
         "trial_number": 9656,
         "run_id": "2026-12-25_run01",
@@ -2791,7 +2863,7 @@
         "dsr_approx": 0.0,
         "gate_passed": true,
         "disqualify_reasons": [],
-        "rank": 1
+        "rank": 2
       },
       {
         "schema_version": "1.0",
@@ -2866,7 +2938,7 @@
         "dsr_approx": 0.0,
         "gate_passed": true,
         "disqualify_reasons": [],
-        "rank": 2
+        "rank": 3
       },
       {
         "schema_version": "1.0",
@@ -2935,7 +3007,7 @@
         "dsr_approx": 0.0,
         "gate_passed": true,
         "disqualify_reasons": [],
-        "rank": 3
+        "rank": 4
       },
       {
         "schema_version": "1.0",
@@ -3004,7 +3076,7 @@
         "dsr_approx": 0.0,
         "gate_passed": true,
         "disqualify_reasons": [],
-        "rank": 4
+        "rank": 5
       },
       {
         "schema_version": "1.0",
@@ -3074,7 +3146,7 @@
         "dsr_approx": 0.0,
         "gate_passed": true,
         "disqualify_reasons": [],
-        "rank": 5
+        "rank": 6
       },
       {
         "schema_version": "1.0",
@@ -3145,7 +3217,7 @@
         "dsr_approx": 0.0,
         "gate_passed": true,
         "disqualify_reasons": [],
-        "rank": 6
+        "rank": 7
       },
       {
         "schema_version": "1.0",
@@ -3217,7 +3289,7 @@
         "dsr_approx": 0.0,
         "gate_passed": true,
         "disqualify_reasons": [],
-        "rank": 7
+        "rank": 8
       },
       {
         "schema_version": "1.0",
@@ -3276,75 +3348,6 @@
         "oos_days": 271,
         "initial_capital": 10000.0,
         "ending_equity_usd": 9106.09,
-        "cost_bps_per_side": 2.0,
-        "sl_pct": 0.0,
-        "tp_pct": 0.0,
-        "time_stop_bars": 0,
-        "liquidated": false,
-        "data_source": "binance_vision:spot:PAXGUSDT",
-        "data_is_proxy": true,
-        "dsr_approx": 0.0,
-        "gate_passed": true,
-        "disqualify_reasons": [],
-        "rank": 8
-      },
-      {
-        "schema_version": "1.0",
-        "model_id": "alpha_4370_xauusd_15m_gp_ema20_min2_ret_32_sub_re_0_35_so",
-        "trial_number": 4370,
-        "run_id": "2026-12-14_run01",
-        "batch_date": "2026-12-14",
-        "round_no": 3,
-        "recorded_at_utc": "2026-12-14T12:35:33Z",
-        "evidence_status": "exploratory",
-        "spec_sha256": "sha256:ff2621987cb86b7cf09cb39d1e930927abf9b38ea6d77770f40e3952f5a9f4df",
-        "spec_key": "{\"direction\":\"short_only\",\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"ema20-min2-ret_32-sub-ret_8-eff_32\",\"entry_th\":0.35,\"exit_th\":0.1,\"max_hold\":0},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
-        "family": "symbolic_gp",
-        "theme": "innov_symbolic_gp_downside",
-        "hypothesis": "Downside Hedge Signal Timing (-1 downside / 0 flat) on XAUUSD 15m: score=EMA20(min(ret_z(32), 0.5·(ret_z(8) - body_eff(32)))) (entry_th=0.35, exit_th=0.1, max_hold=0; nodes=6, depth=3).",
-        "params": {
-          "dna": "ema20-min2-ret_32-sub-ret_8-eff_32",
-          "entry_th": 0.35,
-          "exit_th": 0.1,
-          "max_hold": 0
-        },
-        "symbol": "XAUUSD",
-        "timeframe": "15m",
-        "direction": "short_only",
-        "bar_count": 86400,
-        "window_start_utc": "2024-06-27",
-        "window_end_utc": "2026-12-13",
-        "days_covered": 900.0,
-        "total_return_pct": -10.3075,
-        "cagr_pct": -4.3188,
-        "max_drawdown_pct": 37.0083,
-        "sharpe_daily_ann": -0.1829,
-        "sortino_daily_ann": -0.3376,
-        "calmar_ratio": -0.1167,
-        "psr_vs_zero": 0.3889,
-        "daily_sharpe_raw": -0.009573,
-        "trades": 532,
-        "long_trades": 0,
-        "short_trades": 532,
-        "win_rate_pct": 26.5,
-        "profit_factor": 0.9482,
-        "avg_trade_pct": -0.0159,
-        "avg_hold_bars": 58.54,
-        "exposure_pct": 36.04,
-        "buy_hold_return_pct": 62.1628,
-        "excess_vs_buy_hold_pct": -72.4704,
-        "beta_to_underlying": -0.4794,
-        "corr_to_underlying": -0.6829,
-        "is_return_pct": -29.1685,
-        "is_sharpe_ann": -1.1899,
-        "is_max_drawdown_pct": 36.8942,
-        "oos_return_pct": 26.6279,
-        "oos_sharpe_ann": 1.8196,
-        "oos_max_drawdown_pct": 6.7145,
-        "oos_fraction": 0.3,
-        "oos_days": 271,
-        "initial_capital": 10000.0,
-        "ending_equity_usd": 8969.25,
         "cost_bps_per_side": 2.0,
         "sl_pct": 0.0,
         "tp_pct": 0.0,
