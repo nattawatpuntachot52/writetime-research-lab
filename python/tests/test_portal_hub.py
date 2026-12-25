@@ -189,6 +189,77 @@ class TestUnifiedPortalHub(unittest.TestCase):
         self.assertEqual(b_short, "B-212 Reynolds [5m] 0.4%")
         self.assertEqual(humanize_beta_signal("tf15m:spring_hooke_45_-0.5_0.6"), "Hooke Spring [15m]")
 
+    def test_model_library_does_not_gate_out_negative_cf_beta_models(self) -> None:
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node not installed")
+        lib_html = render_model_library_html(
+            {
+                "generated_at_utc": "2026-12-24T00:00:00Z",
+                "total_models": 1,
+                "alpha_count": 0,
+                "beta_count": 1,
+                "alpha_latest_href": "alpha/index.html",
+                "beta_latest_href": "beta/index.html",
+                "models": [
+                    {
+                        "model_id": "beta_777_neg_cf",
+                        "track": "beta",
+                        "category": "BETA_ETH_GRID",
+                        "trial_number": 777,
+                        "title": "B-777 · Negative CF High MTM",
+                        "batch_date": "2026-12-24",
+                        "would_liquidate": False,
+                        "max_drawdown_pct": 14.5,
+                        "ann_vol_pct": 11.2,
+                        "equity_r2": 0.84,
+                        "cashflow_net_usd": -180.50,
+                        "avg_weekly_cf_usd": -3.20,
+                        "cashflow_per_30d_usd": -15.0,
+                        "primary_return_pct": -1.81,
+                        "total_return_pct": 22.4,
+                        "cashflow_to_dd_ratio": -1.24,
+                        "weekly_positive_cf_pct": 48.0,
+                    }
+                ],
+            }
+        )
+        self.assertNotIn("CF<=0", lib_html)
+        m = re.search(r"<script>([\s\S]*?)</script>", lib_html)
+        self.assertIsNotNone(m)
+        script = m.group(1)  # type: ignore[union-attr]
+        js_harness = r"""
+const fs = require('fs');
+const vm = require('vm');
+const assert = require('assert/strict');
+const script = fs.readFileSync(0, 'utf8');
+new vm.Script(script);
+const start = script.indexOf('const DATA = ');
+const end = script.indexOf('function prepCanvas');
+const snippet = script.slice(start, script.indexOf('{(assets') > 0 ? start : script.indexOf('function catBadge'))
+  .slice(0, script.slice(start).indexOf('function compareCode'))
+  + script.slice(script.indexOf('function evalGate'), end)
+  + `
+assert.equal(usd(-180.5, 2), '-$180.50');
+assert.equal(usd(180.5, 0), '+$181');
+assert.equal(sgnPct(-1.81, 2), '-1.81%');
+assert.equal(tone(-180.5), 'neg');
+const res = evalGate(MODELS[0]);
+assert.equal(res.pass, true);
+assert.deepEqual(res.reasons, []);
+`;
+vm.runInNewContext(snippet, {assert, require, document: {getElementById: () => null}});
+"""
+        proc = subprocess.run(
+            [node_bin, "-e", js_harness],
+            input=script,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

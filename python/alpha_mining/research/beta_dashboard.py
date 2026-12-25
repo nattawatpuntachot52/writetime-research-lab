@@ -680,10 +680,6 @@ def render_dashboard_html(
             <strong id="t9-activity-label" class="mono">≥ {default_min_active_pct:g}%</strong>
           </label>
           <label style="display:flex;align-items:center;gap:5px;">
-            <span class="muted">Min CF ($)</span>
-            <input id="t9-min-cf" type="number" min="-5000" max="50000" step="100" value="0" style="width:76px;" />
-          </label>
-          <label style="display:flex;align-items:center;gap:5px;">
             <span class="muted">Top</span>
             <input id="t9-topn" type="number" min="3" max="15" step="1" value="{top_n}" style="width:52px;" />
           </label>
@@ -840,10 +836,6 @@ def render_dashboard_html(
             </select>
           </label>
           <label style="display:flex;align-items:center;gap:6px;">
-            <span class="muted">Min CF ($):</span>
-            <input id="min-cf-input" type="number" min="-5000" max="50000" step="100" value="0" style="width:78px;" />
-          </label>
-          <label style="display:flex;align-items:center;gap:6px;">
             <span class="muted">Top:</span>
             <input id="rank-topn" type="number" min="3" max="15" step="1" value="{top_n}" style="width:52px;" />
           </label>
@@ -883,7 +875,7 @@ def render_dashboard_html(
           <div style="padding:10px 14px;border-bottom:1px solid var(--bm-border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
             <strong>Top-{top_n} Cashflow → DD Ranking Board (คลิกแถวเพื่อดู Isolated Model)</strong>
             <div style="display:flex;align-items:center;gap:10px;">
-              <span class="muted">Gate: No Liq · DD · Vol · R² · CF · Activity</span>
+              <span class="muted">Gate: No Liq · DD · Vol · R² · Activity</span>
               <button id="btn-open-top9-panels" type="button" class="pill-mini active">ดูกราฟ 9-Panel ของ Top-{top_n}</button>
             </div>
           </div>
@@ -1001,7 +993,6 @@ def render_dashboard_html(
       ddCap: Number(PAYLOAD.default_dd_cap || 40),
       maxVol: 22,
       minR2: 0.05,
-      minCf: 0,
       minActivePct: Number(PAYLOAD.default_min_active_pct ?? 70),
       noLiq: true,
       onlyToday: false,
@@ -1043,11 +1034,9 @@ def render_dashboard_html(
       const reasons = [];
       if (g.noLiq && m.would_liquidate) reasons.push("LIQ");
       const dd = Number(m.max_drawdown_pct || 0);
-      const cf = Number(m.cashflow_net_usd || 0);
       const vol = Number(m.ann_vol_pct || 0);
       const r2 = Number(m.equity_r2 || 0);
       if (!(dd <= g.ddCap)) reasons.push(Number.isNaN(dd) ? "DD: ข้อมูลไม่ถูกต้อง" : `DD > ${{g.ddCap}}%`);
-      if (!(cf >= g.minCf)) reasons.push(Number.isNaN(cf) ? "CF: ข้อมูลไม่ถูกต้อง" : `CF < $${{g.minCf}}`);
       if (g.maxVol < 60 && !(vol <= g.maxVol)) reasons.push(Number.isNaN(vol) ? "VOL: ข้อมูลไม่ถูกต้อง" : `VOL > ${{g.maxVol}}%`);
       if (g.minR2 > 0 && !(r2 >= g.minR2)) reasons.push(Number.isNaN(r2) ? "R²: ข้อมูลไม่ถูกต้อง" : `R² < ${{Number(g.minR2).toFixed(2)}}`);
       const a = betaActivityInfo(m);
@@ -2807,9 +2796,13 @@ def render_dashboard_html(
       document.getElementById("insp-id").textContent = m.label ? `${{m.label}} (${{m.model_id}})` : m.model_id;
       document.getElementById("insp-meta").textContent =
         `Trial #${{m.trial_number}} · ${{m.signal_label || m.signal_name}} · ${{m.symbol}} (${{m.zone_high}}→${{m.zone_low}}) · ${{Number(m.bar_count || 0).toLocaleString()}} bars`;
-      document.getElementById("insp-cf").textContent = `${{fmtUsd(m.cashflow_net_usd)}} (+${{Number(m.cashflow_pct).toFixed(2)}}%)`;
+      const inspCfEl = document.getElementById("insp-cf");
+      inspCfEl.textContent = `${{fmtUsd(m.cashflow_net_usd)}} (${{fmtPct(m.cashflow_pct)}})`;
+      inspCfEl.className = "mono " + (Number(m.cashflow_net_usd || 0) >= 0 ? "pos" : "neg");
       document.getElementById("insp-dd").textContent = `${{Number(m.max_drawdown_pct).toFixed(2)}}% ($${{Number(m.max_drawdown_abs).toLocaleString()}})`;
-      document.getElementById("insp-wk").textContent = `${{fmtUsd(m.avg_weekly_cf_usd || 0)}} / wk (${{m.weekly_count || 0}} wks)`;
+      const inspWkEl = document.getElementById("insp-wk");
+      inspWkEl.textContent = `${{fmtUsd(m.avg_weekly_cf_usd || 0)}} / wk (${{m.weekly_count || 0}} wks)`;
+      inspWkEl.className = "mono " + (Number(m.avg_weekly_cf_usd || 0) >= 0 ? "pos" : "neg");
       document.getElementById("insp-activity").textContent = betaActivityText(m);
       document.getElementById("insp-activity").title = betaActivityTitle(m);
       document.getElementById("insp-bc").textContent = `β ${{Number(m.beta_to_eth || 0).toFixed(3)}} · r ${{Number(m.corr_to_eth || 0).toFixed(3)}}`;
@@ -2846,7 +2839,6 @@ def render_dashboard_html(
       }});
       const activityStr = g.minActivePct <= 0 ? "ปิด (0%)" : `≥ ${{g.minActivePct}}%`;
       setTxt("activity-label", activityStr); setTxt("t9-activity-label", activityStr);
-      setVal("min-cf-input", g.minCf); setVal("t9-min-cf", g.minCf);
       setVal("rank-topn", g.topN); setVal("t9-topn", g.topN);
       setChk("no-liq-only", g.noLiq); setChk("t9-no-liq", g.noLiq);
       setChk("only-today", g.onlyToday); setChk("t9-only-today", g.onlyToday);
@@ -2870,7 +2862,6 @@ def render_dashboard_html(
       const r2El = read("r2-slider", "t9-r2-slider");
       const activityEl = (changedId === "activity-input" || changedId === "t9-activity-input")
         ? read("activity-input", "t9-activity-input") : read("activity-slider", "t9-activity-slider");
-      const cfEl = read("min-cf-input", "t9-min-cf");
       const tnEl = read("rank-topn", "t9-topn");
       const nlEl = read("no-liq-only", "t9-no-liq");
       const tdEl = read("only-today", "t9-only-today");
@@ -2881,7 +2872,6 @@ def render_dashboard_html(
       if (activityEl && activityEl.value !== "" && Number.isFinite(Number(activityEl.value))) {{
         BETA_GATES.minActivePct = Math.max(0, Math.min(100, Number(activityEl.value)));
       }}
-      if (cfEl) BETA_GATES.minCf = Number(cfEl.value || 0);
       if (tnEl) BETA_GATES.topN = Math.max(1, Math.min(15, Number(tnEl.value || 9)));
       if (nlEl) BETA_GATES.noLiq = Boolean(nlEl.checked);
       if (tdEl) BETA_GATES.onlyToday = Boolean(tdEl.checked);
@@ -2930,7 +2920,7 @@ def render_dashboard_html(
       document.getElementById("kpi-trials").textContent = String(PAYLOAD.total_trials);
       document.getElementById("kpi-today").textContent = `Today Batch: ${{BATCH_SET.size}} models · Stored: ${{(PAYLOAD.models || []).length}}`;
       document.getElementById("kpi-qual").textContent = `${{qual.length}} / ${{rows.length}}`;
-      document.getElementById("kpi-gate").textContent = `${{g.noLiq ? "No Liq · " : ""}}DD ≤ ${{ddCap}}% · Vol ${{g.maxVol >= 60 ? "∞" : "≤ " + g.maxVol + "%"}} · R² ≥ ${{Number(g.minR2).toFixed(2)}} · CF ≥ $${{g.minCf}} · Activity ≥ ${{g.minActivePct}}%`;
+      document.getElementById("kpi-gate").textContent = `${{g.noLiq ? "No Liq · " : ""}}DD ≤ ${{ddCap}}% · Vol ${{g.maxVol >= 60 ? "∞" : "≤ " + g.maxVol + "%"}} · R² ≥ ${{Number(g.minR2).toFixed(2)}} · Activity ≥ ${{g.minActivePct}}%`;
       if (qual.length > 0) {{
         document.getElementById("kpi-top1").textContent = qual[0].model_id;
         document.getElementById("kpi-top1-sub").textContent = `CF ${{fmtUsd(qual[0].cashflow_net_usd)}} · DD ${{Number(qual[0].max_drawdown_pct).toFixed(2)}}%`;
@@ -2961,8 +2951,8 @@ def render_dashboard_html(
             <div class="mono mid-trunc" style="font-weight:700;max-width:290px;" title="${{escHtml(m.model_id)}}">${{escHtml(m.label || m.model_id)}}</div>${{todayTag}}
             <div class="muted mid-trunc" style="font-size:11px;max-width:290px;" title="${{escHtml(m.signal_name)}}">${{escHtml(m.signal_label || m.signal_name)}} · #${{Number(m.trial_number || 0)}}</div>
           </td>
-          <td class="num pos" style="font-weight:700;">${{fmtUsd(m.cashflow_net_usd)}}</td>
-          <td class="num pos">${{fmtUsd(m.avg_weekly_cf_usd || 0)}}</td>
+          <td class="num ${{Number(m.cashflow_net_usd || 0) >= 0 ? 'pos' : 'neg'}}" style="font-weight:700;">${{fmtUsd(m.cashflow_net_usd)}}</td>
+          <td class="num ${{Number(m.avg_weekly_cf_usd || 0) >= 0 ? 'pos' : 'neg'}}">${{fmtUsd(m.avg_weekly_cf_usd || 0)}}</td>
           <td class="num">${{betaActivityCell(m)}}</td>
           <td class="num warn" style="font-weight:700;">${{Number(m.max_drawdown_pct).toFixed(2)}}%</td>
           <td class="num">${{Number(m.ann_vol_pct || 0).toFixed(1)}}%</td>
@@ -2996,8 +2986,8 @@ def render_dashboard_html(
           <td class="mono" title="${{escHtml(m.signal_name)}}">${{escHtml(m.signal_label || m.signal_name)}}</td>
           <td class="mono">${{escHtml(m.batch_date)}}</td>
           <td class="mono">${{escHtml(m.zone_high)}}→${{escHtml(m.zone_low)}}</td>
-          <td class="num pos">${{fmtUsd(m.cashflow_net_usd)}}</td>
-          <td class="num pos">${{fmtUsd(m.avg_weekly_cf_usd || 0)}}</td>
+          <td class="num ${{Number(m.cashflow_net_usd || 0) >= 0 ? 'pos' : 'neg'}}">${{fmtUsd(m.cashflow_net_usd)}}</td>
+          <td class="num ${{Number(m.avg_weekly_cf_usd || 0) >= 0 ? 'pos' : 'neg'}}">${{fmtUsd(m.avg_weekly_cf_usd || 0)}}</td>
           <td class="num">${{betaActivityCell(m)}}</td>
           <td class="num warn">${{Number(m.max_drawdown_pct).toFixed(2)}}%</td>
           <td class="num ${{m.mtm_return_pct >= 0 ? 'pos' : 'neg'}}">${{fmtPct(m.mtm_return_pct)}}</td>
@@ -3100,14 +3090,14 @@ def render_dashboard_html(
       drawAllDailyCharts();
     }});
 
-    ["rank-mode", "dd-slider", "vol-slider", "r2-slider", "activity-slider", "activity-input", "min-cf-input", "rank-topn", "no-liq-only", "only-today"].forEach(id => {{
+    ["rank-mode", "dd-slider", "vol-slider", "r2-slider", "activity-slider", "activity-input", "rank-topn", "no-liq-only", "only-today"].forEach(id => {{
       const el = document.getElementById(id);
       if (el) {{
         el.addEventListener("input", () => applyBetaGatesFromSource("rank", id));
         el.addEventListener("change", () => applyBetaGatesFromSource("rank", id));
       }}
     }});
-    ["t9-rank-mode", "t9-dd-slider", "t9-vol-slider", "t9-r2-slider", "t9-activity-slider", "t9-activity-input", "t9-min-cf", "t9-topn", "t9-no-liq", "t9-only-today"].forEach(id => {{
+    ["t9-rank-mode", "t9-dd-slider", "t9-vol-slider", "t9-r2-slider", "t9-activity-slider", "t9-activity-input", "t9-topn", "t9-no-liq", "t9-only-today"].forEach(id => {{
       const el = document.getElementById(id);
       if (el) {{
         el.addEventListener("input", () => applyBetaGatesFromSource("t9", id));
@@ -3567,8 +3557,8 @@ def render_portal_index_html(
           <td class="mono" style="font-weight:700;" title="${{escHtml(r.model_id)}}">${{escHtml(r.label || r.model_id)}}</td>
           <td class="mono muted" title="${{escHtml(r.signal_name)}}">${{escHtml(r.signal_label || r.signal_name)}}</td>
           <td class="mono">${{dateCell}}</td>
-          <td class="num pos" style="font-weight:700;">${{fmtUsd(r.cashflow_net_usd)}}</td>
-          <td class="num pos">${{fmtUsd(r.avg_weekly_cf_usd || 0)}}</td>
+          <td class="num ${{Number(r.cashflow_net_usd || 0) >= 0 ? 'pos' : 'neg'}}" style="font-weight:700;">${{fmtUsd(r.cashflow_net_usd)}}</td>
+          <td class="num ${{Number(r.avg_weekly_cf_usd || 0) >= 0 ? 'pos' : 'neg'}}">${{fmtUsd(r.avg_weekly_cf_usd || 0)}}</td>
           <td class="num warn" style="font-weight:700;">${{Number(r.max_drawdown_pct).toFixed(2)}}%</td>
           <td class="num">${{Number(r.cashflow_to_dd_ratio).toFixed(2)}}x</td>
           <td class="num ${{r.mtm_return_pct >= 0 ? 'pos' : 'neg'}}">${{fmtPct(r.mtm_return_pct)}}</td>
