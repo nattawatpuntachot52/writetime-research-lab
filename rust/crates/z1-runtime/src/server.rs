@@ -460,7 +460,11 @@ impl AppState {
     #[must_use]
     pub fn binance_pm_health(&self) -> BinancePmHealth {
         let primary = self.primary_slot();
-        let logged_in = primary.signed_client.lock().expect("client mutex").is_some();
+        let logged_in = primary
+            .signed_client
+            .lock()
+            .expect("client mutex")
+            .is_some();
         let eng = primary.engine.lock().expect("engine mutex");
         let now_ms = Utc::now().timestamp_millis();
         let risk = eng.portfolio_view(now_ms, None);
@@ -2336,9 +2340,7 @@ async fn post_eth_bot(
         if step <= Decimal::ZERO
             || cap % step != Decimal::ZERO
             || cap < eng.filters.min_qty
-            || model
-                .model_order_range()
-                .is_some_and(|r| cap < *r.start())
+            || model.model_order_range().is_some_and(|r| cap < *r.start())
         {
             return control_error(
                 StatusCode::BAD_REQUEST,
@@ -3536,10 +3538,16 @@ async fn post_portfolio_sleeve(
         Err(err) => return with_security_headers(err.into_response(), false),
     };
     let Some(model) = StrategyModel::parse(&req.model) else {
-        return control_error(StatusCode::BAD_REQUEST, "เลือกโมเดลที่รองรับ (B206 / B280 / B529 / B129 / B179 / B927)");
+        return control_error(
+            StatusCode::BAD_REQUEST,
+            "เลือกโมเดลที่รองรับ (B206 / B280 / B529 / B129 / B179 / B927)",
+        );
     };
     let Ok(cap_qty) = Decimal::from_str(&req.max_open_qty.to_string()) else {
-        return control_error(StatusCode::BAD_REQUEST, "เพดานจำนวนเหรียญ (max_open_qty) ไม่ถูกต้อง");
+        return control_error(
+            StatusCode::BAD_REQUEST,
+            "เพดานจำนวนเหรียญ (max_open_qty) ไม่ถูกต้อง",
+        );
     };
     if cap_qty <= Decimal::ZERO {
         return control_error(StatusCode::BAD_REQUEST, "เพดานจำนวนเหรียญต้องมากกว่า 0");
@@ -3564,7 +3572,10 @@ async fn post_portfolio_sleeve(
 
     let resume_record = if wants_resume {
         let Some(ref resume_id) = req.resume_sleeve_id else {
-            return control_error(StatusCode::BAD_REQUEST, "ระบุ resume_sleeve_id ที่ต้องการใช้ประวัติเก่า");
+            return control_error(
+                StatusCode::BAD_REQUEST,
+                "ระบุ resume_sleeve_id ที่ต้องการใช้ประวัติเก่า",
+            );
         };
         let Some(rec) = state
             .portfolio

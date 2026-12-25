@@ -650,11 +650,9 @@ impl LedgerStore {
                     "ETH ledger slot is already in use".into(),
                 ));
             }
-            conn.query_row(
-                "SELECT value FROM meta WHERE key='next_seq'",
-                [],
-                |row| row.get::<_, String>(0),
-            )
+            conn.query_row("SELECT value FROM meta WHERE key='next_seq'", [], |row| {
+                row.get::<_, String>(0)
+            })
             .optional()?
             .and_then(|s| s.parse::<u64>().ok())
             .unwrap_or(1)
@@ -678,11 +676,9 @@ impl LedgerStore {
             )));
         }
         let archived_seq: u64 = src_conn
-            .query_row(
-                "SELECT value FROM meta WHERE key='next_seq'",
-                [],
-                |row| row.get::<_, String>(0),
-            )
+            .query_row("SELECT value FROM meta WHERE key='next_seq'", [], |row| {
+                row.get::<_, String>(0)
+            })
             .optional()?
             .and_then(|s| s.parse::<u64>().ok())
             .unwrap_or(1);

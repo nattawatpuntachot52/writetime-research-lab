@@ -140,7 +140,10 @@ fn beta927_matches_python_bar_by_bar_across_signal_spacing_tp_and_size() {
         );
     }
 
-    assert!(armed > 0 && paused > 0, "expected both armed and paused regimes");
+    assert!(
+        armed > 0 && paused > 0,
+        "expected both armed and paused regimes"
+    );
 }
 
 #[test]

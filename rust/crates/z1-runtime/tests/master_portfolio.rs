@@ -65,7 +65,12 @@ fn seed_closed_lot(
         .unwrap();
     ledger.mark_buy_filled(id, qty, entry, 0.0).unwrap();
     ledger
-        .attach_tp_order(id, &format!("{prefix}_{model}_E{idx}_TP"), &format!("T{idx}"), exit)
+        .attach_tp_order(
+            id,
+            &format!("{prefix}_{model}_E{idx}_TP"),
+            &format!("T{idx}"),
+            exit,
+        )
         .unwrap();
     ledger.mark_tp_filled(id, qty, exit, 0.0).unwrap();
 }
@@ -83,16 +88,27 @@ fn build_four_slot_fleet(dir: &std::path::Path, mode: ExecutionMode) -> Arc<AppS
         ..RuntimeConfig::default()
     };
     StrategyModel::B206.apply(&mut cfg1);
-    let l1 = Arc::new(LedgerStore::open_with_options(dir.join("state.db"), "Z1B218", None, 2600.0).unwrap());
+    let l1 = Arc::new(
+        LedgerStore::open_with_options(dir.join("state.db"), "Z1B218", None, 2600.0).unwrap(),
+    );
     // 0.1 ETH bought at 2000 sold at 2425.30 -> +$42.53 realized
     seed_closed_lot(&l1, "Z1B218", "B206", 1, 2000.0, 0.1, 2425.30);
-    let open1 = l1.create_open_buy("Z1B218_B206_E2_BUY", "O2", 2000.0, 0.05, "B206").unwrap();
+    let open1 = l1
+        .create_open_buy("Z1B218_B206_E2_BUY", "O2", 2000.0, 0.05, "B206")
+        .unwrap();
     l1.mark_buy_filled(open1, 0.05, 2000.0, 0.0).unwrap();
-    l1.attach_tp_order(open1, "Z1B218_B206_E2_TP", "T2", 2050.0).unwrap();
+    l1.attach_tp_order(open1, "Z1B218_B206_E2_TP", "T2", 2050.0)
+        .unwrap();
     let mut e1 = Z1RuntimeEngine::new(cfg1, eth_filters(), l1.clone()).unwrap();
     e1.portfolio_book = book.clone();
     e1.exposure_key = "eth_z1".into();
-    let s1 = EngineSlot::new("eth_z1", "ETHUSDC · B-206 · USD-M", "B-206", AccountType::PortfolioMargin, e1);
+    let s1 = EngineSlot::new(
+        "eth_z1",
+        "ETHUSDC · B-206 · USD-M",
+        "B-206",
+        AccountType::PortfolioMargin,
+        e1,
+    );
 
     // 2. eth_02 (B529, $1,000 capital, 1 closed lot -> +$26.47, 1 open lot)
     let mut cfg2 = RuntimeConfig::eth_b529_usdm_default();
@@ -107,13 +123,22 @@ fn build_four_slot_fleet(dir: &std::path::Path, mode: ExecutionMode) -> Arc<AppS
     );
     l2.allocate_eth_bot("B529", "1.0", 1000.0).unwrap();
     seed_closed_lot(&l2, "Z1E002", "B529", 1, 2000.0, 0.1, 2264.70);
-    let open2 = l2.create_open_buy("Z1E002_B529_E2_BUY", "O2", 2000.0, 0.05, "B529").unwrap();
+    let open2 = l2
+        .create_open_buy("Z1E002_B529_E2_BUY", "O2", 2000.0, 0.05, "B529")
+        .unwrap();
     l2.mark_buy_filled(open2, 0.05, 2000.0, 0.0).unwrap();
-    l2.attach_tp_order(open2, "Z1E002_B529_E2_TP", "T2", 2050.0).unwrap();
+    l2.attach_tp_order(open2, "Z1E002_B529_E2_TP", "T2", 2050.0)
+        .unwrap();
     let mut e2 = Z1RuntimeEngine::new(cfg2, eth_filters(), l2.clone()).unwrap();
     e2.portfolio_book = book.clone();
     e2.exposure_key = "eth_02".into();
-    let s2 = EngineSlot::new("eth_02", "ETH 02 · B-529 · USD-M", "B-529", AccountType::PortfolioMargin, e2);
+    let s2 = EngineSlot::new(
+        "eth_02",
+        "ETH 02 · B-529 · USD-M",
+        "B-529",
+        AccountType::PortfolioMargin,
+        e2,
+    );
 
     // 3. eth_03 (B280, $300 capital, 1 closed lot -> +$9.69, 0 open lots, stopped -> auto-archive!)
     let mut cfg3 = RuntimeConfig::eth_b280_usdm_default();
@@ -131,7 +156,13 @@ fn build_four_slot_fleet(dir: &std::path::Path, mode: ExecutionMode) -> Arc<AppS
     let mut e3 = Z1RuntimeEngine::new(cfg3, eth_filters(), l3.clone()).unwrap();
     e3.portfolio_book = book.clone();
     e3.exposure_key = "eth_03".into();
-    let s3 = EngineSlot::new("eth_03", "ETH 03 · B-280 · USD-M", "B-280", AccountType::PortfolioMargin, e3);
+    let s3 = EngineSlot::new(
+        "eth_03",
+        "ETH 03 · B-280 · USD-M",
+        "B-280",
+        AccountType::PortfolioMargin,
+        e3,
+    );
 
     // 4. sol_b428 (COIN-M B428, $600 capital, 1 closed lot -> +$0.78, 1 open lot)
     let mut cfg4 = RuntimeConfig::sol_b428_coinm_default();
@@ -147,9 +178,12 @@ fn build_four_slot_fleet(dir: &std::path::Path, mode: ExecutionMode) -> Arc<AppS
     );
     // 10 contracts ($100 notional): bought @ 100.0, sold @ 100.78613... -> ~$0.78 USD realized
     seed_closed_lot(&l4, "Z1B428", "B428", 1, 100.0, 10.0, 100.7862);
-    let open4 = l4.create_open_buy("Z1B428_B428_E2_BUY", "O2", 90.0, 3.0, "B428").unwrap();
+    let open4 = l4
+        .create_open_buy("Z1B428_B428_E2_BUY", "O2", 90.0, 3.0, "B428")
+        .unwrap();
     l4.mark_buy_filled(open4, 3.0, 90.0, 0.0).unwrap();
-    l4.attach_tp_order(open4, "Z1B428_B428_E2_TP", "T2", 92.0).unwrap();
+    l4.attach_tp_order(open4, "Z1B428_B428_E2_TP", "T2", 92.0)
+        .unwrap();
     let mut e4 = Z1RuntimeEngine::new(cfg4, sol_filters(), l4).unwrap();
     e4.portfolio_book = book;
     e4.exposure_key = "sol_b428".into();
@@ -225,7 +259,9 @@ async fn auto_migration_conservation_and_resume_vs_fresh_no_double_count() {
         "Grand Total analytics must include weekly_realized_cf"
     );
     assert_eq!(
-        gt["analytics"]["profit_metrics"]["closed_lots"].as_u64().unwrap(),
+        gt["analytics"]["profit_metrics"]["closed_lots"]
+            .as_u64()
+            .unwrap(),
         4
     );
     assert_eq!(
@@ -236,8 +272,14 @@ async fn auto_migration_conservation_and_resume_vs_fresh_no_double_count() {
     // 2. Master ETH & Master SOL separated cleanly with eth_03 archived & slot freed.
     let masters = ov["masters"].as_array().unwrap();
     assert_eq!(masters.len(), 2);
-    let m_eth = masters.iter().find(|m| m["master_id"] == "master_eth").unwrap();
-    let m_sol = masters.iter().find(|m| m["master_id"] == "master_sol").unwrap();
+    let m_eth = masters
+        .iter()
+        .find(|m| m["master_id"] == "master_eth")
+        .unwrap();
+    let m_sol = masters
+        .iter()
+        .find(|m| m["master_id"] == "master_sol")
+        .unwrap();
     assert_eq!(m_eth["capital_usd"].as_f64().unwrap(), 3900.0);
     assert_eq!(m_eth["o12_cap_usd"].as_f64().unwrap(), 3900.0);
     assert_eq!(m_eth["allocated_capital_usd"].as_f64().unwrap(), 3600.0);
@@ -298,8 +340,14 @@ async fn auto_migration_conservation_and_resume_vs_fresh_no_double_count() {
     assert_eq!(st_res, StatusCode::OK, "Resume failed: {res_body}");
     assert_eq!(res_body["sleeve"]["o12_cap_usd"].as_f64().unwrap(), 250.0);
     let gt_after_resume = &res_body["overview"]["grand_total"];
-    assert_eq!(gt_after_resume["unallocated_reserve_usd"].as_f64().unwrap(), 50.0);
-    assert_eq!(gt_after_resume["archived_sleeves_count"].as_u64().unwrap(), 0);
+    assert_eq!(
+        gt_after_resume["unallocated_reserve_usd"].as_f64().unwrap(),
+        50.0
+    );
+    assert_eq!(
+        gt_after_resume["archived_sleeves_count"].as_u64().unwrap(),
+        0
+    );
     assert_eq!(gt_after_resume["closed_lots"].as_u64().unwrap(), 4);
     assert!(
         (gt_after_resume["realized_pnl_usd"].as_f64().unwrap() - initial_grand_realized).abs()
@@ -337,8 +385,14 @@ async fn auto_migration_conservation_and_resume_vs_fresh_no_double_count() {
     .await;
     assert_eq!(st_fresh, StatusCode::OK, "Fresh start failed: {fresh_body}");
     let gt_after_fresh = &fresh_body["overview"]["grand_total"];
-    assert_eq!(gt_after_fresh["unallocated_reserve_usd"].as_f64().unwrap(), 100.0);
-    assert_eq!(gt_after_fresh["archived_sleeves_count"].as_u64().unwrap(), 1);
+    assert_eq!(
+        gt_after_fresh["unallocated_reserve_usd"].as_f64().unwrap(),
+        100.0
+    );
+    assert_eq!(
+        gt_after_fresh["archived_sleeves_count"].as_u64().unwrap(),
+        1
+    );
     assert_eq!(gt_after_fresh["active_sleeves_count"].as_u64().unwrap(), 4);
     assert_eq!(gt_after_fresh["closed_lots"].as_u64().unwrap(), 4);
     assert!(
@@ -372,7 +426,10 @@ async fn drain_only_cancels_open_buy_allows_tp_close_and_sleeve_o12_gates_entrie
     )
     .await;
     assert_eq!(st_drain, StatusCode::OK);
-    assert_eq!(drain_res["drain_cancel"]["canceled_buys"].as_u64().unwrap(), 1);
+    assert_eq!(
+        drain_res["drain_cancel"]["canceled_buys"].as_u64().unwrap(),
+        1
+    );
 
     // 2. While running in Drain-Only: new BUY is blocked, but TP at 2050 fills when bid >= 2050!
     {
@@ -400,9 +457,16 @@ async fn drain_only_cancels_open_buy_allows_tp_close_and_sleeve_o12_gates_entrie
         let _ = eng.on_book_ticker(&bt_tp, now_ms + 500);
         let remaining = eng
             .ledger
-            .list_lots(Some(&[LotStatus::OpenBuy, LotStatus::Holding, LotStatus::OpenTp]))
+            .list_lots(Some(&[
+                LotStatus::OpenBuy,
+                LotStatus::Holding,
+                LotStatus::OpenTp,
+            ]))
             .unwrap();
-        assert!(remaining.is_empty(), "TP must close during Drain-Only without opening new BUYs");
+        assert!(
+            remaining.is_empty(),
+            "TP must close during Drain-Only without opening new BUYs"
+        );
     }
     let (st_stop, _) = post_json(&state, "/api/stop?engine=eth_02", json!({})).await;
     assert_eq!(st_stop, StatusCode::OK);
@@ -563,11 +627,21 @@ async fn cashflow_ledger_deposit_withdraw_profit_transfer_twr_and_audit_void() {
     assert_eq!(m_eth_dep["net_principal_usd"].as_f64().unwrap(), 7800.0);
     assert_eq!(m_eth_dep["o12_cap_usd"].as_f64().unwrap(), 7800.0);
     assert_eq!(
-        state.slot("eth_z1").unwrap().engine.lock().unwrap().config.max_portfolio_loss_usd,
+        state
+            .slot("eth_z1")
+            .unwrap()
+            .engine
+            .lock()
+            .unwrap()
+            .config
+            .max_portfolio_loss_usd,
         Decimal::from(7800),
         "Depositing principal must auto-propagate 1x Master Buying Budget to ETH engine slots"
     );
-    assert_eq!(m_eth_dep["unallocated_reserve_usd"].as_f64().unwrap(), 4200.0);
+    assert_eq!(
+        m_eth_dep["unallocated_reserve_usd"].as_f64().unwrap(),
+        4200.0
+    );
     assert!((m_eth_dep["nav_usd"].as_f64().unwrap() - (initial_eth_nav + 3900.0)).abs() < 0.02);
     assert!(
         (m_eth_dep["twr_roi_pct"].as_f64().unwrap() - initial_eth_twr).abs() < 0.01,
@@ -634,7 +708,10 @@ async fn cashflow_ledger_deposit_withdraw_profit_transfer_twr_and_audit_void() {
         .find(|m| m["master_id"] == "master_eth")
         .unwrap();
     assert_eq!(m_eth_pw["net_principal_usd"].as_f64().unwrap(), 7800.0);
-    assert_eq!(m_eth_pw["unallocated_reserve_usd"].as_f64().unwrap(), 4200.0);
+    assert_eq!(
+        m_eth_pw["unallocated_reserve_usd"].as_f64().unwrap(),
+        4200.0
+    );
     assert_eq!(m_eth_pw["profit_withdrawn_usd"].as_f64().unwrap(), 50.0);
     assert!(
         (m_eth_pw["retained_realized_usd"].as_f64().unwrap()
@@ -675,7 +752,10 @@ async fn cashflow_ledger_deposit_withdraw_profit_transfer_twr_and_audit_void() {
     .await;
     assert_eq!(st_wp, StatusCode::OK, "Principal withdraw failed: {wp_res}");
     let gt_before_xfer = wp_res["overview"]["grand_total"].clone();
-    assert_eq!(gt_before_xfer["total_capital_usd"].as_f64().unwrap(), 7400.0);
+    assert_eq!(
+        gt_before_xfer["total_capital_usd"].as_f64().unwrap(),
+        7400.0
+    );
 
     // 5. Internal Transfer: $200 from master_eth -> master_sol.
     //    Grand Total capital, NAV, deposits, and TWR MUST change by $0.00!
@@ -703,7 +783,10 @@ async fn cashflow_ledger_deposit_withdraw_profit_transfer_twr_and_audit_void() {
     )
     .await;
     assert_eq!(st_xf, StatusCode::OK, "Transfer failed: {xf_res}");
-    let xf_out_id = xf_res["entries"][0]["entry_id"].as_str().unwrap().to_string();
+    let xf_out_id = xf_res["entries"][0]["entry_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
     let gt_after_xfer = &xf_res["overview"]["grand_total"];
     assert_eq!(
         gt_after_xfer["total_capital_usd"].as_f64().unwrap(),
@@ -769,7 +852,10 @@ async fn cashflow_ledger_deposit_withdraw_profit_transfer_twr_and_audit_void() {
         .find(|m| m["master_id"] == "master_sol")
         .unwrap();
     assert_eq!(m_sol_post_v["net_principal_usd"].as_f64().unwrap(), 600.0);
-    assert_eq!(m_sol_post_v["unallocated_reserve_usd"].as_f64().unwrap(), 0.0);
+    assert_eq!(
+        m_sol_post_v["unallocated_reserve_usd"].as_f64().unwrap(),
+        0.0
+    );
 
     //    (b) Post-void conservation guard: voiding the +$3,900 Deposit AFTER -$1,000 Principal Withdraw
     //        would leave master_eth principal at $2,900 < $3,600 allocated -> MUST REJECT (409)!
@@ -791,7 +877,10 @@ async fn cashflow_ledger_deposit_withdraw_profit_transfer_twr_and_audit_void() {
         .iter()
         .find(|m| m["master_id"] == "master_eth")
         .unwrap();
-    assert_eq!(m_eth_rel["net_principal_usd"].as_f64().unwrap(), expected_eth_cap);
+    assert_eq!(
+        m_eth_rel["net_principal_usd"].as_f64().unwrap(),
+        expected_eth_cap
+    );
     assert_eq!(m_eth_rel["profit_withdrawn_usd"].as_f64().unwrap(), 50.0);
     let voided_cnt = ov_reloaded["cashflow_ledger"]
         .as_array()
@@ -799,7 +888,10 @@ async fn cashflow_ledger_deposit_withdraw_profit_transfer_twr_and_audit_void() {
         .iter()
         .filter(|e| e["voided"].as_bool() == Some(true))
         .count();
-    assert_eq!(voided_cnt, 2, "Both voided transfer legs must remain in audit ledger");
+    assert_eq!(
+        voided_cnt, 2,
+        "Both voided transfer legs must remain in audit ledger"
+    );
 }
 
 #[tokio::test]
@@ -819,10 +911,19 @@ async fn legacy_v1_manifest_auto_migrates_cleanly_to_v2_cashflow_ledger() {
     let migrated = z1_runtime::PortfolioRegistry::load_or_bootstrap(&state.engines);
     let ov = migrated.build_overview(&state.engines, state.binance_pm_health());
     assert_eq!(ov["schema_version"].as_u64().unwrap(), 2);
-    assert_eq!(ov["grand_total"]["total_capital_usd"].as_f64().unwrap(), 4500.0);
+    assert_eq!(
+        ov["grand_total"]["total_capital_usd"].as_f64().unwrap(),
+        4500.0
+    );
     let ledger = ov["cashflow_ledger"].as_array().unwrap();
-    assert_eq!(ledger.len(), 2, "Must seed exactly 2 Opening Balance entries (ETH + SOL)");
-    assert!(ledger.iter().all(|e| e["kind"] == "OPENING_BALANCE" && e["voided"] == false));
+    assert_eq!(
+        ledger.len(),
+        2,
+        "Must seed exactly 2 Opening Balance entries (ETH + SOL)"
+    );
+    assert!(ledger
+        .iter()
+        .all(|e| e["kind"] == "OPENING_BALANCE" && e["voided"] == false));
 }
 
 #[tokio::test]
@@ -865,7 +966,11 @@ async fn edit_opening_balance_rebases_real_capital_and_twr_without_fake_withdraw
     let gt = &open_res["overview"]["grand_total"];
     assert_eq!(gt["total_capital_usd"].as_f64().unwrap(), 2600.0);
     assert_eq!(gt["opening_capital_usd"].as_f64().unwrap(), 2600.0);
-    assert_eq!(gt["principal_withdrawn_usd"].as_f64().unwrap(), 0.0, "MUST NOT create fake withdrawal");
+    assert_eq!(
+        gt["principal_withdrawn_usd"].as_f64().unwrap(),
+        0.0,
+        "MUST NOT create fake withdrawal"
+    );
     assert_eq!(gt["unallocated_reserve_usd"].as_f64().unwrap(), 0.0);
     let m_eth = open_res["overview"]["masters"]
         .as_array()
@@ -891,8 +996,16 @@ async fn edit_opening_balance_rebases_real_capital_and_twr_without_fake_withdraw
     // 4. Verify persistence across restart.
     let reloaded = z1_runtime::PortfolioRegistry::load_or_bootstrap(&state.engines);
     let ov_rel = reloaded.build_overview(&state.engines, state.binance_pm_health());
-    assert_eq!(ov_rel["grand_total"]["total_capital_usd"].as_f64().unwrap(), 2600.0);
-    assert_eq!(ov_rel["grand_total"]["opening_capital_usd"].as_f64().unwrap(), 2600.0);
+    assert_eq!(
+        ov_rel["grand_total"]["total_capital_usd"].as_f64().unwrap(),
+        2600.0
+    );
+    assert_eq!(
+        ov_rel["grand_total"]["opening_capital_usd"]
+            .as_f64()
+            .unwrap(),
+        2600.0
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -962,7 +1075,10 @@ async fn concurrent_state_polling_and_cashflow_mutations_never_deadlock() {
     })
     .await;
 
-    assert!(result.is_ok(), "Deadlock detected between /api/state polling and cashflow mutations!");
+    assert!(
+        result.is_ok(),
+        "Deadlock detected between /api/state polling and cashflow mutations!"
+    );
 }
 
 #[tokio::test]
@@ -1045,7 +1161,11 @@ async fn b129_and_b179_sub_accounts_create_size_scale_and_trade_without_30d_warm
         json!({ "size_multiplier": 1.5 }),
     )
     .await;
-    assert_eq!(ok_129, StatusCode::OK, "B-129 size_multiplier failed: {body_129}");
+    assert_eq!(
+        ok_129,
+        StatusCode::OK,
+        "B-129 size_multiplier failed: {body_129}"
+    );
     assert!((body_129["config"]["size_multiplier"].as_f64().unwrap() - 1.5).abs() < 1e-9);
 
     // Archive B-129 sleeve (returning slot eth_03 to free pool) then create B-179 on the recycled slot
@@ -1094,7 +1214,11 @@ async fn b129_and_b179_sub_accounts_create_size_scale_and_trade_without_30d_warm
         json!({ "size_multiplier": 0.5 }),
     )
     .await;
-    assert_eq!(ok_179, StatusCode::OK, "B-179 size_multiplier failed: {body_179}");
+    assert_eq!(
+        ok_179,
+        StatusCode::OK,
+        "B-179 size_multiplier failed: {body_179}"
+    );
     assert!((body_179["config"]["size_multiplier"].as_f64().unwrap() - 0.5).abs() < 1e-9);
 
     // 5. Direct runtime check: B-129 & B-179 trade immediately with only 40 closed 1m bars (NO 30d warmup block),
@@ -1145,7 +1269,10 @@ async fn b129_and_b179_sub_accounts_create_size_scale_and_trade_without_30d_warm
             close_time_ms: t + 59_999,
         });
     }
-    assert!(!eng129.model_history_ready(now_ms), "40 bars is far short of 30d");
+    assert!(
+        !eng129.model_history_ready(now_ms),
+        "40 bars is far short of 30d"
+    );
     let bt129 = tick("1500.00", now_ms);
     eng129.on_book_ticker(&bt129, now_ms);
     match eng129.plan_live_buy_action(&bt129, dec("1500.00"), now_ms) {
@@ -1266,7 +1393,10 @@ async fn b927_sub_account_create_size_scale_choppiness_asym_convex_and_hourly_vd
     let (st_ok, st_body) = get_json(&state, &format!("/api/state?engine={slot_id}")).await;
     assert_eq!(st_ok, StatusCode::OK);
     assert_eq!(st_body["active_model"], "B927");
-    assert_eq!(st_body["config"]["signal_spec"], "tf5m:choppiness_grid_20_50");
+    assert_eq!(
+        st_body["config"]["signal_spec"],
+        "tf5m:choppiness_grid_20_50"
+    );
     assert_eq!(
         st_body["config"]["spacing_spec"],
         "asym_convex_0.1_1.8_4.2_3.0_0.1_1.4"
@@ -1291,7 +1421,11 @@ async fn b927_sub_account_create_size_scale_choppiness_asym_convex_and_hourly_vd
         json!({ "size_multiplier": 1.5 }),
     )
     .await;
-    assert_eq!(ok_s, StatusCode::OK, "B-927 size_multiplier failed: {scaled}");
+    assert_eq!(
+        ok_s,
+        StatusCode::OK,
+        "B-927 size_multiplier failed: {scaled}"
+    );
     assert!((scaled["config"]["size_multiplier"].as_f64().unwrap() - 1.5).abs() < 1e-9);
 
     // 3. Direct runtime check: B-927 trades immediately after ~125 1m bars (25 x 5m bars, NO 30d block),
@@ -1338,7 +1472,10 @@ async fn b927_sub_account_create_size_scale_choppiness_asym_convex_and_hourly_vd
             close_time_ms: t + 59_999,
         });
     }
-    assert!(!eng.model_history_ready(now_ms), "125 bars is far short of 30d");
+    assert!(
+        !eng.model_history_ready(now_ms),
+        "125 bars is far short of 30d"
+    );
     let bt = BookTicker {
         symbol: "ETHUSDC".into(),
         bid: dec("1495.00"),

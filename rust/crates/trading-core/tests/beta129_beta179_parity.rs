@@ -70,8 +70,14 @@ fn beta129_and_beta179_match_python_bar_by_bar() {
     let mut sz179 = create_size_provider(&fx.b179.size_spec).expect("b179 size");
     let tp179 = create_tp_policy(&fx.b179.tp_spec).expect("b179 tp");
 
-    assert!(close(tp129.target_net_pct(1.0, 0.0, 0.0), fx.b129.tp_net_pct));
-    assert!(close(tp179.target_net_pct(0.4, 0.0, 0.0), fx.b179.tp_net_pct));
+    assert!(close(
+        tp129.target_net_pct(1.0, 0.0, 0.0),
+        fx.b129.tp_net_pct
+    ));
+    assert!(close(
+        tp179.target_net_pct(0.4, 0.0, 0.0),
+        fx.b179.tp_net_pct
+    ));
 
     let (mut armed129, mut paused129, mut neutral129) = (0usize, 0usize, 0usize);
     let (mut armed179, mut paused179) = (0usize, 0usize);
@@ -153,18 +159,52 @@ fn beta129_and_beta179_match_python_bar_by_bar() {
 fn beta129_and_beta179_full_specs_and_invalid_params() {
     let spec129 = "rsi_trend_28_50_50@fixed_1.0@net_fixed_4.0@size_usd_85";
     let p129: Vec<&str> = spec129.split('@').collect();
-    assert_eq!(create_signal_provider(spec129).unwrap().name(), "rsi_trend_28_50_50");
-    assert!((create_spacing_provider(p129[1]).unwrap().current_spacing_pct(0.0) - 1.0).abs() < 1e-12);
-    assert!((create_tp_policy(p129[2]).unwrap().target_net_pct(1.0, 0.0, 0.0) - 4.0).abs() < 1e-12);
+    assert_eq!(
+        create_signal_provider(spec129).unwrap().name(),
+        "rsi_trend_28_50_50"
+    );
+    assert!(
+        (create_spacing_provider(p129[1])
+            .unwrap()
+            .current_spacing_pct(0.0)
+            - 1.0)
+            .abs()
+            < 1e-12
+    );
+    assert!(
+        (create_tp_policy(p129[2])
+            .unwrap()
+            .target_net_pct(1.0, 0.0, 0.0)
+            - 4.0)
+            .abs()
+            < 1e-12
+    );
     let sz129 = create_size_provider(p129[3]).unwrap();
     assert!((sz129.min_order_qty() - 0.005).abs() < 1e-12);
     assert!((sz129.max_order_qty() - 0.250).abs() < 1e-12);
 
     let spec179 = "reynolds_lam_30_0.45@fixed_0.40@net_fixed_1.0@size_usd_25_0.005_0.03";
     let p179: Vec<&str> = spec179.split('@').collect();
-    assert_eq!(create_signal_provider(spec179).unwrap().name(), "reynolds_lam_30_0.45");
-    assert!((create_spacing_provider(p179[1]).unwrap().current_spacing_pct(0.0) - 0.40).abs() < 1e-12);
-    assert!((create_tp_policy(p179[2]).unwrap().target_net_pct(0.4, 0.0, 0.0) - 1.0).abs() < 1e-12);
+    assert_eq!(
+        create_signal_provider(spec179).unwrap().name(),
+        "reynolds_lam_30_0.45"
+    );
+    assert!(
+        (create_spacing_provider(p179[1])
+            .unwrap()
+            .current_spacing_pct(0.0)
+            - 0.40)
+            .abs()
+            < 1e-12
+    );
+    assert!(
+        (create_tp_policy(p179[2])
+            .unwrap()
+            .target_net_pct(0.4, 0.0, 0.0)
+            - 1.0)
+            .abs()
+            < 1e-12
+    );
     let sz179 = create_size_provider(p179[3]).unwrap();
     assert!((sz179.min_order_qty() - 0.005).abs() < 1e-12);
     assert!((sz179.max_order_qty() - 0.030).abs() < 1e-12);

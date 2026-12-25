@@ -658,11 +658,7 @@ impl SignalProvider for ChoppinessGridSignal {
                 SignalValue::Paused
             };
         }
-        let max_h = self
-            .highs
-            .iter()
-            .copied()
-            .fold(f64::NEG_INFINITY, f64::max);
+        let max_h = self.highs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
         let min_l = self.lows.iter().copied().fold(f64::INFINITY, f64::min);
         let rng = max_h - min_l;
         // Neumaier compensated sum matches CPython >= 3.12 sum().

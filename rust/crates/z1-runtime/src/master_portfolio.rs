@@ -454,10 +454,16 @@ impl PortfolioRegistry {
     }
 
     pub fn manifest_snapshot(&self) -> PortfolioManifest {
-        self.manifest.lock().expect("portfolio manifest mutex").clone()
+        self.manifest
+            .lock()
+            .expect("portfolio manifest mutex")
+            .clone()
     }
 
-    fn persist_locked(manifest_path: Option<&Path>, manifest: &PortfolioManifest) -> Result<(), String> {
+    fn persist_locked(
+        manifest_path: Option<&Path>,
+        manifest: &PortfolioManifest,
+    ) -> Result<(), String> {
         let Some(path) = manifest_path else {
             return Ok(());
         };
@@ -619,7 +625,18 @@ impl PortfolioRegistry {
     /// Sync manifest when legacy `POST /api/eth-bots` allocates a spare slot directly.
     /// Zero nested locks: reads `slot.engine` before acquiring `self.manifest`.
     pub fn register_legacy_slot_allocation(&self, slot: &Arc<EngineSlot>) {
-        let (symbol, pt, model_id, model_label, client_prefix, cap, max_qty, mult, zone_low, zone_high) = {
+        let (
+            symbol,
+            pt,
+            model_id,
+            model_label,
+            client_prefix,
+            cap,
+            max_qty,
+            mult,
+            zone_low,
+            zone_high,
+        ) = {
             let eng = slot.engine.lock().expect("engine mutex");
             let (mid, mlabel) = model_tag_and_label(&eng.config.signal_spec, &slot.model_label);
             let cap = eng
@@ -648,7 +665,11 @@ impl PortfolioRegistry {
                 symbol: symbol.clone(),
                 product_type: product_type_str(pt).into(),
                 contract_size_usd: pt.contract_size_usd().and_then(|c| c.to_f64()),
-                qty_unit: if pt.is_coin_m() { "CTS".into() } else { "ETH".into() },
+                qty_unit: if pt.is_coin_m() {
+                    "CTS".into()
+                } else {
+                    "ETH".into()
+                },
                 capital_usd: round_dp(cap, 2),
                 o12_cap_usd: round_dp(cap, 2),
                 zone_low,
@@ -671,7 +692,11 @@ impl PortfolioRegistry {
             "{} · {}{}",
             symbol.trim_end_matches("USDC").trim_end_matches("USD_PERP"),
             model_label,
-            if seq > 1 { format!(" #{seq}") } else { String::new() }
+            if seq > 1 {
+                format!(" #{seq}")
+            } else {
+                String::new()
+            }
         );
         guard.sleeves.push(SleeveRecord {
             sleeve_id,
@@ -701,10 +726,9 @@ impl PortfolioRegistry {
             .filter(|s| s.master_id == master_id && !s.status.is_archived())
             .map(|s| s.allocated_capital_usd)
             .sum();
-        let has_opening = guard
-            .cashflow_ledger
-            .iter()
-            .any(|e| e.master_id == master_id && e.kind == CashflowKind::OpeningBalance && !e.voided);
+        let has_opening = guard.cashflow_ledger.iter().any(|e| {
+            e.master_id == master_id && e.kind == CashflowKind::OpeningBalance && !e.voided
+        });
         let cur_master_cap = guard
             .masters
             .iter()
@@ -835,7 +859,8 @@ impl PortfolioRegistry {
             }
             // Hard 1x Buying Budget: Master budget cap ALWAYS tracks Master Net Principal.
             let _ = (allocated_o12, o12_cap_usd);
-            guard.masters[master_idx].o12_cap_usd = round_dp(guard.masters[master_idx].capital_usd, 2);
+            guard.masters[master_idx].o12_cap_usd =
+                round_dp(guard.masters[master_idx].capital_usd, 2);
             let updated = guard.masters[master_idx].clone();
             Self::persist_locked(self.manifest_path.as_deref(), &guard)?;
             (updated, guard.masters.clone())
@@ -860,9 +885,11 @@ impl PortfolioRegistry {
             kind,
             CashflowKind::Deposit | CashflowKind::WithdrawPrincipal | CashflowKind::WithdrawProfit
         ) {
-            return Err("ประเภทรายการต้องเป็น DEPOSIT, WITHDRAW_PRINCIPAL หรือ WITHDRAW_PROFIT".into());
+            return Err(
+                "ประเภทรายการต้องเป็น DEPOSIT, WITHDRAW_PRINCIPAL หรือ WITHDRAW_PROFIT".into(),
+            );
         }
-        if !amount_usd.is_finite() || amount_usd < 0.01 || amount_usd > 100_000_000.0 {
+        if !amount_usd.is_finite() || !(0.01..=100_000_000.0).contains(&amount_usd) {
             return Err("จำนวนเงินต้องอยู่ระหว่าง $0.01 ถึง $100,000,000".into());
         }
         let clean_amt = round_dp(amount_usd, 2);
@@ -971,7 +998,7 @@ impl PortfolioRegistry {
         effective_utc: Option<&str>,
         note: Option<&str>,
     ) -> Result<(String, Vec<CashflowEntry>), String> {
-        if !amount_usd.is_finite() || amount_usd < 0.01 || amount_usd > 100_000_000.0 {
+        if !amount_usd.is_finite() || !(0.01..=100_000_000.0).contains(&amount_usd) {
             return Err("จำนวนเงินโอนต้องอยู่ระหว่าง $0.01 ถึง $100,000,000".into());
         }
         let clean_amt = round_dp(amount_usd, 2);
@@ -1238,7 +1265,7 @@ impl PortfolioRegistry {
         effective_utc: Option<&str>,
         note: Option<&str>,
     ) -> Result<CashflowEntry, String> {
-        if !new_amount_usd.is_finite() || new_amount_usd < 1.0 || new_amount_usd > 100_000_000.0 {
+        if !new_amount_usd.is_finite() || !(1.0..=100_000_000.0).contains(&new_amount_usd) {
             return Err("ยอดทุนตั้งต้นต้องอยู่ระหว่าง $1.00 ถึง $100,000,000".into());
         }
         let clean_amt = round_dp(new_amount_usd, 2);
@@ -1261,7 +1288,8 @@ impl PortfolioRegistry {
             })
             .ok_or_else(|| format!("ไม่พบรายการยอดยกมาตั้งต้นของ {}", master.label))?;
 
-        let new_eff_utc = if let Some(raw) = effective_utc.map(str::trim).filter(|s| !s.is_empty()) {
+        let new_eff_utc = if let Some(raw) = effective_utc.map(str::trim).filter(|s| !s.is_empty())
+        {
             let parsed = DateTime::parse_from_rfc3339(raw)
                 .map_err(|_| "รูปแบบวัน-เวลา (effective_utc) ไม่ถูกต้อง".to_string())?
                 .with_timezone(&Utc);
@@ -1361,7 +1389,7 @@ impl PortfolioRegistry {
             .filter(|s| {
                 s.master_id == master.master_id
                     && !s.status.is_archived()
-                    && exclude_sleeve_id.map_or(true, |ex| s.sleeve_id != ex)
+                    && exclude_sleeve_id.is_none_or(|ex| s.sleeve_id != ex)
             })
             .map(|s| s.allocated_capital_usd)
             .sum();
@@ -1483,7 +1511,11 @@ impl PortfolioRegistry {
                 "{} · {}{}",
                 master.qty_unit,
                 model.label(),
-                if seq > 1 { format!(" #{seq}") } else { String::new() }
+                if seq > 1 {
+                    format!(" #{seq}")
+                } else {
+                    String::new()
+                }
             );
             let label = label_override
                 .map(str::trim)
@@ -1563,7 +1595,9 @@ impl PortfolioRegistry {
                     .filter(|d| *d > Decimal::ZERO)
                     .ok_or_else(|| "เพดานจำนวนเหรียญ (max_open_qty) ไม่ถูกต้อง".to_string())?;
                 let step = eng.filters.step_size;
-                if step > Decimal::ZERO && (qty_dec % step != Decimal::ZERO || qty_dec < eng.filters.min_qty) {
+                if step > Decimal::ZERO
+                    && (qty_dec % step != Decimal::ZERO || qty_dec < eng.filters.min_qty)
+                {
                     return Err("เพดานจำนวนเหรียญไม่ตรง step size หรือต่ำกว่าขั้นต่ำของตลาด".into());
                 }
                 let mut next_cfg = eng.config.clone();
@@ -1578,8 +1612,8 @@ impl PortfolioRegistry {
                     .map_err(|e| e.to_string())?;
                 eng.config.initial_capital_usdc = valid_cap;
             }
-            let o12_dec = Decimal::from_f64(valid_o12)
-                .ok_or_else(|| "เพดาน O12 ไม่ถูกต้อง".to_string())?;
+            let o12_dec =
+                Decimal::from_f64(valid_o12).ok_or_else(|| "เพดาน O12 ไม่ถูกต้อง".to_string())?;
             eng.set_sleeve_o12_cap(Some(o12_dec))?;
         }
 
@@ -1606,16 +1640,10 @@ impl PortfolioRegistry {
     /// Build the full 3-tier overview JSON payload (`Grand Total -> Masters -> Sleeves`)
     /// combining live mounted ledgers and read-only archived SQLite snapshots.
     #[must_use]
-    pub fn build_overview(
-        &self,
-        slots: &[Arc<EngineSlot>],
-        pm_health: BinancePmHealth,
-    ) -> Value {
+    pub fn build_overview(&self, slots: &[Arc<EngineSlot>], pm_health: BinancePmHealth) -> Value {
         let manifest = self.manifest_snapshot();
-        let slot_map: BTreeMap<&str, &Arc<EngineSlot>> = slots
-            .iter()
-            .map(|s| (s.engine_id.as_str(), s))
-            .collect();
+        let slot_map: BTreeMap<&str, &Arc<EngineSlot>> =
+            slots.iter().map(|s| (s.engine_id.as_str(), s)).collect();
 
         let mut master_values = Vec::with_capacity(manifest.masters.len());
         let mut archived_by_model: BTreeMap<String, Vec<Value>> = BTreeMap::new();
@@ -1836,7 +1864,8 @@ impl PortfolioRegistry {
                 }));
             }
 
-            let cf_tot = compute_master_cashflow_totals(&manifest.cashflow_ledger, &master.master_id);
+            let cf_tot =
+                compute_master_cashflow_totals(&manifest.cashflow_ledger, &master.master_id);
             let m_net_principal = if cf_tot.active_entries_count > 0 {
                 cf_tot.net_principal_usd
             } else {
@@ -1859,7 +1888,8 @@ impl PortfolioRegistry {
                 0.0
             };
             let m_curve = merge_curves(&master_sleeve_curves);
-            let m_twr_flows = collect_twr_flows(&manifest.cashflow_ledger, Some(&master.master_id), true);
+            let m_twr_flows =
+                collect_twr_flows(&manifest.cashflow_ledger, Some(&master.master_id), true);
             let m_twr_roi = compute_twr_roi_pct(
                 m_opening_cap,
                 &m_twr_flows,
@@ -1886,8 +1916,10 @@ impl PortfolioRegistry {
             } else {
                 master.qty_unit.clone()
             };
-            let m_ext_flow_pairs: Vec<(i64, f64)> =
-                m_twr_flows.iter().map(|(ts, delta, _)| (*ts, *delta)).collect();
+            let m_ext_flow_pairs: Vec<(i64, f64)> = m_twr_flows
+                .iter()
+                .map(|(ts, delta, _)| (*ts, *delta))
+                .collect();
             let m_analytics = build_consolidated_analytics(
                 &master_analytics_inputs,
                 m_opening_cap,
@@ -1923,7 +1955,9 @@ impl PortfolioRegistry {
                     .map(|m| json!({"id": m.tag(), "label": m.label(), "signal_spec": m.signal_spec()}))
                     .collect()
             } else {
-                vec![json!({"id": "B428", "label": "B-428", "signal_spec": "tf30m:rsi_trend_21_50_50"})]
+                vec![
+                    json!({"id": "B428", "label": "B-428", "signal_spec": "tf30m:rsi_trend_21_50_50"}),
+                ]
             };
 
             grand_capital += m_net_principal;
@@ -2034,7 +2068,10 @@ impl PortfolioRegistry {
             0.0
         };
         let grand_win_rate = if grand_closed_lots > 0 {
-            round_dp((grand_winning_lots as f64 / grand_closed_lots as f64) * 100.0, 1)
+            round_dp(
+                (grand_winning_lots as f64 / grand_closed_lots as f64) * 100.0,
+                1,
+            )
         } else {
             0.0
         };
@@ -2148,7 +2185,8 @@ fn bootstrap_from_slots(slots: &[Arc<EngineSlot>]) -> PortfolioManifest {
             continue;
         }
 
-        let (model_id, model_label) = model_tag_and_label(&eng.config.signal_spec, &slot.model_label);
+        let (model_id, model_label) =
+            model_tag_and_label(&eng.config.signal_spec, &slot.model_label);
         let cap_usd = eng
             .ledger
             .get_capital_base_usdc()
@@ -2184,10 +2222,18 @@ fn bootstrap_from_slots(slots: &[Arc<EngineSlot>]) -> PortfolioManifest {
         };
         let label = format!(
             "{base_unit} · {model_label}{}",
-            if seq > 1 { format!(" #{seq}") } else { String::new() }
+            if seq > 1 {
+                format!(" #{seq}")
+            } else {
+                String::new()
+            }
         );
 
-        if let Some(master) = manifest.masters.iter_mut().find(|m| m.master_id == master_id) {
+        if let Some(master) = manifest
+            .masters
+            .iter_mut()
+            .find(|m| m.master_id == master_id)
+        {
             master.capital_usd = round_dp(master.capital_usd + cap_usd, 2);
             master.o12_cap_usd = master.capital_usd;
         }
@@ -2256,7 +2302,11 @@ fn bootstrap_from_slots(slots: &[Arc<EngineSlot>]) -> PortfolioManifest {
         });
     }
 
-    let master_ids: Vec<String> = manifest.masters.iter().map(|m| m.master_id.clone()).collect();
+    let master_ids: Vec<String> = manifest
+        .masters
+        .iter()
+        .map(|m| m.master_id.clone())
+        .collect();
     for mid in master_ids {
         rebalance_sleeve_o12_within_master(&mut manifest, &mid, slots);
     }
@@ -2268,10 +2318,8 @@ fn reconcile_manifest_with_slots(manifest: &mut PortfolioManifest, slots: &[Arc<
     ensure_cashflow_opening_balances(manifest, slots);
     sync_master_capitals_from_ledger(manifest);
 
-    let slot_map: BTreeMap<&str, &Arc<EngineSlot>> = slots
-        .iter()
-        .map(|s| (s.engine_id.as_str(), s))
-        .collect();
+    let slot_map: BTreeMap<&str, &Arc<EngineSlot>> =
+        slots.iter().map(|s| (s.engine_id.as_str(), s)).collect();
 
     for sleeve in &mut manifest.sleeves {
         if sleeve.status.is_archived() {
@@ -2395,7 +2443,8 @@ fn compute_archived_sleeve_stats(sleeve: &SleeveRecord) -> SleeveStats {
     let Some(path) = sleeve.archive_db_path.as_deref() else {
         return SleeveStats::default();
     };
-    let Ok(store) = LedgerStore::open_readonly(path, &sleeve.client_prefix, sleeve.contract_size_usd)
+    let Ok(store) =
+        LedgerStore::open_readonly(path, &sleeve.client_prefix, sleeve.contract_size_usd)
     else {
         return SleeveStats::default();
     };
@@ -2404,8 +2453,7 @@ fn compute_archived_sleeve_stats(sleeve: &SleeveRecord) -> SleeveStats {
     } else {
         store.get_capital_base_usdc().unwrap_or(1.0)
     };
-    let mut stats =
-        compute_stats_from_ledger(&store, 0.0, sleeve.contract_size_usd, 0.0, cap_base);
+    let mut stats = compute_stats_from_ledger(&store, 0.0, sleeve.contract_size_usd, 0.0, cap_base);
     stats.unrealized_pnl_usd = 0.0;
     stats.net_pnl_usd = stats.realized_pnl_usd;
     stats.o12_used_usd = 0.0;
@@ -2452,7 +2500,8 @@ fn compute_stats_from_ledger(
             "OPEN_BUY" => {
                 open_buy_lots += 1;
                 pending_buy_qty += lot.target_qty;
-                let buy_cost = notional_usd(lot.target_qty, lot.target_buy_price, contract_size_usd);
+                let buy_cost =
+                    notional_usd(lot.target_qty, lot.target_buy_price, contract_size_usd);
                 pending_buy_usd += buy_cost;
                 o12_used_usd += buy_cost;
             }
@@ -2525,7 +2574,11 @@ fn compute_stats_from_ledger(
             ts: ts.clone(),
             ts_ms,
             week: parse_iso_week(&ts),
-            day: if ts.len() >= 10 { ts[..10].to_string() } else { "UNKNOWN".into() },
+            day: if ts.len() >= 10 {
+                ts[..10].to_string()
+            } else {
+                "UNKNOWN".into()
+            },
             pnl_usd: cl.realized_pnl_usd,
             volume_usd: vol_usd,
             hold_hours: hold_h,
@@ -2869,7 +2922,8 @@ fn build_consolidated_analytics(
             }
         }
         for (s_idx, s) in sleeves.iter().enumerate() {
-            if s.is_archived && last_snap_bucket[s_idx] > 0 && *bucket_ms > last_snap_bucket[s_idx] {
+            if s.is_archived && last_snap_bucket[s_idx] > 0 && *bucket_ms > last_snap_bucket[s_idx]
+            {
                 latest_delta[s_idx] = s.realized_pnl_usd;
                 latest_inv[s_idx] = 0.0;
                 latest_pend[s_idx] = 0.0;
@@ -2925,7 +2979,8 @@ fn build_consolidated_analytics(
         } else {
             (dd_pct / 100.0) * period_base_eq.max(nav)
         };
-        if dd_pct > mtm_max_dd_pct + 1e-9 || (external_flows.is_empty() && dd_usd > mtm_max_dd_usd) {
+        if dd_pct > mtm_max_dd_pct + 1e-9 || (external_flows.is_empty() && dd_usd > mtm_max_dd_usd)
+        {
             mtm_max_dd_usd = dd_usd;
             mtm_max_dd_pct = dd_pct;
         }
@@ -2942,10 +2997,7 @@ fn build_consolidated_analytics(
         if ts_utc.len() >= 10 && latest_bench_px > 0.0 {
             daily_eq_map.insert(ts_utc[..10].to_string(), (cur_twr_factor, latest_bench_px));
         }
-        if !eq_raw.is_empty()
-            && prev_twr_factor > 0.0
-            && prev_bench > 0.0
-            && latest_bench_px > 0.0
+        if !eq_raw.is_empty() && prev_twr_factor > 0.0 && prev_bench > 0.0 && latest_bench_px > 0.0
         {
             snap_bot_rets.push((cur_twr_factor - prev_twr_factor) / prev_twr_factor);
             snap_bench_rets.push((latest_bench_px - prev_bench) / prev_bench);
@@ -3234,11 +3286,7 @@ fn next_transfer_group_id(entries: &[CashflowEntry]) -> String {
 fn opening_timestamp_ms(entries: &[CashflowEntry], master_id: &str) -> Option<i64> {
     entries
         .iter()
-        .filter(|e| {
-            !e.voided
-                && e.master_id == master_id
-                && e.kind == CashflowKind::OpeningBalance
-        })
+        .filter(|e| !e.voided && e.master_id == master_id && e.kind == CashflowKind::OpeningBalance)
         .filter_map(|e| parse_rfc3339_ms(&e.effective_utc))
         .min()
 }
@@ -3253,7 +3301,10 @@ fn resolve_effective_utc(
         return Ok((now.to_rfc3339_opts(SecondsFormat::Millis, true), true));
     };
     let parsed = DateTime::parse_from_rfc3339(trimmed)
-        .map_err(|_| "รูปแบบวัน-เวลา (effective_utc) ไม่ถูกต้อง กรุณาใช้รูปแบบ RFC3339 เช่น 2026-12-23T05:00:00Z".to_string())?
+        .map_err(|_| {
+            "รูปแบบวัน-เวลา (effective_utc) ไม่ถูกต้อง กรุณาใช้รูปแบบ RFC3339 เช่น 2026-12-23T05:00:00Z"
+                .to_string()
+        })?
         .with_timezone(&Utc);
     let ts_ms = parsed.timestamp_millis();
     if ts_ms > now_ms + 300_000 {
@@ -3265,7 +3316,10 @@ fn resolve_effective_utc(
         }
     }
     let is_live_now = (now_ms - ts_ms).abs() <= 60_000;
-    Ok((parsed.to_rfc3339_opts(SecondsFormat::Secs, true), is_live_now))
+    Ok((
+        parsed.to_rfc3339_opts(SecondsFormat::Secs, true),
+        is_live_now,
+    ))
 }
 
 fn compute_master_cashflow_totals(
@@ -3401,9 +3455,10 @@ fn ensure_cashflow_opening_balances(manifest: &mut PortfolioManifest, slots: &[A
         .collect();
     let now = utc_now_str();
     for (mid, cap) in masters_snapshot {
-        let has_opening = manifest.cashflow_ledger.iter().any(|e| {
-            !e.voided && e.master_id == mid && e.kind == CashflowKind::OpeningBalance
-        });
+        let has_opening = manifest
+            .cashflow_ledger
+            .iter()
+            .any(|e| !e.voided && e.master_id == mid && e.kind == CashflowKind::OpeningBalance);
         if !has_opening {
             let open_ms = earliest_master_timestamp_ms(manifest, slots, &mid);
             let open_utc = DateTime::<Utc>::from_timestamp_millis(open_ms)
@@ -3454,7 +3509,9 @@ fn compute_pnl_snapshots(
         } else if let Some(slot_id) = sleeve.slot_id.as_deref() {
             slot_map
                 .get(slot_id)
-                .map_or_else(SleeveStats::default, |s| compute_live_sleeve_stats(s, zone_low))
+                .map_or_else(SleeveStats::default, |s| {
+                    compute_live_sleeve_stats(s, zone_low)
+                })
         } else {
             SleeveStats::default()
         };
