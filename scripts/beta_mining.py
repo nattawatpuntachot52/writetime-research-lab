@@ -168,12 +168,6 @@ def select_next_queue_batch(
                     "tags": tags,
                 }
             )
-        if len(out) < limit and bool(raw.get("auto_innovate", False)):
-            extra_exclude = existing_specs | {str(e["signal_spec"]).strip() for e in out}
-            novel_extra = generate_novel_beta_batch(store, limit - len(out), exclude_specs=extra_exclude)
-            for idx_offset, row in enumerate(novel_extra, start=next_idx + 1):
-                row["model_id"] = f"beta_{idx_offset:03d}_{_slugify_signal(row['signal_spec'])}"[:64].rstrip("_")
-                out.append(row)
         return out, "queue_unmined"
 
     # All queued candidates are already mined -> generate novel candidates if auto_innovate is enabled, else refresh top leaders.
