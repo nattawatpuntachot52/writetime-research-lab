@@ -270,7 +270,7 @@ const Compare = (() => {
     inspect(list.find(m => m.model_id === focusId) || list[0]);
   }
   async function fetchSeries(m) {
-    const response = await fetch(m.compare_src, {mode:"same-origin", credentials:"omit", redirect:"error"});
+    const response = await fetch(m.compare_src, {mode:"same-origin", credentials:"same-origin", redirect:"error"});
     if (!response.ok) throw new Error("Series unavailable");
     const raw = await response.json();
     if (raw.model_id !== m.model_id || raw.track !== m.track) throw new Error("Unexpected series");
