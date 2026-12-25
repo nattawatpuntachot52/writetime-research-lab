@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_10017_nasdaq_30m_gp_ema20_min2_mul_volr_12_4_0_45_so_eod21",
+  "trial_number": 10017,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"eod_flat_hour_utc\":21,\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"ema20-min2-mul-volr_12_48-wick_4-ret_32\",\"entry_th\":0.45,\"exit_th\":0.12,\"max_hold\":18},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "30m",
+  "family": "symbolic_gp",
+  "params": {
+    "dna": "ema20-min2-mul-volr_12_48-wick_4-ret_32",
+    "entry_th": 0.45,
+    "exit_th": 0.12,
+    "max_hold": 18
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_symbolic_gp",
+  "hypothesis": "Intraday EOD-flat Downside Hedge Signal Timing (-1 downside / 0 flat) on NASDAQ 30m: score=EMA20(min((vol_ratio(12,48) × wick_imb(4)), ret_z(32))) (entry_th=0.45, exit_th=0.12, max_hold=18; nodes=6, depth=3).",
+  "eod_flat_hour_utc": 21,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-25",
+  "updated_at_utc": "2026-12-25T05:53:46Z",
+  "spec_sha256": "sha256:4258b28758c389d3c79eabf047aacd373d30ad086e9938b3467abc545918420b"
+}

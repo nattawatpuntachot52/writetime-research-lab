@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_10354_gsr_4h_gp_ema20_min2_sub_vsurge_12_0_45_dn_ls",
+  "trial_number": 10354,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"ema20-min2-sub-vsurge_12-volr_12_48-sub-wick_4-ret_8\",\"entry_th\":0.45,\"exit_th\":0.12,\"hedge_mode\":\"dollar_neutral\",\"hedge_window\":72,\"max_hold\":18},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "4h",
+  "family": "symbolic_gp",
+  "params": {
+    "dna": "ema20-min2-sub-vsurge_12-volr_12_48-sub-wick_4-ret_8",
+    "entry_th": 0.45,
+    "exit_th": 0.12,
+    "max_hold": 18,
+    "hedge_mode": "dollar_neutral",
+    "hedge_window": 72
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_symbolic_gp",
+  "hypothesis": "Bidirectional Symbolic GP Signal Timing on GSR 4h: score=EMA20(min(0.5·(vol_surge(12) - vol_ratio(12,48)), 0.5·(wick_imb(4) - ret_z(8)))) (entry_th=0.45, exit_th=0.12, max_hold=18, hedge=dollar_neutral; nodes=8, depth=3).",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-25",
+  "updated_at_utc": "2026-12-25T13:52:34Z",
+  "spec_sha256": "sha256:cf625e3eff9e3458f0793b2c65bf85ef11decaa0cd562dec618bb2d4bd63f103"
+}

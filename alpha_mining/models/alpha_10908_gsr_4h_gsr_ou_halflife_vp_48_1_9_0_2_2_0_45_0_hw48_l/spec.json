@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_10908_gsr_4h_gsr_ou_halflife_vp_48_1_9_0_2_2_0_45_0_hw48_l",
+  "trial_number": 10908,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"gsr_ou_halflife\",\"params\":{\"hedge_mode\":\"vol_parity\",\"hedge_window\":48,\"max_halflife\":45.0,\"min_halflife\":2.0,\"window\":48,\"z_entry\":1.9,\"z_exit\":0.2},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "4h",
+  "family": "gsr_ou_halflife",
+  "params": {
+    "window": 48,
+    "z_entry": 1.9,
+    "z_exit": 0.2,
+    "min_halflife": 2.0,
+    "max_halflife": 45.0,
+    "hedge_mode": "vol_parity",
+    "hedge_window": 48
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_gsr_ou_vol_parity",
+  "hypothesis": "GSR Ornstein-Uhlenbeck AR(1) stationary reversion (48b, HL<=45.0, z=1.9/0.2) using vol_parity on 4h.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-25",
+  "updated_at_utc": "2026-12-25T21:18:31Z",
+  "spec_sha256": "sha256:676930a032dc52b4f93d31a83e9ab7ab40ab196272972d59c971899606ef9832"
+}

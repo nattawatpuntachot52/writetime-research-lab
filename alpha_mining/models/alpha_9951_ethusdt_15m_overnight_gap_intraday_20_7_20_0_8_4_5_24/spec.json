@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_9951_ethusdt_15m_overnight_gap_intraday_20_7_20_0_8_4_5_24",
+  "trial_number": 9951,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"eod_flat_hour_utc\":20,\"family\":\"overnight_gap_intraday\",\"params\":{\"eod_hour_utc\":20,\"max_drift_pct\":4.5,\"max_hold\":24,\"min_drift_pct\":0.8,\"mode\":\"drive\",\"open_hour_utc\":7,\"ref_hour_utc\":20},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "15m",
+  "family": "overnight_gap_intraday",
+  "params": {
+    "ref_hour_utc": 20,
+    "open_hour_utc": 7,
+    "eod_hour_utc": 20,
+    "min_drift_pct": 0.8,
+    "max_drift_pct": 4.5,
+    "max_hold": 24,
+    "mode": "drive"
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_gap_ldn_drive",
+  "hypothesis": "Overnight drift drive (20->7 UTC, >=0.8%) on ETHUSDT 15m, flat at 20:00 UTC.",
+  "eod_flat_hour_utc": 20,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-25",
+  "updated_at_utc": "2026-12-25T05:53:30Z",
+  "spec_sha256": "sha256:fc07c37629830782ca9dfddc1cf467743d40356e66450caab5909768792e4c74"
+}

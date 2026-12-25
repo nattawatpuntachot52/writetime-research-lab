@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_10697_ethusdt_30m_comp_daily_anch_intraday_s_filter_so_eod",
+  "trial_number": 10697,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"eod_flat_hour_utc\":21,\"family\":\"compositional_signal\",\"params\":{\"combine\":\"filter\",\"entry_family\":\"intraday_squeeze_breakout\",\"entry_params\":{\"bb_k\":1.8,\"bb_period\":18,\"eod_hour_utc\":21,\"hold_bars\":14,\"kc_mult\":1.5,\"session_start_hour_utc\":7,\"vol_mult\":1.2},\"gate_family\":\"daily_anchored_vwap\",\"gate_params\":{\"anchor_hour_utc\":0,\"eod_hour_utc\":21,\"mode\":\"trend_pullback\",\"session_start_hour_utc\":7,\"z_entry\":1.6,\"z_exit\":0.2}},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "30m",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "daily_anchored_vwap",
+    "gate_params": {
+      "anchor_hour_utc": 0,
+      "session_start_hour_utc": 7,
+      "eod_hour_utc": 21,
+      "z_entry": 1.6,
+      "z_exit": 0.2,
+      "mode": "trend_pullback"
+    },
+    "entry_family": "intraday_squeeze_breakout",
+    "entry_params": {
+      "session_start_hour_utc": 7,
+      "eod_hour_utc": 21,
+      "bb_period": 18,
+      "bb_k": 1.8,
+      "kc_mult": 1.5,
+      "vol_mult": 1.2,
+      "hold_bars": 14
+    },
+    "combine": "filter"
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_compositional",
+  "hypothesis": "Intraday EOD-flat Compositional (daily_anchored_vwap [filter] intraday_squeeze_breakout) on ETHUSDT 30m, flat at 21:00 UTC.",
+  "eod_flat_hour_utc": 21,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-25",
+  "updated_at_utc": "2026-12-25T20:34:24Z",
+  "spec_sha256": "sha256:3211d5e7736308870287b4493740f430873c34d5e72c3e317f82d2d01149d7b1"
+}
