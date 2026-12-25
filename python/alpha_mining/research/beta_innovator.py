@@ -20,11 +20,17 @@ import random
 import re
 from typing import Any, Iterator
 
-from ..ml.surrogate_search import build_beta_surrogate_from_store, extract_beta_features
+from ..ml.surrogate_search import (
+    beta_quality_and_pass,
+    build_beta_surrogate_from_store,
+    extract_beta_features,
+)
+from ..ml.symbolic_gp import evolve_gp_formulas, format_gp_formula
 from ..strategy.lgb154 import (
     create_signal_provider,
     create_size_provider,
     create_spacing_provider,
+    parse_beta_model_spec_full,
 )
 from .beta_store import BetaModelStore
 
@@ -72,10 +78,36 @@ _SIGNAL_POOL: tuple[tuple[str, str], ...] = (
 
 # Strictly >= 0.1% and 1 decimal digit across Fixed and all 7 Dynamic Spacing families + Time-Decay Net TP
 _SPACING_SPECS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
-    ("asym_vol", "asym_vol_60_2.8_5.5_0.2_1.6", ("net_decay_1.2_0.25_24", "net_dyn", "net_fixed_1.0")),
-    ("asym_vol", "asym_vol_45_2.4_5.0_0.2_1.4", ("net_decay_1.0_0.25_18", "net_dyn", "net_fixed_0.8")),
-    ("inv_convex", "inv_convex_0.2_2.8_4.0_0.2_1.8", ("net_decay_1.2_0.25_24", "net_dyn", "net_fixed_1.0")),
-    ("inv_convex", "inv_convex_0.3_3.2_4.5_0.3_2.0", ("net_decay_1.5_0.30_36", "net_dyn", "net_fixed_1.2")),
+    (
+        "asym_convex",
+        "asym_convex_0.1_1.8_4.2_3.0_0.1_1.4",
+        ("net_vdecay_1.8_0.35_1.8_0.22_20", "net_decay_1.2_0.25_24", "net_fixed_1.0"),
+    ),
+    (
+        "asym_convex",
+        "asym_convex_0.2_2.0_4.8_3.5_0.2_1.6",
+        ("net_vdecay_2.0_0.45_2.2_0.25_24", "net_decay_1.5_0.30_36", "net_dyn"),
+    ),
+    (
+        "asym_vol",
+        "asym_vol_60_2.8_5.5_0.2_1.6",
+        ("net_vdecay_1.8_0.35_1.8_0.22_20", "net_decay_1.2_0.25_24", "net_fixed_1.0"),
+    ),
+    (
+        "asym_vol",
+        "asym_vol_45_2.4_5.0_0.2_1.4",
+        ("net_vdecay_1.8_0.35_1.8_0.22_20", "net_decay_1.0_0.25_18", "net_fixed_0.8"),
+    ),
+    (
+        "inv_convex",
+        "inv_convex_0.2_2.8_4.0_0.2_1.8",
+        ("net_vdecay_1.8_0.35_1.8_0.22_20", "net_decay_1.2_0.25_24", "net_fixed_1.0"),
+    ),
+    (
+        "inv_convex",
+        "inv_convex_0.3_3.2_4.5_0.3_2.0",
+        ("net_vdecay_2.0_0.45_2.2_0.25_24", "net_decay_1.5_0.30_36", "net_fixed_1.2"),
+    ),
     ("fixed", "fixed_0.1", ("net_fixed_0.4", "net_fixed_0.6", "net_dyn")),
     ("fixed", "fixed_0.2", ("net_fixed_0.5", "net_fixed_0.8", "net_dyn")),
     ("fixed", "fixed_0.3", ("net_fixed_0.8", "net_fixed_1.0", "net_decay_1.0_0.25_24")),
@@ -101,6 +133,9 @@ _SPACING_SPECS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
 
 # Order size specs strictly within [0.01, 0.05] ETH (including Drawdown-Throttled Constant-USD)
 _SIZE_SPECS: tuple[str, ...] = (
+    "size_valbar_55_0.9_0.01_0.05",
+    "size_valbar_65_1.1_0.01_0.05",
+    "size_valbar_80_1.5_0.015_0.05",
     "size_usddd_45_0.01_0.05_1.2",
     "size_usddd_60_0.01_0.05_1.5",
     "size_fixed_0.01",
@@ -141,6 +176,8 @@ def _validate_one_digit_spacing(sp_part: str) -> None:
         checked_vals.extend((float(parts[5]), float(parts[6])))
     elif len(parts) == 7 and parts[0] == "inv" and parts[1] == "convex":
         checked_vals.extend((float(parts[2]), float(parts[5]), float(parts[6])))
+    elif len(parts) == 8 and parts[0] == "asym" and parts[1] == "convex":
+        checked_vals.extend((float(parts[2]), float(parts[6]), float(parts[7])))
     for v in checked_vals:
         if abs(v - round(v, 1)) > 1e-9 or v < 0.1 - 1e-12:
             raise ValueError(f"spacing value {v!r} in {sp_part!r} must be >= 0.1 with 1 decimal digit")
@@ -196,6 +233,94 @@ def _candidate_stream() -> Iterator[tuple[str, str, str]]:
         yield item["spec"], item["theme"], item["hypothesis"]
 
 
+def _extract_historical_beta_gp_records(store: BetaModelStore) -> tuple[list[tuple[str, float]], set[str]]:
+    """Extract `(dna, quality_score)` and mined DNA set from historical GP trials in BetaModelStore."""
+    records: list[tuple[str, float]] = []
+    mined_dnas: set[str] = set()
+    loader = getattr(store, "load_all_models", None)
+    if not callable(loader):
+        return records, mined_dnas
+    for loaded in loader():
+        lm = getattr(loaded, "latest_metrics", None) or {}
+        raw_spec = str(lm.get("signal_spec") or (getattr(loaded, "spec", {}) or {}).get("signal_spec") or "")
+        if not raw_spec:
+            continue
+        sig_only, _sp, _tp, _sz = parse_beta_model_spec_full(raw_spec)
+        body = sig_only.split(":", 1)[-1].strip().lower()
+        if not body.startswith("gp_"):
+            continue
+        parts = body.split("_", 3)
+        if len(parts) != 4 or not parts[3]:
+            continue
+        dna = parts[3]
+        mined_dnas.add(dna)
+        qual, _passed = beta_quality_and_pass(lm)
+        records.append((dna, qual))
+    return records, mined_dnas
+
+
+def _build_evolved_gp_beta_candidates(
+    store: BetaModelStore,
+    mined_specs: set[str],
+    next_idx: int,
+    count: int = 18,
+) -> list[dict[str, str]]:
+    """Synthesize evolved Symbolic GP signal candidates while keeping LGB154 Grid mechanics unchanged."""
+    hist_records, mined_dnas = _extract_historical_beta_gp_records(store)
+    # Also mark any GP DNAs passed in `mined_specs` (e.g. intra-day exclude_specs)
+    for ms in mined_specs:
+        body = ms.split("@", 1)[0].split(":", 1)[-1].strip().lower()
+        if body.startswith("gp_"):
+            parts = body.split("_", 3)
+            if len(parts) == 4 and parts[3]:
+                mined_dnas.add(parts[3])
+
+    trees = evolve_gp_formulas(
+        hist_records,
+        count,
+        allow_funding=True,
+        exclude_dnas=mined_dnas,
+        seed_tag=f"beta_trial_{next_idx}",
+    )
+    thresholds: tuple[tuple[str, str], ...] = (
+        ("0.08", "0.12"),
+        ("0.12", "0.18"),
+        ("0.15", "0.22"),
+        ("0.05", "0.10"),
+    )
+    out: list[dict[str, str]] = []
+    for i, tree in enumerate(trees):
+        dna = tree.to_dna()
+        tf = BETA_SIGNAL_TIMEFRAMES[i % len(BETA_SIGNAL_TIMEFRAMES)]
+        buy_th, sell_th = thresholds[i % len(thresholds)]
+        sp_fam, sp_spec, tp_choices = _SPACING_SPECS[(i * 3) % len(_SPACING_SPECS)]
+        tp_spec = tp_choices[i % len(tp_choices)]
+        sz_spec = _SIZE_SPECS[(i * 5) % len(_SIZE_SPECS)]
+        sig_spec = f"tf{tf}:gp_{buy_th}_{sell_th}_{dna}"
+        full_spec = f"{sig_spec}@{sp_spec}@{tp_spec}@{sz_spec}"
+        if full_spec in mined_specs:
+            continue
+        formula_str = format_gp_formula(tree)
+        out.append(
+            {
+                "spec": full_spec,
+                "sig_family": "gp",
+                "tf": tf,
+                "sp_family": sp_fam,
+                "sp_spec": sp_spec,
+                "tp_spec": tp_spec,
+                "sz_spec": sz_spec,
+                "theme": "innov_symbolic_gp",
+                "hypothesis": (
+                    f"Symbolic GP Signal Evolution [{tf}] score={formula_str} "
+                    f"(buy>={buy_th}, pause/sell<=-{sell_th}; nodes={tree.node_count}, depth={tree.depth}) "
+                    f"on unchanged LGB154 Grid [{sp_spec} | {tp_spec} | {sz_spec}]."
+                ),
+            }
+        )
+    return out
+
+
 def generate_novel_beta_batch(
     store: BetaModelStore,
     batch_size: int,
@@ -227,7 +352,8 @@ def generate_novel_beta_batch(
         if ranker.is_ready:
             surrogate = ranker
 
-    pool = [item for item in _build_diverse_candidates() if item["spec"] not in mined_specs]
+    gp_candidates = _build_evolved_gp_beta_candidates(store, mined_specs, next_idx, count=max(12, batch_size * 2))
+    pool = [item for item in [*gp_candidates, *_build_diverse_candidates()] if item["spec"] not in mined_specs]
     dedup_pool: list[dict[str, str]] = []
     seen_pool: set[str] = set()
     for item in pool:
@@ -280,12 +406,18 @@ def generate_novel_beta_batch(
             ml_pred = pred_by_spec.get(item["spec"])
             if ml_pred is not None:
                 # Higher UCB reduces minimization score while preserving intra-round diversity caps
-                score -= 12.0 * ml_pred["ucb_score"]
+                score -= 22.0 * ml_pred["ucb_score"]
                 score += idx * 1e-6
             else:
                 score += idx * 0.01
             if sig_fam.split("_", 1)[0] not in seen_families_global and batch_sig_fams[sig_fam] == 0:
                 score -= 50.0
+            if sp_fam == "asym_convex" and batch_sp_fams[sp_fam] == 0:
+                score -= 35.0
+            if tp_spec.startswith("net_vdecay") and batch_tps[tp_spec] == 0:
+                score -= 25.0
+            if sz_spec.startswith("size_valbar") and batch_szs[sz_spec] == 0:
+                score -= 25.0
             if score < best_score:
                 best_score = score
                 best_idx = idx

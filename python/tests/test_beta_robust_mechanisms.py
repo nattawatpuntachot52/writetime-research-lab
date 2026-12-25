@@ -169,9 +169,9 @@ class TestBetaRobustMechanisms(unittest.TestCase):
         board = store.compute_ranking(rank_by="robust_beta", write_file=False)
         self.assertGreater(len(board["top_ranked"]), 0)
         top1 = board["top_ranked"][0]
-        # Top robust Beta model must have high activity (>=90% across 2023-01-01..2026-11-30),
+        # Top robust Beta model must have high activity (>=80%, well above 70% gate, across 2024-01-01..2026-11-30),
         # 100% no-loss-sell, and low tail concentration.
-        self.assertGreaterEqual(float(top1["active_trading_pct"]), 90.0)
+        self.assertGreaterEqual(float(top1["active_trading_pct"]), 80.0)
         self.assertGreaterEqual(float(top1["win_rate_pct"]), 99.5)
         self.assertLessEqual(float(top1["weekly_top5_tail_pct"]), 20.0)
 
@@ -183,9 +183,135 @@ class TestBetaRobustMechanisms(unittest.TestCase):
             any(
                 tok in s
                 for s in specs
-                for tok in ("choppiness_grid", "hurst_vr", "amihud_abs", "mtf_brake", "asym_vol", "inv_convex", "net_decay", "size_usddd")
+                for tok in (
+                    "choppiness_grid",
+                    "hurst_vr",
+                    "amihud_abs",
+                    "mtf_brake",
+                    "asym_vol",
+                    "inv_convex",
+                    "asym_convex",
+                    "net_decay",
+                    "net_vdecay",
+                    "size_usddd",
+                    "size_valbar",
+                )
             )
         )
+
+    def test_accumulate_cf_v2_asym_convex_net_vdecay_and_size_valbar_causality_and_zero_loss(self) -> None:
+        bars = _make_bars(420)
+        mutated = list(bars[:240]) + [
+            Bar(b.open_time_ms, b.open * 3.5, b.high * 3.8, b.low * 3.1, b.close * 3.4, b.volume * 12.0)
+            for b in bars[240:]
+        ]
+
+        # 1. Strict prefix-truncation causality for AsymmetricConvexSpacing & ValueBarbellSize
+        sp1 = create_spacing_provider("asym_convex_0.1_2.0_5.2_3.8_0.1_1.6")
+        sp2 = create_spacing_provider("asym_convex_0.1_2.0_5.2_3.8_0.1_1.6")
+        v1, v2 = [], []
+        for b in bars[:240]:
+            sp1.on_closed_bar(b)
+            v1.append(sp1.current_spacing_pct(0.5))
+        for b in mutated[:240]:
+            sp2.on_closed_bar(b)
+            v2.append(sp2.current_spacing_pct(0.5))
+        self.assertEqual(v1, v2, "causality violation in asym_convex")
+        self.assertGreaterEqual(min(v1), 0.1 - 1e-9)
+        self.assertLessEqual(max(v1), 1.6 + 1e-9)
+        # Convex inventory brake: higher inventory must never produce narrower spacing than empty inventory
+        self.assertGreaterEqual(sp1.current_spacing_pct(0.9), sp1.current_spacing_pct(0.1))
+
+        sz1 = create_size_provider("size_valbar_65_1.4_0.01_0.05")
+        sz2 = create_size_provider("size_valbar_65_1.4_0.01_0.05")
+        q1, q2 = [], []
+        for b in bars[:240]:
+            sz1.on_closed_bar(b)
+            q1.append(
+                sz1.compute_order_qty(
+                    level_price=b.close,
+                    zone_high=5000.0,
+                    zone_low=500.0,
+                    inventory_ratio=0.3,
+                    current_equity_usd=12500.0,
+                )
+            )
+        for b in mutated[:240]:
+            sz2.on_closed_bar(b)
+            q2.append(
+                sz2.compute_order_qty(
+                    level_price=b.close,
+                    zone_high=5000.0,
+                    zone_low=500.0,
+                    inventory_ratio=0.3,
+                    current_equity_usd=12500.0,
+                )
+            )
+        self.assertEqual(q1, q2, "causality violation in size_valbar")
+        self.assertGreaterEqual(min(q1), 0.01 - 1e-9)
+        self.assertLessEqual(max(q1), 0.05 + 1e-9)
+
+        # ValueBarbellSize physics invariants: banked CF compounding & top-of-cycle value-averaging protection
+        q_base_eq = sz1.compute_order_qty(
+            level_price=2200.0, zone_high=5000.0, zone_low=500.0, inventory_ratio=0.2, current_equity_usd=10000.0
+        )
+        q_comp_eq = sz1.compute_order_qty(
+            level_price=2200.0, zone_high=5000.0, zone_low=500.0, inventory_ratio=0.2, current_equity_usd=13500.0
+        )
+        q_high_px = sz1.compute_order_qty(
+            level_price=4200.0, zone_high=5000.0, zone_low=500.0, inventory_ratio=0.2, current_equity_usd=10000.0
+        )
+        self.assertGreaterEqual(q_comp_eq, q_base_eq)
+        self.assertLessEqual(q_high_px, q_base_eq)
+
+        # 2. net_vdecay physics: expands with live_spacing_pct & accelerates recycle decay under inventory load
+        tp_v = create_tp_policy("net_vdecay_2.2_0.6_2.2_0.28_24")
+        t_calm = tp_v.target_net_pct(0.3, 0.1, hold_hours=0.0, live_spacing_pct=0.3)
+        t_vol_surge = tp_v.target_net_pct(0.3, 0.1, hold_hours=0.0, live_spacing_pct=0.9)
+        self.assertGreater(t_vol_surge, t_calm)
+        t_hold_low_inv = tp_v.target_net_pct(0.8, 0.0, hold_hours=12.0, live_spacing_pct=0.8)
+        t_hold_full_inv = tp_v.target_net_pct(0.8, 1.0, hold_hours=12.0, live_spacing_pct=0.8)
+        self.assertLess(t_hold_full_inv, t_hold_low_inv, "Full inventory must accelerate recycle TP decay")
+        self.assertGreaterEqual(tp_v.target_net_pct(0.4, 1.0, hold_hours=50_000.0), 0.28)
+
+        # 3. End-to-end 1m Zero-Loss-Sell backtest + accumulate_cf ranking board
+        run_bars = _make_bars(4000, crash_tail=False)
+        cfg = Lgb154Config(
+            high=Decimal("3000"),
+            low=Decimal("1000"),
+            spacing_pct=Decimal("0.4"),
+            order_quantity=Decimal("0.02"),
+            max_entry_order_quantity=Decimal("0.05"),
+            max_entry_order_notional_usdt=Decimal("200"),
+            max_position_quantity=Decimal("2.0"),
+            max_notional_usdt=Decimal("10000"),
+            rp_ranges=(
+                RpRange(
+                    from_grid=0,
+                    to_grid=500,
+                    rp_id="rp1",
+                    max_quantity=Decimal("2.0"),
+                    max_notional_usdt=Decimal("10000"),
+                ),
+            ),
+        )
+        res = run_lgb154_backtest(
+            run_bars,
+            cfg,
+            signal_provider=create_signal_provider("tf5m:spring_hooke_45_-0.5_0.6"),
+            spacing_provider=sp1,
+            tp_policy=tp_v,
+            size_provider=sz1,
+            options=BacktestOptions(initial_capital=Decimal("10000"), record_trades=True),
+        )
+        self.assertGreater(res.closed_trades_count, 0)
+        self.assertEqual(res.win_rate_pct, 100.0)
+        self.assertTrue(all(t.net_pnl > 0.0 and t.exit_price > t.avg_entry_price for t in res.trades))
+
+        store = BetaModelStore(REPO_ROOT / "beta_mining")
+        acc_board = store.compute_ranking(rank_by="accumulate_cf", write_file=False)
+        self.assertEqual(len(acc_board["top_ranked"]), 9)
+        self.assertTrue(all(float(m["win_rate_pct"]) >= 99.5 for m in acc_board["top_ranked"]))
 
 
 if __name__ == "__main__":

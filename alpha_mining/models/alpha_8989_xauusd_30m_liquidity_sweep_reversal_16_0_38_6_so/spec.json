@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_8989_xauusd_30m_liquidity_sweep_reversal_16_0_38_6_so",
+  "trial_number": 8989,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"family\":\"liquidity_sweep_reversal\",\"params\":{\"hold_bars\":6,\"lookback\":16,\"min_wick_ratio\":0.38},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "30m",
+  "family": "liquidity_sweep_reversal",
+  "params": {
+    "lookback": 16,
+    "min_wick_ratio": 0.38,
+    "hold_bars": 6
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_liquidity_sweep",
+  "hypothesis": "Signal-only 16-bar liquidity sweep rejection (wick>=38%) on XAUUSD 30m.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-23",
+  "updated_at_utc": "2026-12-23T05:53:36Z",
+  "spec_sha256": "sha256:b222767cde0a8591709c467d48f8123af1cd1933fcaacdbacfd363f1ab93234a"
+}

@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_5089_ethusdt_30m_comp_hurst_vari_liquidity_dip_in_ls",
+  "trial_number": 5089,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"dip_in_regime\",\"entry_family\":\"liquidity_sweep_reversal\",\"entry_params\":{\"hold_bars\":8,\"lookback\":20,\"min_wick_ratio\":0.28},\"gate_family\":\"hurst_variance_regime\",\"gate_params\":{\"lag_q\":4,\"vr_band\":0.12,\"window\":48,\"z_entry\":1.6}},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "30m",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "hurst_variance_regime",
+    "gate_params": {
+      "lag_q": 4,
+      "window": 48,
+      "vr_band": 0.12,
+      "z_entry": 1.6
+    },
+    "entry_family": "liquidity_sweep_reversal",
+    "entry_params": {
+      "lookback": 20,
+      "min_wick_ratio": 0.28,
+      "hold_bars": 8
+    },
+    "combine": "dip_in_regime"
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_compositional_signal",
+  "hypothesis": "Compositional Signal (hurst_variance_regime [dip_in_regime] liquidity_sweep_reversal) on ETHUSDT 30m — pure Signal innovation.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-16",
+  "updated_at_utc": "2026-12-16T00:36:00Z",
+  "spec_sha256": "sha256:ad60806a843180a9f4d0de00023442391229ce572733d54936717242cd803e74"
+}

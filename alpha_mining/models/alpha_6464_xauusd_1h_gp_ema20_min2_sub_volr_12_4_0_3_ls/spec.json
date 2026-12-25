@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_6464_xauusd_1h_gp_ema20_min2_sub_volr_12_4_0_3_ls",
+  "trial_number": 6464,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"ema20-min2-sub-volr_12_48-wick_4-zs24-ret_4\",\"entry_th\":0.3,\"exit_th\":0.08,\"max_hold\":24},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"1h\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "1h",
+  "family": "symbolic_gp",
+  "params": {
+    "dna": "ema20-min2-sub-volr_12_48-wick_4-zs24-ret_4",
+    "entry_th": 0.3,
+    "exit_th": 0.08,
+    "max_hold": 24
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_symbolic_gp",
+  "hypothesis": "Bidirectional Symbolic GP Signal Timing on XAUUSD 1h: score=EMA20(min(0.5·(vol_ratio(12,48) - wick_imb(4)), Z24(ret_z(4)))) (entry_th=0.3, exit_th=0.08, max_hold=24; nodes=7, depth=3).",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-19",
+  "updated_at_utc": "2026-12-19T00:36:02Z",
+  "spec_sha256": "sha256:b64499c318b46d8394940e89ef3ec696634385ced6f358a5cda6b7e93b0d171b"
+}

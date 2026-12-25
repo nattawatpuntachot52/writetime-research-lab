@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_6415_nasdaq_30m_comp_heiken_ma_vwap_volum_filter_so",
+  "trial_number": 6415,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"filter\",\"entry_family\":\"vwap_volume_dislocation\",\"entry_params\":{\"max_hold\":10,\"mode\":\"thrust_breakout\",\"vol_mult\":1.3,\"window\":24,\"z_vwap\":1.5},\"gate_family\":\"heiken_ma_cross\",\"gate_params\":{\"fast\":9,\"ma\":\"ema\",\"slow\":26}},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "30m",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "heiken_ma_cross",
+    "gate_params": {
+      "ma": "ema",
+      "fast": 9,
+      "slow": 26
+    },
+    "entry_family": "vwap_volume_dislocation",
+    "entry_params": {
+      "window": 24,
+      "z_vwap": 1.5,
+      "vol_mult": 1.3,
+      "mode": "thrust_breakout",
+      "max_hold": 10
+    },
+    "combine": "filter"
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_compositional_signal",
+  "hypothesis": "Compositional Signal (heiken_ma_cross [filter] vwap_volume_dislocation) on NASDAQ 30m — pure Signal innovation.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-18",
+  "updated_at_utc": "2026-12-18T12:36:16Z",
+  "spec_sha256": "sha256:b1bdc638d8ff42a9d1849209176bad93e0a739602db4c5da55a7b1f49fb519ba"
+}

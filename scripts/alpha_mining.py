@@ -29,13 +29,20 @@ from alpha_mining.research.alpha_dashboard import (  # noqa: E402
 from alpha_mining.research.alpha_data import ASSETS, load_asset_series  # noqa: E402
 from alpha_mining.research.alpha_innovator import generate_novel_alpha_specs  # noqa: E402
 from alpha_mining.research.alpha_signals import build_positions  # noqa: E402
-from alpha_mining.research.alpha_spec import AlphaSpec, KNOWN_SYMBOLS, make_model_id, parse_spec  # noqa: E402
+from alpha_mining.research.alpha_spec import AlphaSpec, CORE_SYMBOLS, INTRADAY_TIMEFRAMES, KNOWN_SYMBOLS, make_model_id, parse_spec  # noqa: E402
 from alpha_mining.research.alpha_store import (  # noqa: E402
     AlphaModelStore,
     DEFAULT_MAX_DD_GATE_PCT,
     DEFAULT_MIN_TRADES,
     DEFAULT_TOP_N,
     merge_batch_models,
+    spec_key_hash,
+)
+from alpha_mining.research.gsr_pairs import (  # noqa: E402
+    DEFAULT_GSR_HEDGE_MODE,
+    DEFAULT_GSR_HEDGE_WINDOW,
+    load_gsr_pair_series,
+    run_gsr_pairs_backtest,
 )
 
 DEFAULT_STORE_DIR = REPO_ROOT / "alpha_mining"
@@ -49,6 +56,7 @@ def select_next_queue_batch(
     *,
     per_symbol: int | None = None,
     symbols: tuple[str, ...] = KNOWN_SYMBOLS,
+    min_intraday_share: float = 0.40,
 ) -> tuple[list[dict[str, Any]], str]:
     """Select the next ``per_symbol`` unmined candidates for EACH symbol (default 5 XAUUSD + 5 ETHUSDT = 10/round).
 
@@ -67,12 +75,14 @@ def select_next_queue_batch(
     catalog = store.load_catalog()
     existing_models = catalog.get("models", {})
     mined_keys = {str(info.get("spec_key", "")) for info in existing_models.values()}
+    rejected_hashes = store.load_rejected_key_hashes()
     next_idx = int(catalog.get("total_trials", 0))
 
     parsed_by_sym: dict[str, list[AlphaSpec]] = {sym: [] for sym in symbols}
     for entry in raw_candidates:
         spec = parse_spec(entry)
-        if spec.symbol in parsed_by_sym and spec.key() not in mined_keys:
+        sk = spec.key()
+        if spec.symbol in parsed_by_sym and sk not in mined_keys and spec_key_hash(sk) not in rejected_hashes:
             parsed_by_sym[spec.symbol].append(spec)
 
     selected: list[dict[str, Any]] = []
@@ -93,6 +103,7 @@ def select_next_queue_batch(
                     sym,
                     shortfall,
                     exclude_keys=mined_keys | {s["spec"].key() for s in selected},
+                    min_intraday_share=min_intraday_share,
                 )
                 for spec in novel_specs:
                     next_idx += 1
@@ -169,24 +180,43 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
     store.ensure_initialized()
 
     batch_date = args.date or datetime.now(timezone.utc).date().isoformat()
+    req_syms = tuple(s.strip().upper() for s in str(args.symbols).split(",") if s.strip())
+    req_sym_set = set(req_syms)
+    existing_batch_doc = store.load_daily_batch(batch_date) or {}
     existing_day_models = store.load_daily_batch_models(batch_date)
-    existing_rounds = sorted({int(m.get("round_no") or 1) for m in existing_day_models})
+    # Scope round tracking strictly to the requested symbols so GSR (5 rounds/day) and
+    # Core (XAUUSD/ETHUSDT/NASDAQ, 5 rounds/day) never block each other on the same batch_date.
+    rbs_existing = existing_batch_doc.get("rounds_by_symbol") if isinstance(existing_batch_doc.get("rounds_by_symbol"), dict) else {}
+    sym_existing_rounds: set[int] = {
+        int(m.get("round_no") or 1)
+        for m in existing_day_models
+        if str(m.get("symbol", "")).upper() in req_sym_set
+    }
+    for sym_k in req_sym_set:
+        for r_val in (rbs_existing.get(sym_k) or []):
+            sym_existing_rounds.add(int(r_val))
+    existing_rounds = sorted(sym_existing_rounds)
 
     if args.round:
         round_no = int(args.round)
     else:
-        if existing_day_models and len(existing_rounds) >= args.max_rounds:
+        if existing_rounds and len(existing_rounds) >= args.max_rounds:
             print(
-                f"Alpha batch {batch_date} already has {len(existing_rounds)} round(s) "
-                f"({len(existing_day_models)} models) >= --max-rounds {args.max_rounds}; nothing to mine."
+                f"Alpha batch {batch_date} ({','.join(req_syms)}) already has {len(existing_rounds)} round(s) "
+                f">= --max-rounds {args.max_rounds}; nothing to mine."
             )
             return 0
         round_no = (max(existing_rounds) + 1) if existing_rounds else 1
 
     require_gate_pass = bool(getattr(args, "require_gate_pass", False))
+    store_passed_only = bool(getattr(args, "store_passed_only", False))
     per_sym_target = int(args.per_symbol or 5)
+    min_intraday_target = min(per_sym_target, max(0, int(getattr(args, "min_intraday_per_symbol", 0))))
+    general_pass_cap = per_sym_target - min_intraday_target
     max_attempts_per_sym = max(per_sym_target, int(getattr(args, "max_attempts_per_symbol", 80)))
-    req_syms = tuple(s.strip().upper() for s in str(args.symbols).split(",") if s.strip())
+    # Reserve at least half the attempt budget for 5m/15m/30m intraday candidates when intraday quota is active.
+    intra_attempt_reserve = (max_attempts_per_sym // 2) if min_intraday_target > 0 else 0
+    general_attempt_cap = max_attempts_per_sym - intra_attempt_reserve
 
     if require_gate_pass and args.batch_file is None:
         batch_specs, _mode = select_next_queue_batch(
@@ -194,6 +224,7 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
             store,
             per_symbol=max_attempts_per_sym,
             symbols=req_syms,
+            min_intraday_share=0.50 if min_intraday_target > 0 else 0.40,
         )
     else:
         batch_specs = _load_batch_specs(args, store)
@@ -205,52 +236,92 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
 
     round_metrics: list[dict[str, Any]] = []
     passed_by_sym: dict[str, int] = {s: 0 for s in req_syms}
+    passed_intraday_by_sym: dict[str, int] = {s: 0 for s in req_syms}
+    passed_general_by_sym: dict[str, int] = {s: 0 for s in req_syms}
     attempted_by_sym: dict[str, int] = {s: 0 for s in req_syms}
+    attempted_general_by_sym: dict[str, int] = {s: 0 for s in req_syms}
     rejected_total = 0
+    rejected_spec_keys: list[str] = []
 
     for item in batch_specs:
         mid = str(item["model_id"])
         spec: AlphaSpec = item["spec"]
+        is_intra_tf = spec.timeframe in INTRADAY_TIMEFRAMES
         if require_gate_pass:
             if passed_by_sym.get(spec.symbol, 0) >= per_sym_target:
                 continue
             if attempted_by_sym.get(spec.symbol, 0) >= max_attempts_per_sym:
                 continue
+            if min_intraday_target > 0 and not is_intra_tf:
+                # Hold open both passing slots and attempt budget for 5m/15m/30m intraday models.
+                if passed_general_by_sym.get(spec.symbol, 0) >= general_pass_cap:
+                    continue
+                if attempted_general_by_sym.get(spec.symbol, 0) >= general_attempt_cap:
+                    continue
+                attempted_general_by_sym[spec.symbol] = attempted_general_by_sym.get(spec.symbol, 0) + 1
             attempted_by_sym[spec.symbol] = attempted_by_sym.get(spec.symbol, 0) + 1
 
         days_override = args.days if args.days > 0 else (spec.days if spec.days > 0 else None)
         cache_key = (spec.symbol, spec.timeframe, days_override)
-        if cache_key not in series_cache:
-            ser, meta = load_asset_series(
-                spec.symbol,
-                spec.timeframe,
-                days=days_override,
-                end_date=end_d,
-                cache_dir=args.cache_dir,
-                local_dir=args.local_dir,
-            )
-            series_cache[cache_key] = (ser, meta)
-            loader_summary["datasets"][f"{spec.symbol}_{spec.timeframe}"] = meta
-        ser, meta = series_cache[cache_key]
-
-        desired = build_positions(ser, spec.family, spec.params, spec.direction)
         asset_cfg = ASSETS[spec.symbol]
         opt = AlphaBacktestOptions(
             cost_bps_per_side=asset_cfg.cost_bps_per_side,
             sl_pct=spec.sl_pct,
             tp_pct=spec.tp_pct,
             time_stop_bars=spec.time_stop_bars,
+            eod_flat_hour_utc=spec.eod_flat_hour_utc,
             oos_fraction=args.oos_fraction,
             initial_capital=args.initial_capital,
         )
-        res = run_alpha_backtest(
-            ser,
-            desired,
-            opt,
-            symbol=spec.symbol,
-            timeframe=spec.timeframe,
-            direction=spec.direction,
-        )
+        if spec.symbol == "GSR":
+            if cache_key not in series_cache:
+                pair_ser, meta = load_gsr_pair_series(
+                    spec.timeframe,
+                    days=days_override,
+                    end_date=end_d,
+                    cache_dir=args.cache_dir,
+                    local_dir=args.local_dir,
+                    repo_root=REPO_ROOT,
+                )
+                ratio_ser = pair_ser.as_ratio_series()
+                series_cache[cache_key] = ((pair_ser, ratio_ser), meta)
+                loader_summary["datasets"][f"{spec.symbol}_{spec.timeframe}"] = meta
+            (pair_ser, ratio_ser), meta = series_cache[cache_key]
+            desired = build_positions(ratio_ser, spec.family, spec.params, spec.direction)
+            hedge_mode = str(spec.params.get("hedge_mode", DEFAULT_GSR_HEDGE_MODE))
+            hedge_window = int(spec.params.get("hedge_window", DEFAULT_GSR_HEDGE_WINDOW))
+            res = run_gsr_pairs_backtest(
+                pair_ser,
+                desired,
+                opt,
+                hedge_mode=hedge_mode,
+                hedge_window=hedge_window,
+                timeframe=spec.timeframe,
+                direction=spec.direction,
+            )
+        else:
+            if cache_key not in series_cache:
+                ser, meta = load_asset_series(
+                    spec.symbol,
+                    spec.timeframe,
+                    days=days_override,
+                    end_date=end_d,
+                    cache_dir=args.cache_dir,
+                    local_dir=args.local_dir,
+                )
+                series_cache[cache_key] = (ser, meta)
+                loader_summary["datasets"][f"{spec.symbol}_{spec.timeframe}"] = meta
+            ser, meta = series_cache[cache_key]
+            desired = build_positions(ser, spec.family, spec.params, spec.direction)
+            res = run_alpha_backtest(
+                ser,
+                desired,
+                opt,
+                symbol=spec.symbol,
+                timeframe=spec.timeframe,
+                direction=spec.direction,
+            )
+
         if require_gate_pass:
             gate_ok = (
                 (not bool(res.metrics["liquidated"]))
@@ -260,9 +331,20 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
             )
             if gate_ok:
                 passed_by_sym[spec.symbol] = passed_by_sym.get(spec.symbol, 0) + 1
+                if is_intra_tf:
+                    passed_intraday_by_sym[spec.symbol] = passed_intraday_by_sym.get(spec.symbol, 0) + 1
+                else:
+                    passed_general_by_sym[spec.symbol] = passed_general_by_sym.get(spec.symbol, 0) + 1
             else:
                 rejected_total += 1
-            # Record EVERY tried model (pass or fail) for full visibility & dedup; quota counts only gate passes.
+                if store_passed_only:
+                    # Pass-only storage: record compact spec_key hash + increment honest DSR total_trials without writing a model folder.
+                    rejected_spec_keys.append(spec.key())
+                    continue
+            # Flush any buffered rejects before assigning the next honest trial_number for this stored model.
+            if rejected_spec_keys:
+                store.record_rejected_trials(rejected_spec_keys)
+                rejected_spec_keys.clear()
             cur_trials = int(store.load_catalog().get("total_trials", 0)) + 1
             mid = make_model_id(cur_trials, spec)
 
@@ -276,11 +358,17 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
         )
         round_metrics.append(rec)
 
+    if rejected_spec_keys:
+        store.record_rejected_trials(rejected_spec_keys)
+        rejected_spec_keys.clear()
+
     batch_metrics = merge_batch_models(existing_day_models, round_metrics)
     if require_gate_pass:
+        intra_note = f", intraday_5m15m30m={passed_intraday_by_sym}" if min_intraday_target > 0 else ""
+        storage_note = ", pass_only_storage=ON" if store_passed_only else ""
         print(
             f"Alpha Round {round_no} pass-quota mined {sum(passed_by_sym.values())} gate-passing model(s) "
-            f"(by_sym={passed_by_sym}, recorded={len(round_metrics)}, failed_gate={rejected_total}); "
+            f"(by_sym={passed_by_sym}{intra_note}, recorded={len(round_metrics)}, failed_gate={rejected_total}{storage_note}); "
             f"{batch_date} batch now holds {len(batch_metrics)} model(s)."
         )
     else:
@@ -333,6 +421,7 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
         summary_markdown=summary_md,
         dashboard_html=dash_html,
         loader_meta=loader_summary,
+        rounds_by_symbol={sym: [round_no] for sym in req_syms},
     )
     daily_days = store.load_daily_batches_summary()
     portal_html = render_portal_index_html(
@@ -518,7 +607,7 @@ def _build_parser() -> argparse.ArgumentParser:
     rd.add_argument("--queue-file", type=Path, default=DEFAULT_QUEUE_FILE)
     rd.add_argument("--batch-file", type=Path, default=None, help="Optional JSON batch override file.")
     rd.add_argument("--per-symbol", type=int, default=5, help="Models per symbol per round (default: 5 -> 10/round, 40/day).")
-    rd.add_argument("--symbols", default=",".join(KNOWN_SYMBOLS), help="Comma-separated symbols (default: XAUUSD,ETHUSDT).")
+    rd.add_argument("--symbols", default=",".join(CORE_SYMBOLS), help="Comma-separated symbols (default: XAUUSD,ETHUSDT,NASDAQ; also supports GSR).")
     rd.add_argument("--round", type=int, default=0, help="Explicit round number (0 = auto next round).")
     rd.add_argument("--max-rounds", type=int, default=4, help="Auto mode: skip when date already has this many rounds (default: 4).")
     rd.add_argument("--days", type=int, default=0, help="Override lookback days for all timeframes (0 = per-TF default).")
@@ -536,16 +625,27 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Count only Hard-Gate-passing models toward --per-symbol (incrementing honest total_trials on rejects).",
     )
     rd.add_argument(
+        "--store-passed-only",
+        action="store_true",
+        help="When combined with --require-gate-pass, write model folders ONLY for gate-passing models; record rejected spec hashes in rejected_keys.json and still increment honest total_trials for DSR.",
+    )
+    rd.add_argument(
         "--max-attempts-per-symbol",
         type=int,
         default=80,
         help="Safety cap on candidate trials per symbol per round in --require-gate-pass mode.",
     )
+    rd.add_argument(
+        "--min-intraday-per-symbol",
+        type=int,
+        default=0,
+        help="Minimum passing 5m/15m/30m intraday models reserved per symbol per round (0 = disabled).",
+    )
 
     nb = sub.add_parser("next-batch", help="Preview the next round's models from daily_queue.json.")
     nb.add_argument("--queue-file", type=Path, default=DEFAULT_QUEUE_FILE)
     nb.add_argument("--per-symbol", type=int, default=5)
-    nb.add_argument("--symbols", default=",".join(KNOWN_SYMBOLS))
+    nb.add_argument("--symbols", default=",".join(CORE_SYMBOLS))
     nb.add_argument("--json", action="store_true")
 
     rk = sub.add_parser("rank", help="Display cumulative Top-N Alpha Ranking Board.")

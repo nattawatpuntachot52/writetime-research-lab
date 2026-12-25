@@ -24,9 +24,15 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Sequence
 
+from ..ml.symbolic_gp import align_causal_funding_to_bars
 from ..strategy.lgb154 import Bar
 from .alpha_signals import TIMEFRAME_MS, Series
-from .kline_loader import HttpGetTransport, fetch_binance_vision_klines, load_local_klines
+from .kline_loader import (
+    HttpGetTransport,
+    fetch_binance_vision_funding_rates,
+    fetch_binance_vision_klines,
+    load_local_klines,
+)
 
 
 @dataclass(frozen=True)
@@ -67,6 +73,18 @@ ASSETS: dict[str, AssetConfig] = {
         source="binance_vision",
         min_start_date=date(2026, 4, 6),
         description="NASDAQ-100. Public feed = Binance USD-M QQQUSDT perpetual proxy (listed 2026-04-06); 5 bps/side (taker fee + slippage).",
+    ),
+    "GSR": AssetConfig(
+        symbol="GSR",
+        vision_symbol="XAUUSD/XAGUSD",
+        market="mt5_pairs",
+        cost_bps_per_side=3.0,
+        is_proxy=False,
+        source="mt5_vault",
+        description=(
+            "Gold/Silver Ratio (XAUUSD / XAGUSD) 2-leg Market-Neutral Pairs Trading at 1.0x Gross Exposure. "
+            "Real Valetax MT5 OHLCV + per-bar spread + asymmetric overnight swap (3x Wed) via Google Drive Vault."
+        ),
     ),
 }
 
@@ -120,6 +138,7 @@ def load_asset_series(
     local_dir: Path | None = None,
     transport: HttpGetTransport | None = None,
     max_workers: int = 8,
+    include_funding: bool | None = None,
 ) -> tuple[Series, dict[str, Any]]:
     """Load bars for ``asset`` at ``timeframe`` and return ``(Series, loader_meta)``."""
     cfg = ASSETS.get(asset)
@@ -171,7 +190,23 @@ def load_asset_series(
     bars = _clean(bars)
     if len(bars) < 200:
         raise RuntimeError(f"insufficient {asset} {timeframe} bars loaded ({len(bars)}); meta={meta}")
-    series = Series.from_bars(bars, tf_ms)
+    funding_aligned: tuple[float, ...] = ()
+    want_funding = (transport is None) if include_funding is None else bool(include_funding)
+    if want_funding and cfg.market in {"um", "cm"} and local_dir is None:
+        try:
+            f_map = fetch_binance_vision_funding_rates(
+                symbol=cfg.vision_symbol,
+                market=cfg.market,
+                start_date=start_d,
+                end_date=end_d,
+                cache_dir=cache_dir,
+                max_workers=max_workers,
+                transport=transport,
+            )
+            funding_aligned = align_causal_funding_to_bars([int(b.close_time_ms) for b in bars], f_map)
+        except Exception:
+            funding_aligned = ()
+    series = Series.from_bars(bars, tf_ms, funding=funding_aligned)
     meta["bars"] = len(series)
     meta["first_bar_utc"] = datetime.fromtimestamp(series.t[0] / 1000, tz=timezone.utc).isoformat().replace("+00:00", "Z")
     meta["last_bar_utc"] = datetime.fromtimestamp(series.t[-1] / 1000, tz=timezone.utc).isoformat().replace("+00:00", "Z")

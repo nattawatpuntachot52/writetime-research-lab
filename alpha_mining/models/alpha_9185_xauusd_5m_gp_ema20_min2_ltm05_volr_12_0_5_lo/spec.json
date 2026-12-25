@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_9185_xauusd_5m_gp_ema20_min2_ltm05_volr_12_0_5_lo",
+  "trial_number": 9185,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"ema20-min2-ltm05-volr_12_48-sub-ret_16-volr_6_24\",\"entry_th\":0.5,\"exit_th\":0.15,\"max_hold\":0},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"5m\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "5m",
+  "family": "symbolic_gp",
+  "params": {
+    "dna": "ema20-min2-ltm05-volr_12_48-sub-ret_16-volr_6_24",
+    "entry_th": 0.5,
+    "exit_th": 0.15,
+    "max_hold": 0
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_symbolic_gp",
+  "hypothesis": "Upside Signal Timing (+1 upside / 0 flat) on XAUUSD 5m: score=EMA20(min(I(vol_ratio(12,48)<-0.5), 0.5·(ret_z(16) - vol_ratio(6,24)))) (entry_th=0.5, exit_th=0.15, max_hold=0; nodes=7, depth=3).",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-23",
+  "updated_at_utc": "2026-12-23T12:35:58Z",
+  "spec_sha256": "sha256:4ea17bffeca935ed096d7a17961b03c070b5d2752f4ba0bb730c32ee789f380c"
+}

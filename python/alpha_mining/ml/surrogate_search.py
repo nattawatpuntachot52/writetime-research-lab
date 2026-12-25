@@ -433,6 +433,7 @@ def _infer_beta_signal_family(sig_only: str) -> tuple[str, str]:
         tf, body = "1m", raw
 
     known_prefixes = (
+        "gp",
         "choppiness_grid",
         "hurst_vr",
         "amihud_abs",
@@ -479,12 +480,14 @@ def _infer_beta_spacing_family(sp_part: str) -> str:
         return "asym_vol"
     if low.startswith("inv_convex_"):
         return "inv_convex"
+    if low.startswith("asym_convex_"):
+        return "asym_convex"
     return low.split("_")[0] or "unknown"
 
 
 def _infer_beta_size_family(sz_part: str) -> str:
     low = str(sz_part or "").strip().lower()
-    for prefix in ("size_usddd", "size_fixed", "size_usd", "size_prog", "size_invvol", "size_eqpct"):
+    for prefix in ("size_valbar", "size_usddd", "size_fixed", "size_usd", "size_prog", "size_invvol", "size_eqpct"):
         if low.startswith(prefix):
             return prefix
     return low.split("_")[0] or "unknown"
@@ -516,7 +519,9 @@ def extract_beta_features(record_or_candidate: dict[str, Any]) -> dict[str, floa
     sp_spec = str(sp_part).strip().lower()
     sp_fam = str(record_or_candidate.get("sp_family") or _infer_beta_spacing_family(sp_spec)).strip().lower()
     tp_spec = str(tp_part).strip().lower()
-    if tp_spec.startswith("net_decay"):
+    if tp_spec.startswith("net_vdecay"):
+        tp_fam = "net_vdecay"
+    elif tp_spec.startswith("net_decay"):
         tp_fam = "net_decay"
     elif tp_spec.startswith("net_dyn"):
         tp_fam = "net_dyn"
@@ -536,13 +541,82 @@ def extract_beta_features(record_or_candidate: dict[str, Any]) -> dict[str, floa
         f"tp:{tp_spec}": 1.0,
         f"sz_fam:{sz_fam}": 1.0,
         f"sz:{sz_spec}": 1.0,
-        # Key pairwise structural interactions
+        # Key pairwise structural interactions (including TP x Size & Signal x TP synergy)
         f"ix:sig={sig_fam}|sp_fam={sp_fam}": 1.0,
         f"ix:sig={sig_fam}|tf={tf}": 1.0,
+        f"ix:sig={sig_fam}|tp_fam={tp_fam}": 1.0,
         f"ix:sp_fam={sp_fam}|tp_fam={tp_fam}": 1.0,
         f"ix:sp_fam={sp_fam}|sz_fam={sz_fam}": 1.0,
+        f"ix:tp_fam={tp_fam}|sz_fam={sz_fam}": 1.0,
     }
+    raw_body = sig_only.split(":", 1)[-1].strip().lower() if sig_only else ""
+    if raw_body.startswith("gp_"):
+        gp_parts = raw_body.split("_", 3)
+        if len(gp_parts) == 4:
+            from .symbolic_gp import extract_gp_ast_features
+
+            feats.update(extract_gp_ast_features(gp_parts[3], prefix="gp"))
     return feats
+
+
+def accumulate_cf_staircase_score(metrics: dict[str, Any]) -> float:
+    """Compute Owner Accumulate-CF Staircase Score (B-206 / B-529 / B-129 / B-674 utility).
+
+    Simultaneously rewards:
+      1. High total realized cashflow (`cf_pct = cashflow_net_usd / initial_capital * 100`).
+      2. Non-stop weekly staircase reliability (`weekly_positive_cf_pct` & `active_trading_pct`).
+      3. Low weekly variance & low top-5% tail concentration (`1 / (1 + 0.55*weekly_cv)`).
+      4. Drawdown & crash-stress capital efficiency (`dd + 0.45 * crash_stress_dd`), plus smooth MTM preservation.
+    """
+    dd = max(0.0, float(metrics.get("max_drawdown_pct", 100.0)))
+    cf_usd = float(metrics.get("cashflow_net_usd", 0.0))
+    init_cap = max(100.0, float(metrics.get("initial_capital", 10000.0)))
+    cf_pct = (cf_usd / init_cap) * 100.0
+
+    mtm_ret_raw = metrics.get("mtm_return_pct")
+    if mtm_ret_raw is None:
+        mtm_ret_pct = (float(metrics.get("mtm_pnl_usd", 0.0)) / init_cap) * 100.0
+    else:
+        mtm_ret_pct = float(mtm_ret_raw)
+
+    active_raw = metrics.get("active_trading_pct")
+    wk_pos_raw = metrics.get("weekly_positive_cf_pct")
+    wk_pos_pct = float(wk_pos_raw if wk_pos_raw is not None else (active_raw or 0.0))
+    active_pct = float(active_raw if active_raw is not None else wk_pos_pct)
+
+    cv_w = max(0.0, float(metrics.get("weekly_cv", 1.0)))
+    tail_raw = metrics.get("weekly_top5_tail_pct")
+    tail_pct = float(tail_raw) if tail_raw is not None else 25.0
+
+    crash_obj = metrics.get("crash_stress")
+    if isinstance(crash_obj, dict) and crash_obj.get("max_drawdown_pct") is not None:
+        crash_dd = max(0.0, float(crash_obj["max_drawdown_pct"]))
+    else:
+        crash_dd = dd * 0.30
+
+    wk_frac = max(0.0, min(1.0, wk_pos_pct / 100.0))
+    act_frac = max(0.0, min(1.0, active_pct / 100.0))
+    consistency = 0.65 * (wk_frac ** 2) + 0.35 * (act_frac ** 1.5)
+    smoothness = (1.0 / (1.0 + 0.55 * min(cv_w, 8.0))) * max(0.15, 1.0 - 0.55 * min(tail_pct, 100.0) / 100.0)
+
+    risk_denom = max(12.0, dd + 0.45 * crash_dd)
+    cf_scale = max(0.0, cf_pct) / 25.0
+    cf_yield_eff = max(0.0, cf_pct) / risk_denom
+    mtm_bonus = 0.25 * max(-0.6, min(1.5, mtm_ret_pct / 10.0))
+
+    vol_eth = float(
+        metrics.get(
+            "total_volume_eth",
+            float(metrics.get("buy_volume_eth", 0.0)) + float(metrics.get("sell_volume_eth", 0.0)),
+        )
+    )
+    vol_bonus = 0.15 * min(1.5, math.log1p(max(0.0, vol_eth)) / math.log(100.0)) * act_frac
+
+    return (
+        consistency * (1.55 * cf_scale * smoothness + 1.15 * cf_yield_eff * (0.45 + 0.55 * smoothness) + 0.55)
+        + vol_bonus
+        + mtm_bonus
+    )
 
 
 def beta_quality_and_pass(
@@ -551,20 +625,28 @@ def beta_quality_and_pass(
     max_dd_gate: float = 40.0,
     min_active_pct: float = 70.0,
     max_top5_tail_pct: float = 45.0,
+    min_mtm_return_pct: float = -5.0,
 ) -> tuple[float, float]:
-    """Compute owner-aligned Robust Beta quality score & binary gate-pass label.
+    """Compute owner-aligned Accumulate-CF Staircase quality score & binary gate-pass label.
 
-    Owner Hierarchy:
-      0. Hard Invariant: No liquidation, No selling below entry (`win_rate_pct >= 99.5%`), DD <= gate.
-      1. Activity under fixed ammo (`active_trading_pct`) — proves inventory never stalls.
-      2. Steady low-tail weekly cashflow (`weekly_median_cf_usd`, low `weekly_cv`, low `weekly_top5_tail_pct`).
-      3. Inventory turnover volume (`total_volume_eth`).
+    Owner Hierarchy (calibrated on B-206, B-529, B-129, B-674):
+      0. Hard Invariant: No liquidation, No selling below entry (`win_rate_pct >= 99.5%`), DD <= gate,
+         and bounded terminal working-inventory MTM (`mtm_return_pct >= -5.0%` so smooth harvesters
+         like B-206 at -1.79% pass while deeply underwater bag-holders fail).
+      1. High & steady staircase cashflow (`accumulate_cf_staircase_score`: high CF% x high `weekly_positive_cf_pct`
+         x low `weekly_cv` & low `weekly_top5_tail_pct`).
+      2. Drawdown, crash-stress, and inventory-turnover efficiency.
     """
     would_liq = bool(metrics.get("would_liquidate", False))
     dd = float(metrics.get("max_drawdown_pct", 100.0))
     cf_usd = float(metrics.get("cashflow_net_usd", 0.0))
-    mtm_usd = float(metrics.get("mtm_pnl_usd", 0.0))
     init_cap = max(100.0, float(metrics.get("initial_capital", 10000.0)))
+    mtm_ret_raw = metrics.get("mtm_return_pct")
+    if mtm_ret_raw is None:
+        mtm_ret_pct = (float(metrics.get("mtm_pnl_usd", 0.0)) / init_cap) * 100.0
+    else:
+        mtm_ret_pct = float(mtm_ret_raw)
+
     active_raw = metrics.get("active_trading_pct")
     if active_raw is None:
         active_raw = metrics.get("weekly_positive_cf_pct", 0.0)
@@ -573,45 +655,26 @@ def beta_quality_and_pass(
     win_rate = float(metrics.get("win_rate_pct", 100.0 if closed_cnt == 0 else 0.0))
     no_loss_sell = (closed_cnt == 0) or (win_rate >= 99.5)
 
-    avg_w = float(metrics.get("avg_weekly_cf_usd", 0.0))
-    med_w = float(metrics.get("weekly_median_cf_usd", avg_w))
-    cv_w = max(0.0, float(metrics.get("weekly_cv", 1.0)))
     tail_raw = metrics.get("weekly_top5_tail_pct")
     tail_pct = float(tail_raw) if tail_raw is not None else 25.0
     wk_cnt = int(metrics.get("weekly_count", 0))
     tail_ok = (wk_cnt < 12) or (tail_pct <= max_top5_tail_pct)
 
-    vol_eth = float(
-        metrics.get(
-            "total_volume_eth",
-            float(metrics.get("buy_volume_eth", 0.0)) + float(metrics.get("sell_volume_eth", 0.0)),
-        )
-    )
-
     passed = (
         (not would_liq)
         and no_loss_sell
         and dd <= max_dd_gate
-        and mtm_usd > 0.0
+        and mtm_ret_pct >= min_mtm_return_pct
         and cf_usd > 0.0
         and active_pct >= min_active_pct
         and tail_ok
     )
 
-    # Owner-aligned composite score: Activity -> Steady Low-Tail Weekly CF -> Volume Turnover -> Risk Guard
-    act_frac = max(0.0, min(1.0, active_pct / 100.0))
-    steady_weekly = (max(0.0, med_w) / (1.0 + min(cv_w, 10.0))) * max(0.0, 1.0 - min(tail_pct, 100.0) / 100.0)
-    # Normalize steady weekly cashflow by capital (10k baseline -> ~10 USD/wk steady ~ 1.0)
-    steady_norm = steady_weekly / (init_cap / 1000.0)
-    vol_factor = math.log1p(max(0.0, vol_eth)) / math.log(100.0)  # ~1.0 at 100 ETH turnover
-    cf_to_dd = ((cf_usd / init_cap) * 100.0) / max(5.0, dd)
-
-    quality = (
-        1.6 * (act_frac ** 1.5)
-        + 1.8 * steady_norm * (0.4 + 0.6 * act_frac)
-        + 0.45 * vol_factor * act_frac
-        + 0.35 * cf_to_dd
-    )
+    quality = accumulate_cf_staircase_score(metrics)
+    if cf_usd <= 0.0:
+        quality -= 1.2
+    if mtm_ret_pct < min_mtm_return_pct:
+        quality -= min(2.0, (min_mtm_return_pct - mtm_ret_pct) * 0.05)
     if would_liq:
         quality -= 2.5
     if not no_loss_sell:
@@ -635,6 +698,7 @@ def extract_alpha_features(record_or_spec: dict[str, Any] | AlphaSpec) -> dict[s
         direction = record_or_spec.direction.lower()
         theme = record_or_spec.theme.lower()
         params = record_or_spec.params or {}
+        eod_flat = record_or_spec.eod_flat_hour_utc
     else:
         sym = str(record_or_spec.get("symbol", "")).upper()
         tf = str(record_or_spec.get("timeframe", "")).lower()
@@ -642,18 +706,24 @@ def extract_alpha_features(record_or_spec: dict[str, Any] | AlphaSpec) -> dict[s
         direction = str(record_or_spec.get("direction", "")).lower()
         theme = str(record_or_spec.get("theme", "")).lower()
         params = record_or_spec.get("params") or {}
+        eod_flat = record_or_spec.get("eod_flat_hour_utc")
 
+    is_intraday_tf = tf in {"1m", "5m", "15m", "30m"}
     feats: dict[str, float] = {
         f"sym:{sym}": 1.0,
         f"tf:{tf}": 1.0,
         f"fam:{fam}": 1.0,
         f"dir:{direction}": 1.0,
+        f"is_intraday_tf:{1 if is_intraday_tf else 0}": 1.0,
+        f"eod_flat:{1 if eod_flat is not None else 0}": 1.0,
         f"ix:sym={sym}|fam={fam}": 1.0,
         f"ix:sym={sym}|tf={tf}": 1.0,
         f"ix:fam={fam}|tf={tf}": 1.0,
         f"ix:fam={fam}|dir={direction}": 1.0,
         f"ix:sym={sym}|dir={direction}": 1.0,
     }
+    if eod_flat is not None:
+        feats[f"eod_flat_h:{int(eod_flat)}"] = 1.0
     if theme:
         feats[f"theme:{theme}"] = 1.0
     if isinstance(params, dict):
@@ -665,6 +735,15 @@ def extract_alpha_features(record_or_spec: dict[str, Any] | AlphaSpec) -> dict[s
             feats[f"comp_comb:{str(params['combine']).lower()}"] = 1.0
         if params.get("mode"):
             feats[f"param_mode:{fam}:{str(params['mode']).lower()}"] = 1.0
+        if params.get("hedge_mode"):
+            hm = str(params["hedge_mode"]).strip().lower()
+            feats[f"hedge_mode:{hm}"] = 1.0
+            feats[f"ix:sym={sym}|hedge_mode={hm}"] = 1.0
+            feats[f"ix:fam={fam}|hedge_mode={hm}"] = 1.0
+        if fam == "symbolic_gp" and params.get("dna"):
+            from .symbolic_gp import extract_gp_ast_features
+
+            feats.update(extract_gp_ast_features(str(params["dna"]), prefix="gp"))
     return feats
 
 

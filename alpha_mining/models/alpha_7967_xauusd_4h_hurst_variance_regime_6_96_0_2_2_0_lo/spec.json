@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_7967_xauusd_4h_hurst_variance_regime_6_96_0_2_2_0_lo",
+  "trial_number": 7967,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"hurst_variance_regime\",\"params\":{\"lag_q\":6,\"vr_band\":0.2,\"window\":96,\"z_entry\":2.0},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "4h",
+  "family": "hurst_variance_regime",
+  "params": {
+    "lag_q": 6,
+    "window": 96,
+    "vr_band": 0.2,
+    "z_entry": 2.0
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_hurst_variance_regime",
+  "hypothesis": "Signal-only Variance-Ratio VR(6,96) on XAUUSD 4h: follows momentum when VR>1.20, fades |z|>=2.0 when VR<0.80, flat in random walk.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-21",
+  "updated_at_utc": "2026-12-21T12:35:39Z",
+  "spec_sha256": "sha256:e7d4a8c69cff10a254d1b86783ca372e4301d98b6454424e2b5a1c08da09ef93"
+}

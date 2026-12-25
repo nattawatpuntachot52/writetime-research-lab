@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_9369_gsr_1h_gsr_zscore_reversion_ols_72_2_0_0_25_hw72_ls",
+  "trial_number": 9369,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"gsr_zscore_reversion\",\"params\":{\"hedge_mode\":\"ols_beta\",\"hedge_window\":72,\"window\":72,\"z_entry\":2.0,\"z_exit\":0.25},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"1h\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "1h",
+  "family": "gsr_zscore_reversion",
+  "params": {
+    "window": 72,
+    "z_entry": 2.0,
+    "z_exit": 0.25,
+    "hedge_mode": "ols_beta",
+    "hedge_window": 72
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "gsr_r1_core_hedge_race",
+  "hypothesis": "H1 GSR log-ratio Z-score reversion (72h, z=2.0/0.25) with causal OLS rolling beta-neutral hedge at 1.0x gross exposure.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-24",
+  "updated_at_utc": "2026-12-24T01:39:17Z",
+  "spec_sha256": "sha256:3384956dd1af24b0029c3430b4f66b5d9ae878c443aec73cad569a9413419f51"
+}

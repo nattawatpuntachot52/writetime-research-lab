@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_9515_ethusdt_30m_gp_ema20_add_mul_fundz_42_r_0_35_so_eod20",
+  "trial_number": 9515,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"eod_flat_hour_utc\":20,\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"ema20-add-mul-fundz_42-ret_4-volr_12_48\",\"entry_th\":0.35,\"exit_th\":0.1,\"max_hold\":0},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "30m",
+  "family": "symbolic_gp",
+  "params": {
+    "dna": "ema20-add-mul-fundz_42-ret_4-volr_12_48",
+    "entry_th": 0.35,
+    "exit_th": 0.1,
+    "max_hold": 0
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_symbolic_gp",
+  "hypothesis": "Intraday EOD-flat Downside Hedge Signal Timing (-1 downside / 0 flat) on ETHUSDT 30m: score=EMA20(0.5·((funding_z(42) × ret_z(4)) + vol_ratio(12,48))) (entry_th=0.35, exit_th=0.1, max_hold=0; nodes=6, depth=3).",
+  "eod_flat_hour_utc": 20,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-24",
+  "updated_at_utc": "2026-12-24T05:58:08Z",
+  "spec_sha256": "sha256:7927417ea2995e0a4e33df8fe60d2e0bd7933d05067388a6775da358d19fd73e"
+}

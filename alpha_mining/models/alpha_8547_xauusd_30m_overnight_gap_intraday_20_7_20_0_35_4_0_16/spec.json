@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_8547_xauusd_30m_overnight_gap_intraday_20_7_20_0_35_4_0_16",
+  "trial_number": 8547,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":20,\"family\":\"overnight_gap_intraday\",\"params\":{\"eod_hour_utc\":20,\"max_drift_pct\":4.0,\"max_hold\":16,\"min_drift_pct\":0.35,\"mode\":\"fade\",\"open_hour_utc\":7,\"ref_hour_utc\":20},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "30m",
+  "family": "overnight_gap_intraday",
+  "params": {
+    "ref_hour_utc": 20,
+    "open_hour_utc": 7,
+    "eod_hour_utc": 20,
+    "min_drift_pct": 0.35,
+    "max_drift_pct": 4.0,
+    "max_hold": 16,
+    "mode": "fade"
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "intraday_seed_gap",
+  "hypothesis": "Overnight Asia drift fade at London open (07:00 UTC) back to prior 20:00 UTC close on XAUUSD M30.",
+  "eod_flat_hour_utc": 20,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-22",
+  "updated_at_utc": "2026-12-22T12:35:56Z",
+  "spec_sha256": "sha256:649f27e8171350a63afa120e388166d1b677de502fd9317ddc5d10eb87354320"
+}

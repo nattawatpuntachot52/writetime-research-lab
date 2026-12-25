@@ -1,0 +1,59 @@
+  <main class="wrap hidden" id="compare-view">
+    <header class="cmp-head">
+      <div>
+        <a class="cmp-back" href="#library">← Model Library</a>
+        <h1>Compare <span class="cmp-context" id="cmp-context"></span></h1>
+      </div>
+      <div class="btn-row">
+        <button class="btn" id="cmp-share" type="button">คัดลอกลิงก์</button>
+        <button class="btn pri" type="button" id="cmp-add">＋ เพิ่มโมเดล</button>
+      </div>
+    </header>
+    <section class="card cmp-selection" aria-label="เลือกโมเดลในห้องสมุด">
+      <div class="cmp-search">
+        <input id="cmp-query" type="search" autocomplete="off" aria-label="ค้นหาโมเดลที่จะเทียบ" placeholder="ค้นหาเลข ชื่อ หรือสูตร เช่น B-280, B-529" />
+        <div id="cmp-results" role="group" aria-label="ผลการค้นหา" hidden></div>
+      </div>
+      <div class="cmp-picks" id="cmp-legend" role="group" aria-label="ซ่อนหรือแสดงโมเดลที่เลือก"></div>
+      <div class="cmp-actions">
+        <span class="mut" id="cmp-tally" role="status"></span>
+        <button class="btn" id="cmp-show-all" type="button" data-show-all hidden>แสดงทั้งหมด</button>
+        <button class="cmp-clear" type="button" data-clear hidden>ล้างทั้งหมด</button>
+      </div>
+    </section>
+    <div id="cmp-empty" class="card" hidden>
+      <h2>เลือกโมเดลที่อยากเทียบ</h2>
+      <p class="sub">ค้นหาด้านบน หรือเลือกจากตารางใน Model Library ได้สูงสุด 9 โมเดล เลือกอย่างน้อย 2 ตัวเพื่อดูอันดับและกราฟ</p>
+      <a class="btn" href="#library">เลือกจาก Model Library →</a>
+    </div>
+    <div id="cmp-board" hidden>
+      <section id="cmp-kpis" class="kpis" aria-label="สรุปโมเดลที่แสดง"></section>
+      <section class="card cmp-ranking">
+        <div class="toolbar">
+          <div>
+            <h2>Ranking <span class="mut">· เฉพาะโมเดลที่แสดง</span></h2>
+            <div id="cmp-window" class="mut"></div>
+          </div>
+          <div class="grp">
+            <label class="lbl">เรียงตาม <select id="cmp-sort"></select></label>
+            <button class="btn" type="button" id="cmp-jump">ดูกราฟ 9 ช่อง ↓</button>
+          </div>
+        </div>
+        <div class="cmp-scroll" tabindex="0" role="region" aria-label="อันดับโมเดลที่แสดง">
+          <table class="lib-tbl" id="cmp-table"></table>
+        </div>
+        <div id="cmp-focus"></div>
+      </section>
+      <section id="cmp-graphs" aria-label="กราฟเปรียบเทียบ">
+        <div class="toolbar">
+          <h2>Dashboard <span class="mut">· 9 Panel</span></h2>
+          <div id="cmp-colors" class="grp" role="group" aria-label="ซ่อนหรือแสดงโมเดลบนกราฟและตาราง"></div>
+          <button class="btn" type="button" data-show-all>แสดงทั้งหมด</button>
+        </div>
+        <div class="mut" id="cmp-loading" role="status"></div>
+        <p class="mut" id="cmp-note" hidden>กราฟ Alpha คำนวณจากผลตอบแทนรายวันที่ปัดเป็นจุดเบส จึงอาจต่างจากผลเต็มในตารางเล็กน้อย</p>
+        <div id="cmp-charts"></div>
+      </section>
+    </div>
+  </main>
+  <div role="status" aria-live="polite" id="cmp-status" hidden></div>

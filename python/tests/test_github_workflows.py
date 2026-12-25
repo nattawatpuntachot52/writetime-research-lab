@@ -798,7 +798,7 @@ jobs:
         self.assertIn("actions/cache/save@v4", text)
         self.assertIn("path: data/cache/binance_vision", text)
         self.assertIn("--queue-file config/beta_mining/daily_queue.json", text)
-        self.assertIn('default: "2023-01-01"', text)
+        self.assertIn('default: "2024-01-01"', text)
         self.assertIn('default: "2026-11-30"', text)
         self.assertIn('--start-date "$START_DATE"', text)
         self.assertIn('--end-date "$END_DATE"', text)
@@ -845,9 +845,14 @@ jobs:
         self.assertTrue(wf.is_file())
         text = wf.read_text(encoding="utf-8")
         self.assertEqual(validate_workflow_text(wf.name, text), [])
-        self.assertIn('cron: "15 0 * * *"', text)
-        self.assertIn('cron: "15 6 * * *"', text)
-        self.assertIn('cron: "15 12 * * *"', text)
+        for cron_expr in (
+            'cron: "15 0 * * *"',
+            'cron: "15 5 * * *"',
+            'cron: "15 10 * * *"',
+            'cron: "15 15 * * *"',
+            'cron: "15 20 * * *"',
+        ):
+            self.assertIn(cron_expr, text)
         self.assertIn("workflow_dispatch:", text)
         self.assertIn("group: alpha-daily-alpha-mining", text)
         self.assertIn("cancel-in-progress: false", text)
@@ -855,8 +860,9 @@ jobs:
         self.assertIn("actions/cache/save@v4", text)
         self.assertIn("path: data/cache/binance_vision", text)
         self.assertIn("--queue-file config/alpha_mining/daily_queue.json", text)
-        self.assertIn("--max-rounds 3", text)
+        self.assertIn("--max-rounds 5", text)
         self.assertIn("--require-gate-pass", text)
+        self.assertIn("--store-passed-only", text)
         self.assertIn("actions/upload-artifact@v4", text)
         self.assertIn('RCLONE_ASK_PASSWORD: "false"', text)
         self.assertIn("AGENT_ACK", text)
@@ -864,6 +870,39 @@ jobs:
         self.assertIn("HEAD:refs/heads/${BRANCH}", text)
         self.assertIn("alpha_mining/index.html", text)
         self.assertIn("alpha_mining/daily/index.json", text)
+        self.assertNotIn("refs/heads/main", text)
+        self.assertNotIn("if: ${{ secrets.", text)
+        self.assertNotIn("| head -n 1", text)
+
+    def test_daily_gsr_mining_workflow_schedule_vault_pr_only_and_safety(self) -> None:
+        wf = WORKFLOWS_DIR / "daily-gsr-mining.yml"
+        self.assertTrue(wf.is_file())
+        text = wf.read_text(encoding="utf-8")
+        self.assertEqual(validate_workflow_text(wf.name, text), [])
+        for cron_expr in (
+            'cron: "15 1 * * *"',
+            'cron: "15 6 * * *"',
+            'cron: "15 11 * * *"',
+            'cron: "15 16 * * *"',
+            'cron: "15 21 * * *"',
+        ):
+            self.assertIn(cron_expr, text)
+        self.assertIn("workflow_dispatch:", text)
+        self.assertIn("group: alpha-daily-alpha-mining", text)
+        self.assertIn("cancel-in-progress: false", text)
+        self.assertIn("mt5_gsr_valetax_v1.manifest.json", text)
+        self.assertIn("scripts/vault_sync.py pull-drive", text)
+        self.assertIn("--backend rclone", text)
+        self.assertIn("--queue-file config/alpha_mining/gsr_queue.json", text)
+        self.assertIn("--symbols GSR", text)
+        self.assertIn("--max-rounds 5", text)
+        self.assertIn("--require-gate-pass", text)
+        self.assertIn("--store-passed-only", text)
+        self.assertIn("actions/upload-artifact@v4", text)
+        self.assertIn('RCLONE_ASK_PASSWORD: "false"', text)
+        self.assertIn("AGENT_ACK", text)
+        self.assertIn("actual_model_id_version: UNKNOWN (not exposed by runtime)", text)
+        self.assertIn("HEAD:refs/heads/${BRANCH}", text)
         self.assertNotIn("refs/heads/main", text)
         self.assertNotIn("if: ${{ secrets.", text)
         self.assertNotIn("| head -n 1", text)

@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_8546_xauusd_5m_intraday_cvd_imbalance_0_7_21_16_1_5_12_tre",
+  "trial_number": 8546,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":21,\"family\":\"intraday_cvd_imbalance\",\"params\":{\"anchor_hour_utc\":0,\"eod_hour_utc\":21,\"hold_bars\":12,\"lookback\":16,\"mode\":\"trend\",\"session_start_hour_utc\":7,\"z_thresh\":1.5},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"5m\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "5m",
+  "family": "intraday_cvd_imbalance",
+  "params": {
+    "anchor_hour_utc": 0,
+    "session_start_hour_utc": 7,
+    "eod_hour_utc": 21,
+    "lookback": 16,
+    "z_thresh": 1.5,
+    "hold_bars": 12,
+    "mode": "trend"
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "intraday_seed_cvd",
+  "hypothesis": "Intraday OHLCV Cumulative Volume Delta momentum on XAUUSD M5, flat at 21:00 UTC.",
+  "eod_flat_hour_utc": 21,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-22",
+  "updated_at_utc": "2026-12-22T12:35:56Z",
+  "spec_sha256": "sha256:7e10763685efd9841d5d51ae4adac9117d3f0b8c5bb326082be0c43e12de4e63"
+}

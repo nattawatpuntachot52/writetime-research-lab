@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_8904_nasdaq_15m_comp_kalman_eff_intraday_s_filter_ls_eod21",
+  "trial_number": 8904,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":21,\"family\":\"compositional_signal\",\"params\":{\"combine\":\"filter\",\"entry_family\":\"intraday_squeeze_breakout\",\"entry_params\":{\"bb_k\":1.8,\"bb_period\":18,\"eod_hour_utc\":21,\"hold_bars\":14,\"kc_mult\":1.5,\"session_start_hour_utc\":7,\"vol_mult\":1.2},\"gate_family\":\"kalman_efficiency_trend\",\"gate_params\":{\"er_period\":14,\"slope_atr_thresh\":0.25,\"slope_bars\":4}},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "15m",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "kalman_efficiency_trend",
+    "gate_params": {
+      "er_period": 14,
+      "slope_bars": 4,
+      "slope_atr_thresh": 0.25
+    },
+    "entry_family": "intraday_squeeze_breakout",
+    "entry_params": {
+      "session_start_hour_utc": 7,
+      "eod_hour_utc": 21,
+      "bb_period": 18,
+      "bb_k": 1.8,
+      "kc_mult": 1.5,
+      "vol_mult": 1.2,
+      "hold_bars": 14
+    },
+    "combine": "filter"
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_compositional",
+  "hypothesis": "Intraday EOD-flat Compositional (kalman_efficiency_trend [filter] intraday_squeeze_breakout) on NASDAQ 15m, flat at 21:00 UTC.",
+  "eod_flat_hour_utc": 21,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-23",
+  "updated_at_utc": "2026-12-23T00:36:49Z",
+  "spec_sha256": "sha256:22c2089a78231338f72f58760bc8b81cfe63d671fe1a13e03e92096d2b2a8f9f"
+}

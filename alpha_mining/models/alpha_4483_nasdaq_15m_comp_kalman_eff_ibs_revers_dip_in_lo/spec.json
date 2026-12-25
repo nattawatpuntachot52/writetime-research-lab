@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_4483_nasdaq_15m_comp_kalman_eff_ibs_revers_dip_in_lo",
+  "trial_number": 4483,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"dip_in_regime\",\"entry_family\":\"ibs_reversion\",\"entry_params\":{\"exit_long\":0.65,\"exit_short\":0.35,\"high_threshold\":0.8,\"low_threshold\":0.2,\"max_hold\":6},\"gate_family\":\"kalman_efficiency_trend\",\"gate_params\":{\"er_period\":16,\"slope_atr_thresh\":0.25,\"slope_bars\":4}},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "15m",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "kalman_efficiency_trend",
+    "gate_params": {
+      "er_period": 16,
+      "slope_bars": 4,
+      "slope_atr_thresh": 0.25
+    },
+    "entry_family": "ibs_reversion",
+    "entry_params": {
+      "low_threshold": 0.2,
+      "high_threshold": 0.8,
+      "exit_long": 0.65,
+      "exit_short": 0.35,
+      "max_hold": 6
+    },
+    "combine": "dip_in_regime"
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_compositional_signal",
+  "hypothesis": "Compositional Signal (kalman_efficiency_trend [dip_in_regime] ibs_reversion) on NASDAQ 15m — pure Signal innovation.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-14",
+  "updated_at_utc": "2026-12-14T12:35:59Z",
+  "spec_sha256": "sha256:5f3f27c10f0581c0848b104370876a58d68b298a42cd13bd177cb5662f67a8c0"
+}

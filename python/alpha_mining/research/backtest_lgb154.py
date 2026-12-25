@@ -47,6 +47,7 @@ from ..strategy.lgb154 import (
 )
 from .stability import compute_stability_metrics
 
+ONE_HOUR_MS = 3_600_000
 EIGHT_HOURS_MS = 28_800_000
 ONE_DAY_MS = 86_400_000
 
@@ -271,6 +272,7 @@ def _refresh_group_tp(
     tp_policy: DynamicTpPolicy | None = None,
     inventory_ratio: float = 0.0,
     now_ms: int = 0,
+    live_spacing_pct: float | None = None,
 ) -> None:
     if group.open_qty <= ZERO:
         group.tp_threshold = None
@@ -286,6 +288,7 @@ def _refresh_group_tp(
             group.entry_spacing_pct,
             inventory_ratio,
             hold_hours=hold_hours,
+            live_spacing_pct=live_spacing_pct,
         )
         net_pct_d = Decimal(f"{net_pct_f:.5f}")
         fund_credit = min(ZERO, group.funding_open) if cfg.include_funding_cost else ZERO
@@ -328,6 +331,9 @@ def run_lgb154_backtest(
     opt = options or BacktestOptions()
     sig_prov: SignalProvider = signal_provider or HeikinAshiSignal(name="ha_1m")
     sig_prov.reset()
+    bind_funding = getattr(sig_prov, "bind_funding_rates", None)
+    if callable(bind_funding):
+        bind_funding(funding_rates_8h)
     is_sim_grid = bool(getattr(sig_prov, "is_simultaneous_grid", False))
     if spacing_provider is not None:
         spacing_provider.reset()
@@ -1050,14 +1056,30 @@ def run_lgb154_backtest(
                     open_cost_f = float(open_cost_total)
                     inv_r = min(1.0, open_qty_f / max_pos_f)
                     if tp_policy is not None and tp_policy.use_net_protection and tp_policy.inv_relief_factor > 0.0:
+                        ts_for_tp = ts_ms if tp_policy.rho_accel_gain > 0.0 else 0
                         for go in open_groups.values():
-                            _refresh_group_tp(go, cfg, tp_policy, inv_r)
+                            prev_th = go.tp_threshold
+                            _refresh_group_tp(go, cfg, tp_policy, inv_r, now_ms=ts_for_tp)
+                            if tp_policy.rho_accel_gain > 0.0 and prev_th is not None and go.tp_threshold is not None and go.tp_threshold > prev_th:
+                                go.tp_threshold = prev_th
+                                go.tp_threshold_f = float(prev_th)
                     else:
                         for oid_f in filled_ids:
                             pass
                     for g_chk in open_groups.values():
                         if g_chk.tp_threshold is None:
-                            _refresh_group_tp(g_chk, cfg, tp_policy, inv_r)
+                            _refresh_group_tp(
+                                g_chk,
+                                cfg,
+                                tp_policy,
+                                inv_r,
+                                now_ms=(ts_ms if (tp_policy is not None and tp_policy.rho_accel_gain > 0.0) else 0),
+                                live_spacing_pct=(
+                                    float(spacing_provider.current_spacing_pct(inv_r))
+                                    if (spacing_provider is not None and tp_policy is not None and tp_policy.rho_accel_gain > 0.0)
+                                    else None
+                                ),
+                            )
                     util_now = _utilized_capital_usd()
                     if util_now > max_util_usd_seen:
                         max_util_usd_seen = util_now
@@ -1148,7 +1170,11 @@ def run_lgb154_backtest(
                     if tp_policy is not None and tp_policy.use_net_protection and tp_policy.inv_relief_factor > 0.0:
                         inv_r_after = min(1.0, open_qty_f / max_pos_f)
                         for go in open_groups.values():
+                            prev_th = go.tp_threshold
                             _refresh_group_tp(go, cfg, tp_policy, inv_r_after, now_ms=ts_ms)
+                            if tp_policy.rho_accel_gain > 0.0 and prev_th is not None and go.tp_threshold is not None and go.tp_threshold > prev_th:
+                                go.tp_threshold = prev_th
+                                go.tp_threshold_f = float(prev_th)
                     _recompute_order_bounds()
                     _recompute_tp_bound()
                     sim_buys_dirty = True
@@ -1207,6 +1233,35 @@ def run_lgb154_backtest(
                             _recompute_order_bounds()
                     _recompute_tp_bound()
                 last_funding_bucket = fund_bucket
+
+            # Step 4b: Hourly monotonic ratchet-down recycle TP refresh for `net_vdecay` (`rho_accel_gain > 0`)
+            if (
+                open_groups
+                and tp_policy is not None
+                and tp_policy.use_net_protection
+                and tp_policy.rho_accel_gain > 0.0
+                and (ts_ms // ONE_HOUR_MS) > ((prev_bar.open_time_ms) // ONE_HOUR_MS)
+            ):
+                inv_r_hr = min(1.0, open_qty_f / max_pos_f)
+                for g_hr in open_groups.values():
+                    prev_th = g_hr.tp_threshold
+                    _refresh_group_tp(g_hr, cfg, tp_policy, inv_r_hr, now_ms=ts_ms)
+                    # Monotonic ratchet invariant: never pull an armed resting TP further away from price
+                    if prev_th is not None and g_hr.tp_threshold is not None and g_hr.tp_threshold > prev_th:
+                        g_hr.tp_threshold = prev_th
+                        g_hr.tp_threshold_f = float(prev_th)
+                if pending_sells:
+                    changed_hr = False
+                    for oid in list(pending_sells.keys()):
+                        ord_s = pending_sells[oid]
+                        g_s = open_groups.get(ord_s.group_id)
+                        if g_s is not None and g_s.tp_threshold is not None and ord_s.price_f > g_s.tp_threshold_f + 2.0 * tick_f:
+                            pending_sells.pop(oid, None)
+                            sell_by_group.pop(ord_s.group_id, None)
+                            changed_hr = True
+                    if changed_hr:
+                        _recompute_order_bounds()
+                _recompute_tp_bound()
 
         # Step 5: Mark-to-Market Risk, Drawdown & Liquidation Diagnostics
         if open_qty_f > 0.0:

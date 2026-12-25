@@ -51,12 +51,18 @@ class Series:
     c: tuple[float, ...]
     tf_ms: int
     v: tuple[float, ...] = ()
+    f: tuple[float, ...] = ()
 
     def __len__(self) -> int:
         return len(self.c)
 
     @staticmethod
-    def from_bars(bars: Sequence[Any], tf_ms: int) -> "Series":
+    def from_bars(
+        bars: Sequence[Any],
+        tf_ms: int,
+        *,
+        funding: Sequence[float] = (),
+    ) -> "Series":
         return Series(
             t=tuple(int(b.open_time_ms) for b in bars),
             o=tuple(float(b.open) for b in bars),
@@ -65,6 +71,7 @@ class Series:
             c=tuple(float(b.close) for b in bars),
             tf_ms=int(tf_ms),
             v=tuple(float(getattr(b, "volume", 0.0)) for b in bars),
+            f=tuple(float(x) for x in funding) if funding else (),
         )
 
     def truncate(self, n: int) -> "Series":
@@ -76,6 +83,7 @@ class Series:
             self.c[:n],
             self.tf_ms,
             self.v[:n] if self.v else (),
+            self.f[:n] if self.f else (),
         )
 
 
@@ -1080,6 +1088,893 @@ def sig_fluid_reynolds_breakout(s: Series, p: dict[str, Any], allow_long: bool, 
     return _mask_direction(desired, allow_long, allow_short)
 
 
+def sig_symbolic_gp(s: Series, p: dict[str, Any], allow_long: bool, allow_short: bool) -> list[int]:
+    """Evolved Symbolic / Genetic Programming directional signal formula (`symbolic_gp`).
+
+    Evaluates a complexity-capped (`depth<=3, nodes<=9`) causal expression tree over dimensionless
+    OHLCV + settled 8h Funding-Rate primitives (`-1` downside signal when score `<= -entry_th`,
+    `+1` upside signal when score `>= entry_th`, exiting to `0` on `exit_th` recovery or `max_hold`).
+    """
+    from ..ml.symbolic_gp import SymbolicGpError, canonicalize_tree, evaluate_gp_series, is_nontrivial_tree, parse_gp_dna
+
+    dna_raw = str(p.get("dna", "")).strip().lower()
+    if not dna_raw:
+        raise AlphaSpecError("symbolic_gp requires non-empty params['dna']")
+    try:
+        node = canonicalize_tree(parse_gp_dna(dna_raw))
+    except SymbolicGpError as exc:
+        raise AlphaSpecError(f"invalid symbolic_gp dna {dna_raw!r}: {exc}") from exc
+    if not is_nontrivial_tree(node, allow_funding=True):
+        raise AlphaSpecError(f"trivial symbolic_gp dna {dna_raw!r}")
+
+    entry_th = _p(p, "entry_th", 0.35)
+    exit_th = _p(p, "exit_th", 0.10)
+    max_hold = _p(p, "max_hold", 0, int)
+    if entry_th <= 0.0 or entry_th > 4.0:
+        raise AlphaSpecError(f"symbolic_gp entry_th must be in (0, 4], got {entry_th!r}")
+    if exit_th < -1.0 or exit_th >= entry_th:
+        raise AlphaSpecError(f"symbolic_gp exit_th ({exit_th!r}) must be < entry_th ({entry_th!r})")
+
+    scores = evaluate_gp_series(s.o, s.h, s.l, s.c, s.v, s.f, node_or_dna=node)
+    n = len(s)
+    desired = [0] * n
+    pos = 0
+    held = 0
+    for i, sc in enumerate(scores):
+        if pos == -1:
+            held += 1
+            if sc >= -exit_th or (max_hold > 0 and held >= max_hold):
+                pos = 0
+                held = 0
+        elif pos == 1:
+            held += 1
+            if sc <= exit_th or (max_hold > 0 and held >= max_hold):
+                pos = 0
+                held = 0
+
+        if pos == 0:
+            if allow_short and sc <= -entry_th:
+                pos = -1
+                held = 0
+            elif allow_long and sc >= entry_th:
+                pos = 1
+                held = 0
+        desired[i] = pos
+    return _mask_direction(desired, allow_long, allow_short)
+
+
+# ---------------------------------------------------------------------------
+# Pure Intraday / Session-Aware Signal Families (O(N), strictly causal)
+# ---------------------------------------------------------------------------
+
+
+def sig_intraday_orb(s: Series, p: dict[str, Any], allow_long: bool, allow_short: bool) -> list[int]:
+    """London / NY / Asia Opening Range Breakout (ORB) with optional retest & EOD flat."""
+    start_h = _p(p, "orb_start_hour_utc", 7, int)
+    start_m = _p(p, "orb_start_min_utc", 0, int)
+    orb_min = _p(p, "orb_minutes", 60, int)
+    eod_h = _p(p, "eod_hour_utc", 20, int)
+    buf_frac = _p(p, "buffer_frac", 0.0)
+    max_rng_pct = _p(p, "max_range_pct", 0.0) / 100.0
+    max_trades = _p(p, "max_trades_per_day", 1, int)
+    mode = str(p.get("mode", "breakout")).strip().lower()
+    if not (0 <= start_h <= 22) or not (0 <= start_m <= 59):
+        raise AlphaSpecError("invalid orb_start_hour_utc / orb_start_min_utc")
+    if orb_min < 5 or orb_min > 360:
+        raise AlphaSpecError("orb_minutes must be in [5, 360]")
+    orb_start = start_h * 60 + start_m
+    orb_end = orb_start + orb_min
+    eod_min = eod_h * 60
+    if not (orb_start < orb_end < eod_min <= 24 * 60):
+        raise AlphaSpecError("require orb_start < orb_end < eod_hour_utc * 60 <= 1440")
+    if mode not in {"breakout", "retest"}:
+        raise AlphaSpecError(f"unknown intraday_orb mode {mode!r}")
+    if max_trades < 1 or max_trades > 5:
+        raise AlphaSpecError("max_trades_per_day must be in 1..5")
+
+    n = len(s)
+    out = [0] * n
+    cur_day = -1
+    hi = NAN
+    lo = NAN
+    pos = 0
+    trades_today = 0
+    armed = 0
+    for i in range(n):
+        t_i = s.t[i]
+        day = t_i // DAY_MS
+        min_of_day = (t_i % DAY_MS) // 60_000
+        if day != cur_day:
+            cur_day = day
+            hi = NAN
+            lo = NAN
+            pos = 0
+            trades_today = 0
+            armed = 0
+
+        if orb_start <= min_of_day < orb_end:
+            hi = s.h[i] if math.isnan(hi) else max(hi, s.h[i])
+            lo = s.l[i] if math.isnan(lo) else min(lo, s.l[i])
+
+        nxt = t_i + s.tf_ms
+        nxt_day = nxt // DAY_MS
+        nxt_min = (nxt % DAY_MS) // 60_000
+        if nxt_day != day or nxt_min >= eod_min or nxt_min < orb_end:
+            pos = 0
+            out[i] = 0
+            continue
+
+        if min_of_day >= orb_end and _finite(hi, lo) and hi > lo:
+            width = hi - lo
+            buf = width * max(0.0, buf_frac)
+            width_ok = (max_rng_pct <= 0.0) or (width / max(s.c[i], 1e-12) <= max_rng_pct)
+            if pos == 0 and trades_today < max_trades and width_ok:
+                if mode == "breakout":
+                    if allow_long and s.c[i] > hi + buf:
+                        pos = 1
+                        trades_today += 1
+                    elif allow_short and s.c[i] < lo - buf:
+                        pos = -1
+                        trades_today += 1
+                else:
+                    if armed == 0:
+                        if allow_long and s.c[i] > hi + buf:
+                            armed = 1
+                        elif allow_short and s.c[i] < lo - buf:
+                            armed = -1
+                    elif armed == 1 and s.l[i] <= hi + 0.25 * width and s.c[i] > hi:
+                        pos = 1
+                        trades_today += 1
+                        armed = 0
+                    elif armed == -1 and s.h[i] >= lo - 0.25 * width and s.c[i] < lo:
+                        pos = -1
+                        trades_today += 1
+                        armed = 0
+            elif pos == 1 and s.c[i] < lo:
+                pos = 0
+            elif pos == -1 and s.c[i] > hi:
+                pos = 0
+        out[i] = pos
+    return _mask_direction(out, allow_long, allow_short)
+
+
+def sig_daily_anchored_vwap(s: Series, p: dict[str, Any], allow_long: bool, allow_short: bool) -> list[int]:
+    """Daily/Session-Anchored VWAP (`mean_reversion` or `trend_pullback`), reset every 24h at anchor_hour_utc."""
+    anchor_h = _p(p, "anchor_hour_utc", 0, int)
+    sess_start = _p(p, "session_start_hour_utc", 0, int)
+    eod_h = _p(p, "eod_hour_utc", 21, int)
+    z_entry = _p(p, "z_entry", 1.8)
+    z_exit = _p(p, "z_exit", 0.2)
+    min_bars = _p(p, "min_bars", 6, int)
+    max_hold = _p(p, "max_hold", 0, int)
+    mode = str(p.get("mode", "mean_reversion")).strip().lower()
+    if not (0 <= anchor_h <= 23) or not (0 <= sess_start <= 23) or not (1 <= eod_h <= 24):
+        raise AlphaSpecError("invalid daily_anchored_vwap hour bounds")
+    if z_entry <= 0.0 or z_exit < 0.0 or min_bars < 2:
+        raise AlphaSpecError("invalid daily_anchored_vwap thresholds")
+    if mode not in {"mean_reversion", "trend_pullback"}:
+        raise AlphaSpecError(f"unknown daily_anchored_vwap mode {mode!r}")
+
+    n = len(s)
+    out = [0] * n
+    has_vol = len(s.v) == n
+    anchor_ms = anchor_h * HOUR_MS
+    cur_sess = -1
+    sum_v = 0.0
+    sum_pv = 0.0
+    sum_p2v = 0.0
+    bars_in_sess = 0
+    vwap_hist: deque[float] = deque(maxlen=6)
+    pos = 0
+    held = 0
+    for i in range(n):
+        t_i = s.t[i]
+        sess_id = (t_i - anchor_ms) // DAY_MS
+        if sess_id != cur_sess:
+            cur_sess = sess_id
+            sum_v = 0.0
+            sum_pv = 0.0
+            sum_p2v = 0.0
+            bars_in_sess = 0
+            vwap_hist.clear()
+            pos = 0
+            held = 0
+
+        tp = (s.h[i] + s.l[i] + s.c[i]) / 3.0
+        vol = float(s.v[i]) if (has_vol and s.v[i] > 0.0) else 1.0
+        sum_v += vol
+        sum_pv += tp * vol
+        sum_p2v += tp * tp * vol
+        bars_in_sess += 1
+        vwap = sum_pv / sum_v
+        var = max(sum_p2v / sum_v - vwap * vwap, 0.0)
+        sd = math.sqrt(var)
+        vwap_hist.append(vwap)
+
+        nxt = t_i + s.tf_ms
+        nxt_sess = (nxt - anchor_ms) // DAY_MS
+        nxt_hour = (nxt // HOUR_MS) % 24
+        in_sess = (nxt_sess == cur_sess) and _in_hour_window(nxt_hour, sess_start, eod_h % 24 if eod_h == 24 else eod_h)
+        if eod_h == 24:
+            in_sess = (nxt_sess == cur_sess) and (nxt_hour >= sess_start)
+        if not in_sess:
+            pos = 0
+            held = 0
+            out[i] = 0
+            continue
+
+        if bars_in_sess >= min_bars and sd > 1e-12:
+            z = (s.c[i] - vwap) / sd
+            if pos != 0:
+                held += 1
+                if max_hold > 0 and held >= max_hold:
+                    pos = 0
+                    held = 0
+                elif mode == "mean_reversion":
+                    if (pos == 1 and z >= -z_exit) or (pos == -1 and z <= z_exit):
+                        pos = 0
+                        held = 0
+                else:
+                    if (pos == 1 and z <= -z_exit - 0.35) or (pos == -1 and z >= z_exit + 0.35):
+                        pos = 0
+                        held = 0
+
+            if pos == 0:
+                if mode == "mean_reversion":
+                    if allow_long and z <= -z_entry:
+                        pos = 1
+                        held = 0
+                    elif allow_short and z >= z_entry:
+                        pos = -1
+                        held = 0
+                else:
+                    slope_up = len(vwap_hist) >= 4 and vwap_hist[-1] > vwap_hist[0]
+                    slope_dn = len(vwap_hist) >= 4 and vwap_hist[-1] < vwap_hist[0]
+                    # Pullback into daily VWAP and reclaim in slope direction
+                    if allow_long and slope_up and s.l[i] <= vwap + 0.25 * sd and s.c[i] > vwap and z <= z_entry:
+                        pos = 1
+                        held = 0
+                    elif allow_short and slope_dn and s.h[i] >= vwap - 0.25 * sd and s.c[i] < vwap and z >= -z_entry:
+                        pos = -1
+                        held = 0
+        out[i] = pos
+    return _mask_direction(out, allow_long, allow_short)
+
+
+def sig_session_gated_reversal(s: Series, p: dict[str, Any], allow_long: bool, allow_short: bool) -> list[int]:
+    """Session-gated intraday RSI + IBS/wick exhaustion reversal that flattens strictly at session end."""
+    start_h = _p(p, "start_hour_utc", 7, int) % 24
+    end_h = _p(p, "end_hour_utc", 20, int)
+    rsi_p = _p(p, "rsi_period", 10, int)
+    oversold = _p(p, "oversold", 25.0)
+    overbought = _p(p, "overbought", 75.0)
+    exit_mid = _p(p, "exit_mid", 50.0)
+    ibs_confirm = _p(p, "ibs_confirm", 0.35)
+    hold_bars = _p(p, "hold_bars", 12, int)
+    if rsi_p < 2 or not (0.0 < oversold < overbought < 100.0) or hold_bars < 1:
+        raise AlphaSpecError("invalid session_gated_reversal parameters")
+    if not (1 <= end_h <= 24):
+        raise AlphaSpecError("end_hour_utc must be in 1..24")
+
+    r = rsi_wilder(s.c, rsi_p)
+    n = len(s)
+    out = [0] * n
+    pos = 0
+    held = 0
+    for i in range(n):
+        nxt = s.t[i] + s.tf_ms
+        nxt_hour = (nxt // HOUR_MS) % 24
+        in_sess = (nxt_hour >= start_h) if end_h == 24 else _in_hour_window(nxt_hour, start_h, end_h % 24)
+        if not in_sess:
+            pos = 0
+            held = 0
+            out[i] = 0
+            continue
+        rv = r[i]
+        if not _finite(rv):
+            out[i] = 0
+            continue
+        if pos != 0:
+            held += 1
+            if held >= hold_bars or (pos == 1 and rv >= exit_mid) or (pos == -1 and rv <= exit_mid):
+                pos = 0
+                held = 0
+        if pos == 0:
+            rng = s.h[i] - s.l[i]
+            ibs = (s.c[i] - s.l[i]) / rng if rng > 1e-12 else 0.5
+            long_ok = ibs_confirm <= 0.0 or ibs <= ibs_confirm
+            short_ok = ibs_confirm <= 0.0 or ibs >= (1.0 - ibs_confirm)
+            if allow_long and rv <= oversold and long_ok:
+                pos = 1
+                held = 0
+            elif allow_short and rv >= overbought and short_ok:
+                pos = -1
+                held = 0
+        out[i] = pos
+    return _mask_direction(out, allow_long, allow_short)
+
+
+def sig_prev_day_hl_intraday(s: Series, p: dict[str, Any], allow_long: bool, allow_short: bool) -> list[int]:
+    """Institutional Previous-Day High/Low (PDH/PDL) breakout or Turtle-Soup liquidity-sweep fade."""
+    sess_start = _p(p, "session_start_hour_utc", 7, int)
+    eod_h = _p(p, "eod_hour_utc", 21, int)
+    mode = str(p.get("mode", "sweep_fade")).strip().lower()
+    hold_bars = _p(p, "hold_bars", 16, int)
+    max_trades = _p(p, "max_trades_per_day", 2, int)
+    if not (0 <= sess_start < eod_h <= 24) or hold_bars < 1 or not (1 <= max_trades <= 6):
+        raise AlphaSpecError("invalid prev_day_hl_intraday parameters")
+    if mode not in {"breakout", "sweep_fade"}:
+        raise AlphaSpecError(f"unknown prev_day_hl_intraday mode {mode!r}")
+
+    n = len(s)
+    out = [0] * n
+    cur_day = -1
+    day_hi = NAN
+    day_lo = NAN
+    prev_hi = NAN
+    prev_lo = NAN
+    pos = 0
+    held = 0
+    trades_today = 0
+    for i in range(n):
+        t_i = s.t[i]
+        day = t_i // DAY_MS
+        if day != cur_day:
+            if cur_day != -1 and _finite(day_hi, day_lo):
+                prev_hi = day_hi
+                prev_lo = day_lo
+            cur_day = day
+            day_hi = s.h[i]
+            day_lo = s.l[i]
+            pos = 0
+            held = 0
+            trades_today = 0
+        else:
+            day_hi = max(day_hi, s.h[i])
+            day_lo = min(day_lo, s.l[i])
+
+        nxt = t_i + s.tf_ms
+        nxt_day = nxt // DAY_MS
+        nxt_hour = (nxt // HOUR_MS) % 24
+        if nxt_day != day or nxt_hour < sess_start or nxt_hour >= eod_h or not _finite(prev_hi, prev_lo):
+            pos = 0
+            held = 0
+            out[i] = 0
+            continue
+
+        mid = 0.5 * (prev_hi + prev_lo)
+        if pos != 0:
+            held += 1
+            if held >= hold_bars:
+                pos = 0
+                held = 0
+            elif mode == "sweep_fade" and ((pos == 1 and s.c[i] >= mid) or (pos == -1 and s.c[i] <= mid)):
+                pos = 0
+                held = 0
+            elif mode == "breakout" and ((pos == 1 and s.c[i] < mid) or (pos == -1 and s.c[i] > mid)):
+                pos = 0
+                held = 0
+
+        if pos == 0 and trades_today < max_trades:
+            if mode == "sweep_fade":
+                # Liquidity sweep above PDH closing back inside -> short; below PDL closing inside -> long
+                if allow_short and s.h[i] > prev_hi and s.c[i] < prev_hi:
+                    pos = -1
+                    held = 0
+                    trades_today += 1
+                elif allow_long and s.l[i] < prev_lo and s.c[i] > prev_lo:
+                    pos = 1
+                    held = 0
+                    trades_today += 1
+            else:
+                if allow_long and s.c[i] > prev_hi:
+                    pos = 1
+                    held = 0
+                    trades_today += 1
+                elif allow_short and s.c[i] < prev_lo:
+                    pos = -1
+                    held = 0
+                    trades_today += 1
+        out[i] = pos
+    return _mask_direction(out, allow_long, allow_short)
+
+
+def sig_intraday_squeeze_breakout(s: Series, p: dict[str, Any], allow_long: bool, allow_short: bool) -> list[int]:
+    """Intraday Bollinger-inside-Keltner compression squeeze + volume expansion breakout, flat at EOD."""
+    sess_start = _p(p, "session_start_hour_utc", 6, int)
+    eod_h = _p(p, "eod_hour_utc", 21, int)
+    bb_p = _p(p, "bb_period", 20, int)
+    bb_k = _p(p, "bb_k", 1.8)
+    kc_mult = _p(p, "kc_mult", 1.5)
+    vol_mult = _p(p, "vol_mult", 1.2)
+    hold_bars = _p(p, "hold_bars", 16, int)
+    if not (0 <= sess_start < eod_h <= 24) or bb_p < 5 or bb_k <= 0.0 or kc_mult <= 0.0 or hold_bars < 1:
+        raise AlphaSpecError("invalid intraday_squeeze_breakout parameters")
+
+    mid = sma(s.c, bb_p)
+    sd = rolling_std(s.c, bb_p)
+    atr = atr_wilder(s.h, s.l, s.c, bb_p)
+    n = len(s)
+    has_vol = len(s.v) == n and any(v > 0.0 for v in s.v[: min(n, 200)])
+    vol_ma = sma(s.v, bb_p) if has_vol else [1.0] * n
+
+    out = [0] * n
+    sqz_recent = 0
+    pos = 0
+    held = 0
+    for i in range(n):
+        nxt = s.t[i] + s.tf_ms
+        day = s.t[i] // DAY_MS
+        nxt_day = nxt // DAY_MS
+        nxt_hour = (nxt // HOUR_MS) % 24
+        if _finite(mid[i], sd[i], atr[i]) and atr[i] > 1e-12:
+            if (bb_k * sd[i]) <= (kc_mult * atr[i]):
+                sqz_recent = 3
+            elif sqz_recent > 0:
+                sqz_recent -= 1
+        if nxt_day != day or nxt_hour < sess_start or nxt_hour >= eod_h:
+            pos = 0
+            held = 0
+            out[i] = 0
+            continue
+        if not _finite(mid[i], sd[i], atr[i]):
+            out[i] = 0
+            continue
+        if pos != 0:
+            held += 1
+            if held >= hold_bars or (pos == 1 and s.c[i] < mid[i]) or (pos == -1 and s.c[i] > mid[i]):
+                pos = 0
+                held = 0
+        if pos == 0 and sqz_recent > 0:
+            v_ok = (not has_vol) or vol_mult <= 0.0 or (
+                _finite(vol_ma[i]) and vol_ma[i] > 1e-12 and s.v[i] >= vol_mult * vol_ma[i]
+            )
+            if v_ok:
+                up = mid[i] + bb_k * sd[i]
+                dn = mid[i] - bb_k * sd[i]
+                if allow_long and s.c[i] > up:
+                    pos = 1
+                    held = 0
+                elif allow_short and s.c[i] < dn:
+                    pos = -1
+                    held = 0
+        out[i] = pos
+    return _mask_direction(out, allow_long, allow_short)
+
+
+def sig_intraday_cvd_imbalance(s: Series, p: dict[str, Any], allow_long: bool, allow_short: bool) -> list[int]:
+    """Intraday OHLCV Cumulative Volume Delta (`trend` or `divergence`), daily reset & flat at EOD."""
+    anchor_h = _p(p, "anchor_hour_utc", 0, int)
+    sess_start = _p(p, "session_start_hour_utc", 7, int)
+    eod_h = _p(p, "eod_hour_utc", 21, int)
+    lb = _p(p, "lookback", 16, int)
+    z_th = _p(p, "z_thresh", 1.5)
+    hold_bars = _p(p, "hold_bars", 12, int)
+    mode = str(p.get("mode", "trend")).strip().lower()
+    if not (0 <= anchor_h <= 23) or not (0 <= sess_start < eod_h <= 24) or lb < 4 or z_th <= 0.0 or hold_bars < 1:
+        raise AlphaSpecError("invalid intraday_cvd_imbalance parameters")
+    if mode not in {"trend", "divergence"}:
+        raise AlphaSpecError(f"unknown intraday_cvd_imbalance mode {mode!r}")
+
+    n = len(s)
+    has_vol = len(s.v) == n
+    anchor_ms = anchor_h * HOUR_MS
+    cvd = [0.0] * n
+    cur_sess = -1
+    acc = 0.0
+    for i in range(n):
+        sess = (s.t[i] - anchor_ms) // DAY_MS
+        if sess != cur_sess:
+            cur_sess = sess
+            acc = 0.0
+        rng = s.h[i] - s.l[i]
+        body_ratio = (s.c[i] - s.o[i]) / rng if rng > 1e-12 else 0.0
+        vol = float(s.v[i]) if (has_vol and s.v[i] > 0.0) else 1.0
+        acc += vol * body_ratio
+        cvd[i] = acc
+
+    cvd_ma = sma(cvd, lb)
+    cvd_sd = rolling_std(cvd, lb)
+    px_ma = sma(s.c, lb)
+    px_hi = prev_window_extreme(s.h, lb, is_max=True)
+    px_lo = prev_window_extreme(s.l, lb, is_max=False)
+    cvd_hi = prev_window_extreme(cvd, lb, is_max=True)
+    cvd_lo = prev_window_extreme(cvd, lb, is_max=False)
+
+    out = [0] * n
+    pos = 0
+    held = 0
+    for i in range(n):
+        day = s.t[i] // DAY_MS
+        nxt = s.t[i] + s.tf_ms
+        nxt_day = nxt // DAY_MS
+        nxt_hour = (nxt // HOUR_MS) % 24
+        if nxt_day != day or nxt_hour < sess_start or nxt_hour >= eod_h:
+            pos = 0
+            held = 0
+            out[i] = 0
+            continue
+        if not _finite(cvd_ma[i], cvd_sd[i], px_ma[i]):
+            out[i] = 0
+            continue
+        z_cvd = (cvd[i] - cvd_ma[i]) / cvd_sd[i] if cvd_sd[i] > 1e-12 else 0.0
+        if pos != 0:
+            held += 1
+            if held >= hold_bars or (mode == "trend" and ((pos == 1 and z_cvd < 0.0) or (pos == -1 and z_cvd > 0.0))):
+                pos = 0
+                held = 0
+        if pos == 0:
+            if mode == "trend":
+                if allow_long and z_cvd >= z_th and s.c[i] > px_ma[i]:
+                    pos = 1
+                    held = 0
+                elif allow_short and z_cvd <= -z_th and s.c[i] < px_ma[i]:
+                    pos = -1
+                    held = 0
+            else:
+                if _finite(px_hi[i], px_lo[i], cvd_hi[i], cvd_lo[i]):
+                    if allow_short and s.h[i] > px_hi[i] and cvd[i] < cvd_hi[i] and z_cvd < z_th:
+                        pos = -1
+                        held = 0
+                    elif allow_long and s.l[i] < px_lo[i] and cvd[i] > cvd_lo[i] and z_cvd > -z_th:
+                        pos = 1
+                        held = 0
+        out[i] = pos
+    return _mask_direction(out, allow_long, allow_short)
+
+
+def sig_overnight_gap_intraday(s: Series, p: dict[str, Any], allow_long: bool, allow_short: bool) -> list[int]:
+    """Overnight/pre-session drift fade or opening-drive continuation measured from ref_hour_utc to open_hour_utc."""
+    ref_h = _p(p, "ref_hour_utc", 20, int)
+    open_h = _p(p, "open_hour_utc", 13, int)
+    eod_h = _p(p, "eod_hour_utc", 20, int)
+    min_drift = _p(p, "min_drift_pct", 0.35) / 100.0
+    max_drift = _p(p, "max_drift_pct", 4.0) / 100.0
+    max_hold = _p(p, "max_hold", 0, int)
+    mode = str(p.get("mode", "fade")).strip().lower()
+    if not (0 <= ref_h <= 23) or not (0 <= open_h < eod_h <= 24):
+        raise AlphaSpecError("invalid overnight_gap_intraday hour parameters")
+    if min_drift <= 0.0 or max_drift <= min_drift:
+        raise AlphaSpecError("require 0 < min_drift_pct < max_drift_pct")
+    if mode not in {"fade", "drive"}:
+        raise AlphaSpecError(f"unknown overnight_gap_intraday mode {mode!r}")
+
+    n = len(s)
+    out = [0] * n
+    last_ref_px = NAN
+    cur_day = -1
+    day_ref_px = NAN
+    pos = 0
+    held = 0
+    traded = False
+    for i in range(n):
+        t_i = s.t[i]
+        day = t_i // DAY_MS
+        hour = (t_i // HOUR_MS) % 24
+        if day != cur_day:
+            cur_day = day
+            day_ref_px = last_ref_px if ref_h >= open_h else NAN
+            pos = 0
+            held = 0
+            traded = False
+        if hour == ref_h:
+            last_ref_px = s.c[i]
+            if ref_h < open_h:
+                day_ref_px = s.c[i]
+
+        nxt = t_i + s.tf_ms
+        nxt_day = nxt // DAY_MS
+        nxt_hour = (nxt // HOUR_MS) % 24
+        if nxt_day != day or nxt_hour < open_h or nxt_hour >= eod_h:
+            pos = 0
+            held = 0
+            out[i] = 0
+            continue
+
+        if pos != 0:
+            held += 1
+            if max_hold > 0 and held >= max_hold:
+                pos = 0
+                held = 0
+            elif mode == "fade" and _finite(day_ref_px):
+                if (pos == 1 and s.c[i] >= day_ref_px) or (pos == -1 and s.c[i] <= day_ref_px):
+                    pos = 0
+                    held = 0
+        if pos == 0 and not traded and hour == open_h and _finite(day_ref_px) and day_ref_px > 1e-12:
+            drift = (s.c[i] - day_ref_px) / day_ref_px
+            if min_drift <= abs(drift) <= max_drift:
+                if mode == "fade":
+                    if allow_short and drift > 0.0:
+                        pos = -1
+                        held = 0
+                        traded = True
+                    elif allow_long and drift < 0.0:
+                        pos = 1
+                        held = 0
+                        traded = True
+                else:
+                    if allow_long and drift > 0.0 and s.c[i] > s.o[i]:
+                        pos = 1
+                        held = 0
+                        traded = True
+                    elif allow_short and drift < 0.0 and s.c[i] < s.o[i]:
+                        pos = -1
+                        held = 0
+                        traded = True
+        out[i] = pos
+    return _mask_direction(out, allow_long, allow_short)
+
+
+def sig_gsr_zscore_reversion(s: Series, p: dict[str, Any], allow_long: bool, allow_short: bool) -> list[int]:
+    """Causal log-ratio Z-score spread mean reversion for GSR Pairs Trading (with optional trend gate & EOD flat)."""
+    win = _p(p, "window", 60, int)
+    z_entry = _p(p, "z_entry", 2.0)
+    z_exit = _p(p, "z_exit", 0.25)
+    z_stop = _p(p, "z_stop", 0.0)
+    max_hold = _p(p, "max_hold", 0, int)
+    trend_win = _p(p, "trend_window", 0, int)
+    sess_start = _p(p, "session_start_hour_utc", -1, int)
+    eod_h = _p(p, "eod_hour_utc", -1, int)
+    if win < 10 or z_entry <= 0.0 or z_exit < -1.0 or z_stop < 0.0 or max_hold < 0 or trend_win < 0:
+        raise AlphaSpecError("invalid gsr_zscore_reversion parameters")
+    if z_stop > 0.0 and z_stop <= z_entry:
+        raise AlphaSpecError("gsr_zscore_reversion requires z_stop > z_entry when set")
+
+    n = len(s)
+    log_c = [math.log(max(c, 1e-12)) for c in s.c]
+    mu = sma(log_c, win)
+    sd = rolling_std(log_c, win)
+    trend_ma = ema(log_c, trend_win) if trend_win >= 2 else []
+
+    out = [0] * n
+    pos = 0
+    held = 0
+    stopped_dir = 0
+    use_sess = 0 <= sess_start < eod_h <= 24
+    for i in range(n):
+        if use_sess:
+            nxt = s.t[i] + s.tf_ms
+            nxt_day = nxt // DAY_MS
+            day = s.t[i] // DAY_MS
+            nxt_hour = (nxt // HOUR_MS) % 24
+            if nxt_day != day or nxt_hour < sess_start or nxt_hour >= eod_h:
+                pos = 0
+                held = 0
+                stopped_dir = 0
+                out[i] = 0
+                continue
+        if not _finite(mu[i], sd[i]) or sd[i] <= 1e-12:
+            out[i] = 0
+            continue
+        z = (log_c[i] - mu[i]) / sd[i]
+        if stopped_dir != 0 and abs(z) < max(0.5, z_exit):
+            stopped_dir = 0
+
+        if pos != 0:
+            held += 1
+            if max_hold > 0 and held >= max_hold:
+                pos = 0
+                held = 0
+            elif z_stop > 0.0 and ((pos == 1 and z <= -z_stop) or (pos == -1 and z >= z_stop)):
+                stopped_dir = pos
+                pos = 0
+                held = 0
+            elif (pos == 1 and z >= -z_exit) or (pos == -1 and z <= z_exit):
+                pos = 0
+                held = 0
+
+        if pos == 0:
+            long_trend_ok = (trend_win < 2) or (not _finite(trend_ma[i])) or (log_c[i] >= trend_ma[i] - 2.5 * sd[i])
+            short_trend_ok = (trend_win < 2) or (not _finite(trend_ma[i])) or (log_c[i] <= trend_ma[i] + 2.5 * sd[i])
+            if allow_long and stopped_dir != 1 and long_trend_ok and z <= -z_entry:
+                pos = 1
+                held = 0
+            elif allow_short and stopped_dir != -1 and short_trend_ok and z >= z_entry:
+                pos = -1
+                held = 0
+        out[i] = pos
+    return _mask_direction(out, allow_long, allow_short)
+
+
+def sig_gsr_ou_halflife(s: Series, p: dict[str, Any], allow_long: bool, allow_short: bool) -> list[int]:
+    """Causal Ornstein-Uhlenbeck (AR(1) rolling half-life gated) spread mean reversion on log-ratio."""
+    win = _p(p, "window", 80, int)
+    z_entry = _p(p, "z_entry", 1.8)
+    z_exit = _p(p, "z_exit", 0.2)
+    min_hl = _p(p, "min_halflife", 2.0)
+    max_hl = _p(p, "max_halflife", 45.0)
+    max_hold = _p(p, "max_hold", 0, int)
+    if win < 20 or z_entry <= 0.0 or min_hl <= 0.0 or max_hl <= min_hl or max_hold < 0:
+        raise AlphaSpecError("invalid gsr_ou_halflife parameters")
+
+    n = len(s)
+    log_c = [math.log(max(c, 1e-12)) for c in s.c]
+    out = [0] * n
+    pos = 0
+    held = 0
+
+    # O(N) rolling sums for AR(1): y_k = log_c[k], x_k = log_c[k-1]
+    sx = sy = sxx = sxy = syy = 0.0
+    cnt = 0
+    for i in range(1, n):
+        x = log_c[i - 1]
+        y = log_c[i]
+        sx += x
+        sy += y
+        sxx += x * x
+        sxy += x * y
+        syy += y * y
+        cnt += 1
+        if cnt > win:
+            ox = log_c[i - win - 1]
+            oy = log_c[i - win]
+            sx -= ox
+            sy -= oy
+            sxx -= ox * ox
+            sxy -= ox * oy
+            syy -= oy * oy
+            cnt = win
+        if cnt < win:
+            out[i] = 0
+            continue
+
+        inv_c = 1.0 / cnt
+        mx = sx * inv_c
+        my = sy * inv_c
+        vx = max(sxx * inv_c - mx * mx, 0.0)
+        vy = max(syy * inv_c - my * my, 0.0)
+        cov = sxy * inv_c - mx * my
+        sd = math.sqrt(vy)
+        if vx <= 1e-15 or sd <= 1e-12:
+            out[i] = 0
+            continue
+        phi = cov / vx
+        is_stationary = 0.0 < phi < 0.995
+        hl = (-math.log(2.0) / math.log(phi)) if is_stationary else 1e9
+        ou_ok = is_stationary and (min_hl <= hl <= max_hl)
+        z = (y - my) / sd
+
+        if pos != 0:
+            held += 1
+            if max_hold > 0 and held >= max_hold:
+                pos = 0
+                held = 0
+            elif not is_stationary:
+                # Flatten defensively if spread enters a non-stationary runaway regime
+                pos = 0
+                held = 0
+            elif (pos == 1 and z >= -z_exit) or (pos == -1 and z <= z_exit):
+                pos = 0
+                held = 0
+
+        if pos == 0 and ou_ok:
+            if allow_long and z <= -z_entry:
+                pos = 1
+                held = 0
+            elif allow_short and z >= z_entry:
+                pos = -1
+                held = 0
+        out[i] = pos
+    return _mask_direction(out, allow_long, allow_short)
+
+
+def sig_gsr_kalman_spread(s: Series, p: dict[str, Any], allow_long: bool, allow_short: bool) -> list[int]:
+    """Causal 1D Kalman Filter tracking equilibrium log(GSR) with residual reversion or velocity trend mode."""
+    q_noise = _p(p, "q_noise", 1e-4)
+    r_noise = _p(p, "r_noise", 1e-2)
+    z_entry = _p(p, "z_entry", 1.8)
+    z_exit = _p(p, "z_exit", 0.2)
+    max_hold = _p(p, "max_hold", 0, int)
+    mode = str(p.get("mode", "reversion")).strip().lower()
+    if q_noise <= 0.0 or r_noise <= 0.0 or z_entry <= 0.0 or max_hold < 0:
+        raise AlphaSpecError("invalid gsr_kalman_spread parameters")
+    if mode not in {"reversion", "trend"}:
+        raise AlphaSpecError(f"unknown gsr_kalman_spread mode {mode!r}")
+
+    n = len(s)
+    if n == 0:
+        return []
+    log_c = [math.log(max(c, 1e-12)) for c in s.c]
+    out = [0] * n
+    x_hat = log_c[0]
+    p_var = r_noise
+    pos = 0
+    held = 0
+    warmup = 20
+
+    for i in range(1, n):
+        # Predict
+        p_pred = p_var + q_noise
+        # Innovation
+        innov = log_c[i] - x_hat
+        s_var = p_pred + r_noise
+        k_gain = p_pred / s_var
+        x_hat = x_hat + k_gain * innov
+        p_var = (1.0 - k_gain) * p_pred
+        if i < warmup:
+            out[i] = 0
+            continue
+        z_innov = innov / math.sqrt(max(s_var, 1e-15))
+
+        if pos != 0:
+            held += 1
+            if max_hold > 0 and held >= max_hold:
+                pos = 0
+                held = 0
+            elif mode == "reversion":
+                if (pos == 1 and z_innov >= -z_exit) or (pos == -1 and z_innov <= z_exit):
+                    pos = 0
+                    held = 0
+            else:
+                if (pos == 1 and z_innov <= -z_exit) or (pos == -1 and z_innov >= z_exit):
+                    pos = 0
+                    held = 0
+
+        if pos == 0:
+            if mode == "reversion":
+                if allow_long and z_innov <= -z_entry:
+                    pos = 1
+                    held = 0
+                elif allow_short and z_innov >= z_entry:
+                    pos = -1
+                    held = 0
+            else:
+                if allow_long and z_innov >= z_entry:
+                    pos = 1
+                    held = 0
+                elif allow_short and z_innov <= -z_entry:
+                    pos = -1
+                    held = 0
+        out[i] = pos
+    return _mask_direction(out, allow_long, allow_short)
+
+
+def sig_gsr_ratio_trend(s: Series, p: dict[str, Any], allow_long: bool, allow_short: bool) -> list[int]:
+    """Causal log-ratio dual-EMA trend follower gated by Efficiency Ratio for secular GSR shifts."""
+    fast = _p(p, "fast", 12, int)
+    slow = _p(p, "slow", 48, int)
+    er_period = _p(p, "er_period", 20, int)
+    er_min = _p(p, "er_min", 0.25)
+    band_z = _p(p, "band_z", 0.0)
+    if fast < 2 or slow <= fast or er_period < 4 or not (0.0 <= er_min < 1.0) or band_z < 0.0:
+        raise AlphaSpecError("invalid gsr_ratio_trend parameters")
+
+    n = len(s)
+    log_c = [math.log(max(c, 1e-12)) for c in s.c]
+    ef = ema(log_c, fast)
+    es = ema(log_c, slow)
+    sd = rolling_std(log_c, slow)
+    abs_diff = [0.0] + [abs(log_c[i] - log_c[i - 1]) for i in range(1, n)]
+
+    out = [0] * n
+    pos = 0
+    path_sum = 0.0
+    for i in range(1, n):
+        path_sum += abs_diff[i]
+        if i > er_period:
+            path_sum -= abs_diff[i - er_period]
+        if i < max(slow, er_period) or not _finite(ef[i], es[i], sd[i]):
+            out[i] = 0
+            continue
+        net = abs(log_c[i] - log_c[i - er_period])
+        er = (net / path_sum) if path_sum > 1e-12 else 0.0
+        spread_ema = ef[i] - es[i]
+        thresh = band_z * sd[i]
+
+        if pos == 1 and spread_ema < 0.0:
+            pos = 0
+        elif pos == -1 and spread_ema > 0.0:
+            pos = 0
+
+        if pos == 0 and er >= er_min:
+            if allow_long and spread_ema > thresh:
+                pos = 1
+            elif allow_short and spread_ema < -thresh:
+                pos = -1
+        out[i] = pos
+    return _mask_direction(out, allow_long, allow_short)
+
+
 FAMILIES: dict[str, Callable[[Series, dict[str, Any], bool, bool], list[int]]] = {
     "momentum_roc": sig_momentum_roc,
     "ma_cross": sig_ma_cross,
@@ -1104,6 +1999,18 @@ FAMILIES: dict[str, Callable[[Series, dict[str, Any], bool, bool], list[int]]] =
     "damped_oscillator_reversion": sig_damped_oscillator_reversion,
     "thermo_entropy_regime": sig_thermo_entropy_regime,
     "fluid_reynolds_breakout": sig_fluid_reynolds_breakout,
+    "symbolic_gp": sig_symbolic_gp,
+    "intraday_orb": sig_intraday_orb,
+    "daily_anchored_vwap": sig_daily_anchored_vwap,
+    "session_gated_reversal": sig_session_gated_reversal,
+    "prev_day_hl_intraday": sig_prev_day_hl_intraday,
+    "intraday_squeeze_breakout": sig_intraday_squeeze_breakout,
+    "intraday_cvd_imbalance": sig_intraday_cvd_imbalance,
+    "overnight_gap_intraday": sig_overnight_gap_intraday,
+    "gsr_zscore_reversion": sig_gsr_zscore_reversion,
+    "gsr_ou_halflife": sig_gsr_ou_halflife,
+    "gsr_kalman_spread": sig_gsr_kalman_spread,
+    "gsr_ratio_trend": sig_gsr_ratio_trend,
 }
 
 

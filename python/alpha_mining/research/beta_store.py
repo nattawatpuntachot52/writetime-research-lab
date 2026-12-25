@@ -154,6 +154,7 @@ class BetaModelStore:
         run_id: str | None = None,
         recorded_at_utc: str | None = None,
         round_no: int | None = None,
+        quanta: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Persist one model's spec, latest metrics, and immutable run record into its isolated folder."""
         self.ensure_initialized()
@@ -208,6 +209,8 @@ class BetaModelStore:
             "created_batch_date": (existing_entry or {}).get("created_batch_date", bdate),
             "updated_at_utc": ts,
         }
+        if quanta is not None:
+            spec_payload["quanta"] = quanta
         spec_sha = _sha256_json(spec_payload)
         spec_payload["spec_sha256"] = spec_sha
 
@@ -325,6 +328,8 @@ class BetaModelStore:
             ),
         }
 
+        if quanta is not None:
+            metrics_payload["quanta"] = quanta
         run_record = {
             "schema_version": SCHEMA_VERSION,
             "run_id": resolved_run_id,
@@ -478,7 +483,7 @@ class BetaModelStore:
         if bool(m.get("would_liquidate")):
             reasons.append("LIQUIDATED")
         dd_val = float(m.get("max_drawdown_pct", 0.0))
-        if dd_val > max_dd_pct:
+        if max_dd_pct is not None and dd_val > max_dd_pct:
             reasons.append(f"MAX_DD_EXCEEDS_{max_dd_pct:g}PCT")
         if require_positive_mtm and float(m.get("mtm_pnl_usd", 0.0)) <= 0.0:
             reasons.append("NEGATIVE_OR_ZERO_MTM_PNL")
@@ -518,16 +523,20 @@ class BetaModelStore:
          and strict No-Loss-Sell `win_rate_pct >= 99.5%` + low tail concentration for `rank_by=='robust_beta'`).
         Disqualified models are preserved transparently in `disqualified` (never silently dropped).
         """
-        if rank_by not in {"cashflow_dd", "robust_beta", "efficiency", "mtm", "consistent_profit"}:
+        if rank_by not in {"cashflow_dd", "robust_beta", "accumulate_cf", "efficiency", "mtm", "consistent_profit"}:
             raise ValueError(
-                f"unsupported rank_by {rank_by!r}; expected cashflow_dd, robust_beta, efficiency, mtm, or consistent_profit"
+                f"unsupported rank_by {rank_by!r}; expected cashflow_dd, robust_beta, accumulate_cf, efficiency, mtm, or consistent_profit"
             )
         if top_n < 1:
             raise ValueError("top_n must be >= 1")
 
+        from ..ml.surrogate_search import accumulate_cf_staircase_score
+
         enforce_pos_mtm = require_positive_mtm or (rank_by == "consistent_profit")
-        enforce_no_loss = rank_by == "robust_beta"
-        tail_cap = 45.0 if rank_by == "robust_beta" else 0.0
+        enforce_no_loss = rank_by in {"robust_beta", "accumulate_cf"}
+        enforce_pos_cf = rank_by == "accumulate_cf"
+        tail_cap = 45.0 if rank_by in {"robust_beta", "accumulate_cf"} else 0.0
+        mtm_floor_pct = -5.0 if rank_by == "accumulate_cf" else None
         all_metrics = [m.latest_metrics for m in self.load_all_models()]
         qualified: list[dict[str, Any]] = []
         disqualified: list[dict[str, Any]] = []
@@ -547,9 +556,17 @@ class BetaModelStore:
                 max_dd_pct=max_dd_pct,
                 min_active_trading_pct=min_active_trading_pct,
                 require_positive_mtm=enforce_pos_mtm,
+                require_positive_cf=enforce_pos_cf,
                 require_no_loss_sell=enforce_no_loss,
                 max_top5_tail_pct=tail_cap,
             )
+            if mtm_floor_pct is not None:
+                init_cap = max(100.0, float(entry.get("initial_capital", 10000.0)))
+                mtm_r = entry.get("mtm_return_pct")
+                mtm_pct_val = float(mtm_r) if mtm_r is not None else (float(entry.get("mtm_pnl_usd", 0.0)) / init_cap * 100.0)
+                if mtm_pct_val < mtm_floor_pct:
+                    reasons.append(f"MTM_BELOW_{mtm_floor_pct:g}PCT")
+            entry["accumulate_cf_score"] = round(accumulate_cf_staircase_score(entry), 6)
 
             entry["active_trading_pct"] = round(
                 float(entry.get("active_trading_pct", entry.get("weekly_positive_cf_pct", 0.0))), 2
@@ -575,6 +592,9 @@ class BetaModelStore:
             tail_w = max(0.0, min(100.0, float(item.get("weekly_top5_tail_pct", 25.0))))
             vol_eth = max(0.0, float(item.get("total_volume_eth", 0.0)))
             mid = str(item.get("model_id", ""))
+            if rank_by == "accumulate_cf":
+                acc_score = float(item.get("accumulate_cf_score", 0.0))
+                return (-round(acc_score, 6), -round(wk_pos, 4), -round(cf, 6), round(dd, 6), mid)
             if rank_by == "robust_beta":
                 # Owner Hierarchy: 1. Activity under fixed cap -> 2. Steady low-tail weekly CF -> 3. Volume turnover
                 steady = (max(0.0, med_w) / (1.0 + cv_w)) * max(0.05, 1.0 - tail_w / 100.0)

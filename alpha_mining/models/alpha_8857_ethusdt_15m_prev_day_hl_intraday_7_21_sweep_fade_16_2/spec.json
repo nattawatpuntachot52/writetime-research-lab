@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_8857_ethusdt_15m_prev_day_hl_intraday_7_21_sweep_fade_16_2",
+  "trial_number": 8857,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":21,\"family\":\"prev_day_hl_intraday\",\"params\":{\"eod_hour_utc\":21,\"hold_bars\":16,\"max_trades_per_day\":2,\"mode\":\"sweep_fade\",\"session_start_hour_utc\":7},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "15m",
+  "family": "prev_day_hl_intraday",
+  "params": {
+    "session_start_hour_utc": 7,
+    "eod_hour_utc": 21,
+    "mode": "sweep_fade",
+    "hold_bars": 16,
+    "max_trades_per_day": 2
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_pdhl_sweep",
+  "hypothesis": "Previous-Day High/Low sweep_fade (7-21 UTC, hold=16) on ETHUSDT 15m, flat at 21:00 UTC.",
+  "eod_flat_hour_utc": 21,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-23",
+  "updated_at_utc": "2026-12-23T00:36:34Z",
+  "spec_sha256": "sha256:db20931759bdf18db67f311a845051214f83c6b938124f2bc8a1499e6b4fa41a"
+}

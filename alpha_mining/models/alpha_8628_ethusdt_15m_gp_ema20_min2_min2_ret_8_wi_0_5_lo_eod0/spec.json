@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_8628_ethusdt_15m_gp_ema20_min2_min2_ret_8_wi_0_5_lo_eod0",
+  "trial_number": 8628,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"eod_flat_hour_utc\":0,\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"ema20-min2-min2-ret_8-wick_1-volr_6_24\",\"entry_th\":0.5,\"exit_th\":0.15,\"max_hold\":0},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "15m",
+  "family": "symbolic_gp",
+  "params": {
+    "dna": "ema20-min2-min2-ret_8-wick_1-volr_6_24",
+    "entry_th": 0.5,
+    "exit_th": 0.15,
+    "max_hold": 0
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_symbolic_gp",
+  "hypothesis": "Intraday EOD-flat Upside Signal Timing (+1 upside / 0 flat) on ETHUSDT 15m: score=EMA20(min(min(ret_z(8), wick_imb(1)), vol_ratio(6,24))) (entry_th=0.5, exit_th=0.15, max_hold=0; nodes=6, depth=3).",
+  "eod_flat_hour_utc": 0,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-22",
+  "updated_at_utc": "2026-12-22T12:36:37Z",
+  "spec_sha256": "sha256:fa974ecacdb4465bff1457e59b59444df3b8d19244729ff04cb0aa7c3e215f07"
+}

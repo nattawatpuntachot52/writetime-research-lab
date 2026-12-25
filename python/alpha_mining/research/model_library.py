@@ -2,7 +2,7 @@
 with full backtest report metrics, stability measurements (Vol / Ulcer / R²),
 human-readable + raw strategy conditions, mini equity curve preview, and direct report links.
 
-100% self-contained / zero-CDN.
+Self-contained catalog and detail views. Compare loads only selected history from the same site.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .compare_data import publish_compare_series
 from .portal_hub import humanize_alpha_model, humanize_beta_model, humanize_beta_signal
 from .stability import stability_from_alpha_series, stability_from_beta_series
 
@@ -132,6 +133,18 @@ _ALPHA_SIGNAL_EXPLAINERS: dict[str, str] = {
     "damped_oscillator_reversion": "ฟิสิกส์กฎของฮุค: จำลองแรงดึงกลับสปริงแบบหน่วง F = -k·x - c·v รอบสมดุล EMA เพื่อจับจังหวะดีดกลับ",
     "thermo_entropy_regime": "ฟิสิกส์อุณหพลศาสตร์: วัด Shannon Entropy ของการกระจาย Return เพื่อเข้าเทรดเฉพาะช่วงตลาดมีระเบียบ (Entropy ต่ำ)",
     "fluid_reynolds_breakout": "ฟิสิกส์พลศาสตร์ของไหล: วัดเลขเรย์โนลด์ (แรงเฉื่อย EMA / ความหนืดของราคา) จับจังหวะทะลุจากไซด์เวย์สู่การไหล Laminar",
+    "symbolic_gp": "วิวัฒนาการสมการสัญญาณอัตโนมัติ (Symbolic GP Expression Tree, depth≤3, nodes≤9): ผสมตัวแปรดิบไร้มิติ (Return/ATR, Vol Ratio, Volume Surge, Wick Imbalance, Body Efficiency, Settled Funding Z) เพื่อค้นหาจุดเข้า-ออกสัญญาณทิศทางแบบ Causal",
+    "intraday_orb": "Opening Range Breakout (London/NY/Asia ORB): จับกรอบ High-Low ช่วงเปิดเซสชัน (30–60 นาที) เข้าเมื่อราคาเบรกหรือ Retest กรอบและบังคับปิดไม้จบวัน (EOD Flat)",
+    "daily_anchored_vwap": "Daily Anchored VWAP (รีเซ็ตทุกรายวัน/เปิดเซสชัน): เทรด Mean Reversion เมื่อราคาเบี่ยงจาก VWAP รายวันเกิน Z-score หรือ Trend Pullback เมื่อราคาย่อแตะแล้วดีดยืนเหนือ VWAP และปิดจบวัน",
+    "session_gated_reversal": "Session-Gated Exhaustion Reversal: เข้าสวนจังหวะ Oversold/Overbought (Wilder RSI + IBS) เฉพาะในชั่วโมงเซสชันที่กำหนด (London/NY/Overlap) และปิดไม้ทันทีเมื่อหมดเซสชัน",
+    "prev_day_hl_intraday": "Previous-Day High/Low (PDH/PDL) Intraday: เทรดตาม Institutional Breakout เมื่อราคาทะลุ High/Low วันก่อน หรือ Turtle-Soup Liquidity Sweep Fade เมื่อกวาดไส้ทะลุแล้วดึงกลับเข้ากรอบวันก่อน",
+    "intraday_squeeze_breakout": "Intraday Volatility Squeeze Breakout: ตรวจจับช่วงบีบตัวของความผันผวน (Bollinger อยู่ใน Keltner) ระหว่างวัน แล้วเข้าตามทิศเบรกเอาต์เมื่อปริมาณซื้อขายขยายตัว ปิดจบวัน",
+    "intraday_cvd_imbalance": "Intraday Cumulative Volume Delta (CVD): สะสมแรงซื้อ-ขายสุทธิรายวันจากสัดส่วนเนื้อเทียน×Volume เพื่อจับแรงไหล Order-Flow (Trend) หรือสัญญาณขัดแย้งราคา-แรงซื้อ (Divergence) ปิดจบวัน",
+    "overnight_gap_intraday": "Overnight Drift Fade / Opening Drive: วัดระยะห่างราคาเปิดเซสชันเทียบราคาปิดอ้างอิงวันก่อน เพื่อเทรดดึงกลับ (Gap Fade) หรือตามแรงเปิดตลาด (Opening Drive) และปิดจบวัน",
+    "gsr_zscore_reversion": "GSR Pairs Log-Ratio Z-Score Mean Reversion: คำนวณ Z-score ของ ln(XAU/XAG) แบบ Causal เข้าเปิดคู่ 2 ขา (Long XAU+Short XAG เมื่อ Z ≤ -z_entry หรือ Short XAU+Long XAG เมื่อ Z ≥ +z_entry) ที่ Gross Exposure 1.0x",
+    "gsr_ou_halflife": "GSR Ornstein-Uhlenbeck Half-Life Reversion: ประมาณค่า AR(1) Half-Life แบบ Causal ยอมเปิดคู่ Mean Reversion เฉพาะช่วง Spread มีคุณสมบัติ Stationary และบังคับปิดเมื่อสภาวะหลุดกรอบเทรนด์",
+    "gsr_kalman_spread": "GSR 1D Kalman Filter Spread: ติดตามจุดสมดุล ln(XAU/XAG) แบบปรับตัว (Kalman Gain) เทรดส่วนต่างนวัตกรรม (Residual Reversion) หรือแรงส่งความเร็ว (Velocity Trend) บนคู่ 2 ขา",
+    "gsr_ratio_trend": "GSR Secular Ratio Trend: จับเทรนด์ระยะกลาง-ยาวของอัตราส่วนทอง/เงินด้วย Dual-EMA บน ln(XAU/XAG) กรองด้วย Efficiency Ratio เพื่อเกาะรอบที่เงินหรือทองวิ่งนำต่อเนื่อง",
 }
 
 
@@ -171,6 +184,16 @@ def _explain_beta_signal(sig_name: str) -> str:
         return f"Supertrend ({sig_name}): ใช้แถบ ATR Trend กรองทิศทางก่อนวางกริด"
     if k in {"ha_1m", "ha", "baseline"}:
         return "Heikin-Ashi: แปลงแท่งเทียนเป็น Heikin-Ashi เพื่อกรองแนวโน้มระยะสั้น"
+    if k.startswith("gp_"):
+        gp_parts = k.split("_", 3)
+        if len(gp_parts) == 4 and gp_parts[3]:
+            from ..ml.symbolic_gp import SymbolicGpError, format_gp_formula
+
+            try:
+                f_txt = format_gp_formula(gp_parts[3], compact=False)
+                return f"วิวัฒนาการสมการ Symbolic GP: S = {f_txt} (เปิดรับซื้อเมื่อ S ≥ {gp_parts[1]}, พักรับมีด/ตั้งขาย TP เมื่อ S ≤ -{gp_parts[2]})"
+            except SymbolicGpError:
+                pass
     return f"Signal ({sig_name}): คำนวณจากแท่งเทียนปิดล่าสุดแบบ Causal (ไม่มองอนาคต)"
 
 
@@ -181,6 +204,14 @@ def _describe_alpha_details(spec: dict[str, Any], metrics: dict[str, Any]) -> di
     direction = _DIR_LABELS.get(str(spec.get("direction") or metrics.get("direction") or ""), str(spec.get("direction") or ""))
     params = spec.get("params") if isinstance(spec.get("params"), dict) else {}
     param_str = ", ".join(f"{k}={v}" for k, v in params.items()) if params else "ค่ามาตรฐาน"
+    if fam == "symbolic_gp" and params.get("dna"):
+        from ..ml.symbolic_gp import SymbolicGpError, format_gp_formula
+
+        try:
+            f_txt = format_gp_formula(str(params["dna"]), compact=False)
+            param_str = f"S = {f_txt}, entry_th={params.get('entry_th', 0.35)}, exit_th={params.get('exit_th', 0.10)}, max_hold={params.get('max_hold', 0)}"
+        except SymbolicGpError:
+            pass
     sl = spec.get("sl_pct")
     tp = spec.get("tp_pct")
     ts = spec.get("time_stop_bars")
@@ -192,6 +223,18 @@ def _describe_alpha_details(spec: dict[str, Any], metrics: dict[str, Any]) -> di
     if ts:
         risk_parts.append(f"Time-Stop {ts} แท่ง")
     exit_txt = " · ".join(risk_parts) if risk_parts else "ออกตามสัญญาณกลับทิศ / หมดเงื่อนไข (Signal Exit)"
+    if sym == "GSR":
+        hm = str(metrics.get("hedge_mode") or params.get("hedge_mode") or "vol_parity")
+        wa = float(metrics.get("avg_w_xau", 0.65) or 0.65) * 100.0
+        wb = float(metrics.get("avg_w_xag", 0.35) or 0.35) * 100.0
+        rt_sp = float(metrics.get("avg_rt_spread_bps", 0.0) or 0.0)
+        sw_pnl = float(metrics.get("total_swap_pnl_pct", 0.0) or 0.0)
+        return {
+            "entry_rule": f"Pairs 2 ขา (XAUUSD / XAGUSD) ปิดแท่ง {tf} → เข้าที่ Open แท่งถัดไปพร้อมกัน ({direction})",
+            "exit_rule": f"{exit_txt} · Real Valetax Spread เฉลี่ย {rt_sp:.1f} bps RT + Swap สุทธิ {sw_pnl:+.2f}%",
+            "size_rule": f"1.0x Gross Exposure · Hedge={hm} (เฉลี่ย XAU {wa:.1f}% / XAG {wb:.1f}% · Beta XAU {float(metrics.get('beta_to_xau', 0.0)):+.2f})",
+            "signal_formula": f"{_ALPHA_SIGNAL_EXPLAINERS.get(fam, fam)} | พารามิเตอร์: {param_str}",
+        }
     cost = "2 bps/ขา (PAXG proxy)" if sym == "XAUUSD" else ("5 bps/ขา (QQQUSDT proxy)" if sym == "NASDAQ" else "5 bps/ขา")
     return {
         "entry_rule": f"ปิดแท่ง {tf} แล้วเข้าที่ Open แท่งถัดไป ({direction}) · {sym}",
@@ -255,6 +298,14 @@ def _describe_alpha_conditions(spec: dict[str, Any], metrics: dict[str, Any]) ->
     direction = _DIR_LABELS.get(str(spec.get("direction") or metrics.get("direction") or ""), str(spec.get("direction") or ""))
     params = spec.get("params") if isinstance(spec.get("params"), dict) else {}
     param_str = ", ".join(f"{k}={v}" for k, v in params.items()) if params else "ค่ามาตรฐาน"
+    if fam == "symbolic_gp" and params.get("dna"):
+        from ..ml.symbolic_gp import SymbolicGpError, format_gp_formula
+
+        try:
+            f_txt = format_gp_formula(str(params["dna"]), compact=False)
+            param_str = f"S = {f_txt}, entry_th={params.get('entry_th', 0.35)}, exit_th={params.get('exit_th', 0.10)}, max_hold={params.get('max_hold', 0)}"
+        except SymbolicGpError:
+            pass
     sl = spec.get("sl_pct")
     tp = spec.get("tp_pct")
     ts = spec.get("time_stop_bars")
@@ -266,7 +317,11 @@ def _describe_alpha_conditions(spec: dict[str, Any], metrics: dict[str, Any]) ->
     if ts:
         risk_parts.append(f"Time-Stop {ts} แท่ง")
     risk_txt = " · ".join(risk_parts) if risk_parts else "ออกตามสัญญาณกลับทิศ (Signal Exit)"
-    cost = "2 bps/ขา (PAXG proxy)" if sym == "XAUUSD" else ("5 bps/ขา (QQQUSDT Binance USD-M Perp proxy)" if sym == "NASDAQ" else "5 bps/ขา (Binance USD-M Perp)")
+    cost = (
+        "Real Valetax MT5 2-leg per-bar Spread + Asymmetric Swap (3x Wed)"
+        if sym == "GSR"
+        else ("2 bps/ขา (PAXG proxy)" if sym == "XAUUSD" else ("5 bps/ขา (QQQUSDT Binance USD-M Perp proxy)" if sym == "NASDAQ" else "5 bps/ขา (Binance USD-M Perp)"))
+    )
     oos_pct = int(round(float(metrics.get("oos_fraction", 0.3)) * 100))
     return [
         f"สินทรัพย์ / Timeframe: {sym} · {tf} · {direction}",
@@ -302,6 +357,7 @@ def collect_model_library_payload(
     beta_dir: Path,
     alpha_prefix: str = "alpha",
     beta_prefix: str = "beta",
+    compare_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Scan all isolated Alpha & Beta model folders and assemble the complete Library catalog."""
     a_pref = alpha_prefix.strip("/")
@@ -353,17 +409,18 @@ def collect_model_library_payload(
                     "top9_href": f"{a_pref}/daily/{alpha_latest or safe_bdate}/dashboard.html#sym={sym}&tab=ranking" if (alpha_latest or safe_bdate) else f"{a_pref}/index.html",
                     "report_href": f"{a_pref}/daily/{safe_bdate}/daily_summary.md" if safe_bdate else "",
                     **_alpha_series_pack(series),
-                    # Normalized comparison metrics
-                    "primary_return_pct": round(float(metrics.get("oos_return_pct", 0.0)), 2),
-                    "total_return_pct": round(float(metrics.get("total_return_pct", 0.0)), 2),
-                    "cagr_pct": round(float(metrics.get("cagr_pct", 0.0)), 2),
-                    "oos_sharpe_ann": round(float(metrics.get("oos_sharpe_ann", 0.0)), 2),
-                    "is_sharpe_ann": round(float(metrics.get("is_sharpe_ann", 0.0)), 2),
+                    **publish_compare_series(compare_dir, mdir, mid, "alpha", series),
+                    # Keep the stored precision of ranking inputs until display.
+                    "primary_return_pct": float(metrics.get("oos_return_pct", 0.0)),
+                    "total_return_pct": float(metrics.get("total_return_pct", 0.0)),
+                    "cagr_pct": float(metrics.get("cagr_pct", 0.0)),
+                    "oos_sharpe_ann": float(metrics.get("oos_sharpe_ann", 0.0)),
+                    "is_sharpe_ann": float(metrics.get("is_sharpe_ann", 0.0)),
                     "is_return_pct": round(float(metrics.get("is_return_pct", 0.0)), 2),
                     "is_max_drawdown_pct": round(float(metrics.get("is_max_drawdown_pct", 0.0)), 2),
                     "oos_max_drawdown_pct": round(float(metrics.get("oos_max_drawdown_pct", 0.0)), 2),
                     "oos_days": int(metrics.get("oos_days", 0) or 0),
-                    "sharpe_daily_ann": round(float(metrics.get("sharpe_daily_ann", 0.0)), 2),
+                    "sharpe_daily_ann": float(metrics.get("sharpe_daily_ann", 0.0)),
                     "sortino_daily_ann": round(float(metrics.get("sortino_daily_ann", 0.0)), 2),
                     "calmar_ratio": round(float(metrics.get("calmar_ratio", 0.0)), 2),
                     "psr_vs_zero": round(float(metrics.get("psr_vs_zero", 0.0)), 3),
@@ -376,7 +433,7 @@ def collect_model_library_payload(
                     "window_start": str(metrics.get("window_start_utc") or "")[:10],
                     "window_end": str(metrics.get("window_end_utc") or "")[:10],
                     "days_covered": round(float(metrics.get("days_covered", 0.0) or 0.0), 1),
-                    "max_drawdown_pct": round(float(metrics.get("max_drawdown_pct", 0.0)), 2),
+                    "max_drawdown_pct": float(metrics.get("max_drawdown_pct", 0.0)),
                     "ann_vol_pct": stab["ann_vol_pct"],
                     "ulcer_index_pct": stab["ulcer_index_pct"],
                     "equity_r2": stab["equity_r2"],
@@ -431,12 +488,18 @@ def collect_model_library_payload(
                     "top9_href": f"{b_pref}/daily/{beta_latest or safe_bdate}/dashboard.html#mode=top9" if (beta_latest or safe_bdate) else f"{b_pref}/index.html",
                     "report_href": f"{b_pref}/daily/{safe_bdate}/daily_summary.md" if safe_bdate else "",
                     **_beta_series_pack(series),
-                    "primary_return_pct": round(float(metrics.get("cashflow_pct", 0.0)), 2),
-                    "total_return_pct": round(float(metrics.get("mtm_return_pct", 0.0)), 2),
+                    **publish_compare_series(compare_dir, mdir, mid, "beta", series),
+                    "mtm_pnl_usd": metrics.get("mtm_pnl_usd"),
+                    "active_trading_pct": metrics.get("active_trading_pct"),
+                    "buy_volume_eth": metrics.get("buy_volume_eth"),
+                    "sell_volume_eth": metrics.get("sell_volume_eth"),
+                    "initial_capital": metrics.get("initial_capital"),
+                    "primary_return_pct": float(metrics.get("cashflow_pct", 0.0)),
+                    "total_return_pct": float(metrics.get("mtm_return_pct", 0.0)),
                     "cagr_pct": 0.0,
                     "oos_sharpe_ann": 0.0,
                     "is_sharpe_ann": 0.0,
-                    "sharpe_daily_ann": round(float(metrics.get("sharpe_daily_ann", 0.0)), 2),
+                    "sharpe_daily_ann": float(metrics.get("sharpe_daily_ann", 0.0)),
                     "sortino_daily_ann": round(float(metrics.get("sortino_daily_ann", 0.0)), 2),
                     "calmar_ratio": round(float(metrics.get("calmar_ratio", 0.0)), 2),
                     "cashflow_per_30d_usd": round(float(metrics.get("cashflow_per_30d_usd", 0.0)), 2),
@@ -450,7 +513,7 @@ def collect_model_library_payload(
                     "window_start": str(metrics.get("window_start_utc") or "")[:10],
                     "window_end": str(metrics.get("window_end_utc") or "")[:10],
                     "days_covered": round(float(metrics.get("days_covered", 0.0) or 0.0), 1),
-                    "max_drawdown_pct": round(float(metrics.get("max_drawdown_pct", 0.0)), 2),
+                    "max_drawdown_pct": float(metrics.get("max_drawdown_pct", 0.0)),
                     "ann_vol_pct": stab["ann_vol_pct"],
                     "ulcer_index_pct": stab["ulcer_index_pct"],
                     "equity_r2": stab["equity_r2"],
@@ -461,9 +524,9 @@ def collect_model_library_payload(
                     "beta": round(float(metrics.get("beta_to_eth", 0.0)), 2),
                     "corr": round(float(metrics.get("corr_to_eth", 0.0)), 2),
                     "would_liquidate": bool(metrics.get("would_liquidate", False)),
-                    "cashflow_net_usd": round(float(metrics.get("cashflow_net_usd", 0.0)), 2),
-                    "avg_weekly_cf_usd": round(float(metrics.get("avg_weekly_cf_usd", 0.0)), 2),
-                    "cashflow_to_dd_ratio": round(float(metrics.get("cashflow_to_dd_ratio", 0.0)), 2),
+                    "cashflow_net_usd": float(metrics.get("cashflow_net_usd", 0.0)),
+                    "avg_weekly_cf_usd": float(metrics.get("avg_weekly_cf_usd", 0.0)),
+                    "cashflow_to_dd_ratio": float(metrics.get("cashflow_to_dd_ratio", 0.0)),
                     "crash_dd_pct": round(float((metrics.get("crash_stress") or {}).get("max_drawdown_pct", 0.0)), 2)
                     if isinstance(metrics.get("crash_stress"), dict)
                     else None,
@@ -486,7 +549,8 @@ def collect_model_library_payload(
 
 
 def render_model_library_html(payload: dict[str, Any]) -> str:
-    """Render WriteTime Research Lab Model Library (`library.html`) with Catalog + Per-Model Detailed Dashboard."""
+    """Render the catalog, individual dashboards and selection-based ranking in library.html."""
+    assets = Path(__file__).with_name("assets")
     safe_json = _safe_inline_json(payload)
     a_pref = html.escape(str(payload.get("alpha_prefix", "alpha")))
     b_pref = html.escape(str(payload.get("beta_prefix", "beta")))
@@ -522,6 +586,8 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       --blue-soft: rgba(59, 130, 246, 0.14);
       --purple: #a855f7;
       --purple-soft: rgba(168, 85, 247, 0.14);
+      --teal: #14b8a6;
+      --teal-soft: rgba(20, 184, 166, 0.14);
       --ok: #22c55e;
       --ok-soft: rgba(34, 197, 94, 0.13);
       --err: #ef4444;
@@ -548,6 +614,8 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       --blue-soft: rgba(29, 78, 216, 0.10);
       --purple: #7e22ce;
       --purple-soft: rgba(126, 34, 206, 0.10);
+      --teal: #0f766e;
+      --teal-soft: rgba(15, 118, 110, 0.10);
       --ok: #15803d;
       --ok-soft: rgba(21, 128, 61, 0.10);
       --err: #b91c1c;
@@ -633,6 +701,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
     .pill.on.gold {{ background: var(--gold); border-color: var(--gold); color: #090d14; }}
     .pill.on.cyan {{ background: var(--cyan); border-color: var(--cyan); color: #061318; }}
     .pill.on.nas {{ background: var(--purple); border-color: var(--purple); color: #ffffff; }}
+    .pill.on.gsr {{ background: var(--teal); border-color: var(--teal); color: #041514; }}
     input[type="search"], select {{
       padding: 7px 11px; border-radius: 8px; border: 1px solid var(--bd);
       background: var(--surf); color: var(--fg); font-size: 12.5px; font-family: var(--sans);
@@ -661,6 +730,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
     .b-xau {{ background: var(--gold-soft); color: var(--gold); }}
     .b-eth {{ background: var(--cyan-soft); color: var(--cyan); }}
     .b-nas {{ background: var(--purple-soft); color: var(--purple); }}
+    .b-gsr {{ background: var(--teal-soft); color: var(--teal); }}
     .b-beta {{ background: var(--blue-soft); color: var(--blue); }}
     .b-pass {{ background: var(--ok-soft); color: var(--ok); }}
     .b-fail {{ background: var(--err-soft); color: var(--err); }}
@@ -737,6 +807,8 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
 
     .detail-2 {{ display: grid; grid-template-columns: 1.2fr 1fr; gap: 14px; }}
     @media (max-width: 1020px) {{ .detail-2 {{ grid-template-columns: 1fr; }} }}
+    {(assets / "library_compare.css").read_text(encoding="utf-8")}
+    {(assets / "compare_charts.css").read_text(encoding="utf-8")}
   </style>
 </head>
 <body>
@@ -754,9 +826,11 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       <div class="menu">
         <a class="m-link" href="index.html">หน้าหลัก</a>
         <a class="m-link active" href="library.html" id="nav-lib">ห้องสมุดโมเดล</a>
+        <a class="m-link" href="#compare" id="nav-compare">Compare <span class="cmp-number">0</span></a>
         <a class="m-link" href="{a_base}#sym=XAUUSD">ALPHA · ทองคำ (XAUUSD)</a>
         <a class="m-link" href="{a_base}#sym=ETHUSDT">ALPHA · ETH</a>
         <a class="m-link" href="{a_base}#sym=NASDAQ">ALPHA · NASDAQ</a>
+        <a class="m-link" href="{a_base}#sym=GSR">ALPHA · GSR (XAU/XAG)</a>
         <a class="m-link" href="{b_base}">BETA · ETH Grid</a>
         <button id="theme-toggle" type="button" class="theme-btn">สลับโหมดสี</button>
       </div>
@@ -767,7 +841,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
   <main class="wrap" id="catalog-view">
     <div>
       <h1>ห้องสมุดโมเดล (Model Library)</h1>
-      <p class="sub">รวมโมเดลวิจัยทั้งหมดใน WriteTime Research Lab ทั้ง Alpha และ Beta — กดปุ่ม "Dashboard รายตัว" หรือดับเบิลคลิกแถวใดก็ได้เพื่อเปิด Dashboard แบบละเอียดเฉพาะโมเดลนั้น</p>
+      <p class="sub">เลือกโมเดลในตารางเพื่อเปรียบเทียบ หรือกด Dashboard เพื่อดูผลรายตัว</p>
     </div>
 
     <section class="kpis" id="kpis"></section>
@@ -779,6 +853,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
           <button type="button" class="pill gold" data-cat="ALPHA_XAUUSD">ALPHA · XAUUSD</button>
           <button type="button" class="pill cyan" data-cat="ALPHA_ETHUSDT">ALPHA · ETHUSDT</button>
           <button type="button" class="pill nas" data-cat="ALPHA_NASDAQ">ALPHA · NASDAQ</button>
+          <button type="button" class="pill gsr" data-cat="ALPHA_GSR">ALPHA · GSR Pairs</button>
           <button type="button" class="pill" data-cat="BETA_ETH_GRID">BETA · ETH Grid</button>
         </div>
         <div class="grp">
@@ -806,12 +881,20 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       </div>
     </section>
 
+    <section id="cmp-tray" class="cmp-tray" aria-label="ชุดเปรียบเทียบ">
+      <b>เลือกเทียบ <span id="cmp-count">0 / 9</span></b>
+      <div id="cmp-picks" class="cmp-picks"></div>
+      <button type="button" class="btn" data-show-all hidden>แสดงทั้งหมด</button>
+      <button type="button" class="cmp-clear" data-clear hidden>ล้างทั้งหมด</button>
+      <a class="btn pri" id="cmp-open" href="#compare">Compare →</a>
+    </section>
     <section class="split">
       <div class="card" style="padding:0;overflow:hidden;">
         <div class="tw">
           <table class="lib-tbl">
             <thead>
               <tr>
+                <th class="cmp-col" scope="col">เลือก</th>
                 <th class="l">หมวด</th>
                 <th class="l">โมเดล / กลยุทธ์</th>
                 <th>วันที่</th>
@@ -836,6 +919,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
 
   <!-- VIEW B: PER-MODEL DETAILED DASHBOARD -->
   <main class="wrap hidden" id="detail-view"></main>
+  {(assets / "library_compare.html").read_text(encoding="utf-8")}
 
   <script>
     const DATA = {safe_json};
@@ -843,6 +927,17 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
     const $ = (id) => document.getElementById(id);
     const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}}[c]));
     const num = (v, d = 2) => (v == null || Number.isNaN(Number(v))) ? "–" : Number(v).toFixed(d);
+    const usd = (v, d = 2) => {{
+      if (v == null || Number.isNaN(Number(v))) return "–";
+      const n = Number(v);
+      return (n >= 0 ? "+$" : "-$") + Math.abs(n).toFixed(d);
+    }};
+    const sgnPct = (v, d = 2) => {{
+      if (v == null || Number.isNaN(Number(v))) return "–";
+      const n = Number(v);
+      return (n >= 0 ? "+" : "-") + Math.abs(n).toFixed(d) + "%";
+    }};
+    const tone = (v) => Number(v || 0) >= 0 ? "pos" : "neg";
 
     const ST = {{
       cat: "ALL",
@@ -857,10 +952,14 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       filteredList: []
     }};
 
+    {(assets / "compare_charts.js").read_text(encoding="utf-8")}
+    {(assets / "library_compare.js").read_text(encoding="utf-8")}
+
     function catBadge(m) {{
       if (m.category === "ALPHA_XAUUSD") return `<span class="badge b-xau">ALPHA · XAU</span>`;
       if (m.category === "ALPHA_ETHUSDT") return `<span class="badge b-eth">ALPHA · ETH</span>`;
       if (m.category === "ALPHA_NASDAQ") return `<span class="badge b-nas">ALPHA · NASDAQ</span>`;
+      if (m.category === "ALPHA_GSR") return `<span class="badge b-gsr">ALPHA · GSR</span>`;
       return `<span class="badge b-beta">BETA · Grid</span>`;
     }}
 
@@ -868,6 +967,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       if (m.category === "ALPHA_XAUUSD") return "#eab308";
       if (m.category === "ALPHA_ETHUSDT") return "#06b6d4";
       if (m.category === "ALPHA_NASDAQ") return "#a855f7";
+      if (m.category === "ALPHA_GSR") return "#14b8a6";
       return "#3b82f6";
     }}
 
@@ -878,7 +978,6 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       if (ST.maxVol < 100 && Number(m.ann_vol_pct || 0) > ST.maxVol) reasons.push(`VOL>${{ST.maxVol}}%`);
       if (ST.minR2 > 0 && Number(m.equity_r2 || 0) < ST.minR2) reasons.push(`R2<${{ST.minR2.toFixed(2)}}`);
       if (m.track === "alpha" && Number(m.primary_return_pct || 0) <= 0) reasons.push("OOS<=0%");
-      if (m.track === "beta" && Number(m.cashflow_net_usd || 0) <= 0) reasons.push("CF<=0");
       return {{ pass: reasons.length === 0, reasons }};
     }}
 
@@ -1048,6 +1147,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       try {{ history.replaceState(null, "", window.location.pathname + window.location.search); }} catch (_e) {{ window.location.hash = ""; }}
       $("detail-view").classList.add("hidden");
       $("catalog-view").classList.remove("hidden");
+      Compare.leave();
       render();
     }}
 
@@ -1057,6 +1157,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
         closeModelDetail();
         return;
       }}
+      Compare.leave();
       $("catalog-view").classList.add("hidden");
       $("detail-view").classList.remove("hidden");
 
@@ -1077,8 +1178,8 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
         <div class="card"><div class="kl">ความนิ่ง R² / Vol</div><div class="kv">${{num(m.equity_r2, 2)}}</div><div class="ks">Vol ${{num(m.ann_vol_pct, 1)}}%/yr · Ulcer ${{num(m.ulcer_index_pct, 1)}}%</div></div>
         <div class="card"><div class="kl">Profit Factor / Win</div><div class="kv">${{num(m.profit_factor, 2)}}</div><div class="ks">${{m.trades}} trades · Win ${{num(m.win_rate_pct, 1)}}%</div></div>
       ` : `
-        <div class="card"><div class="kl">Realized Cashflow</div><div class="kv pos">+$${{num(m.cashflow_net_usd, 2)}}</div><div class="ks">+${{num(m.primary_return_pct, 2)}}% · +$${{num(m.cashflow_per_30d_usd, 1)}}/30d</div></div>
-        <div class="card"><div class="kl">AVG Weekly CF</div><div class="kv pos">+$${{num(m.avg_weekly_cf_usd, 2)}}</div><div class="ks">Positive weeks: ${{num(m.weekly_positive_cf_pct, 1)}}%</div></div>
+        <div class="card"><div class="kl">Realized Cashflow</div><div class="kv ${{tone(m.cashflow_net_usd)}}">${{usd(m.cashflow_net_usd, 2)}}</div><div class="ks">${{sgnPct(m.primary_return_pct, 2)}} · ${{usd(m.cashflow_per_30d_usd, 1)}}/30d</div></div>
+        <div class="card"><div class="kl">AVG Weekly CF</div><div class="kv ${{tone(m.avg_weekly_cf_usd)}}">${{usd(m.avg_weekly_cf_usd, 2)}}</div><div class="ks">Positive weeks: ${{num(m.weekly_positive_cf_pct, 1)}}%</div></div>
         <div class="card"><div class="kl">MTM Return / CF÷DD</div><div class="kv">${{num(m.total_return_pct, 2)}}%</div><div class="ks">Ratio CF/DD: ${{num(m.cashflow_to_dd_ratio, 2)}}x</div></div>
         <div class="card"><div class="kl">Max MTM DD</div><div class="kv neg">-${{num(m.max_drawdown_pct, 2)}}%</div><div class="ks">Crash Stress: ${{m.crash_dd_pct != null ? "-" + num(m.crash_dd_pct, 1) + "%" : "N/A"}}</div></div>
         <div class="card"><div class="kl">ความนิ่ง R² / Vol</div><div class="kv">${{num(m.equity_r2, 2)}}</div><div class="ks">Vol ${{num(m.ann_vol_pct, 1)}}%/yr · Ulcer ${{num(m.ulcer_index_pct, 1)}}%</div></div>
@@ -1108,7 +1209,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
           <div class="chart-box"><canvas id="det-c1"></canvas></div>
         </div>
         <div class="chart-card">
-          <div class="chart-hdr"><span class="chart-t">Accumulated Realized Cashflow (USD)</span><span class="chart-sub">Net +$${{num(m.cashflow_net_usd, 2)}} · Avg +$${{num(m.avg_weekly_cf_usd, 2)}}/wk</span></div>
+          <div class="chart-hdr"><span class="chart-t">Accumulated Realized Cashflow (USD)</span><span class="chart-sub">Net ${{usd(m.cashflow_net_usd, 2)}} · Avg ${{usd(m.avg_weekly_cf_usd, 2)}}/wk</span></div>
           <div class="chart-box"><canvas id="det-c2"></canvas></div>
         </div>
         <div class="chart-card">
@@ -1130,9 +1231,9 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
         <tr><td>Excess vs Buy &amp; Hold</td><td class="${{m.excess_vs_buy_hold_pct >= 0 ? 'pos' : 'neg'}}">${{m.excess_vs_buy_hold_pct >= 0 ? '+' : ''}}${{num(m.excess_vs_buy_hold_pct, 2)}}%</td></tr>
         <tr><td>Sharpe / Sortino / Calmar</td><td>${{num(m.sharpe_daily_ann, 2)}} / ${{num(m.sortino_daily_ann, 2)}} / ${{num(m.calmar_ratio, 2)}}</td></tr>
       ` : `
-        <tr><td>Realized Net Cashflow</td><td class="pos">+$${{num(m.cashflow_net_usd, 2)}} (+${{num(m.primary_return_pct, 2)}}%)</td></tr>
-        <tr><td>Cashflow per 30 Days</td><td class="pos">+$${{num(m.cashflow_per_30d_usd, 2)}}</td></tr>
-        <tr><td>Average Weekly Cashflow</td><td class="pos">+$${{num(m.avg_weekly_cf_usd, 2)}} (${{num(m.weekly_positive_cf_pct, 1)}}% +wk)</td></tr>
+        <tr><td>Realized Net Cashflow</td><td class="${{tone(m.cashflow_net_usd)}}">${{usd(m.cashflow_net_usd, 2)}} (${{sgnPct(m.primary_return_pct, 2)}})</td></tr>
+        <tr><td>Cashflow per 30 Days</td><td class="${{tone(m.cashflow_per_30d_usd)}}">${{usd(m.cashflow_per_30d_usd, 2)}}</td></tr>
+        <tr><td>Average Weekly Cashflow</td><td class="${{tone(m.avg_weekly_cf_usd)}}">${{usd(m.avg_weekly_cf_usd, 2)}} (${{num(m.weekly_positive_cf_pct, 1)}}% +wk)</td></tr>
         <tr><td>MTM Return (Net Equity)</td><td>${{num(m.total_return_pct, 2)}}%</td></tr>
         <tr><td>Cashflow ÷ Max DD Ratio</td><td>${{num(m.cashflow_to_dd_ratio, 2)}}x</td></tr>
         <tr><td>Sharpe / Sortino / Calmar</td><td>${{num(m.sharpe_daily_ann, 2)}} / ${{num(m.sortino_daily_ann, 2)}} / ${{num(m.calmar_ratio, 2)}}</td></tr>
@@ -1195,6 +1296,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
             ${{nextM ? `<button type="button" class="btn" id="btn-next-m">ถัดไป →</button>` : ""}}
             <a class="btn pri" href="${{esc(m.dashboard_href)}}">เปิด 9-Panel วันทดสอบ</a>
             <a class="btn" href="${{esc(m.top9_href)}}">ดู Top-9</a>
+            ${{Compare.pickButton(m)}}
             ${{repBtn}}
           </div>
         </div>
@@ -1297,8 +1399,8 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
         <div class="mbox"><div class="ml">ความแกว่ง (Vol/ปี)</div><div class="mv">${{num(m.ann_vol_pct, 1)}}%</div></div>
         <div class="mbox"><div class="ml">ความนิ่ง R² / Ulcer</div><div class="mv">${{num(m.equity_r2, 2)}} / ${{num(m.ulcer_index_pct, 1)}}%</div></div>
       ` : `
-        <div class="mbox"><div class="ml">Realized Cashflow</div><div class="mv pos">+$${{num(m.cashflow_net_usd, 0)}}</div></div>
-        <div class="mbox"><div class="ml">AVG Weekly CF</div><div class="mv pos">+$${{num(m.avg_weekly_cf_usd, 1)}}/wk</div></div>
+        <div class="mbox"><div class="ml">Realized Cashflow</div><div class="mv ${{tone(m.cashflow_net_usd)}}">${{usd(m.cashflow_net_usd, 0)}}</div></div>
+        <div class="mbox"><div class="ml">AVG Weekly CF</div><div class="mv ${{tone(m.avg_weekly_cf_usd)}}">${{usd(m.avg_weekly_cf_usd, 1)}}/wk</div></div>
         <div class="mbox"><div class="ml">MTM / CF÷DD</div><div class="mv">${{num(m.total_return_pct, 1)}}% · ${{num(m.cashflow_to_dd_ratio, 2)}}x</div></div>
         <div class="mbox"><div class="ml">Max MTM DD</div><div class="mv neg">-${{num(m.max_drawdown_pct, 1)}}%</div></div>
         <div class="mbox"><div class="ml">ความแกว่ง (Vol/ปี)</div><div class="mv">${{num(m.ann_vol_pct, 1)}}%</div></div>
@@ -1327,6 +1429,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
         <div class="btn-row">
           <button type="button" class="btn pri" id="btn-open-detail" style="flex:1;">เปิด Dashboard ละเอียดรายโมเดล →</button>
           <a class="btn" href="${{esc(m.dashboard_href)}}">9-Panel วันทดสอบ</a>
+          ${{Compare.pickButton(m)}}
         </div>
         <div class="mgrid">${{metricsHtml}}</div>
         ${{specCards}}
@@ -1386,9 +1489,10 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       tbody.innerHTML = list.map((m) => {{
         const g = evalGate(m);
         const perf = m.track === "beta"
-          ? `<span class="pos">+$${{num(m.cashflow_net_usd, 0)}}</span>`
+          ? `<span class="${{tone(m.cashflow_net_usd)}}">${{usd(m.cashflow_net_usd, 0)}}</span>`
           : `<span class="${{m.primary_return_pct >= 0 ? 'pos' : 'neg'}}">${{m.primary_return_pct >= 0 ? '+' : ''}}${{num(m.primary_return_pct, 1)}}% OOS</span>`;
         return `<tr data-id="${{esc(m.model_id)}}" class="${{m.model_id === ST.selectedId ? 'sel' : ''}}">
+          <td class="cmp-col">${{Compare.checkbox(m)}}</td>
           <td class="l">${{catBadge(m)}}</td>
           <td class="l"><div class="lib-name" title="${{esc(m.title)}}"><b>${{esc(m.title)}}</b></div><div class="mut mono lib-name" style="font-size:11px;" title="${{esc(m.model_id)}}">${{esc(m.model_id)}}</div></td>
           <td class="mono">${{esc(m.batch_date)}}</td>
@@ -1399,16 +1503,16 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
           <td><span class="badge ${{g.pass ? 'b-pass' : 'b-fail'}}">${{g.pass ? 'PASS' : 'FAIL'}}</span></td>
           <td><button type="button" class="open-mini" data-open="${{esc(m.model_id)}}">Dashboard</button></td>
         </tr>`;
-      }}).join("") || `<tr><td colspan="9" class="l mut" style="padding:18px;">ไม่พบโมเดลที่ตรงกับตัวกรอง</td></tr>`;
+      }}).join("") || `<tr><td colspan="10" class="l mut" style="padding:18px;">ไม่พบโมเดลที่ตรงกับตัวกรอง</td></tr>`;
 
       tbody.querySelectorAll("tr[data-id]").forEach((tr) => {{
         tr.onclick = (ev) => {{
-          if (ev.target && ev.target.closest && ev.target.closest("button[data-open]")) return;
+          if (ev.target.closest("button[data-open], .cmp-col")) return;
           ST.selectedId = tr.dataset.id;
           tbody.querySelectorAll("tr").forEach((r) => r.classList.toggle("sel", r.dataset.id === ST.selectedId));
           renderDossier(MODELS.find((x) => x.model_id === ST.selectedId));
         }};
-        tr.ondblclick = () => openModelDetail(tr.dataset.id);
+        tr.ondblclick = (ev) => {{ if (!ev.target.closest(".cmp-col")) openModelDetail(tr.dataset.id); }};
       }});
       tbody.querySelectorAll("button[data-open]").forEach((btn) => {{
         btn.onclick = () => openModelDetail(btn.getAttribute("data-open"));
@@ -1419,9 +1523,15 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
     function syncFromHash() {{
       const h = (window.location.hash || "").replace(/^#/, "");
       const params = new URLSearchParams(h);
+      if (params.has("compare")) {{
+        ST.detailId = "";
+        Compare.enter(params);
+        return;
+      }}
+      Compare.leave();
       const mid = params.get("model");
       const cat = params.get("cat");
-      if (cat && ["ALL", "ALPHA_XAUUSD", "ALPHA_ETHUSDT", "ALPHA_NASDAQ", "BETA_ETH_GRID"].includes(cat)) {{
+      if (cat && ["ALL", "ALPHA_XAUUSD", "ALPHA_ETHUSDT", "ALPHA_NASDAQ", "ALPHA_GSR", "BETA_ETH_GRID"].includes(cat)) {{
         ST.cat = cat;
         document.querySelectorAll("#cat-pills .pill").forEach((x) => x.classList.toggle("on", x.dataset.cat === cat));
       }}
@@ -1445,7 +1555,9 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       }};
     }});
     $("nav-lib").addEventListener("click", (ev) => {{
-      if (ST.detailId) {{ ev.preventDefault(); closeModelDetail(); }}
+      ev.preventDefault();
+      if (ST.detailId || Compare.active()) window.location.hash = "library";
+      else window.scrollTo(0, 0);
     }});
     $("q-search").addEventListener("input", (e) => {{ ST.q = e.target.value; render(); }});
     $("q-sort").addEventListener("change", (e) => {{ ST.sort = e.target.value; render(); }});
@@ -1465,12 +1577,14 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
     }};
     $("theme-toggle").addEventListener("click", () => {{
       document.body.classList.toggle("light");
+      Compare.refreshTheme();
       try {{ localStorage.setItem("wt_lab_theme", document.body.classList.contains("light") ? "light" : "dark"); }} catch (_e) {{}}
     }});
     try {{ if (localStorage.getItem("wt_lab_theme") === "light") document.body.classList.add("light"); }} catch (_e) {{}}
     window.addEventListener("hashchange", syncFromHash);
     window.addEventListener("resize", () => {{
-      if (ST.detailId) {{ renderDetailView(); }}
+      if (Compare.active()) {{ Compare.resize(); }}
+      else if (ST.detailId) {{ renderDetailView(); }}
       else {{
         const cur = MODELS.find((x) => x.model_id === ST.selectedId);
         if (cur) renderDossier(cur);

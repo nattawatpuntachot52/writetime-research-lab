@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_8714_nasdaq_15m_overnight_gap_intraday_20_7_20_0_3_4_5_0_f",
+  "trial_number": 8714,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":20,\"family\":\"overnight_gap_intraday\",\"params\":{\"eod_hour_utc\":20,\"max_drift_pct\":4.5,\"max_hold\":0,\"min_drift_pct\":0.3,\"mode\":\"fade\",\"open_hour_utc\":7,\"ref_hour_utc\":20},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "15m",
+  "family": "overnight_gap_intraday",
+  "params": {
+    "ref_hour_utc": 20,
+    "open_hour_utc": 7,
+    "eod_hour_utc": 20,
+    "min_drift_pct": 0.3,
+    "max_drift_pct": 4.5,
+    "max_hold": 0,
+    "mode": "fade"
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_gap_ldn_fade",
+  "hypothesis": "Overnight drift fade (20->7 UTC, >=0.3%) on NASDAQ 15m, flat at 20:00 UTC.",
+  "eod_flat_hour_utc": 20,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-22",
+  "updated_at_utc": "2026-12-22T12:37:18Z",
+  "spec_sha256": "sha256:b34f8edacefcc8fe83a0f3b9df2a969229e4c9682e3a2510c72dc8be777751b0"
+}

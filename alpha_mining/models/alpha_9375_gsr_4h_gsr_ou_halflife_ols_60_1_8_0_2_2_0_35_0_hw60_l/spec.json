@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_9375_gsr_4h_gsr_ou_halflife_ols_60_1_8_0_2_2_0_35_0_hw60_l",
+  "trial_number": 9375,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"gsr_ou_halflife\",\"params\":{\"hedge_mode\":\"ols_beta\",\"hedge_window\":60,\"max_halflife\":35.0,\"min_halflife\":2.0,\"window\":60,\"z_entry\":1.8,\"z_exit\":0.2},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "4h",
+  "family": "gsr_ou_halflife",
+  "params": {
+    "window": 60,
+    "z_entry": 1.8,
+    "z_exit": 0.2,
+    "min_halflife": 2.0,
+    "max_halflife": 35.0,
+    "hedge_mode": "ols_beta",
+    "hedge_window": 60
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "gsr_r1_ou_stationary",
+  "hypothesis": "H4 Ornstein-Uhlenbeck half-life gated spread mean reversion with ols_beta neutral sizing.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-24",
+  "updated_at_utc": "2026-12-24T01:39:19Z",
+  "spec_sha256": "sha256:234e2777aedf35fc46b615aaef3b034289e4c839ce051a7fcaa8628e1b35423f"
+}

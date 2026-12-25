@@ -1,17 +1,21 @@
-name: "Daily Alpha Mining Factory (3 Rounds x 30 Passing = 30/Asset/Day | XAUUSD + ETHUSDT + NASDAQ)"
+name: "Daily Alpha Mining Factory (5 Rounds x 30 Passing = 50/Asset/Day | XAUUSD + ETHUSDT + NASDAQ)"
 
 on:
   schedule:
     # Round 1: Daily 07:15 ICT (00:15 UTC) — 10 gate-passing models per symbol
     - cron: "15 0 * * *"
-    # Round 2: Daily 13:15 ICT (06:15 UTC) — +10 gate-passing models per symbol (20/day each)
-    - cron: "15 6 * * *"
-    # Round 3: Daily 19:15 ICT (12:15 UTC) — +10 gate-passing models per symbol (30 passing/day each)
-    - cron: "15 12 * * *"
+    # Round 2: Daily 12:15 ICT (05:15 UTC) — +10 gate-passing models per symbol
+    - cron: "15 5 * * *"
+    # Round 3: Daily 17:15 ICT (10:15 UTC) — +10 gate-passing models per symbol
+    - cron: "15 10 * * *"
+    # Round 4: Daily 22:15 ICT (15:15 UTC) — +10 gate-passing models per symbol
+    - cron: "15 15 * * *"
+    # Round 5: Daily 03:15 ICT (20:15 UTC) — +10 gate-passing models per symbol (50 passing/day each)
+    - cron: "15 20 * * *"
   workflow_dispatch:
     inputs:
       per_symbol:
-        description: "Models per symbol per round (default: 10 -> 10 XAUUSD + 10 ETHUSDT + 10 NASDAQ = 30/round, 120/day)"
+        description: "Models per symbol per round (default: 10 -> 10 XAUUSD + 10 ETHUSDT + 10 NASDAQ = 30/round, 150/day)"
         required: false
         default: "10"
         type: string
@@ -21,7 +25,7 @@ on:
         default: "XAUUSD,ETHUSDT,NASDAQ"
         type: string
       round:
-        description: "Optional round number (0 = auto next round up to 4/day)"
+        description: "Optional round number (0 = auto next round up to 5/day)"
         required: false
         default: "0"
         type: string
@@ -139,7 +143,7 @@ jobs:
             alpha-factory-vision-mtf-
             alpha-binance-vision-1m-um-
 
-      - name: Run Alpha Mining Round (5 XAUUSD + 5 ETHUSDT -> 40/Day) & Build 9-Panel Dashboard
+      - name: Run Alpha Mining Round (10 Passing/Symbol x 5 Rounds/Day, Pass-Only Storage) & Build 9-Panel Dashboard
         env:
           BATCH_DATE: ${{ steps.params.outputs.batch_date }}
           PER_SYMBOL: ${{ steps.params.outputs.per_symbol }}
@@ -154,9 +158,11 @@ jobs:
             --per-symbol "$PER_SYMBOL" \
             --symbols "$SYMBOLS" \
             --round "$ROUND_NO" \
-            --max-rounds 3 \
+            --max-rounds 5 \
             --require-gate-pass \
+            --store-passed-only \
             --max-attempts-per-symbol 80 \
+            --min-intraday-per-symbol 4 \
             --days "$DAYS" \
             --oos-fraction 0.30 \
             --max-dd-gate 50 \
@@ -189,6 +195,7 @@ jobs:
             alpha_mining/daily/
             alpha_mining/ranking_top9.json
             alpha_mining/catalog.json
+            alpha_mining/rejected_keys.json
           retention-days: 30
           if-no-files-found: ignore
 
@@ -249,18 +256,65 @@ jobs:
           BRANCH="bot/daily-alpha-mining-${BATCH_DATE}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin --prune
+          if git show-ref --verify --quiet "refs/remotes/origin/${BRANCH}"; then
+            REMOTE_COUNT=$(git show "origin/${BRANCH}:alpha_mining/daily/${BATCH_DATE}/batch.json" 2>/dev/null | python3 -c "import json,sys; d=json.loads(sys.stdin.read() or '{}'); print(int(d.get('model_count', 0)))" || echo "0")
+            if [[ "$REMOTE_COUNT" -gt "$MODEL_COUNT" ]]; then
+              echo "Remote ${BRANCH} already holds ${REMOTE_COUNT} models (> local ${MODEL_COUNT}); skipping overwrite."
+              exit 0
+            fi
+          fi
           git checkout -B "$BRANCH"
           git add alpha_mining/
           git commit -m "chore(alpha-mining): daily ${MODEL_COUNT}-model XAUUSD+ETH+NASDAQ batch (${ROUNDS_TAG}) & 9-panel dashboard (${BATCH_DATE})"
-          git push --force-with-lease origin "HEAD:refs/heads/${BRANCH}"
+          if ! git push --force-with-lease origin "HEAD:refs/heads/${BRANCH}"; then
+            git fetch origin --prune
+            git push --force-with-lease origin "HEAD:refs/heads/${BRANCH}"
+          fi
 
           PY_VER=$(python3 --version 2>&1)
           GIT_VER=$(git --version 2>&1)
           GH_VER=$(gh --version | sed -n '1p')
           PR_BODY_FILE=$(mktemp)
-          trap 'rm -f "$PR_BODY_FILE"' EXIT
+          SUMMARY_COMPACT=$(mktemp)
+          trap 'rm -f "$PR_BODY_FILE" "$SUMMARY_COMPACT"' EXIT
+          python3 - "alpha_mining/daily/${BATCH_DATE}/daily_summary.md" "$SUMMARY_COMPACT" <<'PYEOF'
+          from pathlib import Path
+          import sys
+
+          src = Path(sys.argv[1]).read_text(encoding="utf-8")
+          limit = 50000
+          if len(src) <= limit:
+              Path(sys.argv[2]).write_text(src, encoding="utf-8")
+          else:
+              lines = src.splitlines()
+              out = []
+              in_sec1_table = False
+              sec1_rows = 0
+              skipped = 0
+              for line in lines:
+                  if line.startswith("## 2."):
+                      if skipped > 0:
+                          out.append("")
+                          out.append(f"> *(ตัดทอน {skipped} แถวจากตารางรายวันเพื่อไม่ให้เกินเพดาน 65,536 ตัวอักษรของ GitHub PR — ดูครบทุกโมเดลในไฟล์ `{sys.argv[1]}` และ `dashboard.html`)*")
+                          out.append("")
+                      in_sec1_table = False
+                  elif line.startswith("| Model ID |"):
+                      in_sec1_table = True
+                      sec1_rows = 0
+                  elif in_sec1_table and line.startswith("|"):
+                      sec1_rows += 1
+                      if sec1_rows > 41:
+                          skipped += 1
+                          continue
+                  out.append(line)
+              compact = "\n".join(out)
+              if len(compact) > limit:
+                  compact = compact[:limit] + f"\n\n> *(ดูตารางฉบับเต็มใน `{sys.argv[1]}`)*\n"
+              Path(sys.argv[2]).write_text(compact, encoding="utf-8")
+          PYEOF
           {
-            cat "alpha_mining/daily/${BATCH_DATE}/daily_summary.md"
+            cat "$SUMMARY_COMPACT"
             echo ""
             echo "---"
             echo ""
@@ -269,7 +323,7 @@ jobs:
             echo "mission_id: alpha-mining-daily-alpha-factory"
             echo "task_id: daily-alpha-mining-${BATCH_DATE}-${ROUNDS_TAG}"
             echo "assignment_id: ${BRANCH}"
-            echo "phase_id: scheduled-daily-2round-20model-batch"
+            echo "phase_id: scheduled-daily-5round-batch"
             echo "agent_id: github-actions-daily-alpha-mining"
             echo "ovca_role: engineer"
             echo "actual_provider_runtime: GitHub Actions ubuntu-latest (Linux)"
@@ -305,7 +359,12 @@ jobs:
             echo "### Daily Alpha Mining PR" >> "$GITHUB_STEP_SUMMARY"
             echo "Opened PR for owner review: $PR_URL" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "::warning::Pushed branch ${BRANCH} cleanly, but gh pr create returned: ${PR_URL}"
-            echo "### Daily Alpha Mining Branch Ready" >> "$GITHUB_STEP_SUMMARY"
-            echo "Branch \`${BRANCH}\` pushed cleanly. Open PR manually or enable Actions PR creation." >> "$GITHUB_STEP_SUMMARY"
+            RACE_PR_NUM=$(gh pr list -R "$REPO" --head "$BRANCH" --state open --json number --jq '.[0].number // ""')
+            if [[ -n "$RACE_PR_NUM" ]]; then
+              gh pr edit "$RACE_PR_NUM" -R "$REPO" --title "$PR_TITLE" --body-file "$PR_BODY_FILE"
+              echo "Updated concurrently opened Daily Alpha Mining PR #${RACE_PR_NUM}"
+              exit 0
+            fi
+            echo "ERROR: Pushed branch ${BRANCH}, but gh pr create failed: ${PR_URL}" >&2
+            exit 1
           fi

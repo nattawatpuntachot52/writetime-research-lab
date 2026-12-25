@@ -10,7 +10,13 @@ from typing import Any, Mapping
 
 from .alpha_signals import DIRECTIONS, FAMILIES, TIMEFRAME_MS, AlphaSpecError
 
-KNOWN_SYMBOLS = ("XAUUSD", "ETHUSDT", "NASDAQ")
+KNOWN_SYMBOLS = ("XAUUSD", "ETHUSDT", "NASDAQ", "GSR")
+CORE_SYMBOLS = ("XAUUSD", "ETHUSDT", "NASDAQ")
+INTRADAY_TIMEFRAMES = ("5m", "15m", "30m")
+GSR_ALLOWED_TIMEFRAMES = ("15m", "30m", "1h", "4h", "1d")
+GSR_INTRADAY_TIMEFRAMES = ("15m", "30m")
+GSR_HEDGE_MODES = ("vol_parity", "ols_beta", "dollar_neutral")
+_HEDGE_CODE = {"vol_parity": "vp", "ols_beta": "ols", "dollar_neutral": "dn"}
 _DIR_CODE = {"long_only": "lo", "short_only": "so", "long_short": "ls"}
 
 
@@ -24,13 +30,18 @@ class AlphaSpec:
     sl_pct: float = 0.0
     tp_pct: float = 0.0
     time_stop_bars: int = 0
+    eod_flat_hour_utc: int | None = None
     days: int = 0
     theme: str = ""
     hypothesis: str = ""
 
+    @property
+    def is_intraday(self) -> bool:
+        return self.timeframe in INTRADAY_TIMEFRAMES or self.eod_flat_hour_utc is not None
+
     def key(self) -> str:
         """Canonical identity: two specs with the same key are the SAME trial (never re-counted)."""
-        payload = {
+        payload: dict[str, Any] = {
             "symbol": self.symbol,
             "timeframe": self.timeframe,
             "family": self.family,
@@ -40,6 +51,8 @@ class AlphaSpec:
             "tp_pct": self.tp_pct,
             "time_stop_bars": self.time_stop_bars,
         }
+        if self.eod_flat_hour_utc is not None:
+            payload["eod_flat_hour_utc"] = self.eod_flat_hour_utc
         return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
     def slug(self) -> str:
@@ -48,22 +61,38 @@ class AlphaSpec:
             ef = str(self.params.get("entry_family", "e"))[:10]
             cb = str(self.params.get("combine", "f"))[:6]
             bits = ["comp", gf, ef, cb]
+        elif self.family == "symbolic_gp":
+            dna = str(self.params.get("dna", "gp"))[:24]
+            eth = str(self.params.get("entry_th", ""))
+            bits = ["gp", dna, eth]
         else:
             bits = [self.family]
-            for v in self.params.values():
-                if isinstance(v, (list, tuple, dict)):
+            if "hedge_mode" in self.params:
+                hm = str(self.params["hedge_mode"]).lower()
+                bits.append(_HEDGE_CODE.get(hm, hm))
+            for k, v in self.params.items():
+                if k == "hedge_mode":
+                    continue
+                if k == "hedge_window":
+                    bits.append(f"hw{v}")
+                elif isinstance(v, (list, tuple, dict)):
                     bits.append("x")
                 else:
                     bits.append(str(v))
+        if self.family in {"compositional_signal", "symbolic_gp"} and "hedge_mode" in self.params:
+            hm = str(self.params["hedge_mode"]).lower()
+            bits.append(_HEDGE_CODE.get(hm, hm))
         bits.append(_DIR_CODE[self.direction])
         if self.sl_pct > 0 or self.tp_pct > 0:
             bits.append(f"sl{self.sl_pct:g}tp{self.tp_pct:g}")
         if self.time_stop_bars > 0:
             bits.append(f"ts{self.time_stop_bars}")
+        if self.eod_flat_hour_utc is not None:
+            bits.append(f"eod{self.eod_flat_hour_utc}")
         return re.sub(r"[^a-z0-9]+", "_", "_".join(bits).lower()).strip("_")
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "symbol": self.symbol,
             "timeframe": self.timeframe,
             "family": self.family,
@@ -76,6 +105,9 @@ class AlphaSpec:
             "theme": self.theme,
             "hypothesis": self.hypothesis,
         }
+        if self.eod_flat_hour_utc is not None:
+            out["eod_flat_hour_utc"] = self.eod_flat_hour_utc
+        return out
 
 
 def _num(entry: Mapping[str, Any], key: str, default: float, *, lo: float = 0.0) -> float:
@@ -92,6 +124,10 @@ def parse_spec(entry: Mapping[str, Any]) -> AlphaSpec:
     tf = str(entry.get("timeframe", "")).lower()
     if tf not in TIMEFRAME_MS:
         raise AlphaSpecError(f"unknown timeframe {tf!r}; known: {sorted(TIMEFRAME_MS)}")
+    if symbol == "GSR" and tf not in GSR_ALLOWED_TIMEFRAMES:
+        raise AlphaSpecError(
+            f"GSR minimum timeframe is 15m (1m/5m disabled), got {tf!r}; allowed: {GSR_ALLOWED_TIMEFRAMES}"
+        )
     family = str(entry.get("family", ""))
     if family not in FAMILIES:
         raise AlphaSpecError(f"unknown family {family!r}; known: {sorted(FAMILIES)}")
@@ -101,9 +137,25 @@ def parse_spec(entry: Mapping[str, Any]) -> AlphaSpec:
     params = entry.get("params", {})
     if not isinstance(params, dict):
         raise AlphaSpecError("params must be an object")
+    if "hedge_mode" in params:
+        hm = str(params["hedge_mode"]).strip().lower()
+        if hm not in GSR_HEDGE_MODES:
+            raise AlphaSpecError(f"invalid hedge_mode {params['hedge_mode']!r}; expected one of {GSR_HEDGE_MODES}")
+    if "hedge_window" in params:
+        hw = params["hedge_window"]
+        if isinstance(hw, bool) or not isinstance(hw, int) or hw < 10:
+            raise AlphaSpecError(f"hedge_window must be an integer >= 10, got {hw!r}")
     sl = _num(entry, "sl_pct", 0.0)
     if sl >= 100.0:
         raise AlphaSpecError("sl_pct must be < 100")
+    raw_eod = entry.get("eod_flat_hour_utc")
+    eod_flat: int | None = None
+    if raw_eod is not None:
+        if isinstance(raw_eod, bool) or not isinstance(raw_eod, int) or not (0 <= raw_eod <= 23):
+            raise AlphaSpecError(f"eod_flat_hour_utc must be an integer in 0..23 or None, got {raw_eod!r}")
+        if tf == "1d":
+            raise AlphaSpecError("eod_flat_hour_utc cannot be set on daily (1d) timeframe")
+        eod_flat = int(raw_eod)
     return AlphaSpec(
         symbol=symbol,
         timeframe=tf,
@@ -113,6 +165,7 @@ def parse_spec(entry: Mapping[str, Any]) -> AlphaSpec:
         sl_pct=sl,
         tp_pct=_num(entry, "tp_pct", 0.0),
         time_stop_bars=int(_num(entry, "time_stop_bars", 0)),
+        eod_flat_hour_utc=eod_flat,
         days=int(_num(entry, "days", 0)),
         theme=str(entry.get("theme", "")),
         hypothesis=str(entry.get("hypothesis", "")),

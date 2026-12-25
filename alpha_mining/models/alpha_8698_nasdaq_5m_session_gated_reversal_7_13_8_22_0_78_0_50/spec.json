@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_8698_nasdaq_5m_session_gated_reversal_7_13_8_22_0_78_0_50",
+  "trial_number": 8698,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"eod_flat_hour_utc\":13,\"family\":\"session_gated_reversal\",\"params\":{\"end_hour_utc\":13,\"exit_mid\":50.0,\"hold_bars\":8,\"ibs_confirm\":0.3,\"overbought\":78.0,\"oversold\":22.0,\"rsi_period\":8,\"start_hour_utc\":7},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"5m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "5m",
+  "family": "session_gated_reversal",
+  "params": {
+    "start_hour_utc": 7,
+    "end_hour_utc": 13,
+    "rsi_period": 8,
+    "oversold": 22.0,
+    "overbought": 78.0,
+    "exit_mid": 50.0,
+    "ibs_confirm": 0.3,
+    "hold_bars": 8
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_sessrev_london",
+  "hypothesis": "Session-gated london (7-13 UTC) RSI(8) exhaustion reversal (ibs<=0.3) on NASDAQ 5m, flat at 13:00 UTC.",
+  "eod_flat_hour_utc": 13,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-22",
+  "updated_at_utc": "2026-12-22T12:37:12Z",
+  "spec_sha256": "sha256:74528026775e5dc2edaea6dc027a5f4abab3dff5faed61e0125148a1289578a9"
+}
