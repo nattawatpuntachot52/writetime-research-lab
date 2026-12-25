@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_10630_gsr_1h_gsr_ou_halflife_dn_48_1_6_0_15_2_0_30_0_hw48",
+  "trial_number": 10630,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"gsr_ou_halflife\",\"params\":{\"hedge_mode\":\"dollar_neutral\",\"hedge_window\":48,\"max_halflife\":30.0,\"min_halflife\":2.0,\"window\":48,\"z_entry\":1.6,\"z_exit\":0.15},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"1h\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "1h",
+  "family": "gsr_ou_halflife",
+  "params": {
+    "window": 48,
+    "z_entry": 1.6,
+    "z_exit": 0.15,
+    "min_halflife": 2.0,
+    "max_halflife": 30.0,
+    "hedge_mode": "dollar_neutral",
+    "hedge_window": 48
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_gsr_ou_dollar_neutral",
+  "hypothesis": "GSR Ornstein-Uhlenbeck AR(1) stationary reversion (48b, HL<=30.0, z=1.6/0.15) using dollar_neutral on 1h.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-25",
+  "updated_at_utc": "2026-12-25T17:42:00Z",
+  "spec_sha256": "sha256:65e5a4403a5d02bfd612b046ff7822f33429ea3213ed8c9a99504fc48061e142"
+}
