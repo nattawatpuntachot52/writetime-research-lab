@@ -62,9 +62,26 @@ fn parses_combined_book_ticker_kline_and_user_order_update_frames() {
             assert_eq!(upd.client_order_id, "Z1B218_B206_E1327p86_1_BUY");
             assert_eq!(upd.order_status, "FILLED");
             assert_eq!(upd.cumulative_filled_qty, dec("0.031"));
+            assert_eq!(upd.trade_id, "888111");
             assert!(upd.is_maker);
         }
         other => panic!("unexpected user ws frame: {other:?}"),
+    }
+
+    // Non-trade CANCELED updates carry t=0 or t="0" on Binance and must normalize to ""
+    for raw_cancel in [
+        r#"{"e":"ORDER_TRADE_UPDATE","E":1796200502000,"o":{"s":"ETHUSDC","c":"Z1B218_B529_E1500_2_BUY","S":"BUY","x":"CANCELED","X":"CANCELED","i":95030903265,"l":"0","z":"0.015","L":"0","ap":"1500.00","n":"0","rp":"0","t":0,"m":true}}"#,
+        r#"{"e":"ORDER_TRADE_UPDATE","E":1796200502500,"o":{"s":"ETHUSDC","c":"Z1B218_B529_E1500_3_BUY","S":"BUY","x":"CANCELED","X":"CANCELED","i":95030903266,"l":"0","z":"0.015","L":"0","ap":"1500.00","n":"0","rp":"0","t":"0","m":true}}"#,
+    ] {
+        match parse_user_ws_frame(raw_cancel) {
+            Some(UserWsEvent::OrderTradeUpdate(upd)) => {
+                assert_eq!(
+                    upd.trade_id, "",
+                    "t=0 must normalize to empty trade_id: {raw_cancel}"
+                );
+            }
+            other => panic!("unexpected user ws cancel frame: {other:?}"),
+        }
     }
 
     let depth_frame = r#"{"stream":"ethusdc@depth20@500ms","data":{"e":"depthUpdate","E":1796200001000,"s":"ETHUSDC","b":[["1460.10","2.5"],["1460.20","5.0"]],"a":[["1460.35","3.0"],["1460.25","1.5"]]}}"#;

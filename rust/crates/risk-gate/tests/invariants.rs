@@ -310,6 +310,63 @@ fn enforces_rp_scenario_b_profit_only_and_o13_o14_theta_stack() {
 }
 
 #[test]
+fn reduce_only_tp_exits_bypass_max_order_qty_while_buys_remain_capped() {
+    let mut pol = base_policy();
+    pol.symbol = "SOLUSD_PERP".into();
+    pol.client_prefix = "Z1B428".into();
+    pol.zone_low = dec("28");
+    pol.zone_high = dec("120");
+    pol.max_open_qty = dec("30");
+    pol.max_order_qty = dec("1");
+    let gate = RiskGate::new(pol).expect("valid policy");
+
+    let mut mkt = healthy_market();
+    mkt.bid = dec("60.000");
+    mkt.ask = dec("60.010");
+    mkt.mark_price = dec("60.005");
+    mkt.lower_collar_price = dec("57.000");
+    mkt.upper_collar_price = dec("63.000");
+
+    // Non-reduce-only BUY of 2 contracts (> max_order_qty = 1) MUST be rejected
+    let oversized_buy = CandidateOrder {
+        client_order_id: "Z1B428_B428_E60_1_BUY".into(),
+        symbol: "SOLUSD_PERP".into(),
+        instrument: OrderInstrument::FuturesInverse {
+            contract_size_usd: dec("10"),
+        },
+        side: OrderSide::Buy,
+        price: dec("60.000"),
+        qty: dec("2"),
+        time_in_force: TimeInForce::Gtx,
+        reduce_only: false,
+        incremental_worst_case_loss_usd: dec("10.67"),
+    };
+    assert!(matches!(
+        gate.evaluate_order(oversized_buy, &healthy_portfolio(), &mkt),
+        Err(RiskRejection::OrderQtyExceedsCap { .. })
+    ));
+
+    // Reduce-only TP SELL of 3 contracts (> max_order_qty = 1) MUST be approved so holding lots
+    // can always exit risk cleanly!
+    let reduce_only_tp = CandidateOrder {
+        client_order_id: "Z1B428_B428_X61_TP1".into(),
+        symbol: "SOLUSD_PERP".into(),
+        instrument: OrderInstrument::FuturesInverse {
+            contract_size_usd: dec("10"),
+        },
+        side: OrderSide::Sell,
+        price: dec("61.000"),
+        qty: dec("3"),
+        time_in_force: TimeInForce::Gtx,
+        reduce_only: true,
+        incremental_worst_case_loss_usd: dec("0"),
+    };
+    assert!(gate
+        .evaluate_order(reduce_only_tp, &healthy_portfolio(), &mkt)
+        .is_ok());
+}
+
+#[test]
 fn margin_guardian_decisions_match_python_semantics() {
     let cfg = GuardianConfig {
         enabled: true,

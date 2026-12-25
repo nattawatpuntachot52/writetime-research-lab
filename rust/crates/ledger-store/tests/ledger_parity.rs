@@ -136,6 +136,122 @@ fn full_lot_lifecycle_idempotency_capital_and_audit() {
 }
 
 #[test]
+fn coinm_inverse_lot_lifecycle_pnl_notional_and_analytics_parity() {
+    let dir = tempdir().expect("tempdir");
+    let db_path = dir.path().join("sol_state.db");
+    let store =
+        LedgerStore::open_with_options(&db_path, "Z1B428", Some(10.0), 600.0).expect("open coinm");
+
+    assert_eq!(store.contract_size_usd(), Some(10.0));
+    assert!(store.is_coinm());
+    assert!((store.get_capital_base_usdc().unwrap() - 600.0).abs() < 1e-9);
+
+    let cid_buy = store
+        .next_client_id(
+            "BUY",
+            "tf30m:rsi_trend_21_50_50",
+            Some(Decimal::from_str("60.00").unwrap()),
+        )
+        .expect("cid_buy");
+    assert_eq!(cid_buy, "Z1B428_B428_E60_1_BUY");
+
+    // 1 contract ($10 notional) bought @ $60.00 with 0.00003333 SOL maker fee (~0.02%)
+    let lot_id = store
+        .create_open_buy(&cid_buy, "7001", 60.0, 1.0, "tf30m:rsi_trend_21_50_50")
+        .unwrap();
+    let ana_pending = store.analytics(60.0, 30.0, 28.0, 120.0, 5.0).unwrap();
+    // CRITICAL COIN-M CHECK: 1 contract pending buy is $10 notional, NOT $60!
+    assert!((ana_pending.capital_utilization.pending_buy_usd - 10.0).abs() < 1e-6);
+
+    let buy_fee_sol = (10.0 / 60.0) * 0.0002;
+    store
+        .mark_buy_filled(lot_id, 1.0, 60.0, buy_fee_sol)
+        .unwrap();
+    // Mark @ $61.50 -> unrealized coin PnL = 1 * 10 * (1/60 - 1/61.5) SOL, USD = coin * 61.5
+    let expected_unr_coin = 10.0 * (1.0 / 60.0 - 1.0 / 61.5);
+    let expected_unr_usd = expected_unr_coin * 61.5;
+    let sum_hold = store.summary(61.5).unwrap();
+    assert!((sum_hold.bot_open_qty - 1.0).abs() < 1e-9);
+    assert!((sum_hold.bot_unrealized_pnl_coin - expected_unr_coin).abs() < 1e-5);
+    assert!((sum_hold.bot_unrealized_pnl - expected_unr_usd).abs() < 1e-3);
+
+    // Equity snapshot & analytics inventory cost MUST be $10 (NOT $60!)
+    assert!(store
+        .record_equity_snapshot(1_796_200_000_000, 61.5, 30.0, 28.0, 120.0, 0, true)
+        .unwrap());
+    let ana_hold = store.analytics(61.5, 30.0, 28.0, 120.0, 5.0).unwrap();
+    assert!((ana_hold.capital_utilization.inventory_cost_usd - 10.0).abs() < 1e-6);
+    assert!((ana_hold.beta.instant_exposure_beta - (10.0 / 600.0)).abs() < 1e-4);
+
+    // Close via TP @ $61.00 with 0.02% maker fee in SOL
+    let sell_fee_sol = (10.0 / 61.0) * 0.0002;
+    let realized_usd = store
+        .mark_tp_filled(lot_id, 1.0, 61.0, sell_fee_sol)
+        .unwrap();
+    let expected_net_coin = 10.0 * (1.0 / 60.0 - 1.0 / 61.0) - buy_fee_sol - sell_fee_sol;
+    let expected_net_usd = expected_net_coin * 61.0;
+    assert!((realized_usd - expected_net_usd).abs() < 1e-6);
+
+    let sum_closed = store.summary(61.0).unwrap();
+    assert_eq!(sum_closed.closed_trades, 1);
+    assert!((sum_closed.bot_realized_cf_coin - expected_net_coin).abs() < 1e-5);
+    assert!((sum_closed.bot_realized_cashflow - expected_net_usd).abs() < 1e-3);
+
+    // Weekly volume for 1 contract round-trip MUST be $20 ($10 entry + $10 exit), NOT $121!
+    let ana_closed = store.analytics(61.0, 30.0, 28.0, 120.0, 5.0).unwrap();
+    assert_eq!(ana_closed.weekly_realized_cf.len(), 1);
+    assert!((ana_closed.weekly_realized_cf[0].volume_usdc - 20.0).abs() < 1e-6);
+}
+
+#[test]
+fn sum_order_commission_qty_and_has_seen_trade_aggregate_strictly_by_order_and_side() {
+    let dir = tempdir().unwrap();
+    let store = LedgerStore::open(dir.path().join("fees.db"), "Z1B218").unwrap();
+    let lot_id = store
+        .create_open_buy("Z1B218_B529_E1500_1_BUY", "ORD-1", 1500.0, 0.03, "B529")
+        .unwrap();
+
+    assert!(!store.has_seen_trade("T-1").unwrap());
+    assert!(!store.has_seen_trade("").unwrap());
+    assert_eq!(store.sum_order_commission("", "BUY").unwrap(), 0.0);
+    assert_eq!(store.sum_order_commission("ORD-1", "BUY").unwrap(), 0.0);
+    assert_eq!(store.sum_order_qty("ORD-1", "BUY").unwrap(), 0.0);
+
+    for (tid, oid, side, qty, fee) in [
+        ("T-1", "ORD-1", "BUY", 0.010, 0.0030),
+        ("T-2", "ORD-1", "BUY", 0.020, 0.0060),
+        ("T-3", "ORD-1", "SELL", 0.030, 0.0091),
+        ("T-4", "ORD-2", "BUY", 0.015, 0.0045),
+    ] {
+        assert!(store
+            .record_seen_trade(&SeenTradeInput {
+                trade_id: tid.into(),
+                order_id: oid.into(),
+                client_order_id: "Z1B218_B529_E1500_1_BUY".into(),
+                lot_id,
+                side: side.into(),
+                qty,
+                price: 1500.0,
+                quote_qty: qty * 1500.0,
+                commission: fee,
+                realized_pnl: 0.0,
+                is_maker: true,
+                trade_time_ms: 1_796_200_000_000,
+            })
+            .unwrap());
+    }
+
+    assert!(store.has_seen_trade("T-1").unwrap());
+    assert!(!store.has_seen_trade("T-999").unwrap());
+    assert!((store.sum_order_commission("ORD-1", "BUY").unwrap() - 0.0090).abs() < 1e-12);
+    assert!((store.sum_order_commission("ORD-1", "buy").unwrap() - 0.0090).abs() < 1e-12);
+    assert!((store.sum_order_commission("ORD-1", "SELL").unwrap() - 0.0091).abs() < 1e-12);
+    assert!((store.sum_order_commission("ORD-2", "BUY").unwrap() - 0.0045).abs() < 1e-12);
+    assert!((store.sum_order_qty("ORD-1", "BUY").unwrap() - 0.030).abs() < 1e-12);
+    assert!((store.sum_order_qty("ORD-1", "SELL").unwrap() - 0.030).abs() < 1e-12);
+}
+
+#[test]
 #[ignore = "reads temp copy of live data/live_z1/state.db supplied via Z1_PARITY_DB_COPY"]
 fn live_db_copy_parity_summary_prints_json() {
     let db_path = std::env::var("Z1_PARITY_DB_COPY").expect("Z1_PARITY_DB_COPY env var required");

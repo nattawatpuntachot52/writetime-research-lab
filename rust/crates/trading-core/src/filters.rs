@@ -36,6 +36,142 @@ pub fn round_trunc(value: Decimal, step: Decimal) -> CoreResult<Decimal> {
     Ok(units * step)
 }
 
+/// Contract denomination and settlement convention (`USD-M` linear vs `COIN-M` inverse).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ProductType {
+    /// Linear USD-M perpetual/futures (e.g., `ETHUSDC`): notional = `qty * price`.
+    #[default]
+    UsdM,
+    /// Inverse COIN-M perpetual/futures (e.g., `SOLUSD_PERP` with `$10` face value per contract):
+    /// notional = `qty * contract_size_usd`, basis & PnL settled in base coin.
+    CoinM { contract_size_usd: Decimal },
+}
+
+impl ProductType {
+    #[must_use]
+    pub const fn is_coin_m(self) -> bool {
+        matches!(self, Self::CoinM { .. })
+    }
+
+    #[must_use]
+    pub const fn contract_size_usd(self) -> Option<Decimal> {
+        match self {
+            Self::UsdM => None,
+            Self::CoinM { contract_size_usd } => Some(contract_size_usd),
+        }
+    }
+
+    pub fn validate(self) -> CoreResult<()> {
+        if let Self::CoinM { contract_size_usd } = self {
+            if contract_size_usd <= Decimal::ZERO {
+                return Err(CoreError::InvalidParameter(format!(
+                    "COIN-M contract_size_usd must be positive, got {contract_size_usd}"
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    /// Quote-USD notional value matching Python `Lgb154Config::quote_notional`.
+    ///
+    /// - `UsdM`: `qty * price`
+    /// - `CoinM`: `qty * contract_size_usd`
+    #[must_use]
+    pub fn quote_notional(self, qty: Decimal, price: Decimal) -> Decimal {
+        match self {
+            Self::UsdM => qty * price,
+            Self::CoinM { contract_size_usd } => qty * contract_size_usd,
+        }
+    }
+
+    /// Position cost basis in settlement asset (`USDC/USDT` for `UsdM`, base coin for `CoinM`).
+    pub fn cost_basis(self, qty: Decimal, price: Decimal) -> CoreResult<Decimal> {
+        self.validate()?;
+        if qty < Decimal::ZERO {
+            return Err(CoreError::InvalidParameter(format!(
+                "qty must be non-negative, got {qty}"
+            )));
+        }
+        match self {
+            Self::UsdM => {
+                if price <= Decimal::ZERO {
+                    return Err(CoreError::InvalidParameter(format!(
+                        "price must be positive, got {price}"
+                    )));
+                }
+                Ok(qty * price)
+            }
+            Self::CoinM { contract_size_usd } => {
+                if price <= Decimal::ZERO {
+                    return Err(CoreError::InvalidParameter(format!(
+                        "price must be positive, got {price}"
+                    )));
+                }
+                Ok((qty * contract_size_usd) / price)
+            }
+        }
+    }
+
+    /// Realized/unrealized long PnL in settlement asset (`USDC/USDT` for `UsdM`, base coin for `CoinM`).
+    pub fn long_pnl(
+        self,
+        qty: Decimal,
+        entry_price: Decimal,
+        exit_price: Decimal,
+    ) -> CoreResult<Decimal> {
+        self.validate()?;
+        if qty < Decimal::ZERO {
+            return Err(CoreError::InvalidParameter(format!(
+                "qty must be non-negative, got {qty}"
+            )));
+        }
+        if entry_price <= Decimal::ZERO || exit_price <= Decimal::ZERO {
+            return Err(CoreError::InvalidParameter(format!(
+                "entry_price and exit_price must be positive, got entry={entry_price} exit={exit_price}"
+            )));
+        }
+        match self {
+            Self::UsdM => Ok(qty * (exit_price - entry_price)),
+            Self::CoinM { contract_size_usd } => {
+                compute_coinm_long_pnl_coin(qty, contract_size_usd, entry_price, exit_price)
+            }
+        }
+    }
+}
+
+/// Exact COIN-M inverse long PnL in base coin matching Python `backtest_lgb154.py`:
+/// `pnl_coin = (qty * contract_size_usd / entry_price) - (qty * contract_size_usd / exit_price)`.
+pub fn compute_coinm_long_pnl_coin(
+    qty: Decimal,
+    contract_size_usd: Decimal,
+    entry_price: Decimal,
+    exit_price: Decimal,
+) -> CoreResult<Decimal> {
+    if qty < Decimal::ZERO {
+        return Err(CoreError::InvalidParameter(format!(
+            "qty must be non-negative, got {qty}"
+        )));
+    }
+    if contract_size_usd <= Decimal::ZERO {
+        return Err(CoreError::InvalidParameter(format!(
+            "contract_size_usd must be positive, got {contract_size_usd}"
+        )));
+    }
+    if entry_price <= Decimal::ZERO || exit_price <= Decimal::ZERO {
+        return Err(CoreError::InvalidParameter(format!(
+            "entry_price and exit_price must be positive, got entry={entry_price} exit={exit_price}"
+        )));
+    }
+    if qty.is_zero() {
+        return Ok(Decimal::ZERO);
+    }
+    let notional = qty * contract_size_usd;
+    let entry_basis = notional / entry_price;
+    let exit_basis = notional / exit_price;
+    Ok(entry_basis - exit_basis)
+}
+
 /// Exchange symbol filter metadata using exact fixed-point `Decimal` arithmetic.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SymbolFilters {
@@ -47,6 +183,8 @@ pub struct SymbolFilters {
     pub pct_up: Decimal,
     pub pct_down: Decimal,
     pub quote_asset: String,
+    #[serde(default)]
+    pub product_type: ProductType,
 }
 
 impl SymbolFilters {
@@ -71,7 +209,23 @@ impl SymbolFilters {
                 "percent price filter requires 0 < pct_down < pct_up".into(),
             ));
         }
+        self.product_type.validate()?;
         Ok(())
+    }
+
+    #[must_use]
+    pub const fn is_coin_m(&self) -> bool {
+        self.product_type.is_coin_m()
+    }
+
+    #[must_use]
+    pub const fn contract_size_usd(&self) -> Option<Decimal> {
+        self.product_type.contract_size_usd()
+    }
+
+    #[must_use]
+    pub fn quote_notional(&self, qty: Decimal, price: Decimal) -> Decimal {
+        self.product_type.quote_notional(qty, price)
     }
 
     pub fn round_price_down(&self, price: Decimal) -> CoreResult<Decimal> {
@@ -106,6 +260,9 @@ impl SymbolFilters {
 }
 
 /// Compute step-aligned order quantity matching `exchange_client.py::compute_safe_order_qty`.
+///
+/// For `ProductType::CoinM`, quantities are integer/step contract counts whose USD notional
+/// is `qty * contract_size_usd` (never dividing USD notional by spot/contract price).
 pub fn compute_safe_order_qty(
     price: Decimal,
     filters: &SymbolFilters,
@@ -119,10 +276,21 @@ pub fn compute_safe_order_qty(
             "price must be positive, got {price}"
         )));
     }
-    let raw = if auto_min_notional {
-        (min_notional_usdc / price).max(filters.min_qty)
-    } else {
-        base_qty.max(filters.min_qty)
+    let raw = match filters.product_type {
+        ProductType::UsdM => {
+            if auto_min_notional {
+                (min_notional_usdc / price).max(filters.min_qty)
+            } else {
+                base_qty.max(filters.min_qty)
+            }
+        }
+        ProductType::CoinM { contract_size_usd } => {
+            if auto_min_notional && min_notional_usdc > Decimal::ZERO {
+                (min_notional_usdc / contract_size_usd).max(filters.min_qty)
+            } else {
+                base_qty.max(filters.min_qty)
+            }
+        }
     };
     let qty = filters.round_qty_up(raw)?;
     Ok(qty.max(filters.min_qty))

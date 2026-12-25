@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use async_trait::async_trait;
 use risk_gate::ApprovedOrder;
 use rust_decimal::Decimal;
@@ -42,6 +44,30 @@ pub struct AccountSummary {
     pub unrealized_pnl_usd: Decimal,
 }
 
+/// All USDⓈ-M and COIN-M exposure of one signed portfolio, regardless of order ownership.
+/// Values are absolute USD notionals. Opposite hedge-mode legs never offset one another.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PortfolioRiskSnapshot {
+    /// Lower of collateral-adjusted and unadjusted account equity.
+    pub equity_usd: Decimal,
+    pub uni_mmr: Decimal,
+    /// Uppercase symbol -> gross held notional.
+    pub positions_usd: BTreeMap<String, Decimal>,
+    /// (Uppercase symbol, case-sensitive client order ID) -> gross unfilled notional.
+    pub orders_usd: BTreeMap<(String, String), Decimal>,
+}
+
+impl PortfolioRiskSnapshot {
+    #[must_use]
+    pub fn gross_usd(&self) -> Decimal {
+        self.positions_usd
+            .values()
+            .chain(self.orders_usd.values())
+            .try_fold(Decimal::ZERO, |sum, value| sum.checked_add(*value))
+            .unwrap_or(Decimal::MAX)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExchangeOrder {
     pub order_id: String,
@@ -67,6 +93,18 @@ pub struct OrderReceipt {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PositionRisk {
+    pub symbol: String,
+    pub pair: String,
+    pub position_amt: Decimal,
+    pub entry_price: Decimal,
+    pub mark_price: Decimal,
+    pub unrealized_profit: Decimal,
+    pub leverage: Decimal,
+    pub position_side: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UserTrade {
     pub trade_id: String,
     pub order_id: String,
@@ -75,6 +113,8 @@ pub struct UserTrade {
     pub qty: Decimal,
     pub price: Decimal,
     pub quote_qty: Decimal,
+    #[serde(default)]
+    pub base_qty: Option<Decimal>,
     pub commission: Decimal,
     pub realized_pnl: Decimal,
     pub is_maker: bool,
@@ -92,6 +132,12 @@ pub trait ExchangeVenue: Send + Sync {
     async fn fetch_book_ticker(&self, symbol: &str) -> ExchangeResult<BookTicker>;
     async fn fetch_mark_price(&self, symbol: &str) -> ExchangeResult<Decimal>;
     async fn fetch_account_summary(&self, symbol: &str) -> ExchangeResult<AccountSummary>;
+    /// Never infer account-wide capacity from one symbol or a bot's local ledger.
+    async fn fetch_portfolio_risk(&self) -> ExchangeResult<PortfolioRiskSnapshot> {
+        Err(crate::error::ExchangeError::InvalidConfig(
+            "account-wide risk snapshot unavailable on this venue".into(),
+        ))
+    }
     async fn fetch_owned_open_orders(&self, symbol: &str) -> ExchangeResult<Vec<ExchangeOrder>>;
     async fn fetch_order_by_client_id(
         &self,
