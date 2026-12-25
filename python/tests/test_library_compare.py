@@ -44,6 +44,8 @@ class TestLibraryCompare(unittest.TestCase):
                         "cmp-colors", "cmp-show-all", "cmp-charts"):
             self.assertEqual(page.count(f'id="{element}"'), 1, element)
         self.assertNotIn("sizing-280-529", page)
+        self.assertIn('credentials:"same-origin"', page)
+        self.assertNotIn('credentials:"omit"', page)
 
     def _run_comparison_logic(self, checks: str) -> None:
         node = shutil.which("node")
