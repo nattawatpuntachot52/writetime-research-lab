@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_10871_gsr_30m_gp_ema20_min2_ema8_wick_4_v_0_45_vp_ls_eod21",
+  "trial_number": 10871,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":21,\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"ema20-min2-ema8-wick_4-vsurge_36\",\"entry_th\":0.45,\"exit_th\":0.12,\"hedge_mode\":\"vol_parity\",\"hedge_window\":72,\"max_hold\":18},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "30m",
+  "family": "symbolic_gp",
+  "params": {
+    "dna": "ema20-min2-ema8-wick_4-vsurge_36",
+    "entry_th": 0.45,
+    "exit_th": 0.12,
+    "max_hold": 18,
+    "hedge_mode": "vol_parity",
+    "hedge_window": 72
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_symbolic_gp",
+  "hypothesis": "Intraday EOD-flat Bidirectional Symbolic GP Signal Timing on GSR 30m: score=EMA20(min(EMA8(wick_imb(4)), vol_surge(36))) (entry_th=0.45, exit_th=0.12, max_hold=18, hedge=vol_parity; nodes=5, depth=3).",
+  "eod_flat_hour_utc": 21,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-25",
+  "updated_at_utc": "2026-12-25T21:18:26Z",
+  "spec_sha256": "sha256:eb340c514564dfb55e79247dd497726b189951dd2e90593344c0eb30e8c024b5"
+}

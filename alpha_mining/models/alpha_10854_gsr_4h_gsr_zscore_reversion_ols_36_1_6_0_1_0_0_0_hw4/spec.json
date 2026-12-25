@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_10854_gsr_4h_gsr_zscore_reversion_ols_36_1_6_0_1_0_0_0_hw4",
+  "trial_number": 10854,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"gsr_zscore_reversion\",\"params\":{\"hedge_mode\":\"ols_beta\",\"hedge_window\":40,\"trend_window\":0,\"window\":36,\"z_entry\":1.6,\"z_exit\":0.1,\"z_stop\":0.0},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "4h",
+  "family": "gsr_zscore_reversion",
+  "params": {
+    "window": 36,
+    "z_entry": 1.6,
+    "z_exit": 0.1,
+    "z_stop": 0.0,
+    "trend_window": 0,
+    "hedge_mode": "ols_beta",
+    "hedge_window": 40
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_gsr_zscore_ols_beta",
+  "hypothesis": "GSR log-ratio Z-score reversion (36b, z=1.6/0.1, z_stop=0.0, tw=0) using ols_beta 1.0x gross exposure on 4h.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-25",
+  "updated_at_utc": "2026-12-25T21:18:24Z",
+  "spec_sha256": "sha256:f63fe74dd39fad1d6dfece3c0b2b707fd8b62d3d49b2c889203e07da780703ec"
+}
