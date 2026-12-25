@@ -195,30 +195,54 @@ assert.match(rowHtml('beta_above'), /70\.01%/);
 assert.match(node('kpi-gate').textContent, /Activity.*70/);
 """, models=rows)
 
-    def test_all_failed_gates_are_reported_by_ranking(self) -> None:
+    def test_all_failed_gates_are_reported_by_ranking_and_negative_cf_is_not_gated(self) -> None:
         self._run_js(r"""
+assert.equal(node('min-cf-input'), null);
+assert.equal(node('t9-min-cf'), null);
+assert.equal('minCf' in DEFAULT_BETA_GATES, false);
+assert.equal('minCf' in BETA_GATES, false);
+
 const m = PAYLOAD.models[0];
 const reasons = betaGateReasons(m);
-assert.equal(reasons.length, 6);
-for (const expected of ['LIQ', 'DD', 'VOL', 'R', 'CF', 'Activity']) {
+assert.equal(reasons.length, 5);
+for (const expected of ['LIQ', 'DD', 'VOL', 'R', 'Activity']) {
   assert.ok(reasons.some(reason => reason.includes(expected)), expected);
 }
+assert.ok(reasons.every(reason => !reason.includes('CF')));
 assert.equal(betaPassesGate(m), false);
+
+const negCfPass = PAYLOAD.models[1];
+assert.deepEqual(betaGateReasons(negCfPass), []);
+assert.equal(betaPassesGate(negCfPass), true);
+BETA_GATES.mode = 'mtm';
+const pool = computeBetaRankedPool();
+assert.deepEqual(pool.qual.map(x => x.model_id), ['beta_neg_cf_high_mtm']);
+assert.deepEqual(pool.top.map(x => x.model_id), ['beta_neg_cf_high_mtm']);
+
 renderRanking();
-const html = rowHtml(m.model_id);
-for (const reason of reasons) assert.ok(html.includes(escHtml(reason)), reason);
-""", models=[_model(
-            "beta_multi_failure", would_liquidate=True, max_drawdown_pct=41.0,
-            ann_vol_pct=23.0, equity_r2=0.01, cashflow_net_usd=-1.0,
-            active_trading_pct=65.0,
-        )])
+const failHtml = rowHtml(m.model_id);
+for (const reason of reasons) assert.ok(failHtml.includes(escHtml(reason)), reason);
+const passHtml = rowHtml(negCfPass.model_id);
+assert.match(passHtml, /badge-pass/);
+assert.match(passHtml, /#1/);
+assert.match(passHtml, /class="num neg"[^>]*>\$-250\.00|<td class="num neg"[^>]*>-\$250\.00/);
+""", models=[
+            _model(
+                "beta_multi_failure", would_liquidate=True, max_drawdown_pct=41.0,
+                ann_vol_pct=23.0, equity_r2=0.01, cashflow_net_usd=-1.0,
+                active_trading_pct=65.0,
+            ),
+            _model(
+                "beta_neg_cf_high_mtm", cashflow_net_usd=-250.0, avg_weekly_cf_usd=-2.5,
+                cashflow_pct=-2.5, mtm_return_pct=28.0, equity_r2=0.82,
+            ),
+        ])
 
     def test_invalid_metrics_fail_closed_with_truthful_reasons_and_existing_bypasses(self) -> None:
         self._run_js(r"""
 const valid = PAYLOAD.models[0];
 const invalid = [
   ['max_drawdown_pct', 'DD'],
-  ['cashflow_net_usd', 'CF'],
   ['ann_vol_pct', 'VOL'],
   ['equity_r2', 'R²'],
   ['active_trading_pct', 'Activity'],
@@ -230,8 +254,7 @@ delete proxy.active_trading_pct;
 invalid.push({...proxy, expectedLabel: 'Activity'});
 const combined = {
   ...valid, model_id: 'beta_invalid_combined', max_drawdown_pct: 'bad-metric',
-  cashflow_net_usd: 'bad-metric', ann_vol_pct: 'bad-metric',
-  equity_r2: 'bad-metric', active_trading_pct: 'bad-metric'
+  ann_vol_pct: 'bad-metric', equity_r2: 'bad-metric', active_trading_pct: 'bad-metric'
 };
 PAYLOAD.models.splice(0, PAYLOAD.models.length, ...invalid, combined);
 const pool = computeBetaRankedPool();
@@ -246,7 +269,7 @@ for (const m of invalid) {
 assert.match(betaGateReasons(proxy)[0], /Wk\+ proxy/);
 assert.match(betaActivityText(proxy), /ข้อมูลไม่ถูกต้อง.*Wk\+ proxy/);
 assert.doesNotMatch(betaActivityText(proxy), /NaN/);
-assert.equal(betaGateReasons(combined).length, 5);
+assert.equal(betaGateReasons(combined).length, 4);
 renderRanking();
 for (const m of pool.rows) {
   assert.equal(m.passGate, m.gateReasons.length === 0, m.model_id);
@@ -370,7 +393,7 @@ expectThreshold(90);
 assert.equal(BETA_GATES.ddCap, 20);
 assert.equal(BETA_GATES.maxVol, 22);
 assert.equal(BETA_GATES.minR2, 0.05);
-assert.equal(BETA_GATES.minCf, 0);
+assert.equal('minCf' in BETA_GATES, false);
 assert.equal(BETA_GATES.noLiq, true);
 assert.equal(computeBetaRankedPool().top.length, 0);
 assert.equal(visibleIds.size, 0);

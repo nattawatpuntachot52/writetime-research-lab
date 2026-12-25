@@ -927,6 +927,17 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
     const $ = (id) => document.getElementById(id);
     const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}}[c]));
     const num = (v, d = 2) => (v == null || Number.isNaN(Number(v))) ? "–" : Number(v).toFixed(d);
+    const usd = (v, d = 2) => {{
+      if (v == null || Number.isNaN(Number(v))) return "–";
+      const n = Number(v);
+      return (n >= 0 ? "+$" : "-$") + Math.abs(n).toFixed(d);
+    }};
+    const sgnPct = (v, d = 2) => {{
+      if (v == null || Number.isNaN(Number(v))) return "–";
+      const n = Number(v);
+      return (n >= 0 ? "+" : "-") + Math.abs(n).toFixed(d) + "%";
+    }};
+    const tone = (v) => Number(v || 0) >= 0 ? "pos" : "neg";
 
     const ST = {{
       cat: "ALL",
@@ -967,7 +978,6 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       if (ST.maxVol < 100 && Number(m.ann_vol_pct || 0) > ST.maxVol) reasons.push(`VOL>${{ST.maxVol}}%`);
       if (ST.minR2 > 0 && Number(m.equity_r2 || 0) < ST.minR2) reasons.push(`R2<${{ST.minR2.toFixed(2)}}`);
       if (m.track === "alpha" && Number(m.primary_return_pct || 0) <= 0) reasons.push("OOS<=0%");
-      if (m.track === "beta" && Number(m.cashflow_net_usd || 0) <= 0) reasons.push("CF<=0");
       return {{ pass: reasons.length === 0, reasons }};
     }}
 
@@ -1168,8 +1178,8 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
         <div class="card"><div class="kl">ความนิ่ง R² / Vol</div><div class="kv">${{num(m.equity_r2, 2)}}</div><div class="ks">Vol ${{num(m.ann_vol_pct, 1)}}%/yr · Ulcer ${{num(m.ulcer_index_pct, 1)}}%</div></div>
         <div class="card"><div class="kl">Profit Factor / Win</div><div class="kv">${{num(m.profit_factor, 2)}}</div><div class="ks">${{m.trades}} trades · Win ${{num(m.win_rate_pct, 1)}}%</div></div>
       ` : `
-        <div class="card"><div class="kl">Realized Cashflow</div><div class="kv pos">+$${{num(m.cashflow_net_usd, 2)}}</div><div class="ks">+${{num(m.primary_return_pct, 2)}}% · +$${{num(m.cashflow_per_30d_usd, 1)}}/30d</div></div>
-        <div class="card"><div class="kl">AVG Weekly CF</div><div class="kv pos">+$${{num(m.avg_weekly_cf_usd, 2)}}</div><div class="ks">Positive weeks: ${{num(m.weekly_positive_cf_pct, 1)}}%</div></div>
+        <div class="card"><div class="kl">Realized Cashflow</div><div class="kv ${{tone(m.cashflow_net_usd)}}">${{usd(m.cashflow_net_usd, 2)}}</div><div class="ks">${{sgnPct(m.primary_return_pct, 2)}} · ${{usd(m.cashflow_per_30d_usd, 1)}}/30d</div></div>
+        <div class="card"><div class="kl">AVG Weekly CF</div><div class="kv ${{tone(m.avg_weekly_cf_usd)}}">${{usd(m.avg_weekly_cf_usd, 2)}}</div><div class="ks">Positive weeks: ${{num(m.weekly_positive_cf_pct, 1)}}%</div></div>
         <div class="card"><div class="kl">MTM Return / CF÷DD</div><div class="kv">${{num(m.total_return_pct, 2)}}%</div><div class="ks">Ratio CF/DD: ${{num(m.cashflow_to_dd_ratio, 2)}}x</div></div>
         <div class="card"><div class="kl">Max MTM DD</div><div class="kv neg">-${{num(m.max_drawdown_pct, 2)}}%</div><div class="ks">Crash Stress: ${{m.crash_dd_pct != null ? "-" + num(m.crash_dd_pct, 1) + "%" : "N/A"}}</div></div>
         <div class="card"><div class="kl">ความนิ่ง R² / Vol</div><div class="kv">${{num(m.equity_r2, 2)}}</div><div class="ks">Vol ${{num(m.ann_vol_pct, 1)}}%/yr · Ulcer ${{num(m.ulcer_index_pct, 1)}}%</div></div>
@@ -1199,7 +1209,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
           <div class="chart-box"><canvas id="det-c1"></canvas></div>
         </div>
         <div class="chart-card">
-          <div class="chart-hdr"><span class="chart-t">Accumulated Realized Cashflow (USD)</span><span class="chart-sub">Net +$${{num(m.cashflow_net_usd, 2)}} · Avg +$${{num(m.avg_weekly_cf_usd, 2)}}/wk</span></div>
+          <div class="chart-hdr"><span class="chart-t">Accumulated Realized Cashflow (USD)</span><span class="chart-sub">Net ${{usd(m.cashflow_net_usd, 2)}} · Avg ${{usd(m.avg_weekly_cf_usd, 2)}}/wk</span></div>
           <div class="chart-box"><canvas id="det-c2"></canvas></div>
         </div>
         <div class="chart-card">
@@ -1221,9 +1231,9 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
         <tr><td>Excess vs Buy &amp; Hold</td><td class="${{m.excess_vs_buy_hold_pct >= 0 ? 'pos' : 'neg'}}">${{m.excess_vs_buy_hold_pct >= 0 ? '+' : ''}}${{num(m.excess_vs_buy_hold_pct, 2)}}%</td></tr>
         <tr><td>Sharpe / Sortino / Calmar</td><td>${{num(m.sharpe_daily_ann, 2)}} / ${{num(m.sortino_daily_ann, 2)}} / ${{num(m.calmar_ratio, 2)}}</td></tr>
       ` : `
-        <tr><td>Realized Net Cashflow</td><td class="pos">+$${{num(m.cashflow_net_usd, 2)}} (+${{num(m.primary_return_pct, 2)}}%)</td></tr>
-        <tr><td>Cashflow per 30 Days</td><td class="pos">+$${{num(m.cashflow_per_30d_usd, 2)}}</td></tr>
-        <tr><td>Average Weekly Cashflow</td><td class="pos">+$${{num(m.avg_weekly_cf_usd, 2)}} (${{num(m.weekly_positive_cf_pct, 1)}}% +wk)</td></tr>
+        <tr><td>Realized Net Cashflow</td><td class="${{tone(m.cashflow_net_usd)}}">${{usd(m.cashflow_net_usd, 2)}} (${{sgnPct(m.primary_return_pct, 2)}})</td></tr>
+        <tr><td>Cashflow per 30 Days</td><td class="${{tone(m.cashflow_per_30d_usd)}}">${{usd(m.cashflow_per_30d_usd, 2)}}</td></tr>
+        <tr><td>Average Weekly Cashflow</td><td class="${{tone(m.avg_weekly_cf_usd)}}">${{usd(m.avg_weekly_cf_usd, 2)}} (${{num(m.weekly_positive_cf_pct, 1)}}% +wk)</td></tr>
         <tr><td>MTM Return (Net Equity)</td><td>${{num(m.total_return_pct, 2)}}%</td></tr>
         <tr><td>Cashflow ÷ Max DD Ratio</td><td>${{num(m.cashflow_to_dd_ratio, 2)}}x</td></tr>
         <tr><td>Sharpe / Sortino / Calmar</td><td>${{num(m.sharpe_daily_ann, 2)}} / ${{num(m.sortino_daily_ann, 2)}} / ${{num(m.calmar_ratio, 2)}}</td></tr>
@@ -1389,8 +1399,8 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
         <div class="mbox"><div class="ml">ความแกว่ง (Vol/ปี)</div><div class="mv">${{num(m.ann_vol_pct, 1)}}%</div></div>
         <div class="mbox"><div class="ml">ความนิ่ง R² / Ulcer</div><div class="mv">${{num(m.equity_r2, 2)}} / ${{num(m.ulcer_index_pct, 1)}}%</div></div>
       ` : `
-        <div class="mbox"><div class="ml">Realized Cashflow</div><div class="mv pos">+$${{num(m.cashflow_net_usd, 0)}}</div></div>
-        <div class="mbox"><div class="ml">AVG Weekly CF</div><div class="mv pos">+$${{num(m.avg_weekly_cf_usd, 1)}}/wk</div></div>
+        <div class="mbox"><div class="ml">Realized Cashflow</div><div class="mv ${{tone(m.cashflow_net_usd)}}">${{usd(m.cashflow_net_usd, 0)}}</div></div>
+        <div class="mbox"><div class="ml">AVG Weekly CF</div><div class="mv ${{tone(m.avg_weekly_cf_usd)}}">${{usd(m.avg_weekly_cf_usd, 1)}}/wk</div></div>
         <div class="mbox"><div class="ml">MTM / CF÷DD</div><div class="mv">${{num(m.total_return_pct, 1)}}% · ${{num(m.cashflow_to_dd_ratio, 2)}}x</div></div>
         <div class="mbox"><div class="ml">Max MTM DD</div><div class="mv neg">-${{num(m.max_drawdown_pct, 1)}}%</div></div>
         <div class="mbox"><div class="ml">ความแกว่ง (Vol/ปี)</div><div class="mv">${{num(m.ann_vol_pct, 1)}}%</div></div>
@@ -1479,7 +1489,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       tbody.innerHTML = list.map((m) => {{
         const g = evalGate(m);
         const perf = m.track === "beta"
-          ? `<span class="pos">+$${{num(m.cashflow_net_usd, 0)}}</span>`
+          ? `<span class="${{tone(m.cashflow_net_usd)}}">${{usd(m.cashflow_net_usd, 0)}}</span>`
           : `<span class="${{m.primary_return_pct >= 0 ? 'pos' : 'neg'}}">${{m.primary_return_pct >= 0 ? '+' : ''}}${{num(m.primary_return_pct, 1)}}% OOS</span>`;
         return `<tr data-id="${{esc(m.model_id)}}" class="${{m.model_id === ST.selectedId ? 'sel' : ''}}">
           <td class="cmp-col">${{Compare.checkbox(m)}}</td>

@@ -271,17 +271,16 @@ pub async fn reconcile_with_venue<V: ExchangeVenue>(
             .map(|o| o.executed_qty.to_f64().unwrap_or(0.0))
             .unwrap_or(0.0)
             .max(t_qty);
+        let fallback_buy_px = if t_qty > 1e-9 && t_quote > 0.0 {
+            t_quote / t_qty
+        } else {
+            lot.target_buy_price
+        };
         let avg_px = ord_opt
             .as_ref()
             .map(|o| o.avg_price.to_f64().unwrap_or(0.0))
             .filter(|p| *p > 0.0)
-            .unwrap_or_else(|| {
-                if t_qty > 1e-9 && t_quote > 0.0 {
-                    t_quote / t_qty
-                } else {
-                    lot.target_buy_price
-                }
-            });
+            .unwrap_or(fallback_buy_px);
         let status_u = ord_opt
             .as_ref()
             .map(|o| o.status.to_ascii_uppercase())
@@ -344,17 +343,16 @@ pub async fn reconcile_with_venue<V: ExchangeVenue>(
             .map(|o| o.executed_qty.to_f64().unwrap_or(0.0))
             .unwrap_or(0.0)
             .max(t_qty);
+        let fallback_exit_px = if t_qty > 1e-9 && t_quote > 0.0 {
+            t_quote / t_qty
+        } else {
+            lot.tp_price
+        };
         let avg_exit = ord_opt
             .as_ref()
             .map(|o| o.avg_price.to_f64().unwrap_or(0.0))
             .filter(|p| *p > 0.0)
-            .unwrap_or_else(|| {
-                if t_qty > 1e-9 && t_quote > 0.0 {
-                    t_quote / t_qty
-                } else {
-                    lot.tp_price
-                }
-            });
+            .unwrap_or(fallback_exit_px);
         let status_u = ord_opt
             .as_ref()
             .map(|o| o.status.to_ascii_uppercase())
