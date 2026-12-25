@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_10465_ethusdt_30m_gp_ema20_min2_sub_vsurge_20_0_3_ls_eod22",
+  "trial_number": 10465,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":22,\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"ema20-min2-sub-vsurge_20-wick_1-volr_6_24\",\"entry_th\":0.3,\"exit_th\":0.08,\"max_hold\":24},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "30m",
+  "family": "symbolic_gp",
+  "params": {
+    "dna": "ema20-min2-sub-vsurge_20-wick_1-volr_6_24",
+    "entry_th": 0.3,
+    "exit_th": 0.08,
+    "max_hold": 24
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_symbolic_gp",
+  "hypothesis": "Intraday EOD-flat Bidirectional Symbolic GP Signal Timing on ETHUSDT 30m: score=EMA20(min(0.5·(vol_surge(20) - wick_imb(1)), vol_ratio(6,24))) (entry_th=0.3, exit_th=0.08, max_hold=24; nodes=6, depth=3).",
+  "eod_flat_hour_utc": 22,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-25",
+  "updated_at_utc": "2026-12-25T17:15:44Z",
+  "spec_sha256": "sha256:690bb3081ba37f061862b43895fe191f62b30245bd3b14fcc6e468628b3b8f2c"
+}
