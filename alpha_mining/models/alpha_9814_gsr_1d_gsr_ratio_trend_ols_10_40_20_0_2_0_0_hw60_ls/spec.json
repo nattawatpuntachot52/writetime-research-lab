@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_9814_gsr_1d_gsr_ratio_trend_ols_10_40_20_0_2_0_0_hw60_ls",
+  "trial_number": 9814,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"gsr_ratio_trend\",\"params\":{\"band_z\":0.0,\"er_min\":0.2,\"er_period\":20,\"fast\":10,\"hedge_mode\":\"ols_beta\",\"hedge_window\":60,\"slow\":40},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"1d\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "1d",
+  "family": "gsr_ratio_trend",
+  "params": {
+    "fast": 10,
+    "slow": 40,
+    "er_period": 20,
+    "er_min": 0.2,
+    "band_z": 0.0,
+    "hedge_mode": "ols_beta",
+    "hedge_window": 60
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "gsr_r5_d1_trend",
+  "hypothesis": "D1 macro GSR trend follower (EMA 10/40) with ols_beta hedge.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-25",
+  "updated_at_utc": "2026-12-25T01:21:01Z",
+  "spec_sha256": "sha256:974262274c0b8c3213a65c62f0e70dee0c130f6a7767a80484c51ae549ebdcca"
+}

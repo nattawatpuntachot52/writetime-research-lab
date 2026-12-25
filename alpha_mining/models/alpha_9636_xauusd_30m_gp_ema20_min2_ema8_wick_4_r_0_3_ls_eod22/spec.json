@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_9636_xauusd_30m_gp_ema20_min2_ema8_wick_4_r_0_3_ls_eod22",
+  "trial_number": 9636,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":22,\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"ema20-min2-ema8-wick_4-ret_32\",\"entry_th\":0.3,\"exit_th\":0.08,\"max_hold\":24},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "30m",
+  "family": "symbolic_gp",
+  "params": {
+    "dna": "ema20-min2-ema8-wick_4-ret_32",
+    "entry_th": 0.3,
+    "exit_th": 0.08,
+    "max_hold": 24
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_symbolic_gp",
+  "hypothesis": "Intraday EOD-flat Bidirectional Symbolic GP Signal Timing on XAUUSD 30m: score=EMA20(min(EMA8(wick_imb(4)), ret_z(32))) (entry_th=0.3, exit_th=0.08, max_hold=24; nodes=5, depth=3).",
+  "eod_flat_hour_utc": 22,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-25",
+  "updated_at_utc": "2026-12-25T01:16:04Z",
+  "spec_sha256": "sha256:916efd2ec01bdfae01765cf24d69822c0f8e48247db8540e7d2b9a3904eb5bcd"
+}
