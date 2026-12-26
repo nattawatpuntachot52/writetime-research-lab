@@ -1,0 +1,60 @@
+{
+  "schema_version": "1.0",
+  "model_id": "beta_1000_tf30m_thermo_grid_36_6_0_82_logret_90_4_8_0_1_1_6_net",
+  "trial_number": 1000,
+  "category": "beta",
+  "signal_spec": "tf30m:thermo_grid_36_6_0.82@logret_90_4.8_0.1_1.6@net_fixed_2.0@size_prog_0.015_0.05_1.30",
+  "signal_name": "tf30m:thermo_grid_36_6_0.82",
+  "symbol": "ETHUSDT",
+  "product_type": "USD_M",
+  "settlement_unit": "USDT",
+  "zone_high": 5000.0,
+  "zone_low": 500.0,
+  "spacing_pct": 0.381,
+  "spacing_spec": "logret_90_4.8_0.1_1.6",
+  "spacing_mode": "log_return_vol",
+  "tp_mode_label": "net_fixed_2.0",
+  "size_spec": "size_prog_0.015_0.05_1.30",
+  "size_mode": "depth_progressive",
+  "grid_levels_count": 2302,
+  "initial_capital": 10000.0,
+  "fill_mode": "strict_cross",
+  "hypothesis": "Quanta challenger f49b5797 · size.power 1.15 vs 1.30. Test for higher net closed cashflow or lower max DD without worsening the other or MTM. Same signal, spacing, TP, benchmark and costs. Historical only.",
+  "tags": [
+    "beta_mining",
+    "quanta_brain",
+    "quanta_challenger"
+  ],
+  "evidence_status": "reproducible",
+  "config_snapshot": {
+    "profile": "usdm",
+    "high": "5000.0",
+    "low": "500.0",
+    "spacing_pct": "0.2",
+    "spacing_spec": "logret_90_4.8_0.1_1.6",
+    "tp_spec": "net_fixed_2.0",
+    "order_quantity": "0.01",
+    "max_position_quantity": "2.0",
+    "max_notional_usdt": "10000.0",
+    "initial_capital": "10000.0",
+    "recovery_mode": "partial_only",
+    "fill_mode": "strict_cross"
+  },
+  "created_batch_date": "2026-12-26",
+  "updated_at_utc": "2026-12-26T00:36:26Z",
+  "quanta": {
+    "pair_id": "f49b5797e9de2ed7da4af7f9b1f8d3f19e4c74d08c2ac1c9d154f34e696d01f6",
+    "contract_sha256": "e63be4c48e62d6b1254b5d5e1eafc8c3940f04ece2727b183bb9a788092f0110",
+    "parent_proposal_id": "7fb4ff7d016621166ef4996cb4ddb6234ab693429d2f0b570aa63ccf6dff5f80",
+    "axis": "size.power",
+    "control": "tf30m:thermo_grid_36_6_0.82@logret_90_4.8_0.1_1.6@net_fixed_2.0@size_prog_0.015_0.05",
+    "challenger": "tf30m:thermo_grid_36_6_0.82@logret_90_4.8_0.1_1.6@net_fixed_2.0@size_prog_0.015_0.05_1.30",
+    "probe_qty_eth_at_half_inventory": [
+      "0.030",
+      "0.029"
+    ],
+    "forward_status": "unverified",
+    "role": "challenger"
+  },
+  "spec_sha256": "sha256:96bc731062694f84fd091ea0678c2802974cae0321cfbd3bdcb4fd0cbe6f6384"
+}
