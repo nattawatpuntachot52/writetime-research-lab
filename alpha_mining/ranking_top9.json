@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-26T11:39:33Z",
+  "generated_at_utc": "2026-12-26T13:10:19Z",
   "ranking_rule": {
     "primary": "oos_sharpe_ann DESC",
     "secondary": "max_drawdown_pct ASC",
@@ -12,14 +12,14 @@
       "require_oos_profit": true
     },
     "multiple_testing": {
-      "n_trials": 10567,
-      "expected_max_daily_sharpe_h0": 0.952408,
+      "n_trials": 10628,
+      "expected_max_daily_sharpe_h0": 0.952293,
       "dsr_note": "dsr_approx = P(SR > expected max SR of N_trials) under normal-returns approximation"
     }
   },
-  "total_trials": 10567,
-  "total_models": 9530,
-  "qualified_count": 1462,
+  "total_trials": 10628,
+  "total_models": 9540,
+  "qualified_count": 1472,
   "disqualified_count": 8068,
   "top_ranked": [
     {

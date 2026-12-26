@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-26T11:39:44Z",
+  "generated_at_utc": "2026-12-26T13:10:31Z",
   "latest_date": "2026-12-26",
   "total_days": 33,
   "dates": [
@@ -41,8 +41,8 @@
   "days": [
     {
       "batch_date": "2026-12-26",
-      "generated_at_utc": "2026-12-26T11:39:44Z",
-      "model_count": 88,
+      "generated_at_utc": "2026-12-26T13:10:30Z",
+      "model_count": 98,
       "rounds": [
         1,
         2,
@@ -52,7 +52,7 @@
         "XAUUSD": 30,
         "ETHUSDT": 17,
         "NASDAQ": 21,
-        "GSR": 20
+        "GSR": 30
       },
       "model_ids": [
         "alpha_9853_xauusd_4h_kalman_efficiency_trend_18_5_0_55_3_30_lo",
@@ -142,11 +142,21 @@
         "alpha_10510_nasdaq_15m_session_gated_reversal_7_13_10_25_0_75_0",
         "alpha_10512_nasdaq_5m_overnight_gap_intraday_20_7_20_0_3_4_5_0_d",
         "alpha_10525_nasdaq_30m_vwap_volume_dislocation_72_2_0_1_45_thrus",
-        "alpha_10547_nasdaq_1h_gp_ema20_min2_min2_ret_8_vo_0_3_ls"
+        "alpha_10547_nasdaq_1h_gp_ema20_min2_min2_ret_8_vo_0_3_ls",
+        "alpha_10577_gsr_1h_gsr_ou_halflife_vp_48_1_6_0_15_2_0_30_0_hw48",
+        "alpha_10583_gsr_1h_damped_oscillator_reversion_ols_24_14_1_0_1_5",
+        "alpha_10593_gsr_30m_damped_oscillator_reversion_vp_24_14_1_0_1_5",
+        "alpha_10601_gsr_4h_damped_oscillator_reversion_ols_24_14_1_0_1_5",
+        "alpha_10611_gsr_4h_gsr_zscore_reversion_vp_36_1_6_0_1_0_0_120_hw",
+        "alpha_10612_gsr_30m_daily_anchored_vwap_ols_0_7_21_2_1_0_2_6_18",
+        "alpha_10616_gsr_30m_session_gated_reversal_vp_7_20_12_28_0_72_0",
+        "alpha_10619_gsr_30m_damped_oscillator_reversion_vp_36_14_1_0_1_8",
+        "alpha_10623_gsr_4h_gsr_ou_halflife_dn_48_1_6_0_15_2_0_30_0_hw48",
+        "alpha_10628_gsr_30m_session_gated_reversal_ols_7_20_8_24_0_76_0"
       ],
       "best_oos_sharpe_model_id": "alpha_9862_xauusd_15m_asia_range_breakout_0_7_20_1_2_so_eod20",
       "best_oos_sharpe": 2.601,
-      "profitable_oos_count": 88,
+      "profitable_oos_count": 98,
       "has_dashboard": true,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-26/dashboard.html",
