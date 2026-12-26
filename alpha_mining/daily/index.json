@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-26T19:27:08Z",
+  "generated_at_utc": "2026-12-26T20:07:09Z",
   "latest_date": "2026-12-26",
   "total_days": 33,
   "dates": [
@@ -41,8 +41,8 @@
   "days": [
     {
       "batch_date": "2026-12-26",
-      "generated_at_utc": "2026-12-26T19:27:08Z",
-      "model_count": 148,
+      "generated_at_utc": "2026-12-26T20:07:09Z",
+      "model_count": 156,
       "rounds": [
         1,
         2,
@@ -54,7 +54,7 @@
         "XAUUSD": 50,
         "ETHUSDT": 22,
         "NASDAQ": 36,
-        "GSR": 40
+        "GSR": 48
       },
       "model_ids": [
         "alpha_9853_xauusd_4h_kalman_efficiency_trend_18_5_0_55_3_30_lo",
@@ -204,11 +204,19 @@
         "alpha_11058_nasdaq_5m_intraday_orb_7_0_30_19_0_0_1_0_breakout_1",
         "alpha_11059_nasdaq_1h_gp_ema20_min2_fundz_21_neg_0_3_ls",
         "alpha_11060_nasdaq_15m_prev_day_hl_intraday_7_21_breakout_16_2_s",
-        "alpha_11069_nasdaq_30m_vwap_volume_dislocation_72_2_3_1_7_thrust"
+        "alpha_11069_nasdaq_30m_vwap_volume_dislocation_72_2_3_1_7_thrust",
+        "alpha_11091_gsr_4h_gsr_ou_halflife_vp_48_1_6_0_15_2_0_30_0_hw48",
+        "alpha_11103_gsr_1h_damped_oscillator_reversion_vp_24_14_1_0_1_5",
+        "alpha_11111_gsr_4h_damped_oscillator_reversion_ols_36_14_1_0_1_8",
+        "alpha_11120_gsr_30m_gsr_ou_halflife_vp_60_2_1_0_2_2_0_45_0_24_hw",
+        "alpha_11139_gsr_1h_damped_oscillator_reversion_vp_36_14_1_0_1_8",
+        "alpha_11154_gsr_30m_gsr_ou_halflife_ols_60_2_1_0_2_2_0_45_0_24_h",
+        "alpha_11168_gsr_15m_gsr_zscore_reversion_dn_36_1_8_0_2_16_12_20",
+        "alpha_11169_gsr_1h_damped_oscillator_reversion_vp_36_14_1_0_1_8"
       ],
       "best_oos_sharpe_model_id": "alpha_10862_gsr_15m_gp_ema20_min2_sub_wick_4_re_0_35_ols_ls_eod2",
       "best_oos_sharpe": 2.766,
-      "profitable_oos_count": 148,
+      "profitable_oos_count": 156,
       "has_dashboard": true,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-26/dashboard.html",
