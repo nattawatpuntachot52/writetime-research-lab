@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-26T16:26:08Z",
+  "generated_at_utc": "2026-12-26T16:51:24Z",
   "latest_date": "2026-12-26",
   "total_days": 33,
   "dates": [
@@ -41,8 +41,8 @@
   "days": [
     {
       "batch_date": "2026-12-26",
-      "generated_at_utc": "2026-12-26T16:26:08Z",
-      "model_count": 117,
+      "generated_at_utc": "2026-12-26T16:51:24Z",
+      "model_count": 127,
       "rounds": [
         1,
         2,
@@ -53,7 +53,7 @@
         "XAUUSD": 40,
         "ETHUSDT": 20,
         "NASDAQ": 27,
-        "GSR": 30
+        "GSR": 40
       },
       "model_ids": [
         "alpha_9853_xauusd_4h_kalman_efficiency_trend_18_5_0_55_3_30_lo",
@@ -172,11 +172,21 @@
         "alpha_10764_nasdaq_15m_asia_range_breakout_0_6_18_1_8_ls_eod18",
         "alpha_10792_nasdaq_30m_gp_ema20_min2_min2_ret_4_wi_0_3_ls_eod22",
         "alpha_10796_nasdaq_5m_intraday_orb_7_0_30_19_0_15_1_5_breakout_1",
-        "alpha_10801_nasdaq_1h_gp_ema20_min2_add_fundz_42_0_3_ls"
+        "alpha_10801_nasdaq_1h_gp_ema20_min2_add_fundz_42_0_3_ls",
+        "alpha_10834_gsr_15m_gp_ema20_min2_ret_4_sub_ret_0_3_dn_lo_eod22",
+        "alpha_10835_gsr_4h_gsr_zscore_reversion_vp_36_1_6_0_1_0_0_0_hw40",
+        "alpha_10843_gsr_4h_damped_oscillator_reversion_ols_36_14_1_0_1_8",
+        "alpha_10855_gsr_4h_gsr_ou_halflife_dn_48_1_6_0_15_2_0_30_0_hw48",
+        "alpha_10862_gsr_15m_gp_ema20_min2_sub_wick_4_re_0_35_ols_ls_eod2",
+        "alpha_10864_gsr_30m_session_gated_reversal_ols_7_20_12_28_0_72_0",
+        "alpha_10871_gsr_4h_gsr_zscore_reversion_ols_36_1_6_0_1_0_0_120_h",
+        "alpha_10876_gsr_30m_daily_anchored_vwap_dn_0_7_21_2_1_0_2_6_18_m",
+        "alpha_10885_gsr_4h_gsr_ratio_trend_dn_8_32_16_0_18_0_0_hw32_lo",
+        "alpha_10887_gsr_4h_gsr_ou_halflife_ols_48_1_9_0_2_2_0_45_0_hw48"
       ],
-      "best_oos_sharpe_model_id": "alpha_9862_xauusd_15m_asia_range_breakout_0_7_20_1_2_so_eod20",
-      "best_oos_sharpe": 2.601,
-      "profitable_oos_count": 117,
+      "best_oos_sharpe_model_id": "alpha_10862_gsr_15m_gp_ema20_min2_sub_wick_4_re_0_35_ols_ls_eod2",
+      "best_oos_sharpe": 2.766,
+      "profitable_oos_count": 127,
       "has_dashboard": true,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-26/dashboard.html",
