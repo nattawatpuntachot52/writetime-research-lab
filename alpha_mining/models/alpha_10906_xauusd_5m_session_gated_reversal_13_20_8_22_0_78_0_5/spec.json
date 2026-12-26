@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_10906_xauusd_5m_session_gated_reversal_13_20_8_22_0_78_0_5",
+  "trial_number": 10906,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"eod_flat_hour_utc\":20,\"family\":\"session_gated_reversal\",\"params\":{\"end_hour_utc\":20,\"exit_mid\":50.0,\"hold_bars\":8,\"ibs_confirm\":0.3,\"overbought\":78.0,\"oversold\":22.0,\"rsi_period\":8,\"start_hour_utc\":13},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"5m\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "5m",
+  "family": "session_gated_reversal",
+  "params": {
+    "start_hour_utc": 13,
+    "end_hour_utc": 20,
+    "rsi_period": 8,
+    "oversold": 22.0,
+    "overbought": 78.0,
+    "exit_mid": 50.0,
+    "ibs_confirm": 0.3,
+    "hold_bars": 8
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_sessrev_ny",
+  "hypothesis": "Session-gated ny (13-20 UTC) RSI(8) exhaustion reversal (ibs<=0.3) on XAUUSD 5m, flat at 20:00 UTC.",
+  "eod_flat_hour_utc": 20,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-26",
+  "updated_at_utc": "2026-12-26T19:26:06Z",
+  "spec_sha256": "sha256:7d54ed94b10034f2a4b909495837d17055969f2ad2dfaab4a48a72203a3a336e"
+}
