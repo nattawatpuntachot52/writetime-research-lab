@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_10894_xauusd_15m_asia_range_breakout_0_6_18_0_0_lo_eod18",
+  "trial_number": 10894,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"eod_flat_hour_utc\":18,\"family\":\"asia_range_breakout\",\"params\":{\"eod_hour_utc\":18,\"max_range_pct\":0.0,\"range_end_hour_utc\":6,\"range_start_hour_utc\":0},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "15m",
+  "family": "asia_range_breakout",
+  "params": {
+    "range_start_hour_utc": 0,
+    "range_end_hour_utc": 6,
+    "eod_hour_utc": 18,
+    "max_range_pct": 0.0
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_asia_box",
+  "hypothesis": "Asia Box (00-06 UTC, max_rng=0.0%) breakout on XAUUSD 15m, flat at 18:00 UTC.",
+  "eod_flat_hour_utc": 18,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-26",
+  "updated_at_utc": "2026-12-26T19:26:01Z",
+  "spec_sha256": "sha256:dfd18dffeb092beb9a834052a0bfe81aa4fc1bd993cb17d1755695f0e5c89561"
+}

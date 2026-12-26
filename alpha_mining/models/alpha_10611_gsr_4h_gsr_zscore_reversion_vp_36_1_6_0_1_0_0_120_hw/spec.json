@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_10611_gsr_4h_gsr_zscore_reversion_vp_36_1_6_0_1_0_0_120_hw",
+  "trial_number": 10611,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"family\":\"gsr_zscore_reversion\",\"params\":{\"hedge_mode\":\"vol_parity\",\"hedge_window\":40,\"trend_window\":120,\"window\":36,\"z_entry\":1.6,\"z_exit\":0.1,\"z_stop\":0.0},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "4h",
+  "family": "gsr_zscore_reversion",
+  "params": {
+    "window": 36,
+    "z_entry": 1.6,
+    "z_exit": 0.1,
+    "z_stop": 0.0,
+    "trend_window": 120,
+    "hedge_mode": "vol_parity",
+    "hedge_window": 40
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_gsr_zscore_vol_parity",
+  "hypothesis": "GSR log-ratio Z-score reversion (36b, z=1.6/0.1, z_stop=0.0, tw=120) using vol_parity 1.0x gross exposure on 4h.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-26",
+  "updated_at_utc": "2026-12-26T13:10:15Z",
+  "spec_sha256": "sha256:4e21dc7cc16212ac2d3175efafe5e2addb4afbb45064396fc87c51e0f75b2686"
+}
