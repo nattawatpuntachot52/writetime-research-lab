@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_10076_gsr_4h_damped_oscillator_reversion_ols_24_14_1_0_1_5",
+  "trial_number": 10076,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"damped_oscillator_reversion\",\"params\":{\"atr_period\":14,\"damping\":1.5,\"eq_period\":24,\"hedge_mode\":\"ols_beta\",\"hedge_window\":60,\"k\":1.0,\"z_entry\":1.6},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "4h",
+  "family": "damped_oscillator_reversion",
+  "params": {
+    "eq_period": 24,
+    "atr_period": 14,
+    "k": 1.0,
+    "damping": 1.5,
+    "z_entry": 1.6,
+    "hedge_mode": "ols_beta",
+    "hedge_window": 60
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_gsr_hooke_ols_beta",
+  "hypothesis": "GSR Hooke damped spring reversion (eq=24, z=1.6) with ols_beta on 4h.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-26",
+  "updated_at_utc": "2026-12-26T01:08:39Z",
+  "spec_sha256": "sha256:9c3e104d673dc84e0f98285b24ff707252d8c9bbf9da27b5c6ba72d47094e023"
+}

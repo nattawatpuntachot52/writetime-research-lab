@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_10098_gsr_30m_gp_ema20_min2_neg_volr_8_32_0_5_dn_so",
+  "trial_number": 10098,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"ema20-min2-neg-volr_8_32-sub-ret_16-ret_32\",\"entry_th\":0.5,\"exit_th\":0.15,\"hedge_mode\":\"dollar_neutral\",\"hedge_window\":72,\"max_hold\":0},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "30m",
+  "family": "symbolic_gp",
+  "params": {
+    "dna": "ema20-min2-neg-volr_8_32-sub-ret_16-ret_32",
+    "entry_th": 0.5,
+    "exit_th": 0.15,
+    "max_hold": 0,
+    "hedge_mode": "dollar_neutral",
+    "hedge_window": 72
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_symbolic_gp_downside",
+  "hypothesis": "Downside Hedge Signal Timing (-1 downside / 0 flat) on GSR 30m: score=EMA20(min(-vol_ratio(8,32), 0.5·(ret_z(16) - ret_z(32)))) (entry_th=0.5, exit_th=0.15, max_hold=0, hedge=dollar_neutral; nodes=7, depth=3).",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-26",
+  "updated_at_utc": "2026-12-26T01:08:43Z",
+  "spec_sha256": "sha256:a5bbcd0b75372caf18ffdc1197bdd9371cd57c4b5d5059aaf02a77f451a51b25"
+}
