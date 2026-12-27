@@ -29,6 +29,6 @@
   "eod_flat_hour_utc": 21,
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-26",
-  "updated_at_utc": "2026-12-26T16:51:13Z",
-  "spec_sha256": "sha256:d0c05cd650236aa0322e90bedac576e11807093c9fdda1e39fc5774f4dd666bf"
+  "updated_at_utc": "2026-12-27T16:59:12Z",
+  "spec_sha256": "sha256:19d97e71ee6185c646b30a6876c9144855013488aea0cf3897d883babbcbea0f"
 }

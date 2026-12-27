@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_11178_gsr_1h_gsr_zscore_reversion_kf_96_1_8_0_0_hw96_lo",
+  "trial_number": 11178,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"gsr_zscore_reversion\",\"params\":{\"hedge_mode\":\"kalman_beta\",\"hedge_window\":96,\"window\":96,\"z_entry\":1.8,\"z_exit\":0.0},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"1h\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "1h",
+  "family": "gsr_zscore_reversion",
+  "params": {
+    "window": 96,
+    "z_entry": 1.8,
+    "z_exit": 0.0,
+    "hedge_mode": "kalman_beta",
+    "hedge_window": 96
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "gsr_r6_hedge_race_vs_9396",
+  "hypothesis": "Venue-agnostic hedge-ratio test vs alpha_9396: 2D Kalman beta hedge on 1h Long-GSR Z-score reversion.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-27",
+  "updated_at_utc": "2026-12-27T17:00:09Z",
+  "spec_sha256": "sha256:5b8c69c1397c10c231a0f8775a9bc8970e80b5d10f3462c973246e64b36d037c"
+}

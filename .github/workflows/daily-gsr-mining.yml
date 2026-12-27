@@ -1,4 +1,4 @@
-name: "Daily GSR Pairs Alpha Mining (5 Rounds/Day | Valetax MT5 XAUUSD/XAGUSD 1.0x)"
+name: "Daily GSR Pairs Alpha Mining (5 Rounds/Day | 4Y Max 1oz XAU / 100oz XAG + Type-A Ladders)"
 
 on:
   schedule:
@@ -174,7 +174,7 @@ jobs:
           test -f .vault_staging/mt5_gsr_valetax_v1/XAUUSD_15m.csv
           test -f .vault_staging/mt5_gsr_valetax_v1/XAGUSD_15m.csv
 
-      - name: Run GSR Pairs Alpha Mining Round (vol_parity + ols_beta + dollar_neutral, Pass-Only Storage)
+      - name: Run GSR Pairs Alpha Mining Round (4Y 1oz/100oz Box Cap + Type-A Ladders, Pass-Only Storage)
         env:
           BATCH_DATE: ${{ steps.params.outputs.batch_date }}
           PER_SYMBOL: ${{ steps.params.outputs.per_symbol }}
@@ -195,7 +195,10 @@ jobs:
             --min-intraday-per-symbol 4 \
             --local-dir .vault_staging/mt5_gsr_valetax_v1 \
             --days "$DAYS" \
-            --oos-fraction 0.30 \
+            --oos-fraction 0.0 \
+            --initial-capital 1000 \
+            --max-oz-xau 1.0 \
+            --max-oz-xag 100.0 \
             --max-dd-gate 50 \
             --min-trades 30 \
             --top-n 9

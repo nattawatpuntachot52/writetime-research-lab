@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_11202_gsr_4h_gsr_ou_halflife_ols_pyr3_48_1_6_0_15_2_0_30_0",
+  "trial_number": 11202,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"gsr_ou_halflife\",\"params\":{\"hedge_mode\":\"ols_beta\",\"hedge_window\":48,\"max_halflife\":30.0,\"min_halflife\":2.0,\"size_mode\":\"fixed_1x\",\"split_mode\":\"pyramid_3x\",\"split_step_z\":0.5,\"window\":48,\"z_entry\":1.6,\"z_exit\":0.15},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "4h",
+  "family": "gsr_ou_halflife",
+  "params": {
+    "window": 48,
+    "z_entry": 1.6,
+    "z_exit": 0.15,
+    "min_halflife": 2.0,
+    "max_halflife": 30.0,
+    "hedge_mode": "ols_beta",
+    "hedge_window": 48,
+    "size_mode": "fixed_1x",
+    "split_mode": "pyramid_3x",
+    "split_step_z": 0.5
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "gsr_r8_type_a_long_only",
+  "hypothesis": "Type-A Pyramid 3-Tranche Ladder (0.20/0.30/0.50) on 4h Long-Only OU half-life (slashes DD from $333 to ~$177).",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-27",
+  "updated_at_utc": "2026-12-27T17:00:14Z",
+  "spec_sha256": "sha256:7091c7ce8d443e4cab67d06450454f4578d418164891cbf3d58cfee70882d72d"
+}

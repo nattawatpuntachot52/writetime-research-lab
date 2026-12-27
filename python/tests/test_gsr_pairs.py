@@ -23,11 +23,19 @@ from alpha_mining.ml.surrogate_search import extract_alpha_features  # noqa: E40
 from alpha_mining.research.alpha_backtest import AlphaBacktestOptions  # noqa: E402
 from alpha_mining.research.alpha_innovator import generate_novel_alpha_specs  # noqa: E402
 from alpha_mining.research.alpha_signals import TIMEFRAME_MS, build_positions  # noqa: E402
-from alpha_mining.research.alpha_spec import GSR_HEDGE_MODES, GSR_SIZE_MODES, GSR_TWO_LEG_FAMILIES, parse_spec  # noqa: E402
+from alpha_mining.research.alpha_spec import (  # noqa: E402
+    GSR_HEDGE_MODES,
+    GSR_SIZE_MODES,
+    GSR_SPLIT_MODES,
+    GSR_TWO_LEG_FAMILIES,
+    parse_spec,
+)
 from alpha_mining.research.alpha_store import AlphaModelStore, spec_key_hash  # noqa: E402
 from alpha_mining.research.gsr_pairs import (  # noqa: E402
+    DEFAULT_GSR_DAYS_BY_TIMEFRAME,
     PairBrokerSpecs,
     PairSeries,
+    build_gsr_ladder_context,
     build_gsr_positions,
     compute_causal_hedge_weights,
     compute_causal_size_scalars,
@@ -174,7 +182,7 @@ class TestGsrPairsEngineAndCausality(unittest.TestCase):
         res_gen = run_gsr_pairs_backtest(
             gen,
             des,
-            AlphaBacktestOptions(cost_bps_per_side=0.0, oos_fraction=0.30),
+            AlphaBacktestOptions(cost_bps_per_side=0.0, oos_fraction=0.0, initial_capital=1000.0),
             hedge_mode="kalman_beta",
             size_mode="corr_vol_damp",
             target_vol_ann=8.0,
@@ -183,9 +191,51 @@ class TestGsrPairsEngineAndCausality(unittest.TestCase):
             direction="long_short",
         )
         self.assertEqual(res_gen.metrics["total_swap_pnl_pct"], 0.0)
-        self.assertAlmostEqual(res_gen.metrics["avg_rt_spread_bps"], 4.0, places=3)
+        self.assertEqual(res_gen.metrics["total_swap_usd"], 0.0)
+        self.assertAlmostEqual(res_gen.metrics["avg_rt_spread_bps"], 4.0, places=2)
         self.assertEqual(res_gen.metrics["size_mode"], "corr_vol_damp")
+        self.assertEqual(res_gen.metrics["accounting_mode"], "inventory_cap_oz")
+        self.assertEqual(res_gen.metrics["oos_days"], 0)
         self.assertLessEqual(res_gen.metrics["avg_gross_scale"], 1.0)
+        self.assertLessEqual(res_gen.metrics["peak_oz_xau"], 1.0 + 1e-9)
+        self.assertLessEqual(res_gen.metrics["peak_oz_xag"], 100.0 + 1e-9)
+
+        # 4. 4-year default lookback across all GSR timeframes + Type-A split modes are strictly causal & honor 1oz/100oz box cap.
+        for tf_k, d_val in DEFAULT_GSR_DAYS_BY_TIMEFRAME.items():
+            self.assertEqual(d_val, 1460, f"GSR {tf_k} default lookback must be 4 years (1460d)")
+
+        ou_params = {"window": 60, "z_entry": 1.4, "z_exit": 0.2, "min_halflife": 1.5, "max_halflife": 45.0}
+        ctx_full = build_gsr_ladder_context(pair, "gsr_ou_halflife", ou_params, "long_short")
+        ctx_pref = build_gsr_ladder_context(pref, "gsr_ou_halflife", ou_params, "long_short")
+        self.assertIsNotNone(ctx_full)
+        self.assertIsNotNone(ctx_pref)
+        self.assertEqual(ctx_full.z[:cut], ctx_pref.z)  # type: ignore[union-attr]
+        self.assertEqual(ctx_full.force_exit[:cut], ctx_pref.force_exit)  # type: ignore[union-attr]
+
+        des_ou = build_gsr_positions(pair, "gsr_ou_halflife", ou_params, "long_short")
+        for spm in GSR_SPLIT_MODES:
+            res_sp = run_gsr_pairs_backtest(
+                pair,
+                des_ou,
+                AlphaBacktestOptions(cost_bps_per_side=0.0, oos_fraction=0.0, initial_capital=1000.0),
+                hedge_mode="ols_beta",
+                size_mode="corr_vol_damp",
+                split_mode=spm,
+                ladder_context=ctx_full if spm != "single_1x" else None,
+                max_oz_xau=1.0,
+                max_oz_xag=100.0,
+                timeframe="1h",
+                direction="long_short",
+            )
+            self.assertEqual(res_sp.metrics["split_mode"], spm)
+            self.assertLessEqual(res_sp.metrics["peak_oz_xau"], 1.0 + 1e-9)
+            self.assertLessEqual(res_sp.metrics["peak_oz_xag"], 100.0 + 1e-9)
+
+        # Reject invalid split_mode on non-ladder family or non-GSR symbol
+        with self.assertRaises(Exception):
+            parse_spec({"symbol": "GSR", "timeframe": "4h", "family": "gsr_ratio_trend", "params": {"split_mode": "equal_3x"}, "direction": "long_short"})
+        with self.assertRaises(Exception):
+            parse_spec({"symbol": "XAUUSD", "timeframe": "4h", "family": "gsr_ou_halflife", "params": {"split_mode": "equal_3x"}, "direction": "long_short"})
 
     def test_exact_2leg_pnl_spread_and_wednesday_3x_swap_accounting(self) -> None:
         # 2025-01-08 is Wednesday (weekday=2); rollover into 2025-01-09 (Thu) incurs 3x swap on MT5 rollover3days=3.
@@ -237,20 +287,43 @@ class TestGsrPairsEngineAndCausality(unittest.TestCase):
         # Enter Long GSR (+1) at bar 10 open (signal at bar 9), exit at bar 30 open (signal 0 at bar 29).
         # Crosses Wed->Thu rollover ONCE at bar 24 -> 3x swap on Long XAU (-23.7 pts) + 0 on Short XAG.
         desired = [1 if 9 <= i < 29 else 0 for i in range(n)]
+
+        # A) Default Physical Box Inventory Cap mode (Max 1 oz XAU / Max 100 oz XAG, Cash Ref $1,000, oos_fraction=0.0)
+        # Under dollar_neutral (50/50 notional) at XAU=$3000, XAG=$40:
+        # 1.0 oz XAU ($3,000) matches 75.0 oz XAG ($3,000 <= 100 oz cap) -> qa = 1.0 oz, qb = 75.0 oz!
+        res_box = run_gsr_pairs_backtest(
+            pair,
+            desired,
+            AlphaBacktestOptions(cost_bps_per_side=0.0, oos_fraction=0.0, initial_capital=1000.0),
+            hedge_mode="dollar_neutral",
+            max_oz_xau=1.0,
+            max_oz_xag=100.0,
+            timeframe="1h",
+            direction="long_short",
+        )
+        # Gross USD = +1 * (1.0*(3060-3000) - 75.0*(39.2-40.0)) = +60 + 60 = +$120.00
+        # Entry+Exit spread USD = 1.0*(30*0.01) + 75.0*(40*0.001) = $0.30 + $3.00 = $3.30
+        # Wed 3x swap USD = 3 * (-23.7 * 0.01) * 1.0 = -$0.711
+        expected_net_usd = 120.0 - 3.30 - 0.711
+        self.assertEqual(res_box.metrics["trades"], 1)
+        self.assertEqual(res_box.metrics["accounting_mode"], "inventory_cap_oz")
+        self.assertAlmostEqual(res_box.metrics["peak_oz_xau"], 1.0, places=4)
+        self.assertAlmostEqual(res_box.metrics["peak_oz_xag"], 75.0, places=4)
+        self.assertAlmostEqual(res_box.metrics["net_pnl_usd"], expected_net_usd, places=2)
+        self.assertAlmostEqual(res_box.metrics["total_spread_usd"], 3.30, places=2)
+        self.assertAlmostEqual(res_box.metrics["total_swap_usd"], -0.71, places=2)
+        self.assertAlmostEqual(res_box.metrics["total_return_pct"], expected_net_usd / 1000.0 * 100.0, places=2)
+
+        # B) Opt-in legacy equity_simplex mode still matches exact fractional math
         res = run_gsr_pairs_backtest(
             pair,
             desired,
             AlphaBacktestOptions(cost_bps_per_side=0.0, oos_fraction=0.30),
             hedge_mode="dollar_neutral",
+            accounting_mode="equity_simplex",
             timeframe="1h",
             direction="long_short",
         )
-        # Expected exact math:
-        # w_a = w_b = 0.5
-        # gross_r = 0.5 * (3060/3000 - 1) - 0.5 * (39.2/40.0 - 1) = 0.5*(+0.02) - 0.5*(-0.02) = +0.02 (+2.00%)
-        # entry_cost = 0.5*(0.5*0.30/3000) + 0.5*(0.5*0.040/40.0) = 0.000025 + 0.000250 = 0.000275
-        # exit_cost  = 0.5*(0.5*0.30/3060) + 0.5*(0.5*0.040/39.2)
-        # wed_3x_swap = 3 * (-23.7 * 0.01 / 3000.0) * 0.5 = -0.0001185 (-0.01185%)
         entry_cost = 0.5 * (0.5 * 0.30 / 3000.0) + 0.5 * (0.5 * 0.040 / 40.0)
         exit_cost = 0.5 * (0.5 * 0.30 / 3060.0) + 0.5 * (0.5 * 0.040 / 39.2)
         wed_swap = 3.0 * (-23.7 * 0.01 / 3000.0) * 0.5
@@ -263,13 +336,13 @@ class TestGsrPairsEngineAndCausality(unittest.TestCase):
         res_eod = run_gsr_pairs_backtest(
             pair,
             desired,
-            AlphaBacktestOptions(cost_bps_per_side=0.0, eod_flat_hour_utc=20, oos_fraction=0.30),
+            AlphaBacktestOptions(cost_bps_per_side=0.0, eod_flat_hour_utc=20, oos_fraction=0.0, initial_capital=1000.0),
             hedge_mode="dollar_neutral",
             timeframe="1h",
             direction="long_short",
         )
         self.assertEqual(res_eod.metrics["overnight_trades"], 0)
-        self.assertEqual(res_eod.metrics["total_swap_pnl_pct"], 0.0)
+        self.assertEqual(res_eod.metrics["total_swap_usd"], 0.0)
 
     def test_loader_inner_joins_strictly_and_floors_zero_historical_spreads(self) -> None:
         tf_ms = TIMEFRAME_MS["1h"]
@@ -303,6 +376,7 @@ class TestPassOnlyStorageAndGsrCLI(unittest.TestCase):
         seen: set[str] = set()
         hedges: set[str] = set()
         sizes: set[str] = set()
+        splits: set[str] = set()
         fams: set[str] = set()
         tfs: set[str] = set()
         for entry in q["candidates"]:
@@ -313,10 +387,12 @@ class TestPassOnlyStorageAndGsrCLI(unittest.TestCase):
             seen.add(k)
             hedges.add(str(spec.params.get("hedge_mode", "")))
             sizes.add(str(spec.params.get("size_mode", "fixed_1x")))
+            splits.add(str(spec.params.get("split_mode", "single_1x")))
             fams.add(spec.family)
             tfs.add(spec.timeframe)
         self.assertEqual(hedges, set(GSR_HEDGE_MODES))
         self.assertEqual(sizes, set(GSR_SIZE_MODES))
+        self.assertEqual(splits, set(GSR_SPLIT_MODES))
         self.assertTrue(set(GSR_TWO_LEG_FAMILIES).issubset(fams))
         self.assertEqual(tfs, {"15m", "30m", "1h", "4h", "1d"})
         self.assertNotIn("1m", tfs)
@@ -388,11 +464,23 @@ class TestPassOnlyStorageAndGsrCLI(unittest.TestCase):
             # Only the 3rd attempt passes gate -> attempts 1 & 2 must be rejected cleanly with zero model folders!
             if calls["n"] == 3:
                 res.metrics.update(
-                    liquidated=False, trades=45, max_drawdown_pct=12.0, oos_return_pct=6.5, oos_sharpe_ann=1.45
+                    liquidated=False,
+                    trades=45,
+                    max_drawdown_pct=12.0,
+                    total_return_pct=6.5,
+                    sharpe_daily_ann=1.45,
+                    oos_return_pct=6.5,
+                    oos_sharpe_ann=1.45,
                 )
             else:
                 res.metrics.update(
-                    liquidated=False, trades=45, max_drawdown_pct=18.0, oos_return_pct=-2.5, oos_sharpe_ann=-0.6
+                    liquidated=False,
+                    trades=45,
+                    max_drawdown_pct=18.0,
+                    total_return_pct=-2.5,
+                    sharpe_daily_ann=-0.6,
+                    oos_return_pct=-2.5,
+                    oos_sharpe_ann=-0.6,
                 )
             return res
 

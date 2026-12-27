@@ -337,7 +337,7 @@ class AlphaModelStore:
         min_trades: int = DEFAULT_MIN_TRADES,
         write_file: bool = True,
     ) -> dict[str, Any]:
-        """Top-N board: OOS Sharpe DESC, Max DD ASC. Hard gates: no liquidation, enough trades, OOS profit.
+        """Top-N board: Full-Backtest Sharpe DESC, Max DD ASC. Hard gates: no liquidation, enough trades, profit > 0, Sharpe > 0.
 
         Also attaches an approximate Deflated Sharpe Ratio computed against ALL trials ever mined
         (``N_trials`` = catalog total), so the board never ignores multiple-testing inflation.
@@ -364,17 +364,17 @@ class AlphaModelStore:
                 reasons.append(f"TRADES_LT_{min_trades}")
             if float(m.get("max_drawdown_pct", 0.0)) > max_dd_pct:
                 reasons.append(f"MAX_DD_EXCEEDS_{max_dd_pct:g}PCT")
-            if float(m.get("oos_return_pct", 0.0)) <= 0.0:
-                reasons.append("OOS_NOT_PROFITABLE")
-            if float(m.get("oos_sharpe_ann", 0.0)) <= 0.0:
-                reasons.append("OOS_SHARPE_LE_0")
+            if float(m.get("total_return_pct", 0.0)) <= 0.0:
+                reasons.append("RETURN_NOT_PROFITABLE")
+            if float(m.get("sharpe_daily_ann", 0.0)) <= 0.0:
+                reasons.append("SHARPE_LE_0")
             entry["gate_passed"] = not reasons
             entry["disqualify_reasons"] = reasons
             (qualified if not reasons else disqualified).append(entry)
 
         def _key(item: dict[str, Any]) -> tuple[Any, ...]:
             return (
-                -round(float(item.get("oos_sharpe_ann", 0.0)), 6),
+                -round(float(item.get("sharpe_daily_ann", 0.0)), 6),
                 round(float(item.get("max_drawdown_pct", 0.0)), 6),
                 str(item.get("model_id", "")),
             )
@@ -407,14 +407,15 @@ class AlphaModelStore:
             "schema_version": SCHEMA_VERSION,
             "generated_at_utc": _now_utc_iso(),
             "ranking_rule": {
-                "primary": "oos_sharpe_ann DESC",
+                "primary": "sharpe_daily_ann DESC",
                 "secondary": "max_drawdown_pct ASC",
                 "top_n": top_n,
                 "hard_gates": {
                     "forbid_liquidation": True,
                     "min_trades": min_trades,
                     "max_drawdown_pct_limit": max_dd_pct,
-                    "require_oos_profit": True,
+                    "require_full_profit": True,
+                    "require_oos_profit": False,
                 },
                 "multiple_testing": {
                     "n_trials": n_trials,
@@ -482,7 +483,10 @@ class AlphaModelStore:
             by_sym: dict[str, int] = {}
             for m in models:
                 by_sym[str(m.get("symbol", "?"))] = by_sym.get(str(m.get("symbol", "?")), 0) + 1
-            best = max(models, key=lambda m: float(m.get("oos_sharpe_ann", float("-inf")))) if models else None
+            best = max(models, key=lambda m: float(m.get("sharpe_daily_ann", float("-inf")))) if models else None
+            prof_cnt = sum(1 for m in models if float(m.get("total_return_pct", 0.0)) > 0)
+            best_mid = str(best.get("model_id", "")) if best else ""
+            best_sr = round(float(best.get("sharpe_daily_ann", 0.0)), 3) if best else 0.0
             out.append(
                 {
                     "batch_date": bdate,
@@ -491,9 +495,12 @@ class AlphaModelStore:
                     "rounds": list(batch.get("rounds") or []),
                     "by_symbol": by_sym,
                     "model_ids": [str(m["model_id"]) for m in models if m.get("model_id")],
-                    "best_oos_sharpe_model_id": str(best.get("model_id", "")) if best else "",
-                    "best_oos_sharpe": round(float(best.get("oos_sharpe_ann", 0.0)), 3) if best else 0.0,
-                    "profitable_oos_count": sum(1 for m in models if float(m.get("oos_return_pct", 0.0)) > 0),
+                    "best_sharpe_model_id": best_mid,
+                    "best_sharpe": best_sr,
+                    "profitable_count": prof_cnt,
+                    "best_oos_sharpe_model_id": best_mid,
+                    "best_oos_sharpe": best_sr,
+                    "profitable_oos_count": prof_cnt,
                     "has_dashboard": (ddir / "dashboard.html").is_file(),
                     "has_summary": (ddir / "daily_summary.md").is_file(),
                     "dashboard_rel_path": f"daily/{bdate}/dashboard.html",

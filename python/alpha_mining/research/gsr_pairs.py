@@ -42,7 +42,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from .alpha_backtest import AlphaBacktestOptions, AlphaResult, _beta_corr, _iso, _psr, _stats
-from .alpha_signals import DAY_MS, DIRECTIONS, HOUR_MS, TIMEFRAME_MS, AlphaSpecError, Series, build_positions
+from .alpha_signals import DAY_MS, DIRECTIONS, HOUR_MS, TIMEFRAME_MS, AlphaSpecError, Series, build_positions, rolling_std, sma
 
 HEDGE_MODES: tuple[str, ...] = (
     "vol_parity",
@@ -59,6 +59,25 @@ SIZE_MODES: tuple[str, ...] = (
     "corr_vol_damp",
     "dd_throttle",
 )
+SPLIT_MODES: tuple[str, ...] = (
+    "single_1x",
+    "equal_3x",
+    "pyramid_3x",
+    "grid_4x_tp",
+)
+GSR_LADDER_FAMILIES: tuple[str, ...] = (
+    "gsr_ou_halflife",
+    "gsr_zscore_reversion",
+    "gsr_coint_residual",
+    "gsr_kalman_spread",
+)
+SPLIT_MODE_CONFIGS: dict[str, tuple[tuple[float, ...], float, bool]] = {
+    # split_mode -> (tranche_fractions, default_step_z, partial_tp_enabled)
+    "single_1x": ((1.0,), 0.0, False),
+    "equal_3x": ((0.33, 0.33, 0.34), 0.5, False),
+    "pyramid_3x": ((0.20, 0.30, 0.50), 0.5, False),
+    "grid_4x_tp": ((0.25, 0.25, 0.25, 0.25), 0.4, True),
+}
 GSR_ALLOWED_TIMEFRAMES: tuple[str, ...] = ("15m", "30m", "1h", "4h", "1d")
 GSR_INTRADAY_TIMEFRAMES: tuple[str, ...] = ("15m", "30m")
 DEFAULT_GSR_HEDGE_MODE = "vol_parity"
@@ -67,14 +86,18 @@ DEFAULT_GSR_SIZE_MODE = "fixed_1x"
 DEFAULT_GSR_SIZE_WINDOW = 60
 DEFAULT_GSR_TARGET_VOL_ANN = 8.0
 DEFAULT_GSR_MIN_SIZE = 0.25
+DEFAULT_GSR_SPLIT_MODE = "single_1x"
+DEFAULT_GSR_MAX_OZ_XAU = 1.0
+DEFAULT_GSR_MAX_OZ_XAG = 100.0
+DEFAULT_GSR_INITIAL_CAPITAL = 1000.0
 
-# Calibrated to dense Valetax MT5 overlapping history (M15 minimum; 1m and 5m disabled).
+# Owner-standardized 4-year (1,460d) lookback across all GSR timeframes (M15 uses max available history).
 DEFAULT_GSR_DAYS_BY_TIMEFRAME: dict[str, int] = {
-    "15m": 730,
-    "30m": 730,
-    "1h": 730,
+    "15m": 1460,
+    "30m": 1460,
+    "1h": 1460,
     "4h": 1460,
-    "1d": 2190,
+    "1d": 1460,
 }
 
 # ValetaxIntl-Live5 verified defaults (overridden automatically when broker_specs.json is present).
@@ -1511,6 +1534,309 @@ def build_gsr_positions(
     return build_positions(rser, family, params, direction)
 
 
+@dataclass(frozen=True)
+class GsrLadderContext:
+    """Strictly causal per-bar Z-score & regime context for Type-A split-entry / grid ladders."""
+
+    z: tuple[float, ...]
+    valid: tuple[bool, ...]
+    entry_ok_long: tuple[bool, ...]
+    entry_ok_short: tuple[bool, ...]
+    force_exit: tuple[bool, ...]
+    z_entry: float
+    z_exit: float
+    z_stop: float
+    max_hold: int
+    allow_long: bool
+    allow_short: bool
+
+
+def build_gsr_ladder_context(
+    pair: PairSeries,
+    family: str,
+    params: dict[str, Any],
+    direction: str,
+    *,
+    ratio_series: Series | None = None,
+) -> GsrLadderContext | None:
+    """Build strictly causal Z-score / stationarity / session context for Type-A split-entry ladders.
+
+    Matches the exact causal signal mathematics of ``gsr_ou_halflife``, ``gsr_zscore_reversion``,
+    ``gsr_coint_residual``, and ``gsr_kalman_spread`` (reversion mode) — including defensive
+    non-stationary exits on OU/cointegration families.
+    """
+    if direction not in DIRECTIONS:
+        raise AlphaSpecError(f"invalid direction {direction!r}")
+    if family not in GSR_LADDER_FAMILIES:
+        return None
+    allow_long = direction in {"long_only", "long_short"}
+    allow_short = direction in {"short_only", "long_short"}
+    n = len(pair)
+    z_arr = [0.0] * n
+    valid_arr = [False] * n
+    ok_l = [False] * n
+    ok_s = [False] * n
+    f_exit = [False] * n
+
+    if family == "gsr_ou_halflife":
+        rser = ratio_series if ratio_series is not None else pair.as_ratio_series()
+        win = _p2(params, "window", 80, int)
+        z_entry = _p2(params, "z_entry", 1.8)
+        z_exit = _p2(params, "z_exit", 0.2)
+        min_hl = _p2(params, "min_halflife", 2.0)
+        max_hl = _p2(params, "max_halflife", 45.0)
+        max_hold = _p2(params, "max_hold", 0, int)
+        if win < 20 or z_entry <= 0.0 or min_hl <= 0.0 or max_hl <= min_hl or max_hold < 0:
+            raise AlphaSpecError("invalid gsr_ou_halflife parameters")
+        log_c = [math.log(max(c, 1e-12)) for c in rser.c]
+        sx = sy = sxx = sxy = syy = 0.0
+        cnt = 0
+        for i in range(1, n):
+            x = log_c[i - 1]
+            y = log_c[i]
+            sx += x
+            sy += y
+            sxx += x * x
+            sxy += x * y
+            syy += y * y
+            cnt += 1
+            if cnt > win:
+                ox = log_c[i - win - 1]
+                oy = log_c[i - win]
+                sx -= ox
+                sy -= oy
+                sxx -= ox * ox
+                sxy -= ox * oy
+                syy -= oy * oy
+                cnt = win
+            if cnt < win:
+                continue
+            inv_c = 1.0 / cnt
+            mx = sx * inv_c
+            my = sy * inv_c
+            vx = max(sxx * inv_c - mx * mx, 0.0)
+            vy = max(syy * inv_c - my * my, 0.0)
+            cov = sxy * inv_c - mx * my
+            sd = math.sqrt(vy)
+            if vx <= 1e-15 or sd <= 1e-12:
+                continue
+            phi = cov / vx
+            is_stat = 0.0 < phi < 0.995
+            hl = (-math.log(2.0) / math.log(phi)) if is_stat else 1e9
+            ou_ok = is_stat and (min_hl <= hl <= max_hl)
+            z_arr[i] = (y - my) / sd
+            valid_arr[i] = True
+            ok_l[i] = ou_ok
+            ok_s[i] = ou_ok
+            f_exit[i] = not is_stat
+        return GsrLadderContext(
+            z=tuple(z_arr),
+            valid=tuple(valid_arr),
+            entry_ok_long=tuple(ok_l),
+            entry_ok_short=tuple(ok_s),
+            force_exit=tuple(f_exit),
+            z_entry=z_entry,
+            z_exit=z_exit,
+            z_stop=0.0,
+            max_hold=max_hold,
+            allow_long=allow_long,
+            allow_short=allow_short,
+        )
+
+    if family == "gsr_zscore_reversion":
+        rser = ratio_series if ratio_series is not None else pair.as_ratio_series()
+        win = _p2(params, "window", 72, int)
+        z_entry = _p2(params, "z_entry", 2.0)
+        z_exit = _p2(params, "z_exit", 0.2)
+        z_stop = _p2(params, "z_stop", 0.0)
+        trend_win = _p2(params, "trend_window", 0, int)
+        max_hold = _p2(params, "max_hold", 0, int)
+        sess_start = _p2(params, "session_start_hour_utc", -1, int)
+        eod_h = _p2(params, "eod_hour_utc", -1, int)
+        if win < 10 or z_entry <= 0.0 or z_stop < 0.0 or max_hold < 0:
+            raise AlphaSpecError("invalid gsr_zscore_reversion parameters")
+        if z_stop > 0.0 and z_stop <= z_entry:
+            raise AlphaSpecError("gsr_zscore_reversion requires z_stop > z_entry when set")
+        log_c = [math.log(max(c, 1e-12)) for c in rser.c]
+        mu = sma(log_c, win)
+        sd = rolling_std(log_c, win)
+        trend_ma = sma(log_c, trend_win) if trend_win >= 2 else [math.nan] * n
+        use_sess = 0 <= sess_start < eod_h <= 24
+        for i in range(n):
+            if use_sess:
+                nxt = rser.t[i] + rser.tf_ms
+                nxt_day = nxt // DAY_MS
+                day = rser.t[i] // DAY_MS
+                nxt_hour = (nxt // HOUR_MS) % 24
+                if nxt_day != day or nxt_hour < sess_start or nxt_hour >= eod_h:
+                    f_exit[i] = True
+                    continue
+            if not (math.isfinite(mu[i]) and math.isfinite(sd[i])) or sd[i] <= 1e-12:
+                continue
+            z_arr[i] = (log_c[i] - mu[i]) / sd[i]
+            valid_arr[i] = True
+            ok_l[i] = (trend_win < 2) or (not math.isfinite(trend_ma[i])) or (log_c[i] >= trend_ma[i] - 2.5 * sd[i])
+            ok_s[i] = (trend_win < 2) or (not math.isfinite(trend_ma[i])) or (log_c[i] <= trend_ma[i] + 2.5 * sd[i])
+        return GsrLadderContext(
+            z=tuple(z_arr),
+            valid=tuple(valid_arr),
+            entry_ok_long=tuple(ok_l),
+            entry_ok_short=tuple(ok_s),
+            force_exit=tuple(f_exit),
+            z_entry=z_entry,
+            z_exit=z_exit,
+            z_stop=z_stop,
+            max_hold=max_hold,
+            allow_long=allow_long,
+            allow_short=allow_short,
+        )
+
+    if family == "gsr_coint_residual":
+        est = str(params.get("estimator", "ols")).strip().lower()
+        win = _p2(params, "window", 72, int)
+        z_entry = _p2(params, "z_entry", 2.0)
+        z_exit = _p2(params, "z_exit", 0.2)
+        z_stop = _p2(params, "z_stop", 0.0)
+        min_corr = _p2(params, "min_corr", 0.55)
+        max_hl = _p2(params, "max_halflife", 0.0)
+        max_hold = _p2(params, "max_hold", 0, int)
+        q_beta = _p2(params, "q_beta", 2e-6)
+        r_obs = _p2(params, "r_obs", 5e-3)
+        if est not in {"kalman", "ols"}:
+            raise AlphaSpecError(f"unknown gsr_coint_residual estimator {est!r}")
+        if n < win + 5:
+            return GsrLadderContext(
+                z=tuple(z_arr), valid=tuple(valid_arr), entry_ok_long=tuple(ok_l),
+                entry_ok_short=tuple(ok_s), force_exit=tuple(f_exit),
+                z_entry=z_entry, z_exit=z_exit, z_stop=z_stop, max_hold=max_hold,
+                allow_long=allow_long, allow_short=allow_short,
+            )
+        ols_resid, _, corrs = _rolling_ols_coint_resid(pair, win)
+        if est == "kalman":
+            _, _, resid, _ = _kalman_2d_log_coint(pair, q_alpha=q_beta * 0.5, q_beta=q_beta, r_obs=r_obs, init_beta=0.55)
+        else:
+            resid = ols_resid
+        sx = sy = sxx = sxy = syy = 0.0
+        cnt = 0
+        for i in range(1, n):
+            x = resid[i - 1]
+            y = resid[i]
+            sx += x
+            sy += y
+            sxx += x * x
+            sxy += x * y
+            syy += y * y
+            cnt += 1
+            if cnt > win:
+                ox = resid[i - win - 1]
+                oy = resid[i - win]
+                sx -= ox
+                sy -= oy
+                sxx -= ox * ox
+                sxy -= ox * oy
+                syy -= oy * oy
+                cnt = win
+            if cnt < win:
+                continue
+            inv_c = 1.0 / cnt
+            mx = sx * inv_c
+            my = sy * inv_c
+            vx = max(sxx * inv_c - mx * mx, 0.0)
+            vy = max(syy * inv_c - my * my, 0.0)
+            sd = math.sqrt(vy)
+            if sd <= 1e-12:
+                continue
+            is_stat = True
+            ou_ok = True
+            if max_hl > 0.0:
+                if vx <= 1e-15:
+                    is_stat = False
+                    ou_ok = False
+                else:
+                    phi = (sxy * inv_c - mx * my) / vx
+                    is_stat = 0.0 < phi < 0.995
+                    hl = (-math.log(2.0) / math.log(phi)) if is_stat else 1e9
+                    ou_ok = is_stat and (1.5 <= hl <= max_hl)
+            corr_ok = corrs[i] >= min_corr
+            z_arr[i] = (y - my) / sd
+            valid_arr[i] = True
+            ok_l[i] = corr_ok and ou_ok
+            ok_s[i] = corr_ok and ou_ok
+            f_exit[i] = (max_hl > 0.0) and (not is_stat)
+        return GsrLadderContext(
+            z=tuple(z_arr),
+            valid=tuple(valid_arr),
+            entry_ok_long=tuple(ok_l),
+            entry_ok_short=tuple(ok_s),
+            force_exit=tuple(f_exit),
+            z_entry=z_entry,
+            z_exit=z_exit,
+            z_stop=z_stop,
+            max_hold=max_hold,
+            allow_long=allow_long,
+            allow_short=allow_short,
+        )
+
+    # gsr_kalman_spread (reversion mode only)
+    mode = str(params.get("mode", "reversion")).strip().lower()
+    if mode != "reversion":
+        return None
+    rser = ratio_series if ratio_series is not None else pair.as_ratio_series()
+    q_noise = _p2(params, "q_noise", 1e-4)
+    r_noise = _p2(params, "r_noise", 1e-2)
+    z_entry = _p2(params, "z_entry", 1.8)
+    z_exit = _p2(params, "z_exit", 0.2)
+    max_hold = _p2(params, "max_hold", 0, int)
+    if n == 0:
+        return None
+    log_c = [math.log(max(c, 1e-12)) for c in rser.c]
+    x_hat = log_c[0]
+    p_var = r_noise
+    for i in range(1, n):
+        p_pred = p_var + q_noise
+        innov = log_c[i] - x_hat
+        s_var = p_pred + r_noise
+        k_gain = p_pred / s_var
+        x_hat = x_hat + k_gain * innov
+        p_var = (1.0 - k_gain) * p_pred
+        if i < 20:
+            continue
+        z_arr[i] = innov / math.sqrt(max(s_var, 1e-15))
+        valid_arr[i] = True
+        ok_l[i] = True
+        ok_s[i] = True
+    return GsrLadderContext(
+        z=tuple(z_arr),
+        valid=tuple(valid_arr),
+        entry_ok_long=tuple(ok_l),
+        entry_ok_short=tuple(ok_s),
+        force_exit=tuple(f_exit),
+        z_entry=z_entry,
+        z_exit=z_exit,
+        z_stop=0.0,
+        max_hold=max_hold,
+        allow_long=allow_long,
+        allow_short=allow_short,
+    )
+
+
+@dataclass
+class _OpenPairLot:
+    side: int
+    tranche_k: int
+    qa: float
+    qb: float
+    ea: float
+    eb: float
+    entry_cost_usd: float
+    swap_usd: float
+    entry_i: int
+    entry_z: float
+    tp_z: float | None
+    raw_wa: float
+    scale: float
+
+
 def run_gsr_pairs_backtest(
     pair: PairSeries,
     desired: Sequence[int],
@@ -1522,10 +1848,24 @@ def run_gsr_pairs_backtest(
     size_window: int = DEFAULT_GSR_SIZE_WINDOW,
     target_vol_ann: float = DEFAULT_GSR_TARGET_VOL_ANN,
     min_size: float = DEFAULT_GSR_MIN_SIZE,
+    split_mode: str = DEFAULT_GSR_SPLIT_MODE,
+    split_step_z: float | None = None,
+    grid_tp_z: float = 0.6,
+    ladder_context: GsrLadderContext | None = None,
+    accounting_mode: str = "inventory_cap_oz",
+    max_oz_xau: float = DEFAULT_GSR_MAX_OZ_XAU,
+    max_oz_xag: float = DEFAULT_GSR_MAX_OZ_XAG,
     timeframe: str = "",
     direction: str = "long_short",
 ) -> AlphaResult:
-    """Execute a strictly causal 2-leg GSR Pairs Trading backtest at Gross Exposure <= 1.0x."""
+    """Execute a strictly causal 2-leg GSR Pairs Trading backtest.
+
+    Default ``accounting_mode="inventory_cap_oz"`` enforces the owner-defined physical Box
+    Inventory Cap (``max_oz_xau=1.0 oz XAU`` / ``max_oz_xag=100.0 oz XAG``) while preserving exact
+    causal cross-leg hedge ratios ``w_a : w_b``, dynamic risk scaling ``s in [min_size, 1.0]``,
+    and optional Type-A staggered split-entry / partial-TP ladders (``single_1x``, ``equal_3x``,
+    ``pyramid_3x``, ``grid_4x_tp``), reporting real USD PnL, Max DD USD, Margin, and Peak oz.
+    """
     opt.validate()
     n = len(pair)
     if n < 50:
@@ -1539,6 +1879,14 @@ def run_gsr_pairs_backtest(
     smode = str(size_mode or DEFAULT_GSR_SIZE_MODE).strip().lower()
     if smode not in SIZE_MODES:
         raise ValueError(f"unknown size_mode {size_mode!r}; expected one of {SIZE_MODES}")
+    sp_mode = str(split_mode or DEFAULT_GSR_SPLIT_MODE).strip().lower()
+    if sp_mode not in SPLIT_MODES:
+        raise ValueError(f"unknown split_mode {split_mode!r}; expected one of {SPLIT_MODES}")
+    acct_mode = str(accounting_mode or "inventory_cap_oz").strip().lower()
+    if acct_mode not in {"inventory_cap_oz", "equity_simplex"}:
+        raise ValueError(f"unknown accounting_mode {accounting_mode!r}")
+    if max_oz_xau <= 0.0 or max_oz_xag <= 0.0:
+        raise ValueError("max_oz_xau and max_oz_xag must be > 0")
 
     w_a_arr, w_b_arr = compute_causal_hedge_weights(pair, hedge_mode=mode, hedge_window=hedge_window)
     base_scales = compute_causal_size_scalars(
@@ -1562,145 +1910,484 @@ def run_gsr_pairs_backtest(
     ao, ac, asp = pair.a_o, pair.a_c, pair.a_sp
     bo, bc, bsp = pair.b_o, pair.b_c, pair.b_sp
 
-    cur_eq = 1.0
-    peak_eq_causal = 1.0
-    eq = [1.0] * n
-    pos = 0
-    eq_entry = 1.0
-    entry_a = 0.0
-    entry_b = 0.0
-    entry_wa = 0.5
-    entry_wb = 0.5
-    entry_scale = 1.0
-    entry_cost = 0.0
-    trade_swap = 0.0
-    entry_i = 0
-    bars_in = 0
-    blocked = 0
-    exposure_bars = 0
-
-    total_spread_cost = 0.0
-    total_swap_pnl = 0.0
-    wa_samples: list[float] = []
-    scale_samples: list[float] = []
-    rt_spread_bps_samples: list[float] = []
-    trades: list[tuple[int, int, int, float]] = []
-
-    def _half_cost(idx: int, wa: float, wb: float, px_a: float, px_b: float) -> float:
-        ca = 0.5 * (asp[idx] * pt_a) / px_a + extra_slip
-        cb = 0.5 * (bsp[idx] * pt_b) / px_b + extra_slip
-        return wa * ca + wb * cb
-
-    def _close_trade(px_a: float, px_b: float, idx: int) -> None:
-        nonlocal cur_eq, pos, total_spread_cost, total_swap_pnl
-        exit_cost = _half_cost(idx, entry_wa, entry_wb, px_a, px_b)
-        ret_a = (px_a / entry_a) - 1.0
-        ret_b = (px_b / entry_b) - 1.0
-        gross_r = pos * (entry_wa * ret_a - entry_wb * ret_b)
-        r_net = gross_r - entry_cost - exit_cost + trade_swap
-        cur_eq = max(eq_entry * (1.0 + r_net), 0.0)
-        total_spread_cost += entry_cost + exit_cost
-        total_swap_pnl += trade_swap
-        unit_scale = max(entry_scale, 1e-9)
-        rt_spread_bps_samples.append(((entry_cost + exit_cost) / unit_scale) * 10_000.0)
-        trades.append((entry_i, idx, pos, r_net))
-        pos = 0
-
     eod_h = opt.eod_flat_hour_utc if (opt.eod_flat_hour_utc is not None and pair.tf_ms < DAY_MS) else None
     liquidated = False
 
-    for j in range(1, n):
-        if liquidated:
-            eq[j] = 0.0
-            continue
-        want = int(desired[j - 1])
-        day_j = t_[j] // DAY_MS
-        prev_day = t_[j - 1] // DAY_MS
+    wa_samples: list[float] = []
+    scale_samples: list[float] = []
+    rt_spread_bps_samples: list[float] = []
+    exposure_bars = 0
+    cap_usd = max(float(opt.initial_capital), 1.0)
 
-        # Apply broker overnight swap carry ONLY when an open position crosses UTC day rollover.
-        if pos != 0 and day_j != prev_day:
-            prev_wd = date.fromordinal(prev_day + 719163).weekday()  # 0=Mon, 1=Tue, 2=Wed, 3=Thu, 4=Fri
-            # MT5 swap_rollover3days == 3 means Wednesday triple swap (weekday 2).
-            mult_a = 3.0 if prev_wd == (specs.rollover3days_a - 1) else 1.0
-            mult_b = 3.0 if prev_wd == (specs.rollover3days_b - 1) else 1.0
-            sw_a_pts = specs.swap_long_a if pos == 1 else specs.swap_short_a
-            sw_b_pts = specs.swap_short_b if pos == 1 else specs.swap_long_b
-            carry_a = mult_a * (sw_a_pts * pt_a / ao[j]) * entry_wa
-            carry_b = mult_b * (sw_b_pts * pt_b / bo[j]) * entry_wb
-            trade_swap += carry_a + carry_b
+    if acct_mode == "equity_simplex":
+        # Legacy relative equity-simplex accounting (opt-in backward compatibility)
+        cur_eq = 1.0
+        peak_eq_causal = 1.0
+        eq = [1.0] * n
+        pos = 0
+        eq_entry = 1.0
+        entry_a = 0.0
+        entry_b = 0.0
+        entry_wa = 0.5
+        entry_wb = 0.5
+        entry_scale = 1.0
+        entry_cost = 0.0
+        trade_swap = 0.0
+        entry_i = 0
+        bars_in = 0
+        blocked = 0
+        total_spread_cost = 0.0
+        total_swap_pnl = 0.0
+        trades: list[tuple[int, int, int, float]] = []
 
-        if eod_h is not None and day_j != prev_day:
-            blocked = 0
-        if want != blocked:
-            blocked = 0
-        if blocked != 0 and want == blocked:
-            want = 0
+        def _half_cost(idx: int, wa: float, wb: float, px_a: float, px_b: float) -> float:
+            ca = 0.5 * (asp[idx] * pt_a) / px_a + extra_slip
+            cb = 0.5 * (bsp[idx] * pt_b) / px_b + extra_slip
+            return wa * ca + wb * cb
 
-        if eod_h is not None:
-            hour_j = (t_[j] // HOUR_MS) % 24
-            if day_j != prev_day and pos != 0:
-                _close_trade(ao[j], bo[j], j)
-            if eod_h > 0 and hour_j >= eod_h:
-                if pos != 0:
-                    _close_trade(ao[j], bo[j], j)
+        def _close_trade(px_a: float, px_b: float, idx: int) -> None:
+            nonlocal cur_eq, pos, total_spread_cost, total_swap_pnl
+            exit_cost = _half_cost(idx, entry_wa, entry_wb, px_a, px_b)
+            ret_a = (px_a / entry_a) - 1.0
+            ret_b = (px_b / entry_b) - 1.0
+            gross_r = pos * (entry_wa * ret_a - entry_wb * ret_b)
+            r_net = gross_r - entry_cost - exit_cost + trade_swap
+            cur_eq = max(eq_entry * (1.0 + r_net), 0.0)
+            total_spread_cost += entry_cost + exit_cost
+            total_swap_pnl += trade_swap
+            unit_scale = max(entry_scale, 1e-9)
+            rt_spread_bps_samples.append(((entry_cost + exit_cost) / unit_scale) * 10_000.0)
+            trades.append((entry_i, idx, pos, r_net))
+            pos = 0
+
+        for j in range(1, n):
+            if liquidated:
+                eq[j] = 0.0
+                continue
+            want = int(desired[j - 1])
+            day_j = t_[j] // DAY_MS
+            prev_day = t_[j - 1] // DAY_MS
+            if pos != 0 and day_j != prev_day:
+                prev_wd = date.fromordinal(prev_day + 719163).weekday()
+                mult_a = 3.0 if prev_wd == (specs.rollover3days_a - 1) else 1.0
+                mult_b = 3.0 if prev_wd == (specs.rollover3days_b - 1) else 1.0
+                sw_a_pts = specs.swap_long_a if pos == 1 else specs.swap_short_a
+                sw_b_pts = specs.swap_short_b if pos == 1 else specs.swap_long_b
+                trade_swap += mult_a * (sw_a_pts * pt_a / ao[j]) * entry_wa + mult_b * (sw_b_pts * pt_b / bo[j]) * entry_wb
+            if eod_h is not None and day_j != prev_day:
+                blocked = 0
+            if want != blocked:
+                blocked = 0
+            if blocked != 0 and want == blocked:
                 want = 0
+            if eod_h is not None:
+                hour_j = (t_[j] // HOUR_MS) % 24
+                if day_j != prev_day and pos != 0:
+                    _close_trade(ao[j], bo[j], j)
+                if eod_h > 0 and hour_j >= eod_h:
+                    if pos != 0:
+                        _close_trade(ao[j], bo[j], j)
+                    want = 0
+            if pos != 0 and want != pos:
+                _close_trade(ao[j], bo[j], j)
+                if cur_eq <= 0.0:
+                    liquidated = True
+                    eq[j] = 0.0
+                    continue
+            if pos == 0 and want != 0 and cur_eq > 0.0:
+                pos = want
+                eq_entry = cur_eq
+                entry_a = ao[j]
+                entry_b = bo[j]
+                raw_wa = w_a_arr[j - 1]
+                raw_wb = w_b_arr[j - 1]
+                scale = base_scales[j - 1]
+                if smode == "dd_throttle":
+                    dd_cur = max(0.0, 1.0 - (cur_eq / peak_eq_causal)) if peak_eq_causal > 0.0 else 0.0
+                    dd_mult = max(0.35, 1.0 - (dd_cur / 0.15) * 0.65)
+                    scale = min(1.0, max(lo_size, scale * dd_mult))
+                entry_scale = scale
+                entry_wa = scale * raw_wa
+                entry_wb = scale * raw_wb
+                entry_cost = _half_cost(j, entry_wa, entry_wb, entry_a, entry_b)
+                trade_swap = 0.0
+                entry_i = j
+                bars_in = 0
+                wa_samples.append(raw_wa)
+                scale_samples.append(scale)
+            if pos != 0:
+                exposure_bars += 1
+                bars_in += 1
+                ret_a_c = (ac[j] / entry_a) - 1.0
+                ret_b_c = (bc[j] / entry_b) - 1.0
+                mtm_r = pos * (entry_wa * ret_a_c - entry_wb * ret_b_c) - entry_cost + trade_swap
+                stop_hit = (sl > 0.0 and mtm_r <= -sl) or (tp > 0.0 and mtm_r >= tp)
+                time_hit = opt.time_stop_bars > 0 and bars_in >= opt.time_stop_bars
+                if stop_hit or time_hit:
+                    side = pos
+                    _close_trade(ac[j], bc[j], j)
+                    blocked = side
+                else:
+                    cur_eq = max(eq_entry * (1.0 + mtm_r), 0.0)
+                    if cur_eq <= 0.0:
+                        _close_trade(ac[j], bc[j], j)
+                        liquidated = True
+            eq[j] = cur_eq
+            if cur_eq > peak_eq_causal:
+                peak_eq_causal = cur_eq
+        if pos != 0:
+            _close_trade(ac[-1], bc[-1], n - 1)
+            eq[-1] = cur_eq
 
-        if pos != 0 and want != pos:
-            _close_trade(ao[j], bo[j], j)
-            if cur_eq <= 0.0:
+        net_pnl_usd = (eq[-1] - 1.0) * cap_usd
+        peak_eq_u = 1.0
+        max_dd_usd = 0.0
+        for v in eq:
+            peak_eq_u = max(peak_eq_u, v)
+            max_dd_usd = max(max_dd_usd, (peak_eq_u - v) * cap_usd)
+        total_spread_usd = total_spread_cost * cap_usd
+        total_swap_usd = total_swap_pnl * cap_usd
+        avg_oz_xau = 0.0
+        avg_oz_xag = 0.0
+        peak_oz_xau = 0.0
+        peak_oz_xag = 0.0
+        peak_notional_usd = cap_usd
+        worst_trade_usd = min((tr[3] * cap_usd for tr in trades), default=0.0)
+    else:
+        # Canonical Physical Box Inventory Cap Accounting: Max 1 oz XAU / Max 100 oz XAG
+        tranche_fracs, default_step_z, partial_tp = SPLIT_MODE_CONFIGS[sp_mode]
+        step_z = float(split_step_z) if (split_step_z is not None and split_step_z > 0.0) else default_step_z
+        use_ladder = (sp_mode != "single_1x") and (ladder_context is not None)
+        if use_ladder and len(ladder_context.z) != n:  # type: ignore[union-attr]
+            raise ValueError("ladder_context length must equal number of bars")
+
+        cash_usd = cap_usd
+        cur_eq = 1.0
+        peak_eq_causal = 1.0
+        peak_eq_usd = cap_usd
+        max_dd_usd = 0.0
+        eq = [1.0] * n
+        open_lots: list[_OpenPairLot] = []
+        fired_k_cycle: set[int] = set()
+        first_entry_i = 0
+        bars_in = 0
+        blocked = 0
+        stopped_dir = 0
+
+        total_spread_usd = 0.0
+        total_swap_usd = 0.0
+        oz_a_samples: list[float] = []
+        oz_b_samples: list[float] = []
+        peak_oz_xau = 0.0
+        peak_oz_xag = 0.0
+        peak_notional_usd = 0.0
+        trades = []
+        trade_pnls_usd: list[float] = []
+
+        def _half_cost_usd(idx: int, qa: float, qb: float, px_a: float, px_b: float) -> float:
+            ca = qa * (0.5 * asp[idx] * pt_a + px_a * extra_slip)
+            cb = qb * (0.5 * bsp[idx] * pt_b + px_b * extra_slip)
+            return ca + cb
+
+        def _box_cap_oz(idx: int, raw_wa: float, raw_wb: float, scale: float) -> tuple[float, float]:
+            pa = max(ao[idx], 1e-12)
+            pb = max(bo[idx], 1e-12)
+            ratio_w = raw_wa / max(raw_wb, 1e-9)
+            oz_a_cap = min(max_oz_xau, max_oz_xag * ratio_w * (pb / pa))
+            oz_a = min(max_oz_xau, scale * oz_a_cap)
+            oz_b = min(max_oz_xag, oz_a * (raw_wb / max(raw_wa, 1e-9)) * (pa / pb))
+            return oz_a, oz_b
+
+        def _close_lot(lot: _OpenPairLot, px_a: float, px_b: float, idx: int) -> None:
+            nonlocal cash_usd, total_spread_usd, total_swap_usd
+            exit_cost = _half_cost_usd(idx, lot.qa, lot.qb, px_a, px_b)
+            gross_usd = lot.side * (lot.qa * (px_a - lot.ea) - lot.qb * (px_b - lot.eb))
+            net_usd = gross_usd - lot.entry_cost_usd - exit_cost + lot.swap_usd
+            cash_usd = max(cash_usd + net_usd, 0.0)
+            total_spread_usd += lot.entry_cost_usd + exit_cost
+            total_swap_usd += lot.swap_usd
+            notional_avg = 0.5 * ((lot.qa * lot.ea + lot.qb * lot.eb) + (lot.qa * px_a + lot.qb * px_b))
+            rt_spread_bps_samples.append(((lot.entry_cost_usd + exit_cost) / max(notional_avg, 1e-9)) * 10_000.0)
+            trades.append((lot.entry_i, idx, lot.side, net_usd / cap_usd))
+            trade_pnls_usd.append(net_usd)
+
+        def _close_all(px_a: float, px_b: float, idx: int) -> None:
+            nonlocal open_lots, fired_k_cycle, bars_in
+            for lot in open_lots:
+                _close_lot(lot, px_a, px_b, idx)
+            open_lots = []
+            fired_k_cycle = set()
+            bars_in = 0
+
+        def _causal_scale(idx: int) -> float:
+            sc = base_scales[idx - 1]
+            if smode == "dd_throttle":
+                dd_cur = max(0.0, 1.0 - (cur_eq / peak_eq_causal)) if peak_eq_causal > 0.0 else 0.0
+                dd_mult = max(0.35, 1.0 - (dd_cur / 0.15) * 0.65)
+                sc = min(1.0, max(lo_size, sc * dd_mult))
+            return sc
+
+        for j in range(1, n):
+            if liquidated:
+                eq[j] = 0.0
+                continue
+            day_j = t_[j] // DAY_MS
+            prev_day = t_[j - 1] // DAY_MS
+
+            # 1. Overnight UTC day rollover swap across all open lots (exact Valetax USD/oz/night + Wed 3x)
+            if open_lots and day_j != prev_day:
+                prev_wd = date.fromordinal(prev_day + 719163).weekday()
+                mult_a = 3.0 if prev_wd == (specs.rollover3days_a - 1) else 1.0
+                mult_b = 3.0 if prev_wd == (specs.rollover3days_b - 1) else 1.0
+                for lot in open_lots:
+                    sw_a_pts = specs.swap_long_a if lot.side == 1 else specs.swap_short_a
+                    sw_b_pts = specs.swap_short_b if lot.side == 1 else specs.swap_long_b
+                    lot.swap_usd += mult_a * (sw_a_pts * pt_a) * lot.qa + mult_b * (sw_b_pts * pt_b) * lot.qb
+
+            # 2. EOD-flat enforcement
+            eod_allow_entry = True
+            if eod_h is not None:
+                if day_j != prev_day:
+                    blocked = 0
+                    if open_lots:
+                        _close_all(ao[j], bo[j], j)
+                hour_j = (t_[j] // HOUR_MS) % 24
+                if eod_h > 0 and hour_j >= eod_h:
+                    if open_lots:
+                        _close_all(ao[j], bo[j], j)
+                    eod_allow_entry = False
+
+            if cash_usd <= 0.0:
                 liquidated = True
                 eq[j] = 0.0
                 continue
 
-        if pos == 0 and want != 0 and cur_eq > 0.0:
-            pos = want
-            eq_entry = cur_eq
-            entry_a = ao[j]
-            entry_b = bo[j]
-            raw_wa = w_a_arr[j - 1]
-            raw_wb = w_b_arr[j - 1]
-            scale = base_scales[j - 1]
-            if smode == "dd_throttle":
-                # Smoothly throttle gross size when strategy equity is in drawdown (causal peak up to j-1)
-                dd_cur = max(0.0, 1.0 - (cur_eq / peak_eq_causal)) if peak_eq_causal > 0.0 else 0.0
-                dd_mult = max(0.35, 1.0 - (dd_cur / 0.15) * 0.65)
-                scale = min(1.0, max(lo_size, scale * dd_mult))
-            entry_scale = scale
-            entry_wa = scale * raw_wa
-            entry_wb = scale * raw_wb
-            entry_cost = _half_cost(j, entry_wa, entry_wb, entry_a, entry_b)
-            trade_swap = 0.0
-            entry_i = j
-            bars_in = 0
-            wa_samples.append(raw_wa)
-            scale_samples.append(scale)
+            # 3. Signal Exits & Entries at bar j open (strictly causal: bar j-1 signal & weights)
+            if not use_ladder:
+                want = int(desired[j - 1])
+                if want != blocked:
+                    blocked = 0
+                if blocked != 0 and want == blocked:
+                    want = 0
+                if not eod_allow_entry:
+                    want = 0
 
-        if pos != 0:
-            exposure_bars += 1
-            bars_in += 1
-            ret_a_c = (ac[j] / entry_a) - 1.0
-            ret_b_c = (bc[j] / entry_b) - 1.0
-            gross_c = pos * (entry_wa * ret_a_c - entry_wb * ret_b_c)
-            mtm_r = gross_c - entry_cost + trade_swap
+                open_side = open_lots[0].side if open_lots else 0
+                if open_side != 0 and want != open_side:
+                    _close_all(ao[j], bo[j], j)
+                    if cash_usd <= 0.0:
+                        liquidated = True
+                        eq[j] = 0.0
+                        continue
 
-            stop_hit = (sl > 0.0 and mtm_r <= -sl) or (tp > 0.0 and mtm_r >= tp)
-            time_hit = opt.time_stop_bars > 0 and bars_in >= opt.time_stop_bars
-            if stop_hit or time_hit:
-                side = pos
-                _close_trade(ac[j], bc[j], j)
-                blocked = side
+                if not open_lots and want != 0 and cash_usd > 0.0:
+                    raw_wa = w_a_arr[j - 1]
+                    raw_wb = w_b_arr[j - 1]
+                    scale = _causal_scale(j)
+                    qa, qb = _box_cap_oz(j, raw_wa, raw_wb, scale)
+                    if qa > 1e-6 and qb > 1e-6:
+                        e_cost = _half_cost_usd(j, qa, qb, ao[j], bo[j])
+                        open_lots.append(
+                            _OpenPairLot(
+                                side=want,
+                                tranche_k=0,
+                                qa=qa,
+                                qb=qb,
+                                ea=ao[j],
+                                eb=bo[j],
+                                entry_cost_usd=e_cost,
+                                swap_usd=0.0,
+                                entry_i=j,
+                                entry_z=0.0,
+                                tp_z=None,
+                                raw_wa=raw_wa,
+                                scale=scale,
+                            )
+                        )
+                        first_entry_i = j
+                        bars_in = 0
+                        wa_samples.append(raw_wa)
+                        scale_samples.append(scale)
+                        oz_a_samples.append(qa)
+                        oz_b_samples.append(qb)
             else:
-                cur_eq = max(eq_entry * (1.0 + mtm_r), 0.0)
-                if cur_eq <= 0.0:
-                    _close_trade(ac[j], bc[j], j)
-                    liquidated = True
-        eq[j] = cur_eq
-        if cur_eq > peak_eq_causal:
-            peak_eq_causal = cur_eq
+                ctx = ladder_context  # type: ignore[assignment]
+                assert ctx is not None
+                z_prev = ctx.z[j - 1]
+                valid_prev = ctx.valid[j - 1]
+                fexit_prev = ctx.force_exit[j - 1]
 
-    if pos != 0:
-        _close_trade(ac[-1], bc[-1], n - 1)
-        eq[-1] = cur_eq
+                if stopped_dir != 0 and valid_prev and abs(z_prev) < max(0.5, ctx.z_exit):
+                    stopped_dir = 0
+
+                # Exit phase
+                if open_lots:
+                    open_side = open_lots[0].side
+                    full_exit = False
+                    if fexit_prev:
+                        full_exit = True
+                    elif ctx.max_hold > 0 and (j - first_entry_i) >= ctx.max_hold:
+                        full_exit = True
+                    elif valid_prev and ctx.z_stop > 0.0 and (
+                        (open_side == 1 and z_prev <= -ctx.z_stop) or (open_side == -1 and z_prev >= ctx.z_stop)
+                    ):
+                        stopped_dir = open_side
+                        full_exit = True
+                    elif valid_prev and (
+                        (open_side == 1 and z_prev >= -ctx.z_exit) or (open_side == -1 and z_prev <= ctx.z_exit)
+                    ):
+                        full_exit = True
+
+                    if full_exit:
+                        _close_all(ao[j], bo[j], j)
+                    elif partial_tp and valid_prev:
+                        survivors: list[_OpenPairLot] = []
+                        for lot in open_lots:
+                            hit_tp = lot.tp_z is not None and (
+                                (lot.side == 1 and z_prev >= lot.tp_z) or (lot.side == -1 and z_prev <= lot.tp_z)
+                            )
+                            if hit_tp:
+                                _close_lot(lot, ao[j], bo[j], j)
+                            else:
+                                survivors.append(lot)
+                        open_lots = survivors
+                        if not open_lots:
+                            fired_k_cycle = set()
+                            bars_in = 0
+
+                if cash_usd <= 0.0:
+                    liquidated = True
+                    eq[j] = 0.0
+                    continue
+
+                # Staggered Tranche Entry phase (strictly capped to Max 1 oz XAU / 100 oz XAG)
+                if valid_prev and not fexit_prev and eod_allow_entry and cash_usd > 0.0:
+                    cand_side = 0
+                    if open_lots:
+                        cand_side = open_lots[0].side
+                    else:
+                        if ctx.allow_long and stopped_dir != 1 and ctx.entry_ok_long[j - 1] and z_prev <= -ctx.z_entry:
+                            cand_side = 1
+                        elif ctx.allow_short and stopped_dir != -1 and ctx.entry_ok_short[j - 1] and z_prev >= ctx.z_entry:
+                            cand_side = -1
+
+                    if cand_side != 0 and stopped_dir != cand_side:
+                        raw_wa = w_a_arr[j - 1]
+                        raw_wb = w_b_arr[j - 1]
+                        scale = _causal_scale(j)
+                        oz_a_full, oz_b_full = _box_cap_oz(j, raw_wa, raw_wb, scale)
+                        open_k_set = {lot.tranche_k for lot in open_lots}
+                        cur_oz_a = sum(lot.qa for lot in open_lots)
+                        cur_oz_b = sum(lot.qb for lot in open_lots)
+
+                        for k_idx, frac in enumerate(tranche_fracs):
+                            if k_idx in open_k_set:
+                                continue
+                            if (not partial_tp) and (k_idx in fired_k_cycle):
+                                continue
+                            trig_z = ctx.z_entry + k_idx * step_z
+                            triggered = (cand_side == 1 and z_prev <= -trig_z) or (cand_side == -1 and z_prev >= trig_z)
+                            if not triggered:
+                                continue
+                            rem_a = max(0.0, max_oz_xau - cur_oz_a)
+                            rem_b = max(0.0, max_oz_xag - cur_oz_b)
+                            if rem_a <= 1e-6 or rem_b <= 1e-6:
+                                break
+                            qa_want = oz_a_full * frac
+                            qb_want = oz_b_full * frac
+                            cap_ratio = min(1.0, rem_a / max(qa_want, 1e-12), rem_b / max(qb_want, 1e-12))
+                            qa = qa_want * cap_ratio
+                            qb = qb_want * cap_ratio
+                            if qa <= 1e-6 or qb <= 1e-6:
+                                continue
+                            e_cost = _half_cost_usd(j, qa, qb, ao[j], bo[j])
+                            tp_lvl = (z_prev + grid_tp_z if cand_side == 1 else z_prev - grid_tp_z) if partial_tp else None
+                            if not open_lots:
+                                first_entry_i = j
+                                bars_in = 0
+                            open_lots.append(
+                                _OpenPairLot(
+                                    side=cand_side,
+                                    tranche_k=k_idx,
+                                    qa=qa,
+                                    qb=qb,
+                                    ea=ao[j],
+                                    eb=bo[j],
+                                    entry_cost_usd=e_cost,
+                                    swap_usd=0.0,
+                                    entry_i=j,
+                                    entry_z=z_prev,
+                                    tp_z=tp_lvl,
+                                    raw_wa=raw_wa,
+                                    scale=scale,
+                                )
+                            )
+                            open_k_set.add(k_idx)
+                            fired_k_cycle.add(k_idx)
+                            cur_oz_a += qa
+                            cur_oz_b += qb
+                            wa_samples.append(raw_wa)
+                            scale_samples.append(scale)
+                            oz_a_samples.append(qa)
+                            oz_b_samples.append(qb)
+
+            # 4. Bar-close MTM, SL/TP/Time-stop, peak oz & liquidation check
+            if open_lots:
+                exposure_bars += 1
+                bars_in += 1
+                tot_oz_a = sum(lot.qa for lot in open_lots)
+                tot_oz_b = sum(lot.qb for lot in open_lots)
+                peak_oz_xau = max(peak_oz_xau, tot_oz_a)
+                peak_oz_xag = max(peak_oz_xag, tot_oz_b)
+                peak_notional_usd = max(peak_notional_usd, tot_oz_a * ac[j] + tot_oz_b * bc[j])
+
+                mtm_unreal_usd = 0.0
+                for lot in open_lots:
+                    mtm_unreal_usd += (
+                        lot.side * (lot.qa * (ac[j] - lot.ea) - lot.qb * (bc[j] - lot.eb))
+                        - lot.entry_cost_usd
+                        + lot.swap_usd
+                    )
+                mtm_r = mtm_unreal_usd / cap_usd
+                stop_hit = (sl > 0.0 and mtm_r <= -sl) or (tp > 0.0 and mtm_r >= tp)
+                time_hit = opt.time_stop_bars > 0 and bars_in >= opt.time_stop_bars
+                if stop_hit or time_hit:
+                    side_b = open_lots[0].side
+                    _close_all(ac[j], bc[j], j)
+                    blocked = side_b
+                    cur_eq_usd = cash_usd
+                else:
+                    cur_eq_usd = max(cash_usd + mtm_unreal_usd, 0.0)
+                    if cur_eq_usd <= 0.0:
+                        _close_all(ac[j], bc[j], j)
+                        cash_usd = 0.0
+                        cur_eq_usd = 0.0
+                        liquidated = True
+            else:
+                cur_eq_usd = cash_usd
+
+            if cur_eq_usd > peak_eq_usd:
+                peak_eq_usd = cur_eq_usd
+            max_dd_usd = max(max_dd_usd, peak_eq_usd - cur_eq_usd)
+            cur_eq = cur_eq_usd / cap_usd
+            eq[j] = cur_eq
+            if cur_eq > peak_eq_causal:
+                peak_eq_causal = cur_eq
+
+        if open_lots:
+            _close_all(ac[-1], bc[-1], n - 1)
+            cur_eq_usd = cash_usd
+            if cur_eq_usd > peak_eq_usd:
+                peak_eq_usd = cur_eq_usd
+            max_dd_usd = max(max_dd_usd, peak_eq_usd - cur_eq_usd)
+            eq[-1] = cur_eq_usd / cap_usd
+
+        net_pnl_usd = cash_usd - cap_usd
+        total_spread_cost = total_spread_usd / cap_usd
+        total_swap_pnl = total_swap_usd / cap_usd
+        avg_oz_xau = statistics.fmean(oz_a_samples) if oz_a_samples else 0.0
+        avg_oz_xag = statistics.fmean(oz_b_samples) if oz_b_samples else 0.0
+        worst_trade_usd = min(trade_pnls_usd) if trade_pnls_usd else 0.0
 
     # ---- bar-level max drawdown
     peak = 0.0
@@ -1762,11 +2449,18 @@ def run_gsr_pairs_backtest(
     sortino = (statistics.fmean(rets) / dd_dev * math.sqrt(ppy)) if dd_dev > 1e-12 else 0.0
     calmar = (cagr / max_dd) if max_dd > 1e-9 else 0.0
 
-    split_bar = int(n * (1.0 - opt.oos_fraction))
-    split_day = t_[split_bar] // DAY_MS - d0
-    is_rets, oos_rets = rets[:split_day], rets[split_day:]
-    is_ret, is_sharpe, is_dd = _stats(is_rets, ppy)
-    oos_ret, oos_sharpe, oos_dd = _stats(oos_rets, ppy)
+    if opt.oos_fraction <= 0.0:
+        split_day = 0
+        is_ret, is_sharpe, is_dd = total_ret, sharpe, max_dd
+        oos_ret, oos_sharpe, oos_dd = total_ret, sharpe, max_dd
+        oos_days_cnt = 0
+    else:
+        split_bar = int(n * (1.0 - opt.oos_fraction))
+        split_day = t_[split_bar] // DAY_MS - d0
+        is_rets, oos_rets = rets[:split_day], rets[split_day:]
+        is_ret, is_sharpe, is_dd = _stats(is_rets, ppy)
+        oos_ret, oos_sharpe, oos_dd = _stats(oos_rets, ppy)
+        oos_days_cnt = len(oos_rets)
 
     beta_ratio, corr_ratio = _beta_corr(rets, bh_ratio)
     beta_xau, corr_xau = _beta_corr(rets, rets_a)
@@ -1793,6 +2487,9 @@ def run_gsr_pairs_backtest(
     avg_wa = statistics.fmean(wa_samples) if wa_samples else statistics.fmean(w_a_arr)
     avg_rt_bps = statistics.fmean(rt_spread_bps_samples) if rt_spread_bps_samples else 0.0
     sd_rets = statistics.pstdev(rets) if len(rets) > 1 else 0.0
+    peak_margin_100x = peak_notional_usd / 100.0
+    safe_cash_100x = peak_margin_100x + max_dd_usd * 2.0
+    pnl_to_dd = (net_pnl_usd / max_dd_usd) if max_dd_usd > 1e-9 else (99.0 if net_pnl_usd > 0.0 else 0.0)
 
     metrics: dict[str, Any] = {
         "total_return_pct": round(total_ret * 100.0, 4),
@@ -1824,7 +2521,7 @@ def run_gsr_pairs_backtest(
         "oos_sharpe_ann": round(oos_sharpe, 4),
         "oos_max_drawdown_pct": round(oos_dd * 100.0, 4),
         "oos_fraction": opt.oos_fraction,
-        "oos_days": len(oos_rets),
+        "oos_days": oos_days_cnt,
         "initial_capital": opt.initial_capital,
         "ending_equity_usd": round(opt.initial_capital * end_eq, 2),
         "cost_bps_per_side": round(avg_rt_bps * 0.5, 3),
@@ -1833,8 +2530,25 @@ def run_gsr_pairs_backtest(
         "time_stop_bars": opt.time_stop_bars,
         "eod_flat_hour_utc": opt.eod_flat_hour_utc,
         "liquidated": bool(liquidated or end_eq <= 0.0),
-        # Pair-trading specific diagnostics (market-neutrality + dynamic sizing + broker carry transparency)
+        # Pair-trading specific diagnostics (Box Inventory Cap + Type-A Ladders + real USD accounting)
         "execution_model": "gsr_pairs_2leg",
+        "accounting_mode": acct_mode,
+        "split_mode": sp_mode,
+        "max_oz_xau": round(float(max_oz_xau), 4),
+        "max_oz_xag": round(float(max_oz_xag), 4),
+        "net_pnl_usd": round(net_pnl_usd, 2),
+        "max_dd_usd": round(max_dd_usd, 2),
+        "pnl_to_dd_ratio": round(pnl_to_dd, 4),
+        "avg_oz_xau": round(avg_oz_xau, 4),
+        "avg_oz_xag": round(avg_oz_xag, 4),
+        "peak_oz_xau": round(peak_oz_xau, 4),
+        "peak_oz_xag": round(peak_oz_xag, 4),
+        "peak_notional_usd": round(peak_notional_usd, 2),
+        "peak_margin_100x_usd": round(peak_margin_100x, 2),
+        "safe_cash_100x_usd": round(safe_cash_100x, 2),
+        "total_spread_usd": round(total_spread_usd, 2),
+        "total_swap_usd": round(total_swap_usd, 2),
+        "worst_trade_usd": round(worst_trade_usd, 2),
         "hedge_mode": mode,
         "hedge_window": int(hedge_window),
         "size_mode": smode,
@@ -1877,17 +2591,26 @@ __all__ = [
     "DEFAULT_GSR_DAYS_BY_TIMEFRAME",
     "DEFAULT_GSR_HEDGE_MODE",
     "DEFAULT_GSR_HEDGE_WINDOW",
+    "DEFAULT_GSR_INITIAL_CAPITAL",
+    "DEFAULT_GSR_MAX_OZ_XAG",
+    "DEFAULT_GSR_MAX_OZ_XAU",
     "DEFAULT_GSR_MIN_SIZE",
     "DEFAULT_GSR_SIZE_MODE",
     "DEFAULT_GSR_SIZE_WINDOW",
+    "DEFAULT_GSR_SPLIT_MODE",
     "DEFAULT_GSR_TARGET_VOL_ANN",
     "GSR_ALLOWED_TIMEFRAMES",
     "GSR_INTRADAY_TIMEFRAMES",
+    "GSR_LADDER_FAMILIES",
     "GSR_TWO_LEG_FAMILIES",
+    "GsrLadderContext",
     "HEDGE_MODES",
     "PairBrokerSpecs",
     "PairSeries",
     "SIZE_MODES",
+    "SPLIT_MODES",
+    "SPLIT_MODE_CONFIGS",
+    "build_gsr_ladder_context",
     "build_gsr_positions",
     "compute_causal_hedge_weights",
     "compute_causal_pair_diagnostics",

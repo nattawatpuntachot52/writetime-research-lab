@@ -230,6 +230,12 @@ class TestAlphaCausalityAndBacktest(unittest.TestCase):
         r_low = run_alpha_backtest(ser_trend, des_trend, AlphaBacktestOptions(cost_bps_per_side=1.0))
         r_high = run_alpha_backtest(ser_trend, des_trend, AlphaBacktestOptions(cost_bps_per_side=20.0))
         self.assertGreater(r_low.metrics["total_return_pct"], r_high.metrics["total_return_pct"])
+        # Default options run pure Full Backtest (no IS/OOS split)
+        self.assertEqual(r_low.metrics["oos_fraction"], 0.0)
+        self.assertEqual(r_low.metrics["oos_days"], 0)
+        self.assertEqual(r_low.daily_series["oos_start_index"], 0)
+        self.assertEqual(r_low.metrics["oos_sharpe_ann"], r_low.metrics["sharpe_daily_ann"])
+        self.assertEqual(r_low.metrics["oos_return_pct"], r_low.metrics["total_return_pct"])
 
     def test_resample_bars_causal_aggregation(self) -> None:
         t0 = 1_704_067_200_000
@@ -539,14 +545,16 @@ class TestAlphaPassQuotaCLI(unittest.TestCase):
             result = run_alpha_backtest(ser, desired, opt, **kwargs)
             symbol = kwargs["symbol"]
             attempts[symbol] += 1
-            # Keep the real AlphaResult contract, with controlled gate metrics.
+            # Keep the real AlphaResult contract, with controlled Full-Backtest gate metrics.
+            is_pass = (not all_rejected) and attempts[symbol] == pass_attempt[symbol]
             result.metrics.update(
                 liquidated=False,
                 trades=30,
                 max_drawdown_pct=50.0,
-                oos_return_pct=(
-                    1.0 if not all_rejected and attempts[symbol] == pass_attempt[symbol] else 0.0
-                ),
+                total_return_pct=1.0 if is_pass else 0.0,
+                sharpe_daily_ann=1.0 if is_pass else 0.0,
+                oos_return_pct=1.0 if is_pass else 0.0,
+                oos_sharpe_ann=1.0 if is_pass else 0.0,
             )
             return result
 
@@ -582,7 +590,7 @@ class TestAlphaPassQuotaCLI(unittest.TestCase):
             for symbol in symbols:
                 rows = [m for m in batch["models"] if m["symbol"] == symbol]
                 self.assertEqual(len(rows), attempts[symbol])
-                self.assertEqual(sum(m["oos_return_pct"] > 0 for m in rows), 0 if all_rejected else 1)
+                self.assertEqual(sum(m["total_return_pct"] > 0 for m in rows), 0 if all_rejected else 1)
             self.assertTrue((batch_dir / "dashboard.html").is_file())
             self.assertTrue((batch_dir / "daily_summary.md").is_file())
 
@@ -740,7 +748,15 @@ class TestIntradayAlphaMining(unittest.TestCase):
 
         def passing_bt(ser, desired, opt, **kwargs):
             res = run_alpha_backtest(ser, desired, opt, **kwargs)
-            res.metrics.update(liquidated=False, trades=45, max_drawdown_pct=15.0, oos_return_pct=8.0)
+            res.metrics.update(
+                liquidated=False,
+                trades=45,
+                max_drawdown_pct=15.0,
+                total_return_pct=8.0,
+                sharpe_daily_ann=1.2,
+                oos_return_pct=8.0,
+                oos_sharpe_ann=1.2,
+            )
             return res
 
         with tempfile.TemporaryDirectory() as tmp:

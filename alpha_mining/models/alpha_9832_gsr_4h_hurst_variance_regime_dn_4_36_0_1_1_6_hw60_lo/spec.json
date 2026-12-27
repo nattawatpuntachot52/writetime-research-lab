@@ -24,6 +24,6 @@
   "hypothesis": "GSR Hurst VR regime switcher (36b, band=0.1) with dollar_neutral on 4h.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-25",
-  "updated_at_utc": "2026-12-25T01:21:04Z",
-  "spec_sha256": "sha256:5b149e77b88a50373672270482e24203046e75e6925dba61e86b8e28ba910d49"
+  "updated_at_utc": "2026-12-27T16:59:17Z",
+  "spec_sha256": "sha256:bddc88b2a7cd1504f87dee1584c576a624b2e4a08c9c79eec65708cfc2312fbf"
 }

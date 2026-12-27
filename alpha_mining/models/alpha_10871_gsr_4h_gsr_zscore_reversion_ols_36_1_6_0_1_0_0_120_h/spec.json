@@ -25,6 +25,6 @@
   "hypothesis": "GSR log-ratio Z-score reversion (36b, z=1.6/0.1, z_stop=0.0, tw=120) using ols_beta 1.0x gross exposure on 4h.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-26",
-  "updated_at_utc": "2026-12-26T16:51:13Z",
-  "spec_sha256": "sha256:7f2edf1a6e83578e64d250ac310272b07aa36e7a20966be3b101a924c5a885bb"
+  "updated_at_utc": "2026-12-27T16:59:12Z",
+  "spec_sha256": "sha256:2bb4254eb94578e4352e939fb3e895c697cb0f0cf647332317d461a8f6a0fa0d"
 }

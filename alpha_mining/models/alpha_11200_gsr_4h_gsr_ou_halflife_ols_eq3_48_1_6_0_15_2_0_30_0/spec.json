@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_11200_gsr_4h_gsr_ou_halflife_ols_eq3_48_1_6_0_15_2_0_30_0",
+  "trial_number": 11200,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"gsr_ou_halflife\",\"params\":{\"hedge_mode\":\"ols_beta\",\"hedge_window\":48,\"max_halflife\":30.0,\"min_halflife\":2.0,\"size_mode\":\"fixed_1x\",\"split_mode\":\"equal_3x\",\"split_step_z\":0.5,\"window\":48,\"z_entry\":1.6,\"z_exit\":0.15},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "4h",
+  "family": "gsr_ou_halflife",
+  "params": {
+    "window": 48,
+    "z_entry": 1.6,
+    "z_exit": 0.15,
+    "min_halflife": 2.0,
+    "max_halflife": 30.0,
+    "hedge_mode": "ols_beta",
+    "hedge_window": 48,
+    "size_mode": "fixed_1x",
+    "split_mode": "equal_3x",
+    "split_step_z": 0.5
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "gsr_r8_type_a_long_only",
+  "hypothesis": "Type-A Equal 3-Tranche Ladder on 4h Long-Only OU half-life (head-to-head vs Single-Shot A-10104).",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-27",
+  "updated_at_utc": "2026-12-27T17:00:14Z",
+  "spec_sha256": "sha256:7f1086b53cca94929f95fffada173f1012131a7a135fc9501d062a00ed81c4b2"
+}

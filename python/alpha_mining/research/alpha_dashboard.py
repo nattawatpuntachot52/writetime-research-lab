@@ -53,32 +53,36 @@ def render_daily_summary_markdown(
         f"- **Models Tested Today:** `{len(batch_metrics)}` ("
         + ", ".join(f"`{k}`: {v}" for k, v in sorted(by_sym.items()))
         + f") | **Rounds:** `{rounds or [1]}` | **Cumulative Trials (`N_trials`):** `{ranking_board.get('total_trials', 0)}`",
-        f"- **Top-{top_n} Rule:** `OOS Sharpe DESC -> Max DD ASC` | **Hard Gates:** `no liquidation`, "
-        f"`trades >= {gates.get('min_trades', 30)}`, `OOS profit > 0`, `Max DD <= {gates.get('max_drawdown_pct_limit', 50):g}%`",
+        f"- **Top-{top_n} Rule:** `Full Sharpe DESC -> Max DD ASC` (Full Backtest — No IS/OOS) | **Hard Gates:** `no liquidation`, "
+        f"`trades >= {gates.get('min_trades', 30)}`, `Total Return > 0`, `Sharpe > 0`, `Max DD <= {gates.get('max_drawdown_pct_limit', 50):g}%`",
         f"- **Multiple-testing:** expected max daily Sharpe under H0 for `N={mt.get('n_trials', '?')}` trials = `{mt.get('expected_max_daily_sharpe_h0', '?')}`; `DSR≈` is the probability a model beats that haircut.",
-        "- **Asset feeds:** XAUUSD uses `PAXGUSDT` spot proxy (2 bps/side); ETHUSDT uses Binance USD-M perp (5 bps/side); NASDAQ uses Binance USD-M `QQQUSDT` perp proxy (5 bps/side); GSR uses real Valetax MT5 `XAUUSD.vxc` + `XAGUSD.vxc` 2-leg pairs (1.0x gross exposure, per-bar spread + asymmetric overnight swap).",
+        "- **Asset feeds:** XAUUSD uses `PAXGUSDT` spot proxy (2 bps/side); ETHUSDT uses Binance USD-M perp (5 bps/side); NASDAQ uses Binance USD-M `QQQUSDT` perp proxy (5 bps/side); GSR uses real Valetax MT5 `XAUUSD.vxc` + `XAGUSD.vxc` 2-leg pairs (4-year lookback, Box Inventory Cap Max 1 oz XAU / 100 oz XAG, Cash Ref $1,000, per-bar spread + asymmetric overnight swap).",
         "",
         f"## 1. โมเดลที่ Mine วันนี้ ({batch_date} — {len(batch_metrics)} โมเดล)",
         "",
-        "| Model ID | Sym | TF | Dir | Return | CAGR | Max DD | Sharpe | IS Sh | OOS Sh | OOS Ret | Trades | Win% | PF | B&H |",
-        "|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Model ID | Sym | TF | Dir | Return | PnL ($) | CAGR | Max DD | Sharpe | Sortino | Trades | Win% | PF | B&H |",
+        "|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for m in batch_metrics:
+        pnl_cell = (
+            f"${float(m.get('net_pnl_usd', 0)):+,.0f}"
+            if m.get("net_pnl_usd") is not None
+            else f"${(float(m.get('ending_equity_usd', 0)) - float(m.get('initial_capital', 0))):+,.0f}"
+        )
         lines.append(
             f"| `{m['model_id']}` | {m.get('symbol')} | {m.get('timeframe')} | {m.get('direction')} "
-            f"| {float(m.get('total_return_pct', 0)):+.1f}% | {float(m.get('cagr_pct', 0)):+.1f}% "
+            f"| {float(m.get('total_return_pct', 0)):+.1f}% | {pnl_cell} | {float(m.get('cagr_pct', 0)):+.1f}% "
             f"| {float(m.get('max_drawdown_pct', 0)):.1f}% | {float(m.get('sharpe_daily_ann', 0)):.2f} "
-            f"| {float(m.get('is_sharpe_ann', 0)):.2f} | {float(m.get('oos_sharpe_ann', 0)):.2f} "
-            f"| {float(m.get('oos_return_pct', 0)):+.1f}% | {int(m.get('trades', 0)):,} "
+            f"| {float(m.get('sortino_daily_ann', 0)):.2f} | {int(m.get('trades', 0)):,} "
             f"| {float(m.get('win_rate_pct', 0)):.1f}% | {float(m.get('profit_factor', 0)):.2f} "
             f"| {float(m.get('buy_hold_return_pct', 0)):+.1f}% |"
         )
     lines.extend(
         [
             "",
-            f"## 2. Cumulative Top-{top_n} Ranking Board (OOS Sharpe สูงสุด → DD ต่ำสุด)",
+            f"## 2. Cumulative Top-{top_n} Ranking Board (Full Sharpe สูงสุด → DD ต่ำสุด)",
             "",
-            "| Rank | Model ID | Sym | TF | OOS Sharpe | OOS Ret | Max DD | Trades | DSR≈ | Batch |",
+            "| Rank | Model ID | Sym | TF | Sharpe | Return | Max DD | Trades | DSR≈ | Batch |",
             "|---:|---|---|---|---:|---:|---:|---:|---:|---|",
         ]
     )
@@ -88,7 +92,7 @@ def render_daily_summary_markdown(
     for r in top_rows:
         lines.append(
             f"| **#{r['rank']}** | `{r['model_id']}` | {r.get('symbol')} | {r.get('timeframe')} "
-            f"| {float(r.get('oos_sharpe_ann', 0)):.2f} | {float(r.get('oos_return_pct', 0)):+.1f}% "
+            f"| {float(r.get('sharpe_daily_ann', 0)):.2f} | {float(r.get('total_return_pct', 0)):+.1f}% "
             f"| {float(r.get('max_drawdown_pct', 0)):.1f}% | {int(r.get('trades', 0)):,} "
             f"| {float(r.get('dsr_approx', 0)):.2f} | `{r.get('batch_date', '')}` |"
         )
@@ -218,16 +222,16 @@ tbody tr:hover{background:var(--surf)}
         <div class="gate-grp">
           <span class="note">โหมดจัดอันดับ:</span>
           <div class="seg-bar" id="g-mode-pills" role="group" aria-label="โหมดจัดอันดับ Alpha">
-            <button type="button" class="seg-btn active" data-mode="oos_sharpe">OOS Sharpe → DD</button>
+            <button type="button" class="seg-btn active" data-mode="sharpe">Sharpe → DD</button>
             <button type="button" class="seg-btn" data-mode="stable_sharpe">ความนิ่ง (Sharpe × R²)</button>
-            <button type="button" class="seg-btn" data-mode="oos_return">กำไร OOS %</button>
+            <button type="button" class="seg-btn" data-mode="total_return">กำไรรวม % / $</button>
             <button type="button" class="seg-btn" data-mode="calmar">Calmar (CAGR/DD)</button>
           </div>
           <select id="g-mode" aria-label="จัดเรียง Alpha">
-            <option value="oos_sharpe" selected>OOS Sharpe → Max DD (ค่าเริ่มต้น)</option>
-            <option value="stable_sharpe">ความนิ่ง (OOS Sharpe × R²)</option>
-            <option value="oos_return">กำไร OOS % สูงสุด</option>
+            <option value="sharpe" selected>Full Sharpe → Max DD (ค่าเริ่มต้น)</option>
+            <option value="stable_sharpe">ความนิ่ง (Sharpe × R²)</option>
             <option value="total_return">กำไรรวม % สูงสุด</option>
+            <option value="pnl_dd">PnL ÷ Max DD สูงสุด (GSR)</option>
             <option value="calmar">CAGR / Max DD สูงสุด</option>
           </select>
         </div>
@@ -265,7 +269,7 @@ tbody tr:hover{background:var(--surf)}
           </label>
           <label class="gate-lbl">
             <input id="g-oos-pos" type="checkbox" checked />
-            <span>OOS &gt; 0%</span>
+            <span>กำไรรวม &gt; 0%</span>
           </label>
         </div>
         <div class="gate-grp">
@@ -313,11 +317,11 @@ const DEFAULT_GATES={
   minR2:0.25,
   trades:Number((P.ranking&&P.ranking.ranking_rule&&P.ranking.ranking_rule.hard_gates&&P.ranking.ranking_rule.hard_gates.min_trades)||30),
   minSharpe:0,
-  requireOosPos:true,
-  mode:"oos_sharpe",
+  requireRetPos:true,
+  mode:"sharpe",
   topN:Number(P.top_n||9)
 };
-const S={tab:P.default_tab||"daily",sym:"ALL",round:"ALL",rankQ:"",allQ:"",allPage:1,allPageSize:50,off:new Set(),rankOff:new Set(),gates:Object.assign({},DEFAULT_GATES),sort:{daily:["oos_sharpe_ann",-1],all:["oos_sharpe_ann",-1]}};
+const S={tab:P.default_tab||"daily",sym:"ALL",round:"ALL",rankQ:"",allQ:"",allPage:1,allPageSize:50,off:new Set(),rankOff:new Set(),gates:Object.assign({},DEFAULT_GATES),sort:{daily:["sharpe_daily_ann",-1],all:["sharpe_daily_ann",-1]}};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num=(v,d=2)=>(v===null||v===undefined||Number.isNaN(Number(v)))?"–":Number(v).toFixed(d);
@@ -336,11 +340,12 @@ function evalAlphaRanking(){
   const qual=[],disq=[];
   pool.forEach(m=>{
     const reasons=[];
-    const dd=Number(m.max_drawdown_pct||0),tr=Number(m.trades||0),osh=Number(m.oos_sharpe_ann||0),oret=Number(m.oos_return_pct||0);
+    const dd=Number(m.max_drawdown_pct||0),tr=Number(m.trades||0),sh=Number(m.sharpe_daily_ann||0),ret=Number(m.total_return_pct||0);
     const vol=Number(m.ann_vol_pct||0),r2=Number(m.equity_r2||0);
+    if(m.liquidated)reasons.push("LIQUIDATED");
     if(tr<g.trades)reasons.push(`TRADES<${g.trades}`);
-    if(g.requireOosPos&&oret<=0)reasons.push("OOS_RET<=0%");
-    if(g.minSharpe===0?(osh<=0):(osh<g.minSharpe))reasons.push(`OOS_SHARPE<${g.minSharpe}`);
+    if(g.requireRetPos&&ret<=0)reasons.push("RET<=0%");
+    if(g.minSharpe===0?(sh<=0):(sh<g.minSharpe))reasons.push(`SHARPE<${g.minSharpe}`);
     if(dd>g.dd)reasons.push(`MAX_DD>${g.dd}%`);
     if(g.maxVol<100&&vol>g.maxVol)reasons.push(`VOL>${g.maxVol}%`);
     if(g.minR2>0&&r2<g.minR2)reasons.push(`R2<${g.minR2.toFixed(2)}`);
@@ -348,11 +353,11 @@ function evalAlphaRanking(){
     else qual.push(Object.assign({},m));
   });
   const score=(m)=>{
-    if(g.mode==="stable_sharpe")return Number(m.oos_sharpe_ann||0)*Math.max(0.05,Number(m.equity_r2||0));
-    if(g.mode==="oos_return")return Number(m.oos_return_pct||0);
+    if(g.mode==="stable_sharpe")return Number(m.sharpe_daily_ann||0)*Math.max(0.05,Number(m.equity_r2||0));
     if(g.mode==="total_return")return Number(m.total_return_pct||0);
+    if(g.mode==="pnl_dd")return m.pnl_to_dd_ratio!=null?Number(m.pnl_to_dd_ratio):(Number(m.total_return_pct||0)/Math.max(0.5,Number(m.max_drawdown_pct||0)));
     if(g.mode==="calmar"){const dd=Math.max(0.5,Number(m.max_drawdown_pct||0));return Number(m.cagr_pct||0)/dd}
-    return Number(m.oos_sharpe_ann||0);
+    return Number(m.sharpe_daily_ann||0);
   };
   const cmp=(a,b)=>{
     const d=score(b)-score(a);
@@ -449,8 +454,8 @@ function ddBarChart(cv,labels,ms,colorFn,names,gatePct){
       c.fillText(v.toFixed(0)+"%",x+bw/2,Math.max(MT+9+stagger,yt-3-stagger));
     }
     c.fillStyle="#94a3b8";c.textAlign="center";c.font="10px ui-monospace,Menlo,monospace";if(slot>16||i%2===0)c.fillText(lb,ML+slot*i+slot/2,h-8);
-    const oosDd=m.oos_max_drawdown_pct!=null?`\nOOS Max DD: ${Number(m.oos_max_drawdown_pct).toFixed(1)}%`:"";
-    hits.push([x-2,yt-4,bw+4,bh+8,`${names[i]}\nMax DD: ${v.toFixed(1)}%${oosDd}\nGate (≤ ${gatePct}%): ${over?"เกินเกณฑ์":"ผ่าน"}`]);
+    const ddUsd=m.max_dd_usd!=null?`\nMax DD USD: -$${Number(m.max_dd_usd).toFixed(0)}`:"";
+    hits.push([x-2,yt-4,bw+4,bh+8,`${names[i]}\nMax DD: ${v.toFixed(1)}%${ddUsd}\nGate (≤ ${gatePct}%): ${over?"เกินเกณฑ์":"ผ่าน"}`]);
   });
   cv.onmousemove=e=>{const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;const hit=hits.find(q=>mx>=q[0]&&mx<=q[0]+q[2]&&my>=q[1]&&my<=q[1]+q[3]);hit?showTip(e,hit[4]):hideTip()};cv.onmouseleave=hideTip;
 }
@@ -475,8 +480,8 @@ function corrMatrix(models){
   return maps.map(a=>maps.map(b=>{if(a===b)return 1;const xs=[],ys=[];a.forEach((v,k)=>{if(b.has(k)){xs.push(v);ys.push(b.get(k))}});const n=xs.length;if(n<10)return 0;const mx=xs.reduce((s,v)=>s+v,0)/n,my=ys.reduce((s,v)=>s+v,0)/n;let sxy=0,sxx=0,syy=0;for(let i=0;i<n;i++){sxy+=(xs[i]-mx)*(ys[i]-my);sxx+=(xs[i]-mx)**2;syy+=(ys[i]-my)**2}return sxx>0&&syy>0?sxy/Math.sqrt(sxx*syy):0}))
 }
 const PANELS=[
- ["01 / Equity Return","% · daily compounded, 1x notional","eq"],["02 / Max Drawdown %","% · Bar Chart (Hard Gate ≤ "+((P.ranking&&P.ranking.ranking_rule&&P.ranking.ranking_rule.hard_gates&&P.ranking.ranking_rule.hard_gates.max_drawdown_pct_limit)||50)+"%)","dd"],
- ["03 / Net Return vs Buy & Hold","% · full window","ret"],["04 / In-Sample vs OOS Sharpe","annualised · OOS = last "+Math.round((P.oos_fraction||.3)*100)+"%","sh"],
+ ["01 / Equity Return","% · Full Backtest (No IS/OOS)","eq"],["02 / Max Drawdown %","% · Bar Chart (Hard Gate ≤ "+((P.ranking&&P.ranking.ranking_rule&&P.ranking.ranking_rule.hard_gates&&P.ranking.ranking_rule.hard_gates.max_drawdown_pct_limit)||50)+"%)","dd"],
+ ["03 / Net Return vs Buy & Hold","% · full window","ret"],["04 / Sharpe & Sortino (Full)","annualised · Full Backtest","sh"],
  ["05 / Risk vs Return","x = Max DD %, y = CAGR %","rr"],["06 / Exposure & Win Rate","% of bars in market · % winning trades","ex"],
  ["07 / Trades & Profit Factor","count · gross win / gross loss","tr"],["08 / Beta & Correlation vs Underlying","daily returns","bc"],
  ["09 / Daily-Return Correlation Matrix","Pearson, overlapping days","cm","wide"]
@@ -491,8 +496,8 @@ function drawPanelsInto(prefix,ms,tagFn,colorFn,ddGateOverride){
   if(subEl)subEl.textContent=`% · Bar Chart (Hard Gate ≤ ${ddGate}%)`;
   lineChart($(prefix+"eq"),L("eq"),v=>v.toFixed(0)+"%");ddBarChart($(prefix+"dd"),labels,ms,colorFn,names,ddGate);
   barChart($(prefix+"ret"),labels,[{name:"Strategy",color:"#3b82f6",vals:ms.map(m=>m.total_return_pct)},{name:"Buy&Hold",color:"#64748b",vals:ms.map(m=>m.buy_hold_return_pct)}],v=>v.toFixed(0)+"%",names);
-  barChart($(prefix+"sh"),labels,[{name:"IS Sharpe",color:"#f59e0b",vals:ms.map(m=>m.is_sharpe_ann)},{name:"OOS Sharpe",color:"#22c55e",vals:ms.map(m=>m.oos_sharpe_ann)}],v=>v.toFixed(2),names);
-  scatter($(prefix+"rr"),ms.map(m=>({x:m.max_drawdown_pct,y:m.cagr_pct,color:colorFn(m),tag:tagFn(m),text:m.model_id+"\nMaxDD "+num(m.max_drawdown_pct)+"%  CAGR "+num(m.cagr_pct)+"%\nOOS Sharpe "+num(m.oos_sharpe_ann)})));
+  barChart($(prefix+"sh"),labels,[{name:"Sharpe",color:"#22c55e",vals:ms.map(m=>m.sharpe_daily_ann)},{name:"Sortino",color:"#3b82f6",vals:ms.map(m=>m.sortino_daily_ann!=null?m.sortino_daily_ann:m.sharpe_daily_ann)}],v=>v.toFixed(2),names);
+  scatter($(prefix+"rr"),ms.map(m=>({x:m.max_drawdown_pct,y:m.cagr_pct,color:colorFn(m),tag:tagFn(m),text:m.model_id+"\nMaxDD "+num(m.max_drawdown_pct)+"%  CAGR "+num(m.cagr_pct)+"%\nSharpe "+num(m.sharpe_daily_ann)})));
   barChart($(prefix+"ex"),labels,[{name:"Exposure %",color:"#14b8a6",vals:ms.map(m=>m.exposure_pct)},{name:"Win rate %",color:"#a855f7",vals:ms.map(m=>m.win_rate_pct)}],v=>v.toFixed(0)+"%",names);
   barChart($(prefix+"tr"),labels,[{name:"Trades/10",color:"#eab308",vals:ms.map(m=>m.trades/10)},{name:"Profit factor",color:"#f472b6",vals:ms.map(m=>Math.min(m.profit_factor,10))}],v=>v.toFixed(1),names);
   barChart($(prefix+"bc"),labels,[{name:"Beta",color:"#60a5fa",vals:ms.map(m=>m.beta_to_underlying)},{name:"Corr",color:"#fb923c",vals:ms.map(m=>m.corr_to_underlying)}],v=>v.toFixed(2),names);
@@ -513,11 +518,14 @@ function drawRankPanels(){
   if(offBtn)offBtn.onclick=()=>{allTop.forEach(m=>S.rankOff.add(m.model_id));drawRankPanels()};
   drawPanelsInto("rcv-",active,m=>m._rkTag,m=>m._rkColor,S.gates.dd);
 }
-const COLS=[["rank","#"],["label","โมเดล & กลยุทธ์","l"],["symbol","สินทรัพย์ · TF"],["oos_sharpe_ann","OOS Sharpe"],["oos_return_pct","กำไร OOS / รวม"],["max_drawdown_pct","Max DD"],["equity_r2","R² · Vol/ปี"],["trades","เทรด · Win/PF"],["model_id","เจาะลึก"]];
+const COLS=[["rank","#"],["label","โมเดล & กลยุทธ์","l"],["symbol","สินทรัพย์ · TF"],["sharpe_daily_ann","Sharpe (Full)"],["total_return_pct","กำไรรวม % / $"],["max_drawdown_pct","Max DD"],["equity_r2","R² · Vol/ปี"],["trades","เทรด · Win/PF"],["model_id","เจาะลึก"]];
 let RK={};const DSR={};[...(P.ranking.top_ranked||[]),...(P.ranking.disqualified||[])].forEach(r=>DSR[r.model_id]=r.dsr_approx);
+const SPLIT_LBL={single_1x:"1-Shot",equal_3x:"Equal 3x",pyramid_3x:"Pyramid 3x",grid_4x_tp:"Grid 4x TP"};
+function usdFmt(v,d=0){if(v==null||Number.isNaN(Number(v)))return "–";const n=Number(v);return `<span class="${n>=0?"pos":"neg"}">${n>=0?"+$":"-$"}${Math.abs(n).toFixed(d)}</span>`;}
 function gsrChips(m){
-  if(!m.hedge_mode&&!m.size_mode)return `<span class="sub-line" title="${esc(m.model_id)}">${esc(m.model_id)}</span>`;
-  return `<div class="gsr-tags">${m.hedge_mode?`<span class="gsr-chip">${esc(m.hedge_mode)}</span>`:""}${m.size_mode?`<span class="gsr-chip">${esc(m.size_mode)}</span>`:""}</div>`;
+  if(!m.hedge_mode&&!m.size_mode&&!m.split_mode)return `<span class="sub-line" title="${esc(m.model_id)}">${esc(m.model_id)}</span>`;
+  const spTag=m.split_mode?`<span class="gsr-chip" style="background:rgba(245,158,11,.16);color:#fbbf24">${esc(SPLIT_LBL[m.split_mode]||m.split_mode)}</span>`:"";
+  return `<div class="gsr-tags">${spTag}${m.hedge_mode?`<span class="gsr-chip">${esc(m.hedge_mode)}</span>`:""}${m.size_mode?`<span class="gsr-chip">${esc(m.size_mode)}</span>`:""}</div>`;
 }
 function dirShort(d){return d==="long_only"?"Long":d==="short_only"?"Short":"L/S";}
 function colGroupHtml(){
@@ -527,12 +535,16 @@ function rowCells(m,rkOverride){
   const rkVal=rkOverride!=null?rkOverride:RK[m.model_id];
   const ddVal=Math.max(0,Number(m.max_drawdown_pct||0));
   const ddPct=Math.min(100,Math.round((ddVal/Math.max(20,Number(S.gates.dd||50)))*100));
+  const isGsrBox=m.symbol==="GSR"&&m.accounting_mode==="inventory_cap_oz"&&m.net_pnl_usd!=null;
+  const shSub=isGsrBox&&m.pnl_to_dd_ratio!=null?`PnL/DD ${num(m.pnl_to_dd_ratio,2)}x`:`CAGR ${num(m.cagr_pct,1)}%`;
+  const retCell=isGsrBox?`${usdFmt(m.net_pnl_usd,0)}<span class="sub-line">${Number(m.total_return_pct)>=0?"+":""}${num(m.total_return_pct,1)}%</span>`:`${sgn(m.total_return_pct)}<span class="sub-line">CAGR ${num(m.cagr_pct,1)}%</span>`;
+  const ddSub=isGsrBox&&m.max_dd_usd!=null?`<span class="sub-line">-$${num(m.max_dd_usd,0)} · ${num(m.peak_oz_xau,2)}oz</span>`:`<div class="pbar"><div class="pbar-fill" style="width:${ddPct}%"></div></div>`;
   return `<td class="c mut" style="font-family:ui-monospace,Menlo,monospace">${rkVal?"#"+rkVal:"–"}</td>
     <td class="l" title="${esc(m.model_id+" — "+(m.hypothesis||""))}"><span class="m-title">${esc(m.label||m.model_id)}</span>${gsrChips(m)}</td>
     <td>${symBadge(m.symbol)}<span class="sub-line">${esc((m.timeframe||"").toUpperCase())} · ${esc(dirShort(m.direction))}</span></td>
-    <td><b>${num(m.oos_sharpe_ann)}</b><span class="sub-line">IS ${num(m.is_sharpe_ann)}</span></td>
-    <td>${sgn(m.oos_return_pct)}<span class="sub-line">รวม ${num(m.total_return_pct,0)}%</span></td>
-    <td><span class="neg">-${num(ddVal,1)}%</span><div class="pbar"><div class="pbar-fill" style="width:${ddPct}%"></div></div></td>
+    <td><b>${num(m.sharpe_daily_ann)}</b><span class="sub-line">${shSub}</span></td>
+    <td>${retCell}</td>
+    <td><span class="neg">-${num(ddVal,1)}%</span>${ddSub}</td>
     <td><b>${num(m.equity_r2,2)}</b><span class="sub-line">Vol ${num(m.ann_vol_pct,1)}%</span></td>
     <td><b>${m.trades||0}</b><span class="sub-line">W ${num(m.win_rate_pct,0)}% · PF ${num(m.profit_factor,2)}</span></td>
     <td><button type="button" class="open-mini" data-inspect="${esc(m.model_id)}">สเปก</button></td>`;
@@ -543,10 +555,15 @@ function openAlphaDrawer(mid){
   const bd=$("alpha-drawer-backdrop"),dr=$("alpha-drawer");
   if(!bd||!dr)return;
   bd.classList.add("open");bd.setAttribute("aria-hidden","false");
+  const isGsrBox=m.symbol==="GSR"&&m.accounting_mode==="inventory_cap_oz";
   const gsrRows=(m.hedge_mode||m.size_mode||m.symbol==="GSR")?`
-    <div class="mbox"><div class="ml">Hedge Mode</div><div class="mv" style="color:#2dd4bf">${esc(m.hedge_mode||"-")}</div></div>
-    <div class="mbox"><div class="ml">Risk Sizing</div><div class="mv" style="color:#2dd4bf">${esc(m.size_mode||"fixed")}</div></div>
-    <div class="mbox"><div class="ml">Gross / Swap</div><div class="mv">${m.avg_gross_scale!=null?num(m.avg_gross_scale,2)+"x":"1.00x"} · ${m.total_swap_pnl_pct!=null?num(m.total_swap_pnl_pct,1)+"%":"0%"}</div></div>
+    <div class="mbox"><div class="ml">Split / Hedge</div><div class="mv" style="color:#fbbf24">${esc(SPLIT_LBL[m.split_mode||"single_1x"]||m.split_mode||"1-Shot")} · ${esc(m.hedge_mode||"-")}</div></div>
+    <div class="mbox"><div class="ml">Risk Sizing</div><div class="mv" style="color:#2dd4bf">${esc(m.size_mode||"fixed_1x")} (${m.avg_gross_scale!=null?num(m.avg_gross_scale,2)+"x":"1.00x"})</div></div>
+    <div class="mbox"><div class="ml">Box Peak (1oz/100oz)</div><div class="mv">${isGsrBox?`${num(m.peak_oz_xau,2)}oz / ${num(m.peak_oz_xag,0)}oz`:"1.0x Gross"}</div></div>
+    ${isGsrBox?`
+    <div class="mbox"><div class="ml">Net PnL / Max DD ($)</div><div class="mv">${usdFmt(m.net_pnl_usd,0)} / <span class="neg">-$${num(m.max_dd_usd,0)}</span></div></div>
+    <div class="mbox"><div class="ml">PnL÷DD / Safe Cash</div><div class="mv">${num(m.pnl_to_dd_ratio,2)}x · $${num(m.safe_cash_100x_usd,0)}</div></div>
+    <div class="mbox"><div class="ml">Spread / Swap ($)</div><div class="mv">-$${num(m.total_spread_usd,0)} / $${num(m.total_swap_usd,0)}</div></div>`:""}
   `:"";
   dr.innerHTML=`
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--bd);padding-bottom:10px">
@@ -555,19 +572,19 @@ function openAlphaDrawer(mid){
     </div>
     <div>
       <div style="font-size:16px;font-weight:800;line-height:1.3">${esc(m.label||m.model_id)}</div>
-      <div class="sub-line">${esc(m.model_id)} · Batch ${esc(m.batch_date||"-")}</div>
+      <div class="sub-line">${esc(m.model_id)} · Batch ${esc(m.batch_date||"-")} · ${num(m.days_covered,0)}d Full Backtest</div>
     </div>
     <div class="spark-box"><canvas id="alpha-drawer-cv"></canvas></div>
     <div class="row">
       <a class="nav" style="flex:1;background:var(--pri);border-color:var(--pri);color:#fff" href="../../../library.html#model=${encodeURIComponent(m.model_id)}">เปิด Tearsheet เต็มจอในห้องสมุด →</a>
     </div>
     <div class="mgrid">
-      <div class="mbox"><div class="ml">OOS Sharpe</div><div class="mv">${num(m.oos_sharpe_ann,2)}</div></div>
-      <div class="mbox"><div class="ml">กำไร OOS</div><div class="mv ${Number(m.oos_return_pct)>=0?"pos":"neg"}">${Number(m.oos_return_pct)>=0?"+":""}${num(m.oos_return_pct,1)}%</div></div>
-      <div class="mbox"><div class="ml">กำไรสะสม / CAGR</div><div class="mv">${num(m.total_return_pct,1)}% / ${num(m.cagr_pct,1)}%</div></div>
+      <div class="mbox"><div class="ml">Full Sharpe</div><div class="mv">${num(m.sharpe_daily_ann,2)}</div></div>
+      <div class="mbox"><div class="ml">กำไรรวม / CAGR</div><div class="mv ${Number(m.total_return_pct)>=0?"pos":"neg"}">${Number(m.total_return_pct)>=0?"+":""}${num(m.total_return_pct,1)}% / ${num(m.cagr_pct,1)}%</div></div>
       <div class="mbox"><div class="ml">Max DD</div><div class="mv neg">-${num(m.max_drawdown_pct,1)}%</div></div>
       <div class="mbox"><div class="ml">ความนิ่ง R² / Vol</div><div class="mv">${num(m.equity_r2,2)} / ${num(m.ann_vol_pct,1)}%</div></div>
       <div class="mbox"><div class="ml">เทรด / Win / PF</div><div class="mv">${m.trades||0} · ${num(m.win_rate_pct,0)}% · ${num(m.profit_factor,2)}</div></div>
+      <div class="mbox"><div class="ml">DSR≈ / Exposure</div><div class="mv">${num(DSR[m.model_id],2)} · ${num(m.exposure_pct,0)}%</div></div>
       ${gsrRows}
     </div>
     ${m.hypothesis?`<div class="mbox"><div class="ml">สมมติฐานกลยุทธ์ (Hypothesis)</div><div style="font-size:12.5px;margin-top:4px;line-height:1.48">${esc(m.hypothesis)}</div></div>`:""}
@@ -594,7 +611,7 @@ function bindInspectRows(root){
 }
 function matchQuery(m,q){
   if(!q)return true;
-  const hay=`${m.model_id||""} ${m.label||""} ${m.family||""} ${m.symbol||""} ${m.timeframe||""} ${m.hedge_mode||""} ${m.size_mode||""} ${m.hypothesis||""}`.toLowerCase();
+  const hay=`${m.model_id||""} ${m.label||""} ${m.family||""} ${m.symbol||""} ${m.timeframe||""} ${m.hedge_mode||""} ${m.size_mode||""} ${m.split_mode||""} ${m.hypothesis||""}`.toLowerCase();
   return hay.includes(q);
 }
 function table(el,rows,key){
@@ -625,7 +642,7 @@ function table(el,rows,key){
 function rankTable(rows){
   const q=S.rankQ.trim().toLowerCase();
   const list=q?rows.filter(r=>matchQuery(r,q)):rows;
-  return `<table>${colGroupHtml()}<thead><tr><th class="c">#</th><th class="l">โมเดล &amp; กลยุทธ์</th><th>สินทรัพย์ · TF</th><th>OOS Sharpe</th><th>กำไร OOS / รวม</th><th>Max DD</th><th>R² · Vol/ปี</th><th>เทรด · Win/PF</th><th>เจาะลึก</th></tr></thead><tbody>${list.map(r=>`<tr data-mid="${esc(r.model_id)}">${rowCells(r,r.rank)}</tr>`).join("")||'<tr><td colspan="9" class="mut l">ยังไม่มีโมเดลในหมวดนี้ที่ผ่านเกณฑ์ทั้งหมด</td></tr>'}</tbody></table>`;
+  return `<table>${colGroupHtml()}<thead><tr><th class="c">#</th><th class="l">โมเดล &amp; กลยุทธ์</th><th>สินทรัพย์ · TF</th><th>Sharpe (Full)</th><th>กำไรรวม % / $</th><th>Max DD</th><th>R² · Vol/ปี</th><th>เทรด · Win/PF</th><th>เจาะลึก</th></tr></thead><tbody>${list.map(r=>`<tr data-mid="${esc(r.model_id)}">${rowCells(r,r.rank)}</tr>`).join("")||'<tr><td colspan="9" class="mut l">ยังไม่มีโมเดลในหมวดนี้ที่ผ่านเกณฑ์ทั้งหมด</td></tr>'}</tbody></table>`;
 }
 function syncGateUi(){
   const g=S.gates;
@@ -637,7 +654,7 @@ function syncGateUi(){
   if($("g-r2-val"))$("g-r2-val").textContent=Number(g.minR2).toFixed(2);
   if($("g-trades"))$("g-trades").value=String(g.trades);
   if($("g-sharpe"))$("g-sharpe").value=String(g.minSharpe);
-  if($("g-oos-pos"))$("g-oos-pos").checked=Boolean(g.requireOosPos);
+  if($("g-oos-pos"))$("g-oos-pos").checked=Boolean(g.requireRetPos);
   if($("g-mode"))$("g-mode").value=g.mode;
   if($("g-topn"))$("g-topn").value=String(g.topN);
   document.querySelectorAll("#g-mode-pills .seg-btn").forEach(b=>b.classList.toggle("active",b.dataset.mode===g.mode));
@@ -653,7 +670,7 @@ function renderRanking(){
   const totSym=((P.models&&P.models.length)?P.models:P.batch_models).filter(m=>S.sym==="ALL"||m.symbol===S.sym).length;
   if($("g-summary"))$("g-summary").textContent=`ผ่านเกณฑ์ ${qualSym}/${totSym} โมเดล`;
   const volTxt=g.maxVol>=100?"ไม่จำกัด":`≤ ${g.maxVol}%`;
-  const gateDesc=`เกณฑ์ปัจจุบัน: ${g.requireOosPos?"OOS > 0%, ":""}OOS Sharpe ${g.minSharpe===0?"> 0":"≥ "+g.minSharpe}, เทรด ≥ ${g.trades}, Max DD ≤ ${g.dd}%, Vol ${volTxt}, R² ≥ ${Number(g.minR2).toFixed(2)}`;
+  const gateDesc=`เกณฑ์ Full Backtest: ${g.requireRetPos?"กำไรรวม > 0%, ":""}Sharpe ${g.minSharpe===0?"> 0":"≥ "+g.minSharpe}, เทรด ≥ ${g.trades}, Max DD ≤ ${g.dd}%, Vol ${volTxt}, R² ≥ ${Number(g.minR2).toFixed(2)}`;
   let h="";
   if(S.sym==="ALL"){
     h+=`<div class="card" style="padding:0"><div style="padding:12px 14px;border-bottom:1px solid var(--bd)"><div class="pt">อันดับ Top-${g.topN} สะสมรวมทุกสินทรัพย์</div><div class="note" style="margin-top:3px">${esc(gateDesc)} · คลิกแถวเพื่อเปิดลิ้นชักดูสเปกและสมมติฐาน</div></div><div class="tw">${rankTable(rr.top_ranked||[])}</div></div>`;
@@ -661,18 +678,18 @@ function renderRanking(){
   Object.entries(rr.top_ranked_by_symbol||{}).filter(([s])=>S.sym==="ALL"||S.sym===s).forEach(([s,rows])=>{h+=`<div class="card" style="margin-top:14px;padding:0"><div style="padding:12px 14px;border-bottom:1px solid var(--bd)"><div class="pt">${symBadge(s)} อันดับ Top-${g.topN} เฉพาะสินทรัพย์นี้</div><div class="note" style="margin-top:3px">${esc(gateDesc)}</div></div><div class="tw">${rankTable(rows)}</div></div>`});
   const dqAll=(rr.disqualified||[]).filter(d=>S.sym==="ALL"||d.symbol===S.sym);
   const dqShow=dqAll.slice(0,30);
-  h+=`<details class="card" style="margin-top:14px"><summary style="cursor:pointer;font-weight:700;font-size:13px">โมเดลที่ยังไม่ผ่านเกณฑ์ (${dqAll.length.toLocaleString()} โมเดล — แสดงตัวอย่าง 30 อันดับแรก)</summary><div class="tw" style="margin-top:10px"><table><colgroup><col style="width:30%"/><col style="width:12%"/><col style="width:11%"/><col style="width:12%"/><col style="width:10%"/><col style="width:25%"/></colgroup><thead><tr><th class="l">โมเดล</th><th>สินทรัพย์ · TF</th><th>OOS Sharpe</th><th>กำไร OOS</th><th>Max DD</th><th class="l">สาเหตุ</th></tr></thead><tbody>${dqShow.map(d=>`<tr data-mid="${esc(d.model_id)}"><td class="l" title="${esc(d.model_id)}"><span class="m-title">${esc(d.label||d.model_id)}</span>${gsrChips(d)}</td><td>${symBadge(d.symbol)}<span class="sub-line">${esc((d.timeframe||"").toUpperCase())}</span></td><td>${num(d.oos_sharpe_ann)}</td><td>${sgn(d.oos_return_pct)}</td><td class="neg">-${num(d.max_drawdown_pct,1)}%</td><td class="l mut" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc((d.disqualify_reasons||[]).join(", "))}">${esc((d.disqualify_reasons||[]).join(", "))}</td></tr>`).join("")}</tbody></table></div></details>`;
+  h+=`<details class="card" style="margin-top:14px"><summary style="cursor:pointer;font-weight:700;font-size:13px">โมเดลที่ยังไม่ผ่านเกณฑ์ (${dqAll.length.toLocaleString()} โมเดล — แสดงตัวอย่าง 30 อันดับแรก)</summary><div class="tw" style="margin-top:10px"><table><colgroup><col style="width:30%"/><col style="width:12%"/><col style="width:11%"/><col style="width:12%"/><col style="width:10%"/><col style="width:25%"/></colgroup><thead><tr><th class="l">โมเดล</th><th>สินทรัพย์ · TF</th><th>Sharpe</th><th>กำไรรวม</th><th>Max DD</th><th class="l">สาเหตุ</th></tr></thead><tbody>${dqShow.map(d=>`<tr data-mid="${esc(d.model_id)}"><td class="l" title="${esc(d.model_id)}"><span class="m-title">${esc(d.label||d.model_id)}</span>${gsrChips(d)}</td><td>${symBadge(d.symbol)}<span class="sub-line">${esc((d.timeframe||"").toUpperCase())}</span></td><td>${num(d.sharpe_daily_ann)}</td><td>${sgn(d.total_return_pct)}</td><td class="neg">-${num(d.max_drawdown_pct,1)}%</td><td class="l mut" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc((d.disqualify_reasons||[]).join(", "))}">${esc((d.disqualify_reasons||[]).join(", "))}</td></tr>`).join("")}</tbody></table></div></details>`;
   $("rank-tables").innerHTML=h;
   bindInspectRows($("rank-tables"));
 }
 function renderKpis(){
-  const ms=P.batch_models.filter(visible),oos=ms.filter(m=>m.oos_return_pct>0).length,best=ms.reduce((a,m)=>(!a||m.oos_sharpe_ann>a.oos_sharpe_ann)?m:a,null);
+  const ms=P.batch_models.filter(visible),prof=ms.filter(m=>m.total_return_pct>0).length,best=ms.reduce((a,m)=>(!a||m.sharpe_daily_ann>a.sharpe_daily_ann)?m:a,null);
   const rr=evalAlphaRanking();
   const qualSym=S.sym==="ALL"?rr.qualified_count:((rr.qualified_by_symbol||{})[S.sym]||0);
   const k=[
     ["โมเดลในหน้านี้",ms.length+" โมเดล",""],
-    ["กำไร OOS เป็นบวก",oos+" / "+ms.length,""],
-    ["OOS Sharpe สูงสุด",best?num(best.oos_sharpe_ann):"–",best?(best.label||best.family):""],
+    ["กำไรรวมเป็นบวก",prof+" / "+ms.length,""],
+    ["Sharpe สูงสุด (Full)",best?num(best.sharpe_daily_ann):"–",best?(best.label||best.family):""],
     ["ผ่านเกณฑ์ขึ้นบอร์ด",qualSym+" โมเดล",""]
   ];
   $("kpis").innerHTML=k.map(x=>`<div class="card"><div class="kl">${x[0]}</div><div class="kv" style="font-size:18px">${esc(x[1])}</div>${x[2]?`<div class="ks" title="${esc(x[2])}">${esc(x[2])}</div>`:""}</div>`).join("");
@@ -732,16 +749,16 @@ function render(){
   if(S.tab==="ranking"){drawRankPanels()}
   if(S.tab==="all")table($("tbl-all"),P.models.filter(m=>S.sym==="ALL"||m.symbol===S.sym),"all");
 }
-$("sub").textContent="คลิกชื่อโมเดลด้านล่างเพื่อเปิด/ปิดเส้นกราฟ · OOS = ช่วงทดสอบนอกกลุ่มตัวอย่าง 30% ล่าสุด";
-$("foot").textContent="ข้อมูลวิจัยเชิงทดลองแบบ Causal (ตัดสินใจเมื่อปิดแท่ง → เข้าที่ราคาเปิดแท่งถัดไป หักค่าธรรมเนียมต่อขาแล้ว)";
+$("sub").textContent="คลิกชื่อโมเดลด้านล่างเพื่อเปิด/ปิดเส้นกราฟ · Full Backtest (ไม่แบ่ง IS/OOS) · GSR ใช้กรอบ 4 ปี Max 1 oz XAU / 100 oz XAG (ทุนอ้างอิง $1,000)";
+$("foot").textContent="ข้อมูลวิจัยเชิงทดลองแบบ Causal (ตัดสินใจเมื่อปิดแท่ง → เข้าที่ราคาเปิดแท่งถัดไป หักค่าธรรมเนียม/Spread/Swap จริงแล้ว)";
 function onGateChange(){
   S.gates.dd=Math.max(1,Math.min(100,Number($("g-dd").value||50)));
   S.gates.maxVol=Math.max(5,Math.min(100,Number($("g-vol").value||60)));
   S.gates.minR2=Math.max(0,Math.min(0.95,Number($("g-r2").value||0)));
   S.gates.trades=Math.max(0,Number($("g-trades").value||0));
   S.gates.minSharpe=Number($("g-sharpe").value||0);
-  S.gates.requireOosPos=Boolean($("g-oos-pos").checked);
-  S.gates.mode=$("g-mode").value||"oos_sharpe";
+  S.gates.requireRetPos=Boolean($("g-oos-pos").checked);
+  S.gates.mode=$("g-mode").value||"sharpe";
   S.gates.topN=Math.max(1,Math.min(30,Number($("g-topn").value||9)));
   $("g-dd-val").textContent=S.gates.dd+"%";
   $("g-vol-val").textContent=S.gates.maxVol>=100?"ไม่จำกัด":(S.gates.maxVol+"%");
@@ -850,7 +867,7 @@ def render_dashboard_html(
     for sym_rows in by_sym_all.values():
         ranked_sym = sorted(
             sym_rows,
-            key=lambda x: (-float(x.get("oos_sharpe_ann", -999.0)), float(x.get("max_drawdown_pct", 999.0))),
+            key=lambda x: (-float(x.get("sharpe_daily_ann", -999.0)), float(x.get("max_drawdown_pct", 999.0))),
         )
         extra_ids.extend(str(m["model_id"]) for m in ranked_sym[:30] if m.get("model_id"))
     series_ids = list(dict.fromkeys([*batch_ids, *top_ids, *extra_ids]))
@@ -878,7 +895,7 @@ def render_dashboard_html(
         "generated_at_utc": ranking_board.get("generated_at_utc", ""),
         "total_trials": int(ranking_board.get("total_trials", 0)),
         "top_n": int(rule.get("top_n", 9)),
-        "oos_fraction": next((m.get("oos_fraction") for m in batch_metrics if m.get("oos_fraction")), 0.3),
+        "oos_fraction": next((m.get("oos_fraction") for m in batch_metrics if m.get("oos_fraction") is not None), 0.0),
         "default_tab": default_tab if default_tab in {"daily", "ranking", "all"} else "daily",
         "rounds": rounds,
         "beta_hub_href": beta_hub_href,
@@ -894,11 +911,14 @@ def render_dashboard_html(
 
 _SLIM_KEYS = (
     "model_id", "symbol", "timeframe", "direction", "family", "round_no", "batch_date", "trial_number",
-    "total_return_pct", "cagr_pct", "max_drawdown_pct", "sharpe_daily_ann", "is_sharpe_ann", "oos_sharpe_ann",
+    "total_return_pct", "cagr_pct", "max_drawdown_pct", "sharpe_daily_ann", "sortino_daily_ann", "is_sharpe_ann", "oos_sharpe_ann",
     "oos_return_pct", "oos_max_drawdown_pct", "trades", "win_rate_pct", "profit_factor", "exposure_pct",
-    "buy_hold_return_pct", "beta_to_underlying", "corr_to_underlying", "dsr_approx", "oos_fraction",
+    "buy_hold_return_pct", "beta_to_underlying", "corr_to_underlying", "dsr_approx", "oos_fraction", "liquidated",
     "disqualify_reasons", "rank", "days_covered", "data_is_proxy",
     "ann_vol_pct", "ulcer_index_pct", "equity_r2",
+    "accounting_mode", "split_mode", "max_oz_xau", "max_oz_xag",
+    "net_pnl_usd", "max_dd_usd", "pnl_to_dd_ratio", "peak_oz_xau", "peak_oz_xag",
+    "peak_margin_100x_usd", "safe_cash_100x_usd", "total_spread_usd", "total_swap_usd", "worst_trade_usd",
     "hedge_mode", "size_mode", "avg_gross_scale", "avg_w_xau", "avg_w_xag", "beta_to_xau", "beta_to_xag", "total_swap_pnl_pct",
 )
 
@@ -906,7 +926,7 @@ _SLIM_KEYS = (
 def _slim(m: dict[str, Any], keep_hyp: bool = False) -> dict[str, Any]:
     out = {k: m[k] for k in _SLIM_KEYS if k in m}
     params = m.get("params") if isinstance(m.get("params"), dict) else {}
-    for pk in ("hedge_mode", "size_mode"):
+    for pk in ("hedge_mode", "size_mode", "split_mode"):
         if not out.get(pk) and params.get(pk):
             out[pk] = str(params[pk])
     out["label"] = humanize_alpha_model(m)
@@ -942,14 +962,14 @@ def render_portal_index_html(
         return (
             f"<tr><td>{e(d['batch_date'])}</td><td>{int(d.get('model_count', 0))}</td>"
             f"<td>{e(','.join(str(r) for r in d.get('rounds', [])) or '1')}</td><td>{sym}</td>"
-            f"<td>{int(d.get('profitable_oos_count', 0))}</td>"
-            f"<td>{e(str(d.get('best_oos_sharpe_model_id', '')))} ({float(d.get('best_oos_sharpe', 0)):.2f})</td><td>{link}</td></tr>"
+            f"<td>{int(d.get('profitable_count', d.get('profitable_oos_count', 0)))}</td>"
+            f"<td>{e(str(d.get('best_sharpe_model_id', d.get('best_oos_sharpe_model_id', ''))))} ({float(d.get('best_sharpe', d.get('best_oos_sharpe', 0))):.2f})</td><td>{link}</td></tr>"
         )
 
     top_rows = "".join(
         f"<tr><td>#{int(r['rank'])}</td><td title='{e(str(r['model_id']))}'><b>{e(humanize_alpha_model(r))}</b></td><td>{e(str(r.get('symbol')))}</td>"
-        f"<td>{e(str(r.get('timeframe')))}</td><td>{float(r.get('oos_sharpe_ann', 0)):.2f}</td>"
-        f"<td>{float(r.get('oos_return_pct', 0)):+.1f}%</td><td>{float(r.get('max_drawdown_pct', 0)):.1f}%</td>"
+        f"<td>{e(str(r.get('timeframe')))}</td><td>{float(r.get('sharpe_daily_ann', 0)):.2f}</td>"
+        f"<td>{float(r.get('total_return_pct', 0)):+.1f}%</td><td>{float(r.get('max_drawdown_pct', 0)):.1f}%</td>"
         f"<td>{float(r.get('dsr_approx', 0)):.2f}</td></tr>"
         for r in ranking_board.get("top_ranked", [])
     ) or '<tr><td colspan="8">No model passes the hard gates yet.</td></tr>'
@@ -974,10 +994,10 @@ a.btn.alpha-cta{{background:#f59e0b;color:#0b1017;border-color:#f59e0b}}
 <h1>WriteTime Research Lab — ALPHA TRACK Hub (XAUUSD + ETHUSDT + NASDAQ + GSR Pairs)</h1>
 <div class="m">Generated {e(str(ranking_board.get('generated_at_utc', '')))} · {len(days)} day(s) · {int(ranking_board.get('total_models', 0))} models · N_trials={int(ranking_board.get('total_trials', 0))} · 5 rounds/day Core + 5 rounds/day GSR Pairs</div>
 <div style="margin-top:12px">{latest_link.replace('class="btn"', 'class="btn alpha-cta"')}<a class="btn" href="{e(central_hub_href)}">กลับฐานกลาง (Central Hub)</a><a class="btn" href="{e(beta_hub_href)}">สลับไป BETA Hub</a></div>
-<div class="card"><b>Cumulative Top-{top_n}</b> <span class="m">(OOS Sharpe DESC, Max DD ASC; DSR≈ = multiple-testing haircut)</span>
-<table><thead><tr><th>Rank</th><th>Model</th><th>Sym</th><th>TF</th><th>OOS Sharpe</th><th>OOS Ret</th><th>Max DD</th><th>DSR≈</th></tr></thead><tbody>{top_rows}</tbody></table></div>
+<div class="card"><b>Cumulative Top-{top_n}</b> <span class="m">(Full Sharpe DESC, Max DD ASC; DSR≈ = multiple-testing haircut)</span>
+<table><thead><tr><th>Rank</th><th>Model</th><th>Sym</th><th>TF</th><th>Sharpe</th><th>Return</th><th>Max DD</th><th>DSR≈</th></tr></thead><tbody>{top_rows}</tbody></table></div>
 <div class="card"><b>Daily batches</b>
-<table><thead><tr><th>Date</th><th>Models</th><th>Rounds</th><th>By symbol</th><th>OOS profitable</th><th>Best OOS Sharpe</th><th>Links</th></tr></thead><tbody>{"".join(_day_row(d) for d in days)}</tbody></table></div>
+<table><thead><tr><th>Date</th><th>Models</th><th>Rounds</th><th>By symbol</th><th>Profitable</th><th>Best Sharpe</th><th>Links</th></tr></thead><tbody>{"".join(_day_row(d) for d in days)}</tbody></table></div>
 <div class="m" style="margin-top:14px">Exploratory research only. XAUUSD uses Binance PAXGUSDT proxy; ETHUSDT uses Binance ETHUSDT; NASDAQ uses Binance QQQUSDT proxy; GSR uses real Valetax MT5 XAUUSD/XAGUSD 2-leg pairs (per-bar spread + swap).</div>
 </div><script>(function(){{if(!window.parent||window.parent===window)return;document.body.classList.add("in-iframe");document.documentElement.style.minHeight="0";document.body.style.minHeight="0";document.body.style.overflowY="hidden";var l=0;function p(){{var h=Math.ceil(Math.max(document.body.offsetHeight||0,document.body.scrollHeight||0));if(h>0&&Math.abs(h-l)>4){{l=h;try{{window.parent.postMessage({{type:"writetime-lab-height",height:h}},"*");}}catch(e){{}}}}}}window.addEventListener("load",p);window.addEventListener("resize",p);if(typeof ResizeObserver!=="undefined")new ResizeObserver(p).observe(document.body);setTimeout(p,120);setTimeout(p,500);}})();</script></body></html>
 """

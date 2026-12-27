@@ -1,13 +1,30 @@
 {
   "schema_version": "1.0",
   "batch_date": "2026-12-23",
-  "generated_at_utc": "2026-12-23T12:37:42Z",
+  "generated_at_utc": "2026-12-27T17:03:02Z",
   "model_count": 609,
   "rounds": [
     1,
     2,
     3
   ],
+  "rounds_by_symbol": {
+    "ETHUSDT": [
+      1,
+      2,
+      3
+    ],
+    "NASDAQ": [
+      1,
+      2,
+      3
+    ],
+    "XAUUSD": [
+      1,
+      2,
+      3
+    ]
+  },
   "loader": {
     "round_no": 3,
     "datasets": {
@@ -24951,7 +24968,7 @@
       "liquidated": false,
       "data_source": "binance_vision:um:QQQUSDT",
       "data_is_proxy": true,
-      "current_top9_rank": 6
+      "current_top9_rank": null
     },
     {
       "schema_version": "1.0",

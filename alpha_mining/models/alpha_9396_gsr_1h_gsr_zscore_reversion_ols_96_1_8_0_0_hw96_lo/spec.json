@@ -23,6 +23,6 @@
   "hypothesis": "H1 Long-GSR-only (Long XAU / Short XAG) swap-advantaged reversion with ols_beta.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-24",
-  "updated_at_utc": "2026-12-24T01:39:21Z",
-  "spec_sha256": "sha256:2414464494c562ec877f9e74f0171a00d4fe16eedc966955d2cb4c3005012bde"
+  "updated_at_utc": "2026-12-27T16:59:15Z",
+  "spec_sha256": "sha256:8ab4c48cbbca83491ee406f048cece1ae54949b76195b379628c88ee7a75d87a"
 }

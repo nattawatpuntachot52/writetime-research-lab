@@ -25,6 +25,6 @@
   "hypothesis": "GSR Ornstein-Uhlenbeck AR(1) stationary reversion (48b, HL<=30.0, z=1.6/0.15) using vol_parity on 1h.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-26",
-  "updated_at_utc": "2026-12-26T13:10:10Z",
-  "spec_sha256": "sha256:020fd113a3ed5efba266edd0d430623a2d340bda73cb376bf9b7e832c2e8d21e"
+  "updated_at_utc": "2026-12-27T16:59:08Z",
+  "spec_sha256": "sha256:e11c64c2079775e5d79c789320dbc307d55de4f56e7b6835d6af1897d1b5f48f"
 }

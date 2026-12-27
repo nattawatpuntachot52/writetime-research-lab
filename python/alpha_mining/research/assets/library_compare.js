@@ -17,9 +17,9 @@ function comparisonMetrics(track) {
     ...shared.slice(1), ["stable_cf", "CF/Vol", ""]
   ];
   if (track === "alpha") return [
-    ["oos_sharpe_ann", "OOS Sharpe", "", -1, 4], ["primary_return_pct", "OOS", "%"],
-    ["total_return_pct", "Return", "%"], ["cagr_pct", "CAGR", "%"], ...shared,
-    ["is_sharpe_ann", "IS Sharpe", ""], ["stable_sharpe", "Sharpe × R²", ""]
+    ["sharpe_daily_ann", "Sharpe", "", -1, 4], ["total_return_pct", "Return", "%"],
+    ["cagr_pct", "CAGR", "%"], ...shared,
+    ["oos_sharpe_ann", "OOS Sharpe", "", -1, 4], ["stable_sharpe", "Sharpe × R²", ""]
   ];
   return [["total_return_pct", "Return", "%"], ...shared, ["sharpe_daily_ann", "Sharpe", ""], ["ulcer_index_pct", "Ulcer", "%", 1]];
 }
@@ -113,7 +113,7 @@ const Compare = (() => {
       const m = byId.get(id);
       return {...m, code:compareCode(m), color:pal[idx % pal.length], series:series.get(id) || null,
         stable_cf:m.cashflow_net_usd / Math.max(1, m.ann_vol_pct || 20),
-        stable_sharpe:m.oos_sharpe_ann * Math.max(0.05, m.equity_r2 || 0)};
+        stable_sharpe:(m.sharpe_daily_ann || m.oos_sharpe_ann || 0) * Math.max(0.05, m.equity_r2 || 0)};
     });
   }
   function checkbox(m) {
@@ -243,7 +243,7 @@ const Compare = (() => {
         <div class="kv" style="--series:${m.color}">${dot}${metricText(m, metric)}</div><div class="ks">${Number.isFinite(m[key]) ? esc(m.code) : "ไม่มีข้อมูล"}</div></div>`;
     };
     const keys = track === "beta" ? ["cashflow_net_usd", "mtm_pnl_usd"] :
-      track === "alpha" ? ["oos_sharpe_ann", "primary_return_pct"] : ["total_return_pct", "sharpe_daily_ann"];
+      track === "alpha" ? ["sharpe_daily_ann", "total_return_pct"] : ["total_return_pct", "sharpe_daily_ann"];
     $("cmp-kpis").innerHTML = [...keys,"max_drawdown_pct","equity_r2"].map(best).join("");
   }
   function inspect(m) {
@@ -251,7 +251,7 @@ const Compare = (() => {
     const stats = m.track === "beta" ? [
       ["ถือสิ้นช่วง", num(m.ending_open_qty,3)+" ETH"], ["สถานะค้าง",num(m.unrealized_end_usd)+" USDT"],
       ["ค่าธรรมเนียม",num(m.fees_paid)+" USDT"], ["Funding",num(m.funding_pnl)+" USDT"]
-    ] : [["สินทรัพย์",m.symbol], ["Win rate", num(m.win_rate_pct,1)+"%"], ["Exposure",num(m.exposure_pct,1)+"%"], ["OOS",m.oos_days+" วัน"]];
+    ] : [["สินทรัพย์",m.symbol], ["Win rate", num(m.win_rate_pct,1)+"%"], ["Exposure",num(m.exposure_pct,1)+"%"], ["ช่วงทดสอบ",num(m.days_covered,0)+" วัน"]];
     $("cmp-focus").innerHTML = `<div class="cmp-desc"><strong>${esc(m.title)}</strong>
       <div class="mut">${esc(m.window_start)} → ${esc(m.window_end)} · ${num(m.days_covered,0)} วัน${m.would_liquidate ? ' · <b class="neg">Liquidated</b>' : ""}</div></div>
       <div class="cmp-stats">${stats.map(([k,v]) => `<div><span class="mut">${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div>

@@ -25,6 +25,6 @@
   "hypothesis": "H1 Hooke damped spring oscillator applied to GSR ratio with vol_parity 2-leg execution.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-24",
-  "updated_at_utc": "2026-12-24T01:39:22Z",
-  "spec_sha256": "sha256:866a5d2b6ac5ec27e17ee5386fee13f2426507011ff80dbc4772990847a27bcd"
+  "updated_at_utc": "2026-12-27T16:59:15Z",
+  "spec_sha256": "sha256:646634b60b0f9f79c69ea7ff102a10d77cadef8ef510d223708812848c90f534"
 }

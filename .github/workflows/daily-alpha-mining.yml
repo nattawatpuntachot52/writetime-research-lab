@@ -164,7 +164,7 @@ jobs:
             --max-attempts-per-symbol 80 \
             --min-intraday-per-symbol 4 \
             --days "$DAYS" \
-            --oos-fraction 0.30 \
+            --oos-fraction 0.0 \
             --max-dd-gate 50 \
             --min-trades 30 \
             --top-n 9

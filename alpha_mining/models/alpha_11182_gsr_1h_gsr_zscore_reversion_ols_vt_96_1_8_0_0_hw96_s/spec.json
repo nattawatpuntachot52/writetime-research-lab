@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_11182_gsr_1h_gsr_zscore_reversion_ols_vt_96_1_8_0_0_hw96_s",
+  "trial_number": 11182,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"gsr_zscore_reversion\",\"params\":{\"hedge_mode\":\"ols_beta\",\"hedge_window\":96,\"min_size\":0.25,\"size_mode\":\"vol_target\",\"size_window\":96,\"target_vol_ann\":8.0,\"window\":96,\"z_entry\":1.8,\"z_exit\":0.0},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"1h\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "1h",
+  "family": "gsr_zscore_reversion",
+  "params": {
+    "window": 96,
+    "z_entry": 1.8,
+    "z_exit": 0.0,
+    "hedge_mode": "ols_beta",
+    "hedge_window": 96,
+    "size_mode": "vol_target",
+    "size_window": 96,
+    "target_vol_ann": 8.0,
+    "min_size": 0.25
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "gsr_r6_risk_sizing_vs_9396",
+  "hypothesis": "Owner risk-sizing test vs alpha_9396: spread vol-targeting on 1h Long-GSR reversion to test DD vs Sharpe trade-off.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-27",
+  "updated_at_utc": "2026-12-27T17:00:10Z",
+  "spec_sha256": "sha256:6a7093e9d1919244c5cb7e79605044b0b0a94c49f73459c2dab552a0384efd15"
+}
