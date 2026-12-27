@@ -430,6 +430,11 @@ def render_dashboard_html(
       line-height: 1.45;
     }}
     .wrap {{ max-width: 1460px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }}
+    .wrap > * {{ min-width: 0; max-width: 100%; }}
+    @media (max-width: 640px) {{
+      body {{ padding: 12px 10px 28px; }}
+      input[type="search"] {{ min-width: 0 !important; width: 100%; max-width: 100%; }}
+    }}
     .header {{
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
       gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--bm-border);
@@ -439,11 +444,12 @@ def render_dashboard_html(
     .tabs {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }}
     button {{
       cursor: pointer; border: 1px solid var(--bm-border); border-radius: 8px;
-      padding: 7px 12px; font-size: 12px; font-weight: 600;
+      min-height: 32px; padding: 6px 12px; font-size: 12px; font-weight: 600;
       background: var(--bm-card); color: var(--bm-fg); transition: border-color 0.15s, background 0.15s;
     }}
     button:hover {{ border-color: var(--bm-primary); }}
     button.active {{ background: var(--bm-primary); color: var(--bm-primary-fg); border-color: var(--bm-primary); }}
+    button.active.cf-mode {{ background: #059669; border-color: #059669; color: #ffffff; }}
     .grid-4 {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }}
     .card {{
       background: var(--bm-card); border: 1px solid var(--bm-border); border-radius: 12px; padding: 14px;
@@ -458,19 +464,20 @@ def render_dashboard_html(
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
       background: var(--bm-card); border: 1px solid var(--bm-border); border-radius: 12px; padding: 11px 14px;
     }}
-    select, input[type="range"], input[type="date"], input[type="number"] {{
-      background: var(--bm-surface); color: var(--bm-fg); border: 1px solid var(--bm-border);
+    select, input[type="range"], input[type="date"], input[type="number"], input[type="search"] {{
+      min-height: 32px; background: var(--bm-surface); color: var(--bm-fg); border: 1px solid var(--bm-border);
       border-radius: 6px; padding: 5px 8px; font-size: 12px; font-family: inherit;
     }}
+    input[type="range"] {{ min-height: 20px; padding: 0; width: 88px; accent-color: var(--bm-primary); }}
     .date-nav {{
       display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px;
       padding: 4px 8px; border-radius: 10px; background: var(--bm-card); border: 1px solid var(--bm-border);
     }}
     .nav-btn {{
       display: inline-flex; align-items: center; justify-content: center;
-      padding: 5px 9px; border-radius: 7px; border: 1px solid var(--bm-border);
+      min-height: 32px; padding: 5px 10px; border-radius: 7px; border: 1px solid var(--bm-border);
       background: var(--bm-surface); color: var(--bm-fg); text-decoration: none;
-      font-size: 11px; font-weight: 600; transition: border-color 0.15s, background 0.15s;
+      font-size: 11.5px; font-weight: 600; transition: border-color 0.15s, background 0.15s;
     }}
     .nav-btn:hover {{ border-color: var(--bm-primary); }}
     .nav-btn.disabled {{ opacity: 0.4; pointer-events: none; }}
@@ -506,7 +513,7 @@ def render_dashboard_html(
       background: var(--bm-card); border: 1px solid var(--bm-border); border-radius: 12px; padding: 10px 14px;
     }}
     .pill {{
-      display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px; border-radius: 999px;
+      display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 5px 10px; border-radius: 999px;
       border: 1px solid var(--bm-border); background: var(--bm-surface); color: var(--bm-fg);
       font-size: 12px; font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       cursor: pointer; user-select: none; transition: opacity 0.15s, border-color 0.15s;
@@ -514,7 +521,7 @@ def render_dashboard_html(
     .pill.off {{ opacity: 0.35; }}
     .pill .dot {{ width: 9px; height: 9px; border-radius: 50%; flex: none; }}
     .pill-mini {{
-      padding: 4px 9px; font-size: 11px; border-radius: 7px; background: var(--bm-card);
+      min-height: 32px; padding: 5px 10px; font-size: 11.5px; border-radius: 7px; background: var(--bm-card);
       border: 1px solid var(--bm-border); color: var(--bm-muted); font-weight: 600;
     }}
     .pill-mini:hover {{ color: var(--bm-fg); border-color: var(--bm-primary); }}
@@ -528,11 +535,63 @@ def render_dashboard_html(
       font-size: 11px; margin-bottom: 6px;
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }}
-    .table-wrap {{ overflow-x: auto; }}
-    table {{ width: 100%; border-collapse: collapse; font-size: 11.5px; }}
-    th, td {{ padding: 6px 6px; border-bottom: 1px solid var(--bm-border); text-align: left; white-space: nowrap; }}
-    th {{ color: var(--bm-muted); font-weight: 600; }}
-    .mid-trunc {{ display: inline-block; max-width: 280px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }}
+    .table-wrap {{ overflow-x: hidden; }}
+    table {{ width: 100%; border-collapse: collapse; font-size: 12px; }}
+    table.q-fixed {{ table-layout: fixed; }}
+    table.q-fixed th, table.q-fixed td {{ overflow: hidden; text-overflow: ellipsis; }}
+    @media (max-width: 920px) {{ .table-wrap {{ overflow-x: auto; }} }}
+    th, td {{ padding: 8px 9px; border-bottom: 1px solid var(--bm-border); text-align: left; vertical-align: middle; font-variant-numeric: tabular-nums; }}
+    th {{ color: var(--bm-muted); font-weight: 700; font-size: 11px; background: var(--bm-surface); white-space: nowrap; }}
+    th.c, td.c {{ text-align: center; }}
+    .mid-trunc {{ display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; white-space: nowrap; }}
+    .m-cell {{ display: flex; flex-direction: column; gap: 2px; min-width: 0; }}
+    .m-line1 {{ display: flex; align-items: center; gap: 6px; min-width: 0; }}
+    .m-code {{
+      flex: none; padding: 2px 6px; border-radius: 4px; background: rgba(59, 130, 246, 0.16);
+      color: var(--bm-code-fg); font: 700 11px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+    }}
+    .m-title {{ font-weight: 700; font-size: 12.5px; color: var(--bm-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+    .m-sub {{ font: 500 11px/1.25 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--bm-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+    .num-sub {{ font: 500 10.5px/1.25 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--bm-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+    .cf-bar-wrap {{ margin-top: 4px; height: 4px; width: 100%; background: rgba(148, 163, 184, 0.15); border-radius: 99px; overflow: hidden; }}
+    .cf-bar {{ height: 100%; background: var(--bm-success); border-radius: 99px; }}
+    .rk-pill {{
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 28px; height: 22px; border-radius: 5px; font: 700 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: var(--bm-surface); color: var(--bm-fg);
+    }}
+    .rk-1 {{ background: rgba(245, 158, 11, 0.22); color: #fde68a; border: 1px solid rgba(245, 158, 11, 0.45); }}
+    .rk-2 {{ background: rgba(148, 163, 184, 0.22); color: var(--bm-fg); }}
+    .rk-3 {{ background: rgba(217, 119, 6, 0.20); color: #fed7aa; }}
+    body.light .rk-1 {{ color: #92400e; }}
+    body.light .rk-3 {{ color: #9a3412; }}
+    .seg-bar {{
+      display: inline-flex; align-items: center; gap: 3px; padding: 3px; flex-wrap: wrap; max-width: 100%;
+      background: var(--bm-bg); border: 1px solid var(--bm-border); border-radius: 9px;
+    }}
+    .gate-chip {{
+      display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 10px;
+      border-radius: 8px; background: var(--bm-surface); border: 1px solid var(--bm-border); font-size: 11.5px;
+    }}
+    .cmd-bar {{
+      background: var(--bm-card); border: 1px solid var(--bm-border); border-radius: 12px;
+      padding: 10px 14px; display: flex; flex-direction: column; gap: 9px;
+    }}
+    .cmd-row {{ display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }}
+    .cmd-row + .cmd-row {{ padding-top: 9px; border-top: 1px solid var(--bm-border); }}
+    .insp-backdrop {{
+      position: fixed; inset: 0; background: rgba(4, 8, 15, 0.56); z-index: 60;
+      display: none; justify-content: flex-end;
+    }}
+    .insp-backdrop.open {{ display: flex; }}
+    .insp-drawer {{
+      width: 440px; max-width: 94vw; height: 100%; background: var(--bm-card);
+      border-left: 1px solid var(--bm-border); padding: 16px 18px; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 10px;
+    }}
+    @media (max-width: 920px) {{
+      table.q-fixed {{ table-layout: auto; min-width: 820px; }}
+    }}
     td.num, th.num {{ text-align: right; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }}
     tr.data-row {{ cursor: pointer; }}
     tr.data-row:hover, tr.data-row.selected {{ background: var(--bm-surface); }}
@@ -577,13 +636,14 @@ def render_dashboard_html(
     .tt-dot {{ width: 8px; height: 8px; border-radius: 50%; flex: none; }}
     .portal-bar {{
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
-      background: var(--bm-card); border: 1px solid var(--bm-border); border-left: 4px solid var(--bm-primary);
+      background: var(--bm-card); border: 1px solid var(--bm-border);
       border-radius: 12px; padding: 9px 14px;
     }}
+    body.in-iframe .portal-bar {{ display: none; }}
     .portal-brand {{ font-weight: 800; font-size: 13px; color: var(--bm-fg); text-decoration: none; }}
     .portal-pills {{ display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }}
     .pp {{
-      display: inline-flex; align-items: center; padding: 5px 11px; border-radius: 999px;
+      display: inline-flex; align-items: center; min-height: 32px; padding: 5px 12px; border-radius: 999px;
       font-size: 12px; font-weight: 700; text-decoration: none;
       border: 1px solid var(--bm-border); background: var(--bm-surface); color: var(--bm-fg);
     }}
@@ -600,6 +660,8 @@ def render_dashboard_html(
         <a class="pp" href="../../../library.html">ห้องสมุดโมเดล</a>
         <a class="pp a-go" href="../../../alpha/index.html#sym=XAUUSD">ALPHA · ทองคำ (XAUUSD)</a>
         <a class="pp a-go" href="../../../alpha/index.html#sym=ETHUSDT">ALPHA · ETH</a>
+        <a class="pp a-go" href="../../../alpha/index.html#sym=NASDAQ">ALPHA · NASDAQ</a>
+        <a class="pp a-go" href="../../../alpha/index.html#sym=GSR">ALPHA · GSR (XAU/XAG)</a>
         <a class="pp b-on" href="#">BETA · ETH Grid</a>
       </div>
     </nav>
@@ -616,8 +678,8 @@ def render_dashboard_html(
           <a id="btn-all-days" class="nav-btn" href="../../index.html" title="หน้ารวมผล Mine ทุกวันย้อนหลัง">All Days</a>
         </div>
         <button data-tab="daily" class="tab-btn{daily_active}">Daily Batch — 9 Panels</button>
-        <button data-tab="top9" class="tab-btn">Top-{top_n} — 9 Panels</button>
-        <button data-tab="ranking" class="tab-btn{ranking_active}">Top-{top_n} Ranking Board</button>
+        <button id="tab-btn-top9" data-tab="top9" class="tab-btn">Top-{top_n} — 9 Panels</button>
+        <button id="tab-btn-ranking" data-tab="ranking" class="tab-btn{ranking_active}">Top-{top_n} Ranking Board</button>
         <button data-tab="all" class="tab-btn{all_active}">All Isolated Models</button>
         <button id="theme-toggle" type="button" title="Toggle Light/Dark">Theme</button>
       </div>
@@ -630,12 +692,12 @@ def render_dashboard_html(
         <div id="kpi-today" class="kpi-label">-</div>
       </div>
       <div class="card">
-        <div class="kpi-label">Qualified for Top-{top_n}</div>
+        <div id="kpi-qual-lbl" class="kpi-label">Qualified for Top-{top_n}</div>
         <div id="kpi-qual" class="kpi-val pos">-</div>
         <div id="kpi-gate" class="kpi-label">-</div>
       </div>
       <div class="card">
-        <div class="kpi-label">#1 Top Cashflow Leader</div>
+        <div id="kpi-top1-lbl" class="kpi-label">#1 Top Cashflow Leader</div>
         <div id="kpi-top1" class="kpi-val" style="font-size:16px">-</div>
         <div id="kpi-top1-sub" class="kpi-label pos mono">-</div>
       </div>
@@ -814,27 +876,32 @@ def render_dashboard_html(
       <div class="card" style="padding:0;overflow:hidden;">
         <div style="padding:10px 14px;border-bottom:1px solid var(--bm-border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
           <strong id="perf-table-title">Full Performance Summary — Daily Batch ({safe_date})</strong>
-          <span class="muted">คลิกแถวเพื่อเปิดดูรายละเอียดโมเดลในแท็บ Top-{top_n} Inspector</span>
+          <span class="muted">คลิกแถวเพื่อเปิดลิ้นชักดูสเปกและตัวเลขละเอียดของโมเดล</span>
         </div>
         <div class="table-wrap">
-          <table id="daily-perf-table">
+          <table id="daily-perf-table" class="q-fixed">
+            <colgroup>
+              <col style="width:24%" />
+              <col style="width:10.5%" />
+              <col style="width:11.5%" />
+              <col style="width:11%" />
+              <col style="width:10.5%" />
+              <col style="width:8.5%" />
+              <col style="width:9.5%" />
+              <col style="width:8.5%" />
+              <col style="width:6%" />
+            </colgroup>
             <thead>
               <tr>
-                <th>Model</th>
-                <th>Signal</th>
-                <th class="num">Final Eq</th>
-                <th class="num">Ret %</th>
-                <th id="th-dd" class="num">Max DD</th>
-                <th class="num">Real CF</th>
-                <th class="num">Unreal</th>
-                <th class="num">Avg Wk</th>
+                <th>Model / Signal</th>
+                <th class="num">CF / Week</th>
+                <th class="num">Real / Unreal CF</th>
+                <th class="num">Final Eq / MTM</th>
+                <th class="num"><span id="th-dd">Max DD</span> / <span id="th-util">Util %</span></th>
                 <th class="num" title="Activity เต็มช่วง Backtest; Wk+ proxy คือข้อมูลเก่าสัปดาห์ที่ CF เป็นบวก">Activity</th>
-                <th class="num">B/S Fills</th>
-                <th class="num">B/S ETH</th>
-                <th class="num">End ETH</th>
-                <th id="th-util" class="num">Util %</th>
-                <th class="num">β / r</th>
-                <th style="text-align:center;">Gate</th>
+                <th class="num">Fills &amp; Vol</th>
+                <th class="num">End ETH / β·r</th>
+                <th class="c">Gate</th>
               </tr>
             </thead>
             <tbody id="daily-perf-body"></tbody>
@@ -843,141 +910,195 @@ def render_dashboard_html(
       </div>
     </section>
 
-    <!-- TAB 2: TOP-9 RANKING BOARD -->
+    <!-- TAB 2: FULL-WIDTH TOP-N RANKING BOARD + SLIDE-OVER INSPECTOR DRAWER -->
     <section id="view-ranking" class="{ranking_cls}">
-      <div class="controls">
-        <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;">
-          <label>
-            <span class="muted">Ranking Mode:</span>
-            <select id="rank-mode">
+      <div class="cmd-bar">
+        <div class="cmd-row">
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            <span class="muted" style="font-weight:700;">จัดอันดับ:</span>
+            <div class="seg-bar" role="group" aria-label="โหมดจัดอันดับ">
+              <button type="button" class="rank-mode-pill" data-mode="weekly_cf">★ CF / Week สูงสุด → ต่ำสุด</button>
+              <button type="button" class="rank-mode-pill active" data-mode="cashflow_dd">Cashflow → DD</button>
+              <button type="button" class="rank-mode-pill" data-mode="stable_cf">Stable (CF/Vol)</button>
+              <button type="button" class="rank-mode-pill" data-mode="efficiency">CF ÷ DD</button>
+              <button type="button" class="rank-mode-pill" data-mode="mtm">MTM %</button>
+            </div>
+            <select id="rank-mode" aria-label="Ranking Mode" style="display:none;">
               <option value="cashflow_dd" selected>Cashflow สูงสุด → Max DD ต่ำสุด (Default)</option>
               <option value="weekly_cf">CF / Week สูงสุด → ต่ำสุด (Avg Weekly CF)</option>
               <option value="stable_cf">Stable Cashflow (CF / Vol ความแกว่งต่ำ)</option>
               <option value="efficiency">Cashflow / Max DD Efficiency</option>
               <option value="mtm">Total MTM Return</option>
             </select>
-          </label>
-          <label style="display:flex;align-items:center;gap:6px;">
-            <span class="muted">Top:</span>
-            <input id="rank-topn" type="number" min="3" max="30" step="1" value="{top_n}" style="width:56px;" />
-          </label>
-          <label style="display:flex;align-items:center;gap:6px;">
-            <input id="no-liq-only" type="checkbox" checked />
-            <span>ไม่แตกพอร์ต (No Liq)</span>
-          </label>
-          <div class="preset-group" aria-label="ขอบเขตโมเดล">
-            <button id="rank-scope-all" type="button" class="pill-mini active">รวมทุกวัน</button>
-            <button id="rank-scope-today" type="button" class="pill-mini">เฉพาะวันนี้ ({safe_date})</button>
-            <input id="only-today" type="checkbox" style="display:none" />
           </div>
-        </div>
-        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
-          <span class="muted">Max DD:</span>
-          <input id="dd-slider" type="range" min="5" max="80" step="1" value="{int(round(default_dd_cap))}" />
-          <strong id="dd-label" class="mono">≤ {int(round(default_dd_cap))}%</strong>
-          <span class="muted">ความแกว่ง Vol:</span>
-          <input id="vol-slider" type="range" min="5" max="60" step="1" value="22" />
-          <strong id="vol-label" class="mono">≤ 22%</strong>
-          <span class="muted">ความนิ่ง R²:</span>
-          <input id="r2-slider" type="range" min="0" max="0.90" step="0.05" value="0.05" />
-          <strong id="r2-label" class="mono">≥ 0.05</strong>
-          <label style="display:flex;align-items:center;gap:6px;">
-            <span class="muted">Activity ≥</span>
-            <input id="activity-slider" type="range" min="0" max="100" step="0.01" value="{default_min_active_pct:g}" aria-label="Ranking minimum Activity percent" />
-            <input id="activity-input" type="number" min="0" max="100" step="0.01" value="{default_min_active_pct:g}" aria-label="Ranking minimum Activity percent value" style="width:72px;" />
-            <strong id="activity-label" class="mono">≥ {default_min_active_pct:g}%</strong>
-          </label>
-          <button id="btn-gate-reset" type="button" class="pill-mini">Reset Gate</button>
-        </div>
-        <div class="muted" style="font-size:11px;flex-basis:100%;">Activity = % สัปดาห์ที่มีการซื้อ/ขายสำเร็จ จากทุกสัปดาห์ใน Backtest เต็มช่วง (ไม่เปลี่ยนตาม Lookback) · ข้อมูลเก่าใช้ Wk+ proxy = % สัปดาห์ที่ CF เป็นบวก · ปรับเฉพาะตัวกรองหน้านี้ ไม่เปลี่ยนเกณฑ์ขุดโมเดล</div>
-      </div>
-
-      <div class="split">
-        <div class="card" style="padding:0;overflow:hidden;">
-          <div style="padding:10px 14px;border-bottom:1px solid var(--bm-border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-            <strong id="rank-board-title">Top-{top_n} Cashflow → DD Ranking Board (คลิกแถวเพื่อดู Isolated Model)</strong>
-            <div style="display:flex;align-items:center;gap:10px;">
-              <span class="muted">Gate: No Liq · DD · Vol · R² · Activity</span>
-              <button id="btn-open-top9-panels" type="button" class="pill-mini active">ดูกราฟ 9-Panel ของ Top-{top_n}</button>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            <span class="muted" style="font-weight:700;">Top:</span>
+            <div class="seg-bar" role="group" aria-label="จำนวนอันดับสูงสุด">
+              <button type="button" class="topn-pill" data-topn="9">Top 9</button>
+              <button type="button" class="topn-pill" data-topn="15">Top 15</button>
+              <button type="button" class="topn-pill" data-topn="30">Top 30</button>
+            </div>
+            <input id="rank-topn" type="number" min="3" max="30" step="1" value="{top_n}" aria-label="กำหนดจำนวน Top โมเดล (3-30)" style="width:58px;" />
+            <div class="preset-group" aria-label="ขอบเขตโมเดล">
+              <button id="rank-scope-all" type="button" class="pill-mini active">รวมทุกวัน</button>
+              <button id="rank-scope-today" type="button" class="pill-mini">เฉพาะวันนี้ ({safe_date})</button>
+              <input id="only-today" type="checkbox" style="display:none" />
             </div>
           </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>Model / Signal</th>
-                  <th class="num">Cashflow</th>
-                  <th class="num">Avg Wk</th>
-                  <th class="num" title="Activity เต็มช่วง Backtest; Wk+ proxy คือข้อมูลเก่าสัปดาห์ที่ CF เป็นบวก">Activity</th>
-                  <th class="num">Max DD</th>
-                  <th class="num">Vol/ปี</th>
-                  <th class="num">R²</th>
-                  <th class="num">CF/DD</th>
-                  <th class="num">MTM</th>
-                  <th class="num">Crash</th>
-                  <th style="text-align:center;">Gate</th>
-                </tr>
-              </thead>
-              <tbody id="rank-body"></tbody>
-            </table>
+        </div>
+        <div class="cmd-row">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:7px;">
+            <label class="gate-chip">
+              <input id="no-liq-only" type="checkbox" checked />
+              <span>ไม่แตกพอร์ต (No Liq)</span>
+            </label>
+            <label class="gate-chip">
+              <span class="muted">DD</span>
+              <input id="dd-slider" type="range" min="5" max="80" step="1" value="{int(round(default_dd_cap))}" />
+              <strong id="dd-label" class="mono">≤ {int(round(default_dd_cap))}%</strong>
+            </label>
+            <label class="gate-chip">
+              <span class="muted">Vol</span>
+              <input id="vol-slider" type="range" min="5" max="60" step="1" value="22" />
+              <strong id="vol-label" class="mono">≤ 22%</strong>
+            </label>
+            <label class="gate-chip">
+              <span class="muted">R²</span>
+              <input id="r2-slider" type="range" min="0" max="0.90" step="0.05" value="0.05" />
+              <strong id="r2-label" class="mono">≥ 0.05</strong>
+            </label>
+            <label class="gate-chip">
+              <span class="muted">Activity</span>
+              <input id="activity-slider" type="range" min="0" max="100" step="0.01" value="{default_min_active_pct:g}" aria-label="Ranking minimum Activity percent" />
+              <input id="activity-input" type="number" min="0" max="100" step="0.01" value="{default_min_active_pct:g}" aria-label="Ranking minimum Activity percent value" style="width:66px;" />
+              <strong id="activity-label" class="mono">≥ {default_min_active_pct:g}%</strong>
+            </label>
+            <button id="btn-gate-reset" type="button" class="pill-mini">↺ Reset Gate</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <input id="rank-search" type="search" placeholder="ค้นหา B-560, RSI, Hawkes..." aria-label="ค้นหาโมเดลในตารางจัดอันดับ" style="width:190px;" />
+            <button id="btn-open-top9-panels" type="button" class="pill-mini active">ดูกราฟ 9-Panel ของ Top-{top_n} →</button>
           </div>
         </div>
+      </div>
 
-        <div class="card">
-          <div style="border-bottom:1px solid var(--bm-border);padding-bottom:8px;margin-bottom:8px;">
-            <div class="muted" style="font-size:11px;">Isolated Model Inspector</div>
-            <div id="insp-id" class="mono" style="font-size:15px;font-weight:700;">-</div>
-            <div id="insp-meta" class="muted" style="font-size:12px;">-</div>
-          </div>
-          <div class="kv-grid">
-            <div class="kv-box"><div class="kpi-label">Realized Cashflow</div><div id="insp-cf" class="mono pos" style="font-weight:700;">-</div></div>
-            <div class="kv-box"><div class="kpi-label">Max MTM DD</div><div id="insp-dd" class="mono warn" style="font-weight:700;">-</div></div>
-            <div class="kv-box"><div class="kpi-label">AVG Weekly CF</div><div id="insp-wk" class="mono pos" style="font-weight:700;">-</div></div>
-            <div class="kv-box"><div class="kpi-label">Activity (เต็มช่วง Backtest)</div><div id="insp-activity" class="mono" style="font-weight:700;">-</div></div>
-            <div class="kv-box"><div class="kpi-label">Beta / Corr vs ETH</div><div id="insp-bc" class="mono" style="font-weight:700;">-</div></div>
-            <div class="kv-box"><div class="kpi-label">Unrealized End</div><div id="insp-unr" class="mono neg" style="font-weight:700;">-</div></div>
-            <div class="kv-box"><div class="kpi-label">Fees / Funding</div><div id="insp-cost" class="mono" style="font-weight:700;">-</div></div>
-            <div class="kv-box"><div class="kpi-label">Trades (Win%)</div><div id="insp-tr" class="mono" style="font-weight:700;">-</div></div>
-            <div class="kv-box"><div class="kpi-label">Max / End Open</div><div id="insp-qty" class="mono" style="font-weight:700;">-</div></div>
-          </div>
-          <div style="margin-top:8px;">
-            <div class="kpi-label">Isolated Path</div>
-            <pre id="insp-path">-</pre>
-          </div>
-          <div style="margin-top:8px;">
-            <div class="kpi-label">1-Line Reuse (CLI &amp; Python)</div>
-            <pre id="insp-cmd">-</pre>
-          </div>
+      <div class="card" style="padding:0;overflow:hidden;">
+        <div style="padding:10px 14px;border-bottom:1px solid var(--bm-border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <strong id="rank-board-title">Top-{top_n} Cashflow → DD Ranking Board (คลิกแถวเพื่อเปิดลิ้นชักเจาะลึกรายตัว)</strong>
+          <span class="muted" style="font-size:11.5px;">เห็นครบทุกคอลัมน์ 100% · Activity = % สัปดาห์ที่มีการซื้อ/ขายสำเร็จเต็มช่วง Backtest</span>
+        </div>
+        <div class="table-wrap">
+          <table class="q-fixed">
+            <colgroup>
+              <col style="width:4.2%" />
+              <col style="width:23.8%" />
+              <col style="width:11.5%" />
+              <col style="width:10.5%" />
+              <col style="width:8.5%" />
+              <col style="width:10%" />
+              <col style="width:7.5%" />
+              <col style="width:11%" />
+              <col style="width:6%" />
+              <col style="width:7%" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th class="c">#</th>
+                <th>โมเดล / สเปกกลยุทธ์</th>
+                <th class="num">CF / Week</th>
+                <th class="num">Cashflow / MTM</th>
+                <th class="num" title="Activity เต็มช่วง Backtest; Wk+ proxy คือข้อมูลเก่าสัปดาห์ที่ CF เป็นบวก">Activity</th>
+                <th class="num">Max DD / Crash</th>
+                <th class="num">R² / Vol</th>
+                <th class="num">CF÷DD &amp; แนวโน้ม</th>
+                <th class="c">Gate</th>
+                <th class="c">ดูสเปก</th>
+              </tr>
+            </thead>
+            <tbody id="rank-body"></tbody>
+          </table>
         </div>
       </div>
     </section>
 
-    <!-- TAB 3: ALL ISOLATED MODELS -->
+    <!-- TAB 3: ALL ISOLATED MODELS (PAGINATED & ZERO-OVERFLOW) -->
     <section id="view-all" class="{all_cls}" style="padding:0;overflow:hidden;">
-      <div style="padding:10px 14px;border-bottom:1px solid var(--bm-border);font-weight:700;">All Isolated Models in Store</div>
+      <div style="padding:10px 14px;border-bottom:1px solid var(--bm-border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <strong>All Isolated Models in Store <span id="all-count-meta" class="muted mono" style="font-weight:500;font-size:12px;"></span></strong>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <input id="all-search" type="search" placeholder="ค้นหา B-560, signal, วันที่..." aria-label="ค้นหาคลังโมเดล Beta" style="width:200px;" />
+          <select id="all-sort" aria-label="เรียงลำดับคลังโมเดล Beta">
+            <option value="weekly_cf" selected>เรียงตาม CF / Week สูงสุด → ต่ำสุด</option>
+            <option value="cashflow">เรียงตาม Cashflow รวมสูงสุด</option>
+            <option value="dd">เรียงตาม Max DD ต่ำสุด</option>
+            <option value="trial_desc">เรียงตาม Trial ล่าสุด</option>
+          </select>
+          <button id="all-prev" type="button" class="pill-mini">◀ ก่อนหน้า</button>
+          <span id="all-page-info" class="mono muted" style="font-size:11.5px;">1 / 1</span>
+          <button id="all-next" type="button" class="pill-mini">ถัดไป ▶</button>
+        </div>
+      </div>
       <div class="table-wrap">
-        <table>
+        <table class="q-fixed">
+          <colgroup>
+            <col style="width:6%" />
+            <col style="width:29%" />
+            <col style="width:12.5%" />
+            <col style="width:12.5%" />
+            <col style="width:10%" />
+            <col style="width:10%" />
+            <col style="width:12%" />
+            <col style="width:8%" />
+          </colgroup>
           <thead>
             <tr>
               <th>Trial</th>
-              <th>Model ID</th>
-              <th>Signal</th>
-              <th>Batch Date</th>
-              <th>Zone</th>
-              <th class="num">Cashflow ($)</th>
-              <th class="num">AVG Wk ($)</th>
+              <th>โมเดล / สเปกกลยุทธ์</th>
+              <th class="num">CF / Week</th>
+              <th class="num">Cashflow / MTM</th>
               <th class="num" title="Activity เต็มช่วง Backtest; Wk+ proxy คือข้อมูลเก่าสัปดาห์ที่ CF เป็นบวก">Activity</th>
               <th class="num">Max DD</th>
-              <th class="num">MTM %</th>
-              <th class="num">Beta / Corr</th>
-              <th class="num">Trades</th>
+              <th class="num">β·r / Trades</th>
+              <th class="c">ดูสเปก</th>
             </tr>
           </thead>
           <tbody id="all-body"></tbody>
         </table>
       </div>
     </section>
+
+    <!-- SLIDE-OVER ISOLATED MODEL INSPECTOR DRAWER -->
+    <div id="inspector-drawer-backdrop" class="insp-backdrop" role="dialog" aria-modal="false" aria-label="Isolated Model Inspector">
+      <aside class="insp-drawer">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;border-bottom:1px solid var(--bm-border);padding-bottom:10px;">
+          <div style="min-width:0;">
+            <div class="muted" style="font-size:11px;">Isolated Model Inspector</div>
+            <div id="insp-id" class="mono" style="font-size:14.5px;font-weight:700;word-break:break-word;">-</div>
+            <div id="insp-meta" class="muted" style="font-size:12px;margin-top:2px;">-</div>
+          </div>
+          <button id="btn-close-inspector" type="button" class="pill-mini">✕ ปิด</button>
+        </div>
+        <div class="kv-grid">
+          <div class="kv-box"><div class="kpi-label">AVG Weekly CF</div><div id="insp-wk" class="mono pos" style="font-weight:700;">-</div></div>
+          <div class="kv-box"><div class="kpi-label">Realized Cashflow</div><div id="insp-cf" class="mono pos" style="font-weight:700;">-</div></div>
+          <div class="kv-box"><div class="kpi-label">Max MTM DD</div><div id="insp-dd" class="mono warn" style="font-weight:700;">-</div></div>
+          <div class="kv-box"><div class="kpi-label">Activity (เต็มช่วง Backtest)</div><div id="insp-activity" class="mono" style="font-weight:700;">-</div></div>
+          <div class="kv-box"><div class="kpi-label">Beta / Corr vs ETH</div><div id="insp-bc" class="mono" style="font-weight:700;">-</div></div>
+          <div class="kv-box"><div class="kpi-label">Unrealized End</div><div id="insp-unr" class="mono neg" style="font-weight:700;">-</div></div>
+          <div class="kv-box"><div class="kpi-label">Fees / Funding</div><div id="insp-cost" class="mono" style="font-weight:700;">-</div></div>
+          <div class="kv-box"><div class="kpi-label">Trades (Win%)</div><div id="insp-tr" class="mono" style="font-weight:700;">-</div></div>
+          <div class="kv-box" style="grid-column:1 / -1;"><div class="kpi-label">Max / End Open</div><div id="insp-qty" class="mono" style="font-weight:700;">-</div></div>
+        </div>
+        <div>
+          <div class="kpi-label">Isolated Path</div>
+          <pre id="insp-path">-</pre>
+        </div>
+        <div>
+          <div class="kpi-label">1-Line Reuse (CLI &amp; Python)</div>
+          <pre id="insp-cmd">-</pre>
+        </div>
+      </aside>
+    </div>
   </div>
 
   <div id="chart-tooltip" class="chart-tooltip"></div>
@@ -2815,29 +2936,43 @@ def render_dashboard_html(
         tr.className = "data-row";
         if (!visibleIds.has(m.model_id)) tr.style.opacity = "0.45";
         tr.addEventListener("click", () => {{
-          renderInspector(m);
-          renderRanking();
-          switchTab("ranking");
+          openInspectorDrawer(m);
         }});
+        const mParts = String(m.label || m.model_id || "").split("·").map(s => s.trim());
+        const mCode = `B-${{String(Number(m.trial_number || 0)).padStart(3, "0")}}`;
+        const mSpecRaw = mParts.length >= 2 ? mParts.slice(1).join(" · ") : (m.signal_label || m.signal_name || m.model_id);
+        const mPipes = mSpecRaw.split("|").map(s => s.trim());
+        const mHead = mPipes[0] || m.model_id;
+        const mSub = mPipes.length > 1 ? mPipes.slice(1).join(" · ") : (m.signal_label || m.signal_name || "");
         tr.innerHTML = `
-          <td class="mono" style="font-weight:700;" title="${{escHtml(m.model_id)}}"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${{escHtml(color)}};margin-right:6px;vertical-align:middle;"></span><span class="mid-trunc">${{escHtml(m.label || m.model_id)}}</span></td>
-          <td class="mono muted" title="${{escHtml(m.signal_name)}}"><span class="mid-trunc" style="max-width:140px;">${{escHtml(m.signal_label || m.signal_name)}}</span></td>
-          <td class="num">${{fmtUsd(st.finalEquity, false)}}</td>
-          <td class="num ${{st.returnPct >= 0 ? 'pos' : 'neg'}}">${{fmtPct(st.returnPct)}}</td>
-          <td class="num warn" style="font-weight:700;"${{ddNote}}>-${{Number(st.maxDdPct).toFixed(2)}}%</td>
-          <td class="num ${{st.cashflow >= 0 ? 'pos' : 'neg'}}" style="font-weight:700;">${{fmtUsd(st.cashflow)}}</td>
-          <td class="num ${{m.unrealized_end_usd >= 0 ? 'pos' : 'neg'}}"${{fullNote}}>${{fmtUsd(m.unrealized_end_usd)}}</td>
-          <td class="num ${{st.avgWeekly >= 0 ? 'pos' : 'neg'}}">${{fmtUsd(st.avgWeekly)}}</td>
+          <td title="${{escHtml(m.model_id)}}">
+            <div class="m-cell">
+              <div class="m-line1"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${{escHtml(color)}};flex:none;"></span><span class="m-code">${{escHtml(mCode)}}</span><span class="m-title">${{escHtml(mHead)}}</span></div>
+              <div class="m-sub">${{escHtml(mSub)}}</div>
+            </div>
+          </td>
+          <td class="num ${{st.avgWeekly >= 0 ? 'pos' : 'neg'}}" style="font-weight:700;">${{fmtUsd(st.avgWeekly)}}<div class="num-sub">/ wk</div></td>
+          <td class="num ${{st.cashflow >= 0 ? 'pos' : 'neg'}}" style="font-weight:700;">${{fmtUsd(st.cashflow)}}<div class="num-sub"${{fullNote}}>Unr ${{fmtUsd(m.unrealized_end_usd)}}</div></td>
+          <td class="num">${{fmtUsd(st.finalEquity, false)}}<div class="num-sub ${{st.returnPct >= 0 ? 'pos' : 'neg'}}">${{fmtPct(st.returnPct)}}</div></td>
+          <td class="num warn" style="font-weight:700;"${{ddNote}}>-${{Number(st.maxDdPct).toFixed(2)}}%<div class="num-sub"${{utilNote}}>Util ${{Number(st.maxUtilPct).toFixed(1)}}%</div></td>
           <td class="num">${{betaActivityCell(m)}}</td>
-          <td class="num"${{fullNote}}>${{Number(m.buy_fills || 0).toLocaleString()}} / ${{Number(m.sell_fills || 0).toLocaleString()}}</td>
-          <td class="num"${{fullNote}}>${{fmtNum(m.buy_volume_eth || 0, 2)}} / ${{fmtNum(m.sell_volume_eth || 0, 2)}}</td>
-          <td class="num">${{fmtNum(st.endEth, 3)}}</td>
-          <td class="num"${{utilNote}}>${{Number(st.maxUtilPct).toFixed(1)}}%</td>
-          <td class="num">${{Number(st.beta).toFixed(2)}} / ${{Number(st.corr).toFixed(2)}}</td>
-          <td style="text-align:center;">${{betaGateBadge(gateReasons)}}</td>
+          <td class="num"${{fullNote}}>${{Number(m.buy_fills || 0).toLocaleString()}}/${{Number(m.sell_fills || 0).toLocaleString()}}<div class="num-sub">${{fmtNum(m.buy_volume_eth || 0, 1)}}/${{fmtNum(m.sell_volume_eth || 0, 1)}} E</div></td>
+          <td class="num">${{fmtNum(st.endEth, 2)}} E<div class="num-sub">β${{Number(st.beta).toFixed(2)}}·r${{Number(st.corr).toFixed(2)}}</div></td>
+          <td class="c">${{betaGateBadge(gateReasons)}}</td>
         `;
         perfBody.appendChild(tr);
       }});
+    }}
+
+    function openInspectorDrawer(m) {{
+      if (m) renderInspector(m);
+      const bd = document.getElementById("inspector-drawer-backdrop");
+      if (bd) bd.classList.add("open");
+    }}
+
+    function closeInspectorDrawer() {{
+      const bd = document.getElementById("inspector-drawer-backdrop");
+      if (bd) bd.classList.remove("open");
     }}
 
     function renderInspector(m) {{
@@ -2903,8 +3038,22 @@ def render_dashboard_html(
         }}
       }});
       const modeTitle = BETA_RANK_MODE_TITLES[g.mode] || "Cashflow → DD";
-      setTxt("rank-board-title", `Top-${{g.topN}} ${{modeTitle}} Ranking Board (คลิกแถวเพื่อดู Isolated Model)`);
-      setTxt("btn-open-top9-panels", `ดูกราฟ 9-Panel ของ Top-${{g.topN}}`);
+      setTxt("rank-board-title", `Top-${{g.topN}} ${{modeTitle}} Ranking Board (คลิกแถวเพื่อเปิดลิ้นชักเจาะลึกรายตัว)`);
+      setTxt("btn-open-top9-panels", `ดูกราฟ 9-Panel ของ Top-${{g.topN}} →`);
+      setTxt("tab-btn-top9", `Top-${{g.topN}} — 9 Panels`);
+      setTxt("tab-btn-ranking", `Top-${{g.topN}} Ranking Board`);
+      setTxt("kpi-qual-lbl", `Qualified (แสดง Top-${{g.topN}})`);
+      setTxt("kpi-top1-lbl", `#1 ${{modeTitle}} Leader`);
+      if (typeof document.querySelectorAll === "function") {{
+        document.querySelectorAll(".rank-mode-pill").forEach(btn => {{
+          const on = btn.dataset.mode === g.mode;
+          btn.classList.toggle("active", on);
+          btn.classList.toggle("cf-mode", on && g.mode === "weekly_cf");
+        }});
+        document.querySelectorAll(".topn-pill").forEach(btn => {{
+          btn.classList.toggle("active", Number(btn.dataset.topn) === Number(g.topN));
+        }});
+      }}
       setChk("no-liq-only", g.noLiq); setChk("t9-no-liq", g.noLiq);
       setChk("only-today", g.onlyToday); setChk("t9-only-today", g.onlyToday);
       const totalCnt = (PAYLOAD.models || []).length;
@@ -3005,31 +3154,82 @@ def render_dashboard_html(
 
       const tbody = document.getElementById("rank-body");
       tbody.innerHTML = "";
+      const searchEl = document.getElementById("rank-search");
+      const qFilter = searchEl && searchEl.value ? String(searchEl.value).trim().toLowerCase() : "";
+      const topSlice = rows.slice(0, Math.max(1, g.topN));
+      const maxWkInSlice = Math.max(1, ...topSlice.map(x => Number(x.avg_weekly_cf_usd || 0)));
+      const sparkSvg = (mid) => {{
+        const byModel = (PAYLOAD.series && PAYLOAD.series.by_model) || {{}};
+        const ser = byModel[mid];
+        const raw = (ser && (ser.cf || ser.equity)) || [];
+        const pts = [];
+        for (let i = 0; i < raw.length; i++) if (raw[i] != null && Number.isFinite(Number(raw[i]))) pts.push(Number(raw[i]));
+        if (pts.length < 3) return "";
+        const step = Math.max(1, Math.floor(pts.length / 22));
+        const slim = [];
+        for (let i = 0; i < pts.length && slim.length < 24; i += step) slim.push(pts[i]);
+        let lo = slim[0], hi = slim[0];
+        for (let i = 1; i < slim.length; i++) {{ if (slim[i] < lo) lo = slim[i]; if (slim[i] > hi) hi = slim[i]; }}
+        const span = hi > lo ? (hi - lo) : 1;
+        const w = 62, h = 20;
+        const poly = slim.map((v, idx) => {{
+          const x = (2 + (idx / Math.max(1, slim.length - 1)) * (w - 4)).toFixed(1);
+          const y = (h - 2.5 - ((v - lo) / span) * (h - 5)).toFixed(1);
+          return `${{x}},${{y}}`;
+        }}).join(" ");
+        const stroke = (slim[slim.length - 1] >= slim[0]) ? "#22c55e" : "#ef4444";
+        return `<svg width="${{w}}" height="${{h}}" viewBox="0 0 ${{w}} ${{h}}" aria-hidden="true" style="display:block;flex:none"><polyline fill="none" stroke="${{stroke}}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" points="${{poly}}"/></svg>`;
+      }};
       let rk = 0;
-      rows.slice(0, Math.max(1, g.topN)).forEach(m => {{
+      topSlice.forEach(m => {{
         if (m.passGate) rk += 1;
+        if (qFilter) {{
+          const hay = `${{m.model_id}} ${{m.label || ""}} ${{m.signal_name || ""}} ${{m.signal_label || ""}} b-${{m.trial_number || ""}}`.toLowerCase();
+          if (!hay.includes(qFilter)) return;
+        }}
         const tr = document.createElement("tr");
         tr.className = "data-row" + (m.model_id === selectedId ? " selected" : "");
-        tr.addEventListener("click", () => {{ renderInspector(m); renderRanking(); }});
-        const crashDd = m.crash_stress ? `${{Number(m.crash_stress.max_drawdown_pct).toFixed(2)}}%` : "N/A";
+        tr.addEventListener("click", () => {{
+          renderInspector(m);
+          const bd = document.getElementById("inspector-drawer-backdrop");
+          if (bd) bd.classList.add("open");
+          renderRanking();
+        }});
+        const crashDd = m.crash_stress ? `-${{Number(m.crash_stress.max_drawdown_pct).toFixed(1)}}%` : "N/A";
         const todayTag = BATCH_SET.has(m.model_id) ? ` <span class="badge badge-today">TODAY</span>` : "";
         const gateTag = betaGateBadge(m.gateReasons);
+        const rkCls = rk === 1 ? " rk-1" : (rk === 2 ? " rk-2" : (rk === 3 ? " rk-3" : ""));
+        const rkHtml = m.passGate ? `<span class="rk-pill${{rkCls}}">#${{rk}}</span>` : "—";
+        const wkVal = Number(m.avg_weekly_cf_usd || 0);
+        const wkPct = wkVal > 0 ? Math.max(6, Math.min(100, Math.round((wkVal / maxWkInSlice) * 100))) : 0;
+        const mParts = String(m.label || m.model_id || "").split("·").map(s => s.trim());
+        const hasTrial = m.trial_number != null && Number(m.trial_number) > 0;
+        const mCode = hasTrial ? `B-${{String(Number(m.trial_number)).padStart(3, "0")}}` : "";
+        const mSpecRaw = mParts.length >= 2 ? mParts.slice(1).join(" · ") : (m.label || m.model_id);
+        const mPipes = mSpecRaw.split("|").map(s => s.trim());
+        const mHead = mPipes[0] || m.model_id;
+        const zTxt = (m.zone_high != null && m.zone_low != null) ? `Zone ${{Math.round(Number(m.zone_high))}}→${{Math.round(Number(m.zone_low))}}` : "";
+        const mSubParts = [];
+        if (mPipes.length > 1) mSubParts.push(mPipes.slice(1).join(" · "));
+        else if (m.signal_label || m.signal_name) mSubParts.push(m.signal_label || m.signal_name);
+        if (zTxt) mSubParts.push(zTxt);
+        if (m.batch_date) mSubParts.push(m.batch_date);
         tr.innerHTML = `
-          <td class="mono" style="font-weight:700;">${{m.passGate ? "#" + rk : "—"}}</td>
-          <td>
-            <div class="mono mid-trunc" style="font-weight:700;max-width:290px;" title="${{escHtml(m.model_id)}}">${{escHtml(m.label || m.model_id)}}</div>${{todayTag}}
-            <div class="muted mid-trunc" style="font-size:11px;max-width:290px;" title="${{escHtml(m.signal_name)}}">${{escHtml(m.signal_label || m.signal_name)}} · #${{Number(m.trial_number || 0)}}</div>
+          <td class="c mono" style="font-weight:700;">${{rkHtml}}</td>
+          <td title="${{escHtml(m.model_id)}}">
+            <div class="m-cell">
+              <div class="m-line1">${{mCode ? `<span class="m-code">${{escHtml(mCode)}}</span>` : ""}}<span class="m-title">${{escHtml(mHead)}}</span>${{todayTag}}</div>
+              <div class="m-sub">${{escHtml(mSubParts.join(" · ") || m.model_id)}}</div>
+            </div>
           </td>
-          <td class="num ${{Number(m.cashflow_net_usd || 0) >= 0 ? 'pos' : 'neg'}}"${{g.mode === "weekly_cf" ? "" : ' style="font-weight:700;"'}}>${{fmtUsd(m.cashflow_net_usd)}}</td>
-          <td class="num ${{Number(m.avg_weekly_cf_usd || 0) >= 0 ? 'pos' : 'neg'}}"${{g.mode === "weekly_cf" ? ' style="font-weight:700;"' : ""}}>${{fmtUsd(m.avg_weekly_cf_usd || 0)}}</td>
-          <td class="num">${{betaActivityCell(m)}}</td>
-          <td class="num warn" style="font-weight:700;">${{Number(m.max_drawdown_pct).toFixed(2)}}%</td>
-          <td class="num">${{Number(m.ann_vol_pct || 0).toFixed(1)}}%</td>
-          <td class="num">${{Number(m.equity_r2 || 0).toFixed(2)}}</td>
-          <td class="num">${{Number(m.cashflow_to_dd_ratio).toFixed(2)}}x</td>
-          <td class="num ${{m.mtm_return_pct >= 0 ? 'pos' : 'neg'}}">${{fmtPct(m.mtm_return_pct)}}</td>
-          <td class="num">${{crashDd}}</td>
-          <td style="text-align:center;">${{gateTag}}</td>
+          <td class="num ${{wkVal >= 0 ? 'pos' : 'neg'}}"${{g.mode === "weekly_cf" ? ' style="font-weight:700;"' : ""}}>${{fmtUsd(wkVal)}}<span style="font-size:10.5px;font-weight:500">/wk</span>${{wkPct > 0 ? `<div class="cf-bar-wrap"><div class="cf-bar" style="width:${{wkPct}}%"></div></div>` : ""}}</td>
+          <td class="num ${{Number(m.cashflow_net_usd || 0) >= 0 ? 'pos' : 'neg'}}"${{g.mode === "weekly_cf" ? "" : ' style="font-weight:700;"'}}>${{fmtUsd(m.cashflow_net_usd)}}<div class="num-sub ${{m.mtm_return_pct >= 0 ? 'pos' : 'neg'}}">${{fmtPct(m.mtm_return_pct)}} MTM</div></td>
+          <td class="num">${{betaActivityCell(m)}}<div class="num-sub">${{Number(m.weekly_count || 0)}} wks</div></td>
+          <td class="num warn" style="font-weight:700;">-${{Number(m.max_drawdown_pct).toFixed(2)}}%<div class="num-sub">Crash ${{crashDd}}</div></td>
+          <td class="num">${{Number(m.equity_r2 || 0).toFixed(2)}}<div class="num-sub">Vol ${{Number(m.ann_vol_pct || 0).toFixed(1)}}%</div></td>
+          <td class="num"><div style="display:flex;align-items:center;justify-content:flex-end;gap:7px;"><div><div style="font-weight:700">${{Number(m.cashflow_to_dd_ratio).toFixed(2)}}×</div><div class="num-sub">CF÷DD</div></div>${{sparkSvg(m.model_id)}}</div></td>
+          <td class="c">${{gateTag}}</td>
+          <td class="c"><button type="button" class="pill-mini" style="padding:4px 9px;">เจาะลึก</button></td>
         `;
         tbody.appendChild(tr);
       }});
@@ -3038,30 +3238,63 @@ def render_dashboard_html(
       if (sel) renderInspector(sel);
     }}
 
+    let allPage = 1;
+    const ALL_PAGE_SIZE = 50;
     function renderAllModelsTable() {{
       const allBody = document.getElementById("all-body");
+      if (!allBody) return;
       allBody.innerHTML = "";
-      [...(PAYLOAD.models || [])].sort((a, b) => a.trial_number - b.trial_number).forEach(m => {{
+      const qEl = document.getElementById("all-search");
+      const sEl = document.getElementById("all-sort");
+      const q = qEl && qEl.value ? String(qEl.value).trim().toLowerCase() : "";
+      const sortMode = (sEl && sEl.value) || "weekly_cf";
+      let filtered = (PAYLOAD.models || []).filter(m => {{
+        if (!q) return true;
+        const hay = `${{m.model_id}} ${{m.label || ""}} ${{m.signal_label || m.signal_name || ""}} ${{m.batch_date || ""}} b-${{m.trial_number || ""}}`.toLowerCase();
+        return hay.includes(q);
+      }});
+      filtered.sort((a, b) => {{
+        if (sortMode === "weekly_cf") return Number(b.avg_weekly_cf_usd || -1e9) - Number(a.avg_weekly_cf_usd || -1e9) || Number(b.cashflow_net_usd || 0) - Number(a.cashflow_net_usd || 0);
+        if (sortMode === "cashflow") return Number(b.cashflow_net_usd || 0) - Number(a.cashflow_net_usd || 0);
+        if (sortMode === "dd") return Number(a.max_drawdown_pct || 999) - Number(b.max_drawdown_pct || 999);
+        return Number(b.trial_number || 0) - Number(a.trial_number || 0);
+      }});
+      const totalPages = Math.max(1, Math.ceil(filtered.length / ALL_PAGE_SIZE));
+      allPage = Math.max(1, Math.min(totalPages, allPage));
+      const slice = filtered.slice((allPage - 1) * ALL_PAGE_SIZE, allPage * ALL_PAGE_SIZE);
+      const metaEl = document.getElementById("all-count-meta");
+      if (metaEl) metaEl.textContent = `(${{filtered.length.toLocaleString()}} โมเดล)`;
+      const pageEl = document.getElementById("all-page-info");
+      if (pageEl) pageEl.textContent = `หน้า ${{allPage}} / ${{totalPages}}`;
+      const prevBtn = document.getElementById("all-prev"), nextBtn = document.getElementById("all-next");
+      if (prevBtn) prevBtn.disabled = allPage <= 1;
+      if (nextBtn) nextBtn.disabled = allPage >= totalPages;
+
+      slice.forEach(m => {{
         const tr = document.createElement("tr");
         tr.className = "data-row";
-        tr.addEventListener("click", () => {{
-          renderInspector(m);
-          renderRanking();
-          switchTab("ranking");
-        }});
+        tr.addEventListener("click", () => openInspectorDrawer(m));
+        const mParts = String(m.label || m.model_id || "").split("·").map(s => s.trim());
+        const mCode = `B-${{String(Number(m.trial_number || 0)).padStart(3, "0")}}`;
+        const mSpecRaw = mParts.length >= 2 ? mParts.slice(1).join(" · ") : (m.signal_label || m.signal_name || m.model_id);
+        const mPipes = mSpecRaw.split("|").map(s => s.trim());
+        const mHead = mPipes[0] || m.model_id;
+        const zTxt = `${{Math.round(Number(m.zone_high || 5000))}}→${{Math.round(Number(m.zone_low || 500))}}`;
+        const mSub = `${{mPipes.length > 1 ? mPipes.slice(1).join(" · ") + " · " : ""}}Zone ${{zTxt}} · ${{m.batch_date || ""}}`;
         tr.innerHTML = `
-          <td class="mono">#${{Number(m.trial_number || 0)}}</td>
-          <td class="mono" style="font-weight:700;" title="${{escHtml(m.model_id)}}">${{escHtml(m.label || m.model_id)}}</td>
-          <td class="mono" title="${{escHtml(m.signal_name)}}">${{escHtml(m.signal_label || m.signal_name)}}</td>
-          <td class="mono">${{escHtml(m.batch_date)}}</td>
-          <td class="mono">${{escHtml(m.zone_high)}}→${{escHtml(m.zone_low)}}</td>
-          <td class="num ${{Number(m.cashflow_net_usd || 0) >= 0 ? 'pos' : 'neg'}}">${{fmtUsd(m.cashflow_net_usd)}}</td>
-          <td class="num ${{Number(m.avg_weekly_cf_usd || 0) >= 0 ? 'pos' : 'neg'}}">${{fmtUsd(m.avg_weekly_cf_usd || 0)}}</td>
+          <td class="mono" style="font-weight:700;">#${{Number(m.trial_number || 0)}}</td>
+          <td title="${{escHtml(m.model_id)}}">
+            <div class="m-cell">
+              <div class="m-line1"><span class="m-code">${{escHtml(mCode)}}</span><span class="m-title">${{escHtml(mHead)}}</span></div>
+              <div class="m-sub">${{escHtml(mSub)}}</div>
+            </div>
+          </td>
+          <td class="num ${{Number(m.avg_weekly_cf_usd || 0) >= 0 ? 'pos' : 'neg'}}" style="font-weight:700;">${{fmtUsd(m.avg_weekly_cf_usd || 0)}}<div class="num-sub">/ wk</div></td>
+          <td class="num ${{Number(m.cashflow_net_usd || 0) >= 0 ? 'pos' : 'neg'}}">${{fmtUsd(m.cashflow_net_usd)}}<div class="num-sub ${{m.mtm_return_pct >= 0 ? 'pos' : 'neg'}}">${{fmtPct(m.mtm_return_pct)}} MTM</div></td>
           <td class="num">${{betaActivityCell(m)}}</td>
-          <td class="num warn">${{Number(m.max_drawdown_pct).toFixed(2)}}%</td>
-          <td class="num ${{m.mtm_return_pct >= 0 ? 'pos' : 'neg'}}">${{fmtPct(m.mtm_return_pct)}}</td>
-          <td class="num">${{Number(m.beta_to_eth || 0).toFixed(2)}} / ${{Number(m.corr_to_eth || 0).toFixed(2)}}</td>
-          <td class="num">${{Number(m.closed_trades_count).toLocaleString()}}</td>
+          <td class="num warn" style="font-weight:700;">-${{Number(m.max_drawdown_pct).toFixed(2)}}%</td>
+          <td class="num">${{Number(m.beta_to_eth || 0).toFixed(2)}} / ${{Number(m.corr_to_eth || 0).toFixed(2)}}<div class="num-sub">${{Number(m.closed_trades_count || 0).toLocaleString()}} tr</div></td>
+          <td class="c"><button type="button" class="pill-mini" style="padding:4px 9px;">เจาะลึก</button></td>
         `;
         allBody.appendChild(tr);
       }});
@@ -3203,6 +3436,39 @@ def render_dashboard_html(
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(drawAllDailyCharts, 80);
     }});
+
+    if (window.parent && window.parent !== window) {{
+      document.body.classList.add("in-iframe");
+    }}
+    document.querySelectorAll(".rank-mode-pill").forEach(btn => {{
+      btn.addEventListener("click", () => {{
+        const sel = document.getElementById("rank-mode");
+        if (sel) sel.value = btn.dataset.mode || "cashflow_dd";
+        applyBetaGatesFromSource("rank", "rank-mode");
+      }});
+    }});
+    document.querySelectorAll(".topn-pill").forEach(btn => {{
+      btn.addEventListener("click", () => {{
+        const inp = document.getElementById("rank-topn");
+        if (inp) inp.value = btn.dataset.topn || "9";
+        applyBetaGatesFromSource("rank", "rank-topn");
+      }});
+    }});
+    const rankSearchEl = document.getElementById("rank-search");
+    if (rankSearchEl) rankSearchEl.addEventListener("input", renderRanking);
+    const allSearchEl = document.getElementById("all-search");
+    if (allSearchEl) allSearchEl.addEventListener("input", () => {{ allPage = 1; renderAllModelsTable(); }});
+    const allSortEl = document.getElementById("all-sort");
+    if (allSortEl) allSortEl.addEventListener("change", () => {{ allPage = 1; renderAllModelsTable(); }});
+    const allPrevEl = document.getElementById("all-prev");
+    if (allPrevEl) allPrevEl.addEventListener("click", () => {{ allPage -= 1; renderAllModelsTable(); }});
+    const allNextEl = document.getElementById("all-next");
+    if (allNextEl) allNextEl.addEventListener("click", () => {{ allPage += 1; renderAllModelsTable(); }});
+    const closeInspBtn = document.getElementById("btn-close-inspector");
+    if (closeInspBtn) closeInspBtn.addEventListener("click", closeInspectorDrawer);
+    const inspBd = document.getElementById("inspector-drawer-backdrop");
+    if (inspBd) inspBd.addEventListener("click", ev => {{ if (ev.target === inspBd) closeInspectorDrawer(); }});
+    window.addEventListener("keydown", ev => {{ if (ev.key === "Escape") closeInspectorDrawer(); }});
 
     if (document.documentElement.classList.contains("light")) {{
       document.body.classList.add("light");
@@ -3439,9 +3705,12 @@ def render_portal_index_html(
     .link-btn.primary {{ background: var(--bm-primary); color: var(--bm-primary-fg); border-color: var(--bm-primary); }}
     .portal-bar {{
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
-      background: var(--bm-card); border: 1px solid var(--bm-border); border-left: 4px solid var(--bm-primary);
+      background: var(--bm-card); border: 1px solid var(--bm-border);
       border-radius: 12px; padding: 9px 14px;
     }}
+    body.in-iframe .portal-bar {{ display: none; }}
+    table.arch-fixed {{ table-layout: fixed; width: 100%; }}
+    @media (max-width: 920px) {{ table.arch-fixed {{ table-layout: auto; min-width: 780px; }} }}
     .portal-brand {{ font-weight: 800; font-size: 13px; color: var(--bm-fg); text-decoration: none; }}
     .portal-pills {{ display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }}
     .pp {{
@@ -3508,12 +3777,20 @@ def render_portal_index_html(
         </div>
       </div>
       <div class="table-wrap">
-        <table id="archive-days-table">
+        <table id="archive-days-table" class="arch-fixed">
+          <colgroup>
+            <col style="width:108px" />
+            <col style="width:94px" />
+            <col style="width:31%" />
+            <col style="width:17%" />
+            <col style="width:16%" />
+            <col style="width:68px" />
+            <col style="width:140px" />
+          </colgroup>
           <thead>
             <tr>
               <th>Batch Date</th>
-              <th class="num">Models</th>
-              <th class="num">Pass Gate</th>
+              <th class="num">Pass / Total</th>
               <th>Mined Models</th>
               <th class="num">Best Batch CF</th>
               <th class="num">Lowest Batch DD</th>
@@ -3532,12 +3809,21 @@ def render_portal_index_html(
         <span class="muted">คลิกปุ่ม Open Dashboard ด้านบนเพื่อเข้า Inspector &amp; Live DD Slider</span>
       </div>
       <div class="table-wrap">
-        <table>
+        <table class="arch-fixed">
+          <colgroup>
+            <col style="width:58px" />
+            <col style="width:36%" />
+            <col style="width:96px" />
+            <col style="width:12%" />
+            <col style="width:12%" />
+            <col style="width:10%" />
+            <col style="width:9%" />
+            <col style="width:10%" />
+          </colgroup>
           <thead>
             <tr>
               <th>Rank</th>
-              <th>Model ID</th>
-              <th>Signal</th>
+              <th>Model / Signal</th>
               <th>Batch Date</th>
               <th class="num">Realized CF</th>
               <th class="num">AVG Weekly</th>
@@ -3623,8 +3909,10 @@ def render_portal_index_html(
           : escHtml(r.batch_date || "-");
         tr.innerHTML = `
           <td class="mono" style="font-weight:700;">#${{Number(r.rank || 0)}}</td>
-          <td class="mono" style="font-weight:700;" title="${{escHtml(r.model_id)}}">${{escHtml(r.label || r.model_id)}}</td>
-          <td class="mono muted" title="${{escHtml(r.signal_name)}}">${{escHtml(r.signal_label || r.signal_name)}}</td>
+          <td title="${{escHtml(r.model_id)}}">
+            <div class="mono" style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${{escHtml(r.label || r.model_id)}}</div>
+            <div class="mono muted" style="font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${{escHtml(r.signal_label || r.signal_name)}}</div>
+          </td>
           <td class="mono">${{dateCell}}</td>
           <td class="num ${{Number(r.cashflow_net_usd || 0) >= 0 ? 'pos' : 'neg'}}" style="font-weight:700;">${{fmtUsd(r.cashflow_net_usd)}}</td>
           <td class="num ${{Number(r.avg_weekly_cf_usd || 0) >= 0 ? 'pos' : 'neg'}}">${{fmtUsd(r.avg_weekly_cf_usd || 0)}}</td>
@@ -3647,33 +3935,35 @@ def render_portal_index_html(
         return (d.model_ids || []).some(id => String(id).toLowerCase().includes(q));
       }});
       if (!rows.length) {{
-        body.innerHTML = `<tr><td colspan="8" class="muted" style="text-align:center;padding:18px;">ไม่พบรายการวันที่ตรงกับคำค้นหา</td></tr>`;
+        body.innerHTML = `<tr><td colspan="7" class="muted" style="text-align:center;padding:18px;">ไม่พบรายการวันที่ตรงกับคำค้นหา</td></tr>`;
         return;
       }}
       rows.forEach(d => {{
         const tr = document.createElement("tr");
         tr.className = "data-row";
-        const chips = (d.model_ids || []).length
-          ? (d.model_ids || []).map(id => `<span class="chip">${{escHtml(shortLabel(id))}}</span>`).join("")
+        const ids = d.model_ids || [];
+        const shownIds = ids.slice(0, 6);
+        const restCnt = Math.max(0, ids.length - shownIds.length);
+        const chips = shownIds.length
+          ? shownIds.map(id => `<span class="chip">${{escHtml(shortLabel(id))}}</span>`).join("") + (restCnt > 0 ? `<span class="chip muted">+${{restCnt}}</span>` : "")
           : '<span class="muted">-</span>';
         const dashHref = `daily/${{d.batch_date}}/dashboard.html`;
         const sumHref = `daily/${{d.batch_date}}/daily_summary.md`;
         const spanTxt = d.days_covered ? `${{Math.round(Number(d.days_covered))}}d` : "-";
         const bestCfCell = d.best_cashflow_model_id
-          ? `<strong>${{fmtUsd(d.best_cashflow_usd)}}</strong> <span class="muted">(${{escHtml(shortLabel(d.best_cashflow_model_id))}})</span>`
+          ? `<div><strong>${{fmtUsd(d.best_cashflow_usd)}}</strong></div><div class="muted" style="font-size:11px;overflow:hidden;text-overflow:ellipsis;">${{escHtml(shortLabel(d.best_cashflow_model_id))}}</div>`
           : '<span class="muted">-</span>';
         const lowDdCell = d.lowest_dd_model_id
-          ? `<strong>${{Number(d.lowest_dd_pct || 0).toFixed(2)}}%</strong> <span class="muted">(${{escHtml(shortLabel(d.lowest_dd_model_id))}})</span>`
+          ? `<div><strong>${{Number(d.lowest_dd_pct || 0).toFixed(2)}}%</strong></div><div class="muted" style="font-size:11px;overflow:hidden;text-overflow:ellipsis;">${{escHtml(shortLabel(d.lowest_dd_model_id))}}</div>`
           : '<span class="muted">-</span>';
         const actionBtns = [
-          d.has_dashboard !== false ? `<a class="link-btn primary" href="${{dashHref}}">9-Panel Dashboard</a>` : "",
-          d.has_summary !== false ? `<a class="link-btn" href="${{sumHref}}">Summary MD</a>` : ""
+          d.has_dashboard !== false ? `<a class="link-btn primary" href="${{dashHref}}">9-Panel</a>` : "",
+          d.has_summary !== false ? `<a class="link-btn" href="${{sumHref}}">MD</a>` : ""
         ].filter(Boolean).join("") || '<span class="muted">-</span>';
         tr.innerHTML = `
           <td class="mono" style="font-weight:700;">${{escHtml(d.batch_date)}}</td>
-          <td class="num">${{Number(d.model_count || 0)}}</td>
           <td class="num pos">${{Number(d.qualified_count || 0)}} / ${{Number(d.model_count || 0)}}</td>
-          <td style="white-space:normal;min-width:260px;">${{chips}}</td>
+          <td style="white-space:normal;">${{chips}}</td>
           <td class="num pos">${{bestCfCell}}</td>
           <td class="num warn">${{lowDdCell}}</td>
           <td class="num muted">${{spanTxt}}</td>
@@ -3694,6 +3984,9 @@ def render_portal_index_html(
     document.getElementById("theme-toggle").addEventListener("click", () => {{
       document.body.classList.toggle("light");
     }});
+    if (window.parent && window.parent !== window) {{
+      document.body.classList.add("in-iframe");
+    }}
     if (document.documentElement.classList.contains("light")) {{
       document.body.classList.add("light");
     }}

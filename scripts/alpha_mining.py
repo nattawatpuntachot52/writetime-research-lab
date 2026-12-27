@@ -576,14 +576,16 @@ def _cmd_rebuild_dashboard(args: argparse.Namespace) -> int:
         top_ids = [r["model_id"] for r in board.get("top_ranked", []) if r.get("model_id")]
         for rows in (board.get("top_ranked_by_symbol") or {}).values():
             top_ids.extend(r["model_id"] for r in rows if r.get("model_id"))
-        extra_ids = [
-            str(m["model_id"])
-            for m in sorted(
-                all_metrics,
+        by_sym_all: dict[str, list[dict[str, Any]]] = {}
+        for m in all_metrics:
+            by_sym_all.setdefault(str(m.get("symbol", "")), []).append(m)
+        extra_ids: list[str] = []
+        for sym_rows in by_sym_all.values():
+            ranked_sym = sorted(
+                sym_rows,
                 key=lambda x: (-float(x.get("oos_sharpe_ann", -999.0)), float(x.get("max_drawdown_pct", 999.0))),
-            )[:60]
-            if m.get("model_id")
-        ]
+            )
+            extra_ids.extend(str(m["model_id"]) for m in ranked_sym[:30] if m.get("model_id"))
         batch_series = store.load_batch_series(list(dict.fromkeys([*batch_ids, *top_ids, *extra_ids])))
         summary_md = render_daily_summary_markdown(batch_date=bdate, batch_metrics=batch_metrics, ranking_board=board)
         dash_html = render_dashboard_html(

@@ -410,6 +410,8 @@ def collect_model_library_payload(
                     **_describe_alpha_details(spec, metrics),
                     "conditions": _describe_alpha_conditions(spec, metrics),
                     "spec": spec,
+                    "hedge_mode": str((spec.get("params") or {}).get("hedge_mode") or metrics.get("hedge_mode") or ""),
+                    "size_mode": str((spec.get("params") or {}).get("size_mode") or metrics.get("size_mode") or ""),
                     "reuse_cmd": f"python3 scripts/alpha_mining.py show {mid}",
                     "dashboard_href": f"{a_pref}/daily/{safe_bdate}/dashboard.html#sym={sym}" if safe_bdate else f"{a_pref}/index.html",
                     "top9_href": f"{a_pref}/daily/{alpha_latest or safe_bdate}/dashboard.html#sym={sym}&tab=ranking" if (alpha_latest or safe_bdate) else f"{a_pref}/index.html",
@@ -489,6 +491,8 @@ def collect_model_library_payload(
                     **_describe_beta_details(spec, metrics),
                     "conditions": _describe_beta_conditions(spec, metrics),
                     "spec": spec,
+                    "hedge_mode": "",
+                    "size_mode": "",
                     "reuse_cmd": f"python3 scripts/beta_mining.py show {mid}",
                     "dashboard_href": f"{b_pref}/daily/{safe_bdate}/dashboard.html" if safe_bdate else f"{b_pref}/index.html",
                     "top9_href": f"{b_pref}/daily/{beta_latest or safe_bdate}/dashboard.html#mode=top9" if (beta_latest or safe_bdate) else f"{b_pref}/index.html",
@@ -530,9 +534,9 @@ def collect_model_library_payload(
                     "beta": round(float(metrics.get("beta_to_eth", 0.0)), 2),
                     "corr": round(float(metrics.get("corr_to_eth", 0.0)), 2),
                     "would_liquidate": bool(metrics.get("would_liquidate", False)),
-                    "cashflow_net_usd": float(metrics.get("cashflow_net_usd", 0.0)),
-                    "avg_weekly_cf_usd": float(metrics.get("avg_weekly_cf_usd", 0.0)),
-                    "cashflow_to_dd_ratio": float(metrics.get("cashflow_to_dd_ratio", 0.0)),
+                    "cashflow_net_usd": float(metrics["cashflow_net_usd"]) if metrics.get("cashflow_net_usd") is not None else 0.0,
+                    "avg_weekly_cf_usd": float(metrics["avg_weekly_cf_usd"]) if metrics.get("avg_weekly_cf_usd") is not None else 0.0,
+                    "cashflow_to_dd_ratio": float(metrics["cashflow_to_dd_ratio"]) if metrics.get("cashflow_to_dd_ratio") is not None else 0.0,
                     "crash_dd_pct": round(float((metrics.get("crash_stress") or {}).get("max_drawdown_pct", 0.0)), 2)
                     if isinstance(metrics.get("crash_stress"), dict)
                     else None,
@@ -646,6 +650,8 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       background: var(--nav); border-bottom: 1px solid var(--bd);
       padding: 12px 24px;
     }}
+    body.in-iframe .topnav {{ display: none !important; }}
+    body.in-iframe .wrap {{ margin-top: 12px; }}
     .topnav-in {{
       max-width: 1440px; margin: 0 auto;
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
@@ -668,7 +674,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
     .m-link:hover {{ background: var(--surf); border-color: var(--bd); color: var(--fg); }}
     .m-link.active {{ background: var(--fg); color: var(--bg); border-color: var(--fg); font-weight: 700; }}
     .theme-btn {{
-      cursor: pointer; padding: 7px 12px; border-radius: 8px;
+      cursor: pointer; padding: 7px 12px; min-height: 32px; border-radius: 8px;
       border: 1px solid var(--bd); background: var(--surf); color: var(--fg-2); font-weight: 600; font-size: 12px;
     }}
     .theme-btn:hover {{ border-color: var(--bd-hi); color: var(--fg); }}
@@ -677,6 +683,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       max-width: 1440px; margin: 22px auto 56px; padding: 0 24px;
       display: flex; flex-direction: column; gap: 18px;
     }}
+    .wrap > * {{ min-width: 0; max-width: 100%; }}
     h1 {{ margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }}
     h2 {{ margin: 0; font-size: 16px; font-weight: 800; letter-spacing: -0.01em; }}
     .sub {{ margin: 4px 0 0; color: var(--mut); font-size: 13.5px; max-width: 74ch; }}
@@ -698,9 +705,10 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
     .toolbar {{ display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }}
     .grp {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }}
     .pill {{
-      cursor: pointer; padding: 6px 12px; border-radius: 8px;
+      cursor: pointer; padding: 6px 12px; min-height: 32px; border-radius: 8px;
       border: 1px solid var(--bd); background: var(--surf); color: var(--fg-2);
-      font-size: 12px; font-weight: 700; transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+      font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px;
+      transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
     }}
     .pill:hover {{ border-color: var(--bd-hi); color: var(--fg); }}
     .pill.on {{ background: var(--blue); border-color: var(--blue); color: #ffffff; }}
@@ -709,30 +717,87 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
     .pill.on.nas {{ background: var(--purple); border-color: var(--purple); color: #ffffff; }}
     .pill.on.gsr {{ background: var(--teal); border-color: var(--teal); color: #041514; }}
     input[type="search"], select {{
-      padding: 7px 11px; border-radius: 8px; border: 1px solid var(--bd);
+      padding: 7px 11px; min-height: 34px; border-radius: 8px; border: 1px solid var(--bd);
       background: var(--surf); color: var(--fg); font-size: 12.5px; font-family: var(--sans);
     }}
-    input[type="search"] {{ min-width: 260px; }}
-    input[type="range"] {{ width: 104px; accent-color: var(--blue); }}
-    .lbl {{ display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg-2); }}
+    input[type="search"] {{ min-width: 240px; flex: 1 1 240px; max-width: 360px; }}
+    input[type="range"] {{ width: 96px; accent-color: var(--blue); }}
+    .lbl {{ display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg-2); min-height: 32px; }}
 
-    /* Split Catalog + Quick Dossier */
-    .split {{ display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(370px, 450px); gap: 16px; align-items: start; }}
-    @media (max-width: 1120px) {{ .split {{ grid-template-columns: 1fr; }} }}
-    .tw {{ overflow-x: auto; max-height: 760px; }}
-    table.lib-tbl {{ border-collapse: collapse; width: 100%; font-size: 12px; }}
-    table.lib-tbl th, table.lib-tbl td {{ padding: 8px 8px; border-bottom: 1px solid var(--bd); text-align: right; white-space: nowrap; }}
+    /* Segmented Sort & Page Size Pills */
+    .seg-row {{
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+      margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--bd);
+    }}
+    .seg-bar {{
+      display: inline-flex; flex-wrap: wrap; max-width: 100%; gap: 4px;
+      background: var(--surf); border: 1px solid var(--bd); border-radius: 9px; padding: 3px;
+    }}
+    .seg-btn {{
+      cursor: pointer; border: 0; border-radius: 7px; padding: 5px 11px; min-height: 32px;
+      background: transparent; color: var(--fg-2); font-size: 12px; font-weight: 700; font-family: var(--sans);
+      display: inline-flex; align-items: center; gap: 5px; transition: background 0.14s ease, color 0.14s ease;
+    }}
+    .seg-btn:hover {{ color: var(--fg); background: var(--surf-hi); }}
+    .seg-btn.active {{ background: var(--blue); color: #ffffff; }}
+    .seg-btn.active.wcf {{ background: var(--ok); color: #05160c; }}
+
+    /* Full-Width Zero-Overflow Compound Catalog Table */
+    .board-card {{ padding: 0; overflow: hidden; }}
+    .tw {{ width: 100%; overflow-x: hidden; }}
+    table.lib-tbl {{
+      border-collapse: collapse; width: 100%; table-layout: fixed; font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }}
+    table.lib-tbl th, table.lib-tbl td {{
+      padding: 9px 8px; border-bottom: 1px solid var(--bd); text-align: right; vertical-align: middle;
+    }}
     table.lib-tbl th {{
-      position: sticky; top: 0; background: var(--surf); color: var(--mut);
-      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; z-index: 2;
+      background: var(--surf); color: var(--mut);
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }}
     table.lib-tbl th.l, table.lib-tbl td.l {{ text-align: left; }}
-    .lib-name {{ max-width: 225px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
+    table.lib-tbl th.c, table.lib-tbl td.c {{ text-align: center; }}
+    .lib-name {{ display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.32; }}
+    .sub-line {{
+      display: block; font-size: 11px; color: var(--mut); font-family: var(--mono);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px;
+    }}
+    .gsr-tags {{ display: inline-flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }}
+    .gsr-chip {{
+      display: inline-block; padding: 1px 6px; border-radius: 5px;
+      background: var(--teal-soft); color: var(--teal); font: 700 10.5px/1.35 var(--mono);
+    }}
+    .pbar {{
+      width: 100%; height: 4px; border-radius: 999px; background: var(--surf-hi);
+      overflow: hidden; margin-top: 4px;
+    }}
+    .pbar-fill {{ height: 100%; border-radius: 999px; background: var(--blue); }}
+    .pbar-fill.ok {{ background: var(--ok); }}
+    .pbar-fill.err {{ background: var(--err); }}
     table.lib-tbl tbody tr {{ cursor: pointer; transition: background 0.12s ease; }}
     table.lib-tbl tbody tr:hover {{ background: var(--surf); }}
     table.lib-tbl tbody tr.sel {{ background: var(--blue-soft); }}
+    @media (max-width: 820px) {{
+      .tw {{ overflow-x: auto; }}
+      table.lib-tbl {{ min-width: 860px; }}
+    }}
 
-    .badge {{ display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; white-space: nowrap; }}
+    /* Virtual Pagination Bar */
+    .pager-bar {{
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 11px 16px; background: var(--surf); border-top: 1px solid var(--bd); font-size: 12px;
+    }}
+    .pg-btn {{
+      cursor: pointer; padding: 6px 12px; min-height: 32px; border-radius: 8px;
+      border: 1px solid var(--bd); background: var(--card); color: var(--fg);
+      font-size: 12px; font-weight: 700;
+    }}
+    .pg-btn:hover:not(:disabled) {{ border-color: var(--cyan); color: var(--cyan); }}
+    .pg-btn:disabled {{ opacity: 0.42; cursor: default; }}
+
+    .badge {{ display: inline-block; padding: 3px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; white-space: nowrap; }}
     .b-xau {{ background: var(--gold-soft); color: var(--gold); }}
     .b-eth {{ background: var(--cyan-soft); color: var(--cyan); }}
     .b-nas {{ background: var(--purple-soft); color: var(--purple); }}
@@ -745,15 +810,33 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
     .mut {{ color: var(--mut); }}
     .mono {{ font-family: var(--mono); }}
 
+    .act-cell {{ display: inline-flex; gap: 5px; align-items: center; justify-content: flex-end; }}
     .open-mini {{
-      cursor: pointer; padding: 4px 8px; border-radius: 6px;
+      cursor: pointer; padding: 5px 8px; min-height: 32px; border-radius: 7px;
       border: 1px solid var(--bd); background: var(--surf); color: var(--fg);
-      font-size: 11px; font-weight: 700;
+      font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
     }}
     .open-mini:hover {{ border-color: var(--cyan); color: var(--cyan); }}
+    .open-mini.pri {{ background: var(--blue-soft); border-color: rgba(59,130,246,0.4); color: var(--fg); }}
 
-    /* Quick Dossier */
-    .dossier {{ position: sticky; top: 72px; display: flex; flex-direction: column; gap: 12px; }}
+    /* Slide-Over Quick Dossier Drawer */
+    .drawer-backdrop {{
+      position: fixed; inset: 0; z-index: 60; background: rgba(6, 10, 18, 0.62);
+      backdrop-filter: blur(2px); display: none; justify-content: flex-end;
+    }}
+    .drawer-backdrop.open {{ display: flex; }}
+    .dossier-drawer {{
+      width: min(500px, 94vw); height: 100%; overflow-y: auto; border-radius: 0;
+      border-top: 0; border-right: 0; border-bottom: 0; border-left: 1px solid var(--bd-hi);
+      padding: 18px 20px 28px; display: flex; flex-direction: column; gap: 12px;
+      box-shadow: -14px 0 38px rgba(0, 0, 0, 0.48);
+    }}
+    .drawer-close {{
+      cursor: pointer; padding: 5px 10px; min-height: 32px; border-radius: 8px;
+      border: 1px solid var(--bd); background: var(--surf); color: var(--fg-2);
+      font-size: 12px; font-weight: 700;
+    }}
+    .drawer-close:hover {{ border-color: var(--err); color: var(--err); }}
     .d-head {{ border-bottom: 1px solid var(--bd); padding-bottom: 10px; }}
     .d-title {{ font-size: 16px; font-weight: 800; margin: 6px 0 2px; line-height: 1.3; }}
     .spark-box {{ width: 100%; height: 155px; background: var(--surf); border: 1px solid var(--bd); border-radius: 10px; padding: 6px; }}
@@ -777,7 +860,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
     .btn-row {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }}
     .btn {{
       cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      padding: 8px 13px; border-radius: 8px; text-decoration: none;
+      padding: 8px 13px; min-height: 34px; border-radius: 8px; text-decoration: none;
       font-size: 12.5px; font-weight: 700; border: 1px solid var(--bd);
       background: var(--surf); color: var(--fg); transition: border-color 0.15s ease, filter 0.15s ease;
     }}
@@ -863,23 +946,44 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
           <button type="button" class="pill" data-cat="BETA_ETH_GRID">BETA · ETH Grid</button>
         </div>
         <div class="grp">
-          <input id="q-search" type="search" placeholder="ค้นหาชื่อโมเดล, signal, TF, สมมติฐาน..." />
-          <select id="q-sort">
-            <option value="stability" selected>เรียงตามความนิ่ง (R² สูง → Vol ต่ำ)</option>
-            <option value="primary">เรียงตามกำไรหลัก / Cashflow</option>
-            <option value="weekly_cf">เรียงตาม CF / สัปดาห์สูงสุด → ต่ำสุด</option>
-            <option value="dd">เรียงตาม Max DD ต่ำสุด</option>
-            <option value="vol">เรียงตามความแกว่ง (Vol/ปี) ต่ำสุด</option>
-            <option value="newest">เรียงตามวันที่ทดสอบล่าสุด</option>
+          <input id="q-search" type="search" placeholder="ค้นหาชื่อโมเดล, B-529, hedge_mode, signal, TF..." />
+          <div class="seg-bar" id="page-size-pills" role="group" aria-label="จำนวนแถวต่อหน้า">
+            <button type="button" class="seg-btn active" data-ps="30">Top 30</button>
+            <button type="button" class="seg-btn" data-ps="50">50 / หน้า</button>
+            <button type="button" class="seg-btn" data-ps="100">100 / หน้า</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="seg-row">
+        <div class="grp">
+          <span class="mut" style="font-size:12px;font-weight:700;">จัดอันดับ:</span>
+          <div class="seg-bar" id="sort-pills" role="group" aria-label="โหมดจัดเรียงโมเดล">
+            <button type="button" class="seg-btn wcf" data-sort="weekly_cf">★ CF / Week สูงสุด → ต่ำสุด</button>
+            <button type="button" class="seg-btn" data-sort="primary">กำไรหลัก / Cashflow</button>
+            <button type="button" class="seg-btn active" data-sort="stability">ความนิ่ง (R² → Vol)</button>
+            <button type="button" class="seg-btn" data-sort="dd">Max DD ต่ำสุด</button>
+            <button type="button" class="seg-btn" data-sort="newest">ล่าสุด</button>
+          </div>
+        </div>
+        <div class="grp">
+          <select id="q-sort" aria-label="ตัวเลือกจัดเรียงทั้งหมด">
+            <option value="weekly_cf">★ CF / Week สูงสุด → ต่ำสุด (Beta $/wk)</option>
+            <option value="primary">กำไรหลัก / Cashflow รวมสูงสุด</option>
+            <option value="stability" selected>ความนิ่ง (R² สูง → Vol ต่ำ)</option>
+            <option value="dd">Max DD ต่ำสุด</option>
+            <option value="vol">ความแกว่ง (Vol/ปี) ต่ำสุด</option>
+            <option value="newest">วันที่ทดสอบล่าสุด</option>
           </select>
         </div>
       </div>
-      <div class="toolbar" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--bd);">
+
+      <div class="seg-row">
         <div class="grp">
           <label class="lbl"><span class="mut">Max DD ≤</span><input id="f-dd" type="range" min="5" max="100" step="1" value="50" /><b id="f-dd-v" class="mono">50%</b></label>
-          <label class="lbl"><span class="mut">ความแกว่ง Vol ≤</span><input id="f-vol" type="range" min="5" max="100" step="1" value="60" /><b id="f-vol-v" class="mono">60%</b></label>
-          <label class="lbl"><span class="mut">ความนิ่ง R² ≥</span><input id="f-r2" type="range" min="0" max="0.95" step="0.05" value="0" /><b id="f-r2-v" class="mono">0.00</b></label>
-          <label class="lbl"><input id="f-pass" type="checkbox" /><span>แสดงเฉพาะที่ผ่าน Gate</span></label>
+          <label class="lbl"><span class="mut">Vol/ปี ≤</span><input id="f-vol" type="range" min="5" max="100" step="1" value="60" /><b id="f-vol-v" class="mono">60%</b></label>
+          <label class="lbl"><span class="mut">R² ≥</span><input id="f-r2" type="range" min="0" max="0.95" step="0.05" value="0" /><b id="f-r2-v" class="mono">0.00</b></label>
+          <label class="lbl"><input id="f-pass" type="checkbox" /><span>เฉพาะผ่าน Gate</span></label>
         </div>
         <div class="grp">
           <span id="f-count" class="mut mono" style="font-size:12px;"></span>
@@ -889,39 +993,51 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
     </section>
 
     <section id="cmp-tray" class="cmp-tray" aria-label="ชุดเปรียบเทียบ">
-      <b>เลือกเทียบ <span id="cmp-count">0 / 9</span></b>
+      <b>เลือกเทียบ <span id="cmp-count">0 / 30</span></b>
       <div id="cmp-picks" class="cmp-picks"></div>
       <button type="button" class="btn" data-show-all hidden>แสดงทั้งหมด</button>
       <button type="button" class="cmp-clear" data-clear hidden>ล้างทั้งหมด</button>
       <a class="btn pri" id="cmp-open" href="#compare">Compare →</a>
     </section>
-    <section class="split">
-      <div class="card" style="padding:0;overflow:hidden;">
-        <div class="tw">
-          <table class="lib-tbl">
-            <thead>
-              <tr>
-                <th class="cmp-col" scope="col">เลือก</th>
-                <th class="l">หมวด</th>
-                <th class="l">โมเดล / กลยุทธ์</th>
-                <th>วันที่</th>
-                <th>ผลตอบแทน / CF</th>
-                <th>Max DD</th>
-                <th>Vol/ปี</th>
-                <th>R² นิ่ง</th>
-                <th>Gate</th>
-                <th>เจาะลึก</th>
-              </tr>
-            </thead>
-            <tbody id="lib-body"></tbody>
-          </table>
-        </div>
-      </div>
 
-      <aside class="card dossier" id="dossier">
-        <div class="mut">คลิกที่โมเดลด้านซ้ายเพื่อดูสรุป หรือเปิด Dashboard ละเอียดรายตัว</div>
-      </aside>
+    <section class="card board-card">
+      <div class="tw">
+        <table class="lib-tbl" id="catalog-table">
+          <colgroup>
+            <col style="width:4%" />
+            <col style="width:11%" />
+            <col style="width:25.5%" />
+            <col style="width:13%" />
+            <col style="width:11.5%" />
+            <col style="width:8.5%" />
+            <col style="width:9.5%" />
+            <col style="width:6.5%" />
+            <col style="width:10.5%" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th class="cmp-col" scope="col">เลือก</th>
+              <th class="l">หมวด / วันที่</th>
+              <th class="l">โมเดล / กลยุทธ์</th>
+              <th>★ CF / Week · Sharpe</th>
+              <th>ผลตอบแทน / CF</th>
+              <th>Max DD</th>
+              <th>R² · Vol/ปี</th>
+              <th class="c">Gate</th>
+              <th>เจาะลึก</th>
+            </tr>
+          </thead>
+          <tbody id="lib-body"></tbody>
+        </table>
+      </div>
+      <div class="pager-bar" id="lib-pager"></div>
     </section>
+
+    <div class="drawer-backdrop" id="dossier-backdrop" aria-hidden="true">
+      <aside class="card dossier-drawer" id="dossier" role="dialog" aria-label="สรุปสเปกโมเดล">
+        <div class="mut">คลิกที่โมเดลในตารางเพื่อดูสรุปสเปก หรือกดเปิด Dashboard ละเอียดรายตัว</div>
+      </aside>
+    </div>
   </main>
 
   <!-- VIEW B: PER-MODEL DETAILED DASHBOARD -->
@@ -929,6 +1045,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
   {(assets / "library_compare.html").read_text(encoding="utf-8")}
 
   <script>
+    try {{ if (typeof window !== "undefined" && window.parent && window.parent !== window) document.body.classList.add("in-iframe"); }} catch (_e) {{}}
     const DATA = {safe_json};
     const MODELS = DATA.models || [];
     const $ = (id) => document.getElementById(id);
@@ -954,6 +1071,8 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       maxVol: 60,
       minR2: 0,
       onlyPass: false,
+      pageSize: 30,
+      page: 1,
       selectedId: (MODELS[0] && MODELS[0].model_id) || "",
       detailId: "",
       filteredList: []
@@ -1142,11 +1261,32 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
 
     function openModelDetail(modelId) {{
       if (!modelId) return;
+      closeDossierDrawer();
       ST.detailId = modelId;
       ST.selectedId = modelId;
       try {{ window.location.hash = "model=" + encodeURIComponent(modelId); }} catch (_e) {{}}
       renderDetailView();
       window.scrollTo({{ top: 0, behavior: "instant" }});
+    }}
+
+    function openDossierDrawer(modelId) {{
+      const m = MODELS.find((x) => x.model_id === modelId);
+      if (!m) return;
+      ST.selectedId = modelId;
+      const bd = $("dossier-backdrop");
+      if (bd) {{
+        bd.classList.add("open");
+        bd.setAttribute("aria-hidden", "false");
+      }}
+      renderDossier(m);
+    }}
+
+    function closeDossierDrawer() {{
+      const bd = $("dossier-backdrop");
+      if (bd) {{
+        bd.classList.remove("open");
+        bd.setAttribute("aria-hidden", "true");
+      }}
     }}
 
     function closeModelDetail() {{
@@ -1427,10 +1567,14 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
         <div class="d-head">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
             <div>${{catBadge(m)}} <span class="badge ${{g.pass ? 'b-pass' : 'b-fail'}}">${{g.pass ? 'PASS GATE' : 'FAIL: ' + esc(g.reasons.join(', '))}}</span></div>
-            <span class="mut mono" style="font-size:11.5px;">Trial #${{m.trial_number}} · ${{esc(m.batch_date)}}</span>
+            <div style="display:inline-flex;align-items:center;gap:8px;">
+              <span class="mut mono" style="font-size:11.5px;">Trial #${{m.trial_number}} · ${{esc(m.batch_date)}}</span>
+              <button type="button" class="drawer-close" id="btn-close-dossier">✕ ปิด</button>
+            </div>
           </div>
           <div class="d-title">${{esc(m.title)}}</div>
           <div class="mut mono" style="font-size:11.5px;">${{esc(m.model_id)}}</div>
+          ${{(m.hedge_mode || m.size_mode) ? `<div class="gsr-tags">${{m.hedge_mode ? `<span class="gsr-chip">hedge: ${{esc(m.hedge_mode)}}</span>` : ""}}${{m.size_mode ? `<span class="gsr-chip">size: ${{esc(m.size_mode)}}</span>` : ""}}</div>` : ""}}
         </div>
         <div class="spark-box"><canvas id="lib-spark"></canvas></div>
         <div class="btn-row">
@@ -1441,6 +1585,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
         <div class="mgrid">${{metricsHtml}}</div>
         ${{specCards}}
       `;
+      if ($("btn-close-dossier")) $("btn-close-dossier").onclick = closeDossierDrawer;
       $("btn-open-detail").onclick = () => openModelDetail(m.model_id);
       requestAnimationFrame(() => {{
         drawMultiLine($("lib-spark"), [
@@ -1498,48 +1643,112 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       const bestStab = list.reduce((a, m) => (!a || m.equity_r2 > a.equity_r2) ? m : a, null);
       $("kpis").innerHTML = `
         <div class="card"><div class="kl">โมเดลในห้องสมุดทั้งหมด</div><div class="kv">${{DATA.total_models.toLocaleString()}}</div><div class="ks">Alpha ${{DATA.alpha_count}} · Beta ${{DATA.beta_count}}</div></div>
-        <div class="card"><div class="kl">ผ่าน Gate ปัจจุบัน</div><div class="kv pos">${{passAll.length}} / ${{list.length}}</div><div class="ks">DD ≤ ${{ST.maxDd}}% · Vol ≤ ${{ST.maxVol}}%</div></div>
+        <div class="card"><div class="kl">ผ่าน Gate ปัจจุบัน</div><div class="kv pos">${{passAll.length.toLocaleString()}} / ${{list.length.toLocaleString()}}</div><div class="ks">DD ≤ ${{ST.maxDd}}% · Vol ≤ ${{ST.maxVol}}%</div></div>
         <div class="card"><div class="kl">ความแกว่งพอร์ตเฉลี่ย (Vol/ปี)</div><div class="kv">${{avgVol.toFixed(1)}}%</div><div class="ks">คำนวณจากชุดที่กรองอยู่</div></div>
         <div class="card"><div class="kl">ความนิ่งสูงสุด (Equity R²)</div><div class="kv" style="font-size:16px;">${{bestStab ? num(bestStab.equity_r2, 2) : "–"}}</div><div class="ks" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${{bestStab ? esc(bestStab.title) : "–"}}</div></div>
       `;
-      $("f-count").textContent = `แสดง ${{list.length}} จาก ${{MODELS.length}} โมเดล`;
+
+      const totalPages = Math.max(1, Math.ceil(list.length / ST.pageSize));
+      if (ST.page > totalPages) ST.page = totalPages;
+      if (ST.page < 1) ST.page = 1;
+      const startIdx = (ST.page - 1) * ST.pageSize;
+      const pageItems = list.slice(startIdx, startIdx + ST.pageSize);
+      const shownFrom = list.length ? (startIdx + 1) : 0;
+      const shownTo = startIdx + pageItems.length;
+      $("f-count").textContent = `แสดง ${{shownFrom.toLocaleString()}}–${{shownTo.toLocaleString()}} จาก ${{list.length.toLocaleString()}} โมเดล (รวม ${{MODELS.length.toLocaleString()}})`;
+
+      document.querySelectorAll("#sort-pills .seg-btn").forEach((btn) => {{
+        btn.classList.toggle("active", btn.dataset.sort === ST.sort);
+      }});
+      if ($("q-sort") && $("q-sort").value !== ST.sort) $("q-sort").value = ST.sort;
+      document.querySelectorAll("#page-size-pills .seg-btn").forEach((btn) => {{
+        btn.classList.toggle("active", Number(btn.dataset.ps) === ST.pageSize);
+      }});
 
       if (!list.some((m) => m.model_id === ST.selectedId)) {{
         ST.selectedId = (list[0] && list[0].model_id) || "";
       }}
+      let maxWcf = 1;
+      list.forEach((m) => {{
+        if (m.track === "beta" && Number.isFinite(Number(m.avg_weekly_cf_usd))) {{
+          maxWcf = Math.max(maxWcf, Math.abs(Number(m.avg_weekly_cf_usd)));
+        }}
+      }});
+
       const tbody = $("lib-body");
-      tbody.innerHTML = list.map((m) => {{
+      tbody.innerHTML = pageItems.map((m) => {{
         const g = evalGate(m);
-        const perf = m.track === "beta"
-          ? `<span class="${{tone(m.cashflow_net_usd)}}">${{usd(m.cashflow_net_usd, 0)}}</span>`
-          : `<span class="${{m.primary_return_pct >= 0 ? 'pos' : 'neg'}}">${{m.primary_return_pct >= 0 ? '+' : ''}}${{num(m.primary_return_pct, 1)}}% OOS</span>`;
+        const isBeta = m.track === "beta";
+        const wcfVal = Number(m.avg_weekly_cf_usd || 0);
+        const wcfPct = Math.min(100, Math.max(4, Math.round((Math.abs(wcfVal) / maxWcf) * 100)));
+        const wcfCell = isBeta
+          ? `<div class="${{tone(wcfVal)}}">${{usd(wcfVal, 2)}}/wk</div>
+             <div class="pbar"><div class="pbar-fill ${{wcfVal >= 0 ? 'ok' : 'err'}}" style="width:${{wcfPct}}%"></div></div>`
+          : `<div style="font-weight:700;">Sh ${{num(m.oos_sharpe_ann, 2)}}</div>
+             <span class="sub-line">IS ${{num(m.is_sharpe_ann, 2)}}</span>`;
+        const perf = isBeta
+          ? `<div class="${{tone(m.cashflow_net_usd)}}">${{usd(m.cashflow_net_usd, 0)}}</div>
+             <span class="sub-line">MTM ${{sgnPct(m.total_return_pct, 1)}}</span>`
+          : `<div class="${{m.primary_return_pct >= 0 ? 'pos' : 'neg'}}">${{m.primary_return_pct >= 0 ? '+' : ''}}${{num(m.primary_return_pct, 1)}}% OOS</div>
+             <span class="sub-line">รวม ${{num(m.total_return_pct, 0)}}%</span>`;
+        const ddVal = Math.max(0, Number(m.max_drawdown_pct || 0));
+        const ddPct = Math.min(100, Math.round((ddVal / Math.max(20, ST.maxDd)) * 100));
+        const gsrSub = (m.hedge_mode || m.size_mode)
+          ? `<div class="gsr-tags">${{m.hedge_mode ? `<span class="gsr-chip">${{esc(m.hedge_mode)}}</span>` : ""}}${{m.size_mode ? `<span class="gsr-chip">${{esc(m.size_mode)}}</span>` : ""}}</div>`
+          : `<span class="sub-line" title="${{esc(m.model_id)}}">${{esc(m.model_id)}}</span>`;
         return `<tr data-id="${{esc(m.model_id)}}" class="${{m.model_id === ST.selectedId ? 'sel' : ''}}">
           <td class="cmp-col">${{Compare.checkbox(m)}}</td>
-          <td class="l">${{catBadge(m)}}</td>
-          <td class="l"><div class="lib-name" title="${{esc(m.title)}}"><b>${{esc(m.title)}}</b></div><div class="mut mono lib-name" style="font-size:11px;" title="${{esc(m.model_id)}}">${{esc(m.model_id)}}</div></td>
-          <td class="mono">${{esc(m.batch_date)}}</td>
+          <td class="l">${{catBadge(m)}}<span class="sub-line">${{esc(m.batch_date || "-")}}</span></td>
+          <td class="l"><span class="lib-name" title="${{esc(m.title)}}"><b>${{esc(m.title)}}</b></span>${{gsrSub}}</td>
+          <td class="mono">${{wcfCell}}</td>
           <td class="mono">${{perf}}</td>
-          <td class="mono neg">-${{num(m.max_drawdown_pct, 1)}}%</td>
-          <td class="mono">${{num(m.ann_vol_pct, 1)}}%</td>
-          <td class="mono">${{num(m.equity_r2, 2)}}</td>
-          <td><span class="badge ${{g.pass ? 'b-pass' : 'b-fail'}}">${{g.pass ? 'PASS' : 'FAIL'}}</span></td>
-          <td><button type="button" class="open-mini" data-open="${{esc(m.model_id)}}">Dashboard</button></td>
+          <td class="mono"><div class="neg">-${{num(ddVal, 1)}}%</div><div class="pbar"><div class="pbar-fill err" style="width:${{ddPct}}%"></div></div></td>
+          <td class="mono"><div><b>${{num(m.equity_r2, 2)}}</b></div><span class="sub-line">Vol ${{num(m.ann_vol_pct, 1)}}%</span></td>
+          <td class="c"><span class="badge ${{g.pass ? 'b-pass' : 'b-fail'}}">${{g.pass ? 'PASS' : 'FAIL'}}</span></td>
+          <td><span class="act-cell"><button type="button" class="open-mini" data-dossier="${{esc(m.model_id)}}">สเปก</button><button type="button" class="open-mini pri" data-open="${{esc(m.model_id)}}">เต็มจอ</button></span></td>
         </tr>`;
-      }}).join("") || `<tr><td colspan="10" class="l mut" style="padding:18px;">ไม่พบโมเดลที่ตรงกับตัวกรอง</td></tr>`;
+      }}).join("") || `<tr><td colspan="9" class="l mut" style="padding:18px;">ไม่พบโมเดลที่ตรงกับตัวกรอง</td></tr>`;
+
+      const pager = $("lib-pager");
+      if (pager) {{
+        pager.innerHTML = `
+          <span class="mut mono">หน้า ${{ST.page.toLocaleString()}} / ${{totalPages.toLocaleString()}} · แสดงครั้งละ ${{ST.pageSize}} โมเดล (คลิกแถวเพื่อเปิดลิ้นชักดูกราฟย่อ &amp; สเปก)</span>
+          <div class="grp">
+            <button type="button" class="pg-btn" id="pg-prev" ${{ST.page <= 1 ? "disabled" : ""}}>◀ ก่อนหน้า</button>
+            <button type="button" class="pg-btn" id="pg-next" ${{ST.page >= totalPages ? "disabled" : ""}}>ถัดไป ▶</button>
+          </div>
+        `;
+        const prevBtn = $("pg-prev"), nextBtn = $("pg-next");
+        if (prevBtn) prevBtn.onclick = () => {{ if (ST.page > 1) {{ ST.page -= 1; render(); }} }};
+        if (nextBtn) nextBtn.onclick = () => {{ if (ST.page < totalPages) {{ ST.page += 1; render(); }} }};
+      }}
 
       tbody.querySelectorAll("tr[data-id]").forEach((tr) => {{
         tr.onclick = (ev) => {{
-          if (ev.target.closest("button[data-open], .cmp-col")) return;
-          ST.selectedId = tr.dataset.id;
+          if (ev.target.closest("button[data-open], button[data-dossier], .cmp-col")) return;
+          const mid = tr.dataset.id;
+          ST.selectedId = mid;
           tbody.querySelectorAll("tr").forEach((r) => r.classList.toggle("sel", r.dataset.id === ST.selectedId));
-          renderDossier(MODELS.find((x) => x.model_id === ST.selectedId));
+          openDossierDrawer(mid);
         }};
         tr.ondblclick = (ev) => {{ if (!ev.target.closest(".cmp-col")) openModelDetail(tr.dataset.id); }};
+      }});
+      tbody.querySelectorAll("button[data-dossier]").forEach((btn) => {{
+        btn.onclick = () => {{
+          const mid = btn.getAttribute("data-dossier");
+          ST.selectedId = mid;
+          tbody.querySelectorAll("tr").forEach((r) => r.classList.toggle("sel", r.dataset.id === ST.selectedId));
+          openDossierDrawer(mid);
+        }};
       }});
       tbody.querySelectorAll("button[data-open]").forEach((btn) => {{
         btn.onclick = () => openModelDetail(btn.getAttribute("data-open"));
       }});
-      renderDossier(list.find((x) => x.model_id === ST.selectedId) || list[0] || null);
+      const curSel = list.find((x) => x.model_id === ST.selectedId) || list[0] || null;
+      if ($("dossier-backdrop") && $("dossier-backdrop").classList.contains("open")) {{
+        renderDossier(curSel);
+      }}
+      Compare.refreshTheme();
     }}
 
     function syncFromHash() {{
@@ -1572,23 +1781,50 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
     document.querySelectorAll("#cat-pills .pill").forEach((b) => {{
       b.onclick = () => {{
         ST.cat = b.dataset.cat;
+        ST.page = 1;
+        if (ST.cat === "BETA_ETH_GRID" && ST.sort === "stability") {{
+          ST.sort = "weekly_cf";
+        }}
         document.querySelectorAll("#cat-pills .pill").forEach((x) => x.classList.toggle("on", x === b));
         render();
       }};
     }});
+    document.querySelectorAll("#sort-pills .seg-btn").forEach((b) => {{
+      b.onclick = () => {{
+        ST.sort = b.dataset.sort;
+        ST.page = 1;
+        render();
+      }};
+    }});
+    document.querySelectorAll("#page-size-pills .seg-btn").forEach((b) => {{
+      b.onclick = () => {{
+        ST.pageSize = Number(b.dataset.ps) || 30;
+        ST.page = 1;
+        render();
+      }};
+    }});
+    if ($("dossier-backdrop")) {{
+      $("dossier-backdrop").addEventListener("click", (ev) => {{
+        if (ev.target === $("dossier-backdrop")) closeDossierDrawer();
+      }});
+    }}
+    document.addEventListener("keydown", (ev) => {{
+      if (ev.key === "Escape") closeDossierDrawer();
+    }});
     $("nav-lib").addEventListener("click", (ev) => {{
       ev.preventDefault();
+      closeDossierDrawer();
       if (ST.detailId || Compare.active()) window.location.hash = "library";
       else window.scrollTo(0, 0);
     }});
-    $("q-search").addEventListener("input", (e) => {{ ST.q = e.target.value; render(); }});
-    $("q-sort").addEventListener("change", (e) => {{ ST.sort = e.target.value; render(); }});
-    $("f-dd").addEventListener("input", (e) => {{ ST.maxDd = Number(e.target.value); $("f-dd-v").textContent = ST.maxDd + "%"; render(); }});
-    $("f-vol").addEventListener("input", (e) => {{ ST.maxVol = Number(e.target.value); $("f-vol-v").textContent = ST.maxVol >= 100 ? "ไม่จำกัด" : (ST.maxVol + "%"); render(); }});
-    $("f-r2").addEventListener("input", (e) => {{ ST.minR2 = Number(e.target.value); $("f-r2-v").textContent = ST.minR2.toFixed(2); render(); }});
-    $("f-pass").addEventListener("change", (e) => {{ ST.onlyPass = e.target.checked; render(); }});
+    $("q-search").addEventListener("input", (e) => {{ ST.q = e.target.value; ST.page = 1; render(); }});
+    $("q-sort").addEventListener("change", (e) => {{ ST.sort = e.target.value; ST.page = 1; render(); }});
+    $("f-dd").addEventListener("input", (e) => {{ ST.maxDd = Number(e.target.value); $("f-dd-v").textContent = ST.maxDd + "%"; ST.page = 1; render(); }});
+    $("f-vol").addEventListener("input", (e) => {{ ST.maxVol = Number(e.target.value); $("f-vol-v").textContent = ST.maxVol >= 100 ? "ไม่จำกัด" : (ST.maxVol + "%"); ST.page = 1; render(); }});
+    $("f-r2").addEventListener("input", (e) => {{ ST.minR2 = Number(e.target.value); $("f-r2-v").textContent = ST.minR2.toFixed(2); ST.page = 1; render(); }});
+    $("f-pass").addEventListener("change", (e) => {{ ST.onlyPass = e.target.checked; ST.page = 1; render(); }});
     $("f-reset").onclick = () => {{
-      ST.cat = "ALL"; ST.q = ""; ST.sort = "stability"; ST.maxDd = 50; ST.maxVol = 60; ST.minR2 = 0; ST.onlyPass = false;
+      ST.cat = "ALL"; ST.q = ""; ST.sort = "stability"; ST.maxDd = 50; ST.maxVol = 60; ST.minR2 = 0; ST.onlyPass = false; ST.page = 1;
       $("q-search").value = ""; $("q-sort").value = "stability";
       $("f-dd").value = "50"; $("f-dd-v").textContent = "50%";
       $("f-vol").value = "60"; $("f-vol-v").textContent = "60%";

@@ -345,6 +345,7 @@ def _clean_days(raw_days: Any) -> list[dict[str, Any]]:
 
 
 def _slim_alpha_item(r: dict[str, Any], *, qualified: bool) -> dict[str, Any]:
+    params = r.get("params") if isinstance(r.get("params"), dict) else {}
     return {
         "rank": int(r.get("rank", 0)),
         "model_id": str(r.get("model_id", "")),
@@ -352,6 +353,8 @@ def _slim_alpha_item(r: dict[str, Any], *, qualified: bool) -> dict[str, Any]:
         "symbol": str(r.get("symbol", "")),
         "timeframe": str(r.get("timeframe", "")).upper(),
         "direction_label": _DIR_LABELS.get(str(r.get("direction", "")), str(r.get("direction", ""))),
+        "hedge_mode": str(params.get("hedge_mode") or r.get("hedge_mode") or ""),
+        "size_mode": str(params.get("size_mode") or r.get("size_mode") or ""),
         "oos_sharpe_ann": round(float(r.get("oos_sharpe_ann", 0.0)), 2),
         "oos_return_pct": round(float(r.get("oos_return_pct", 0.0)), 1),
         "total_return_pct": round(float(r.get("total_return_pct", 0.0)), 1),
@@ -418,15 +421,64 @@ def collect_unified_portal_payload(
 
     latest_overall = max([d for d in (alpha_latest, beta_latest) if d], default="")
 
-    xau_leaders, xau_qual = _leaders_for_symbol(alpha_rank, "XAUUSD", limit=3)
-    eth_leaders, eth_qual = _leaders_for_symbol(alpha_rank, "ETHUSDT", limit=3)
-    nas_leaders, nas_qual = _leaders_for_symbol(alpha_rank, "NASDAQ", limit=3)
-    gsr_leaders, gsr_qual = _leaders_for_symbol(alpha_rank, "GSR", limit=3)
-    all_alpha_models = list(alpha_rank.get("top_ranked") or []) + list(alpha_rank.get("disqualified") or [])
-    xau_total = sum(1 for m in all_alpha_models if m.get("symbol") == "XAUUSD")
-    eth_total = sum(1 for m in all_alpha_models if m.get("symbol") == "ETHUSDT")
-    nas_total = sum(1 for m in all_alpha_models if m.get("symbol") == "NASDAQ")
-    gsr_total = sum(1 for m in all_alpha_models if m.get("symbol") == "GSR")
+    xau_leaders, xau_qual_top = _leaders_for_symbol(alpha_rank, "XAUUSD", limit=3)
+    eth_leaders, eth_qual_top = _leaders_for_symbol(alpha_rank, "ETHUSDT", limit=3)
+    nas_leaders, nas_qual_top = _leaders_for_symbol(alpha_rank, "NASDAQ", limit=3)
+    gsr_leaders, gsr_qual_top = _leaders_for_symbol(alpha_rank, "GSR", limit=3)
+
+    rank_tot_by_sym = alpha_rank.get("total_by_symbol") if isinstance(alpha_rank.get("total_by_symbol"), dict) else {}
+    rank_qual_by_sym = alpha_rank.get("qualified_by_symbol") if isinstance(alpha_rank.get("qualified_by_symbol"), dict) else {}
+    alpha_cat = _read_json(alpha_dir / "catalog.json")
+    cat_models = alpha_cat.get("models") if isinstance(alpha_cat.get("models"), dict) else {}
+    disq_ids = {str(d.get("model_id")) for d in (alpha_rank.get("disqualified") or []) if d.get("model_id")}
+
+    sym_totals: dict[str, int] = {"XAUUSD": 0, "ETHUSDT": 0, "NASDAQ": 0, "GSR": 0}
+    sym_quals: dict[str, int] = {"XAUUSD": 0, "ETHUSDT": 0, "NASDAQ": 0, "GSR": 0}
+
+    if rank_tot_by_sym and rank_qual_by_sym:
+        for s in sym_totals:
+            sym_totals[s] = int(rank_tot_by_sym.get(s, 0))
+            sym_quals[s] = int(rank_qual_by_sym.get(s, 0))
+    elif cat_models:
+        for mid, info in cat_models.items():
+            if not isinstance(info, dict):
+                continue
+            s = str(info.get("symbol") or "").upper()
+            if s in sym_totals:
+                sym_totals[s] += 1
+                if str(mid) not in disq_ids:
+                    sym_quals[s] += 1
+    elif (alpha_dir / "models").is_dir():
+        for mdir in (alpha_dir / "models").iterdir():
+            if not mdir.is_dir():
+                continue
+            mm = _read_json(mdir / "latest_metrics.json")
+            if not mm:
+                continue
+            s = str(mm.get("symbol") or "").upper()
+            mid = str(mm.get("model_id") or mdir.name)
+            if s in sym_totals:
+                sym_totals[s] += 1
+                if mid not in disq_ids:
+                    sym_quals[s] += 1
+    else:
+        seen_ids: set[str] = set()
+        merged_alpha: list[dict[str, Any]] = []
+        for row in list(alpha_rank.get("top_ranked") or []) + [
+            r for rows in (alpha_rank.get("top_ranked_by_symbol") or {}).values() for r in (rows or [])
+        ] + list(alpha_rank.get("disqualified") or []):
+            mid = str(row.get("model_id") or "")
+            if mid and mid not in seen_ids:
+                seen_ids.add(mid)
+                merged_alpha.append(row)
+        for s, q_fb in (("XAUUSD", xau_qual_top), ("ETHUSDT", eth_qual_top), ("NASDAQ", nas_qual_top), ("GSR", gsr_qual_top)):
+            sym_totals[s] = sum(1 for m in merged_alpha if m.get("symbol") == s)
+            sym_quals[s] = q_fb
+
+    xau_total, xau_qual = sym_totals["XAUUSD"], sym_quals["XAUUSD"]
+    eth_total, eth_qual = sym_totals["ETHUSDT"], sym_quals["ETHUSDT"]
+    nas_total, nas_qual = sym_totals["NASDAQ"], sym_quals["NASDAQ"]
+    gsr_total, gsr_qual = sym_totals["GSR"], sym_quals["GSR"]
 
     all_dates = sorted(
         {d["batch_date"] for d in alpha_days} | {d["batch_date"] for d in beta_days},
@@ -582,6 +634,8 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
       background: var(--nav); border-bottom: 1px solid var(--bd);
       padding: 12px 24px;
     }}
+    body.in-iframe .topnav {{ display: none !important; }}
+    body.in-iframe .wrap {{ margin-top: 14px; }}
     .topnav-in {{
       max-width: 1340px; margin: 0 auto;
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
@@ -607,7 +661,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
     .m-link:hover {{ background: var(--surf); border-color: var(--bd); color: var(--fg); }}
     .m-link.active {{ background: var(--fg); color: var(--bg); border-color: var(--fg); font-weight: 700; }}
     .theme-btn {{
-      cursor: pointer; padding: 7px 12px; border-radius: 8px;
+      cursor: pointer; padding: 7px 12px; min-height: 32px; border-radius: 8px;
       border: 1px solid var(--bd); background: var(--surf); color: var(--fg-2);
       font-weight: 600; font-size: 12px; transition: border-color 0.15s ease, color 0.15s ease;
     }}
@@ -617,6 +671,12 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
     .wrap {{
       max-width: 1340px; margin: 24px auto 56px; padding: 0 24px;
       display: flex; flex-direction: column; gap: 24px;
+    }}
+    .wrap > * {{ min-width: 0; max-width: 100%; }}
+    .cat {{ min-width: 0; }}
+    @media (max-width: 640px) {{
+      .topnav {{ padding: 10px 14px; }}
+      .wrap {{ padding: 0 12px; margin-top: 14px; gap: 16px; }}
     }}
 
     /* Lab Masthead */
@@ -670,33 +730,53 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
     .sec-hdr h2 {{ margin: 0; font-size: 16px; font-weight: 800; letter-spacing: -0.01em; }}
     .sec-hdr span {{ font-size: 12.5px; color: var(--mut); }}
 
-    /* Research Matrix */
+    /* Research Matrix — Zero-Overflow 7-Column Compound Layout */
     .matrix-card {{
       background: var(--card); border: 1px solid var(--bd); border-radius: 14px; overflow: hidden;
     }}
-    .tw {{ overflow-x: auto; }}
-    table.mx {{ width: 100%; border-collapse: collapse; font-size: 13px; }}
+    .tw {{ width: 100%; overflow-x: hidden; }}
+    table.mx {{
+      width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12.5px;
+      font-variant-numeric: tabular-nums;
+    }}
     table.mx th, table.mx td {{
-      padding: 11px 14px; border-bottom: 1px solid var(--bd); text-align: right; white-space: nowrap;
+      padding: 10px 10px; border-bottom: 1px solid var(--bd); text-align: right; vertical-align: middle;
     }}
     table.mx th {{
-      background: var(--surf); color: var(--mut); font-size: 11.5px; font-weight: 700;
+      background: var(--surf); color: var(--mut); font-size: 11px; font-weight: 700;
       text-transform: uppercase; letter-spacing: 0.03em;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }}
     table.mx th.l, table.mx td.l {{ text-align: left; }}
     table.mx tbody tr:last-child td {{ border-bottom: none; }}
     table.mx tbody tr:hover {{ background: var(--surf); }}
     .mx-link {{
+      display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
       color: var(--fg); text-decoration: none; font-weight: 700;
     }}
     .mx-link:hover {{ color: var(--cyan); text-decoration: underline; }}
-    .mx-actions {{ display: inline-flex; gap: 6px; }}
+    .mx-sub {{
+      display: block; font-size: 11px; color: var(--mut); margin-top: 2px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }}
+    .mx-bar {{
+      width: 100%; height: 4px; border-radius: 999px; background: var(--surf-hi);
+      overflow: hidden; margin-top: 4px;
+    }}
+    .mx-bar-fill {{ height: 100%; border-radius: 999px; background: var(--ok); }}
+    .mx-actions {{ display: inline-flex; gap: 5px; align-items: center; justify-content: flex-end; }}
     .mx-pill {{
-      padding: 4px 9px; border-radius: 6px; border: 1px solid var(--bd);
+      display: inline-flex; align-items: center; justify-content: center;
+      padding: 5px 8px; min-height: 32px; border-radius: 7px; border: 1px solid var(--bd);
       background: var(--surf); color: var(--fg-2); text-decoration: none;
-      font-size: 11.5px; font-weight: 700; transition: border-color 0.15s ease, color 0.15s ease;
+      font-size: 11px; font-weight: 700; transition: border-color 0.15s ease, color 0.15s ease;
+      white-space: nowrap;
     }}
     .mx-pill:hover {{ border-color: var(--cyan); color: var(--cyan); }}
+    @media (max-width: 820px) {{
+      .tw {{ overflow-x: auto; }}
+      table.mx {{ min-width: 780px; }}
+    }}
 
     /* Track Cards Grid */
     .cats {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }}
@@ -778,7 +858,8 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
       font-size: 12px; font-family: var(--mono);
     }}
     .h-btn {{
-      padding: 3px 8px; border-radius: 5px; text-decoration: none; font-weight: 700; font-size: 11px;
+      display: inline-flex; align-items: center; justify-content: center;
+      padding: 5px 10px; min-height: 32px; border-radius: 6px; text-decoration: none; font-weight: 700; font-size: 11.5px;
     }}
     .h-btn.a {{ background: var(--gold-soft); color: var(--gold); }}
     .h-btn.b {{ background: var(--blue-soft); color: var(--blue); }}
@@ -837,15 +918,22 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
       <div class="matrix-card">
         <div class="tw">
           <table class="mx">
+            <colgroup>
+              <col style="width:21%" />
+              <col style="width:13%" />
+              <col style="width:26%" />
+              <col style="width:10.5%" />
+              <col style="width:11.5%" />
+              <col style="width:7%" />
+              <col style="width:11%" />
+            </colgroup>
             <thead>
               <tr>
-                <th class="l">หมวดวิจัย (Track)</th>
-                <th class="l">สินทรัพย์ / โครงสร้าง</th>
-                <th>ทดสอบสะสม</th>
-                <th>ผ่านเกณฑ์</th>
-                <th class="l">ผู้นำอันดับ 1 (คลิกดู Dashboard)</th>
+                <th class="l">หมวดวิจัย / สินทรัพย์</th>
+                <th>ผ่านเกณฑ์ / สะสม</th>
+                <th class="l">ผู้นำอันดับ 1 (คลิกดูสเปก)</th>
                 <th>ผลงานเด่น</th>
-                <th>Sharpe / CF÷DD</th>
+                <th>Sharpe / CF÷Wk</th>
                 <th>Max DD</th>
                 <th>ทางลัด</th>
               </tr>
@@ -997,6 +1085,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
   </main>
 
   <script>
+    try {{ if (typeof window !== "undefined" && window.parent && window.parent !== window) document.body.classList.add("in-iframe"); }} catch (_e) {{}}
     const DATA = {safe_json};
     const $ = (id) => document.getElementById(id);
     const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}}[c]));
@@ -1095,21 +1184,21 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
       ];
       $("matrix-body").innerHTML = rows.map((row) => {{
         const t = row.top;
+        const gsrMeta = (t && (t.hedge_mode || t.size_mode)) ? `${{t.hedge_mode || ""}}${{t.hedge_mode && t.size_mode ? " · " : ""}}${{t.size_mode || ""}}` : "";
         const topCell = t
-          ? `<a class="mx-link" href="${{modelHref(t.model_id)}}">${{esc(t.title)}}</a>`
+          ? `<a class="mx-link" href="${{modelHref(t.model_id)}}" title="${{esc(t.title)}}">${{esc(t.title)}}</a>${{gsrMeta ? `<span class="mx-sub" style="color:var(--teal);font-family:var(--mono);">${{esc(gsrMeta)}}</span>` : `<span class="mx-sub" style="font-family:var(--mono);">${{esc(t.model_id)}}</span>`}}`
           : `<span style="color:var(--mut);">กำลังสะสมผล</span>`;
         const perfCell = !t ? "–" : (row.isBeta
-          ? `<span class="pos">+$${{Number(t.cashflow_net_usd || 0).toFixed(0)}}</span>`
-          : `<span class="${{t.oos_return_pct >= 0 ? 'pos' : 'neg'}}">${{t.oos_return_pct >= 0 ? '+' : ''}}${{Number(t.oos_return_pct || 0).toFixed(1)}}% OOS</span>`);
+          ? `<span class="pos">+$${{Number(t.cashflow_net_usd || 0).toFixed(0)}}</span><span class="mx-sub">${{Number(t.cashflow_pct || 0).toFixed(1)}}% CF</span>`
+          : `<span class="${{t.oos_return_pct >= 0 ? 'pos' : 'neg'}}">${{t.oos_return_pct >= 0 ? '+' : ''}}${{Number(t.oos_return_pct || 0).toFixed(1)}}% OOS</span><span class="mx-sub">รวม ${{Number(t.total_return_pct || 0).toFixed(0)}}%</span>`);
         const ratioCell = !t ? "–" : (row.isBeta
-          ? `${{Number(t.cashflow_to_dd_ratio || 0).toFixed(2)}}x CF/DD`
-          : `Sharpe ${{Number(t.oos_sharpe_ann || 0).toFixed(2)}}`);
+          ? `<span class="pos">+$${{Number(t.avg_weekly_cf_usd || 0).toFixed(1)}}/wk</span><span class="mx-sub">${{Number(t.cashflow_to_dd_ratio || 0).toFixed(2)}}x CF/DD</span>`
+          : `<b>Sh ${{Number(t.oos_sharpe_ann || 0).toFixed(2)}}</b><span class="mx-sub">${{t.trades || 0}} เทรด</span>`);
         const ddCell = !t ? "–" : `<span class="neg">-${{Number(t.max_drawdown_pct || 0).toFixed(1)}}%</span>`;
+        const passPct = row.total > 0 ? Math.min(100, Math.round((row.qual / row.total) * 100)) : 0;
         return `<tr>
-          <td class="l">${{row.badge}}</td>
-          <td class="l" style="color:var(--fg-2);">${{esc(row.asset)}}</td>
-          <td class="mono">${{row.total}}</td>
-          <td class="mono pos">${{row.qual}}</td>
+          <td class="l">${{row.badge}}<span class="mx-sub" title="${{esc(row.asset)}}">${{esc(row.asset)}}</span></td>
+          <td class="mono"><span class="pos">${{Number(row.qual).toLocaleString()}}</span> <span style="color:var(--mut);">/ ${{Number(row.total).toLocaleString()}}</span><div class="mx-bar"><div class="mx-bar-fill" style="width:${{passPct}}%"></div></div></td>
           <td class="l">${{topCell}}</td>
           <td class="mono">${{perfCell}}</td>
           <td class="mono">${{ratioCell}}</td>
@@ -1123,26 +1212,29 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
       const total = (block && block.total) || 0;
       const qual = (block && block.qualified) || 0;
       $(boxStat).innerHTML = `
-        <div class="st"><div class="st-l">ทดสอบสะสม</div><div class="st-v">${{total}} โมเดล</div></div>
-        <div class="st"><div class="st-l">ผ่านเกณฑ์ทั้งหมด</div><div class="st-v pos">${{qual}} โมเดล</div></div>
+        <div class="st"><div class="st-l">ทดสอบสะสม</div><div class="st-v">${{Number(total).toLocaleString()}} โมเดล</div></div>
+        <div class="st"><div class="st-l">ผ่านเกณฑ์ทั้งหมด</div><div class="st-v pos">${{Number(qual).toLocaleString()}} โมเดล</div></div>
       `;
       const rows = (block && block.leaders) || [];
       if (!rows.length) {{
         $(boxList).innerHTML = `<div class="lrow"><span class="l-sub">กำลังสะสมผลรอบถัดไป</span></div>`;
         return;
       }}
-      $(boxList).innerHTML = rows.map((r, idx) => `
+      $(boxList).innerHTML = rows.map((r, idx) => {{
+        const gsrInfo = (r.hedge_mode || r.size_mode) ? ` · ${{r.hedge_mode || ""}}${{r.hedge_mode && r.size_mode ? "/" : ""}}${{r.size_mode || ""}}` : "";
+        return `
         <a class="lrow" href="${{modelHref(r.model_id)}}">
-          <div>
-            <div class="l-name">#${{idx + 1}} ${{esc(r.title)}}</div>
-            <div class="l-sub">${{esc(r.direction_label)}} · ${{r.qualified ? "ผ่านเกณฑ์" : "รอคุม DD (" + r.max_drawdown_pct + "%)"}}</div>
+          <div style="min-width:0;">
+            <div class="l-name" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">#${{idx + 1}} ${{esc(r.title)}}</div>
+            <div class="l-sub">${{esc(r.direction_label)}}${{esc(gsrInfo)}} · ${{r.qualified ? "ผ่านเกณฑ์" : "รอคุม DD (" + r.max_drawdown_pct + "%)"}}</div>
           </div>
           <div class="l-val">
             <div class="${{r.oos_return_pct >= 0 ? 'pos' : 'neg'}}">${{r.oos_return_pct >= 0 ? "+" : ""}}${{r.oos_return_pct.toFixed(1)}}% OOS</div>
             <div class="l-sub">Sharpe ${{r.oos_sharpe_ann.toFixed(2)}} · DD ${{r.max_drawdown_pct.toFixed(1)}}%</div>
           </div>
         </a>
-      `).join("");
+      `;
+      }}).join("");
     }}
 
     function renderBetaCard() {{
