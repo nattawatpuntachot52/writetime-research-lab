@@ -59,8 +59,11 @@ jobs:
           mkdir -p pages_site/beta/daily pages_site/daily
           touch pages_site/.nojekyll
 
-          # 0. Re-render archived Beta daily dashboards from current beta_dashboard.py template for Pages
+          # 0. Re-render archived Beta & Alpha daily dashboards from current dashboard templates for Pages
           PYTHONDONTWRITEBYTECODE=1 python3 scripts/beta_mining.py --store-dir beta_mining rebuild-dashboard --all-dates
+          if [[ -f alpha_mining/daily/index.json ]]; then
+            PYTHONDONTWRITEBYTECODE=1 python3 scripts/alpha_mining.py --store-dir alpha_mining rebuild-dashboard --all-dates
+          fi
 
           # 1. Build Unified Central Portal & Model Library at site root (separating Alpha & Beta cleanly)
           PYTHONDONTWRITEBYTECODE=1 python3 scripts/build_portal.py \

@@ -109,45 +109,78 @@ _DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
 <title>__TITLE__</title>
 <style>
 :root{--bg:#0b1017;--card:#121923;--surf:#192331;--bd:#263244;--fg:#e6edf6;--mut:#8ea0b8;--pri:#3b82f6;--ok:#22c55e;--warn:#f59e0b;--err:#ef4444;--grid:rgba(148,163,184,.14);--axis:#94a3b8}
-*{box-sizing:border-box}body{margin:0;padding:18px 20px 36px;background:var(--bg);color:var(--fg);font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box}body{margin:0;padding:18px 20px 36px;background:var(--bg);color:var(--fg);font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow-x:hidden}
 .wrap{max-width:1460px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.wrap>*{min-width:0;max-width:100%}
+@media(max-width:640px){body{padding:12px 10px 28px}input.srch{min-width:0;width:100%;max-width:100%}}
 .header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--bd)}
 h1{margin:0;font-size:19px}.sub{color:var(--mut);font-size:12px;margin-top:3px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-button,a.nav{cursor:pointer;border:1px solid var(--bd);border-radius:8px;padding:7px 12px;font-size:12px;font-weight:600;background:var(--card);color:var(--fg);text-decoration:none}
+button,a.nav{cursor:pointer;border:1px solid var(--bd);border-radius:8px;padding:7px 12px;min-height:32px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;background:var(--card);color:var(--fg);text-decoration:none}
 button:hover,a.nav:hover{border-color:var(--pri)}button.active{background:var(--pri);border-color:var(--pri);color:#fff}
+body.in-iframe .portal-bar{display:none!important}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 14px;min-width:0;overflow:hidden}
 .kl{color:var(--mut);font-size:12px}.kv{font-size:20px;font-weight:700;font-family:ui-monospace,Menlo,monospace;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ks{color:var(--mut);font-size:11.5px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px 14px}
-.gate-bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 14px;margin-bottom:14px}
-.gate-grp{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
-.gate-lbl{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--fg)}
-.gate-lbl input[type="number"]{width:66px;padding:4px 6px;border-radius:6px;border:1px solid var(--bd);background:var(--surf);color:var(--fg);font:600 12px ui-monospace,Menlo,monospace}
-.gate-lbl input[type="range"]{width:120px;accent-color:var(--pri)}
-.gate-lbl select{padding:5px 8px;border-radius:6px;border:1px solid var(--bd);background:var(--surf);color:var(--fg);font:600 12px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
-select.dnav{cursor:pointer;border:1px solid var(--bd);border-radius:8px;padding:6px 10px;font:600 12px ui-monospace,Menlo,monospace;background:var(--surf);color:var(--fg)}
+.gate-bar{display:flex;flex-direction:column;gap:10px;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 14px;margin-bottom:14px}
+.gate-tier{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.gate-tier+.gate-tier{padding-top:10px;border-top:1px solid var(--bd)}
+.gate-grp{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.gate-lbl{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--fg);min-height:32px}
+.gate-lbl input[type="number"]{width:64px;min-height:32px;padding:4px 6px;border-radius:6px;border:1px solid var(--bd);background:var(--surf);color:var(--fg);font:600 12px ui-monospace,Menlo,monospace}
+.gate-lbl input[type="range"]{width:96px;accent-color:var(--pri)}
+.gate-lbl select,input.srch{min-height:32px;padding:5px 9px;border-radius:7px;border:1px solid var(--bd);background:var(--surf);color:var(--fg);font:600 12px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+input.srch{min-width:210px}
+.seg-bar{display:inline-flex;flex-wrap:wrap;max-width:100%;gap:4px;background:var(--surf);border:1px solid var(--bd);border-radius:9px;padding:3px}
+.seg-btn{cursor:pointer;border:0;border-radius:7px;padding:5px 10px;min-height:32px;background:transparent;color:var(--mut);font-size:12px;font-weight:700}
+.seg-btn:hover{color:var(--fg);background:#202d3f}
+.seg-btn.active{background:var(--pri);color:#fff}
+select.dnav{cursor:pointer;border:1px solid var(--bd);border-radius:8px;padding:6px 10px;min-height:32px;font:600 12px ui-monospace,Menlo,monospace;background:var(--surf);color:var(--fg)}
 select.dnav:hover{border-color:var(--pri)}
-.pill{display:inline-flex;align-items:center;gap:7px;padding:5px 10px;border-radius:999px;border:1px solid var(--bd);background:var(--surf);font:600 12px ui-monospace,Menlo,monospace;cursor:pointer;user-select:none}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:5px 10px;min-height:32px;border-radius:999px;border:1px solid var(--bd);background:var(--surf);font:600 12px ui-monospace,Menlo,monospace;cursor:pointer;user-select:none}
 .pill.off{opacity:.35}.dot{width:9px;height:9px;border-radius:50%}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.wide{grid-column:1/-1}
 @media(max-width:980px){.grid{grid-template-columns:1fr}}
 .panel{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 14px 10px;min-width:0}
-.ph{display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid var(--bd);padding-bottom:7px;margin-bottom:6px}
+.ph{display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid var(--bd);padding-bottom:7px;margin-bottom:6px;flex-wrap:wrap}
 .pt{font-weight:700;font-size:13px}.ps{color:var(--mut);font:11px ui-monospace,Menlo,monospace}
 .cv{position:relative;width:100%;height:300px}.cv canvas{width:100%;height:100%;display:block}
-table{border-collapse:collapse;width:100%;font-size:12px}th,td{padding:6px 8px;border-bottom:1px solid var(--bd);text-align:right;white-space:nowrap}
-th{cursor:pointer;color:var(--mut);position:sticky;top:0;background:var(--card)}th:first-child,td:first-child,td.l,th.l{text-align:left}
-.tw{overflow-x:auto;max-height:560px}.pos{color:var(--ok)}.neg{color:var(--err)}.mut{color:var(--mut)}
-.badge{display:inline-block;padding:1px 7px;border-radius:6px;font-size:11px;font-weight:700;background:var(--surf);border:1px solid var(--bd)}
+table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:12px;font-variant-numeric:tabular-nums}
+th,td{padding:8px 8px;border-bottom:1px solid var(--bd);text-align:right;vertical-align:middle}
+th{cursor:pointer;color:var(--mut);background:var(--surf);font-size:11px;text-transform:uppercase;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+th:first-child,td:first-child,td.l,th.l{text-align:left}
+th.c,td.c{text-align:center}
+tbody tr{cursor:pointer;transition:background .12s ease}
+tbody tr:hover{background:var(--surf)}
+.tw{width:100%;overflow-x:hidden}.pos{color:var(--ok);font-weight:700}.neg{color:var(--err);font-weight:700}.mut{color:var(--mut)}
+@media(max-width:820px){.tw{overflow-x:auto}table{min-width:840px}}
+.m-title{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.sub-line{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:11px ui-monospace,Menlo,monospace;color:var(--mut);margin-top:2px}
+.gsr-tags{display:inline-flex;flex-wrap:wrap;gap:4px;margin-top:3px}
+.gsr-chip{display:inline-block;padding:1px 6px;border-radius:5px;background:rgba(20,184,166,.15);color:#2dd4bf;font:700 10.5px/1.35 ui-monospace,Menlo,monospace}
+.pbar{width:100%;height:4px;border-radius:999px;background:#223044;overflow:hidden;margin-top:4px}
+.pbar-fill{height:100%;border-radius:999px;background:var(--err)}
+.open-mini{cursor:pointer;padding:5px 9px;min-height:32px;border-radius:7px;border:1px solid var(--bd);background:var(--surf);color:var(--fg);font-size:11px;font-weight:700}
+.open-mini:hover{border-color:#22d3ee;color:#22d3ee}
+.pager-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;background:var(--surf);border-top:1px solid var(--bd);font-size:12px}
+.badge{display:inline-block;padding:2px 7px;border-radius:6px;font-size:11px;font-weight:700;background:var(--surf);border:1px solid var(--bd);white-space:nowrap}
 .badge.xau{color:#fbbf24;border-color:#fbbf24}.badge.eth{color:#93c5fd;border-color:#93c5fd}.badge.nas{color:#c084fc;border-color:#c084fc}.badge.gsr{color:#2dd4bf;border-color:#2dd4bf}
 #tip{position:fixed;pointer-events:none;background:rgba(11,16,23,.96);border:1px solid var(--bd);border-radius:8px;padding:6px 9px;font:11px ui-monospace,Menlo,monospace;z-index:9;display:none;max-width:420px;white-space:pre-line}
 .hidden{display:none!important}.note{color:var(--mut);font-size:12px}
 .portal-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;background:#0f1722;border:1px solid var(--bd);border-radius:12px;padding:10px 14px}
 .portal-pills{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
-.pp{display:inline-flex;align-items:center;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:700;text-decoration:none;border:1px solid var(--bd);background:var(--surf);color:var(--fg);cursor:pointer}
+.pp{display:inline-flex;align-items:center;padding:6px 12px;min-height:32px;border-radius:999px;font-size:12px;font-weight:700;text-decoration:none;border:1px solid var(--bd);background:var(--surf);color:var(--fg);cursor:pointer}
 .pp:hover{border-color:var(--fg)}.pp.xau-on{background:#f59e0b;color:#0b1017;border-color:#f59e0b}.pp.eth-on{background:#06b6d4;color:#061318;border-color:#06b6d4}.pp.nas-on{background:#a855f7;color:#ffffff;border-color:#a855f7}.pp.gsr-on{background:#14b8a6;color:#041514;border-color:#14b8a6}.pp.all-on{background:var(--fg);color:var(--bg);border-color:var(--fg)}.pp.b-go{color:#60a5fa;border-color:rgba(59,130,246,.45);background:rgba(59,130,246,.12)}
+.drawer-backdrop{position:fixed;inset:0;z-index:60;background:rgba(6,10,18,.64);backdrop-filter:blur(2px);display:none;justify-content:flex-end}
+.drawer-backdrop.open{display:flex}
+.alpha-drawer{width:min(490px,94vw);height:100%;overflow-y:auto;background:var(--card);border-left:1px solid #334663;padding:18px 20px 28px;display:flex;flex-direction:column;gap:12px;box-shadow:-14px 0 36px rgba(0,0,0,.48)}
+.mgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.mbox{background:var(--surf);border:1px solid var(--bd);border-radius:9px;padding:9px 10px}
+.ml{color:var(--mut);font-size:11px;font-weight:600}.mv{font:700 13.5px ui-monospace,Menlo,monospace;margin-top:2px}
+.spark-box{width:100%;height:150px;background:var(--surf);border:1px solid var(--bd);border-radius:10px;padding:6px}
+.spark-box canvas{width:100%;height:100%;display:block}
 </style>
 </head>
 <body>
@@ -181,62 +214,97 @@ th{cursor:pointer;color:var(--mut);position:sticky;top:0;background:var(--card)}
   </div>
   <div id="tab-ranking" class="hidden">
     <div class="gate-bar" id="alpha-gate-bar">
-      <div class="gate-grp">
-        <label class="gate-lbl"><span class="mut">จัดเรียง:</span>
-          <select id="g-mode">
+      <div class="gate-tier">
+        <div class="gate-grp">
+          <span class="note">โหมดจัดอันดับ:</span>
+          <div class="seg-bar" id="g-mode-pills" role="group" aria-label="โหมดจัดอันดับ Alpha">
+            <button type="button" class="seg-btn active" data-mode="oos_sharpe">OOS Sharpe → DD</button>
+            <button type="button" class="seg-btn" data-mode="stable_sharpe">ความนิ่ง (Sharpe × R²)</button>
+            <button type="button" class="seg-btn" data-mode="oos_return">กำไร OOS %</button>
+            <button type="button" class="seg-btn" data-mode="calmar">Calmar (CAGR/DD)</button>
+          </div>
+          <select id="g-mode" aria-label="จัดเรียง Alpha">
             <option value="oos_sharpe" selected>OOS Sharpe → Max DD (ค่าเริ่มต้น)</option>
             <option value="stable_sharpe">ความนิ่ง (OOS Sharpe × R²)</option>
             <option value="oos_return">กำไร OOS % สูงสุด</option>
             <option value="total_return">กำไรรวม % สูงสุด</option>
             <option value="calmar">CAGR / Max DD สูงสุด</option>
           </select>
-        </label>
-        <label class="gate-lbl"><span class="mut">Max DD ≤</span>
-          <input id="g-dd" type="range" min="10" max="100" step="1" value="50" />
-          <b id="g-dd-val" style="font-family:ui-monospace,Menlo,monospace;min-width:40px">50%</b>
-        </label>
-        <label class="gate-lbl"><span class="mut">ความแกว่ง Vol ≤</span>
-          <input id="g-vol" type="range" min="5" max="100" step="1" value="60" />
-          <b id="g-vol-val" style="font-family:ui-monospace,Menlo,monospace;min-width:40px">60%</b>
-        </label>
-        <label class="gate-lbl"><span class="mut">ความนิ่ง R² ≥</span>
-          <input id="g-r2" type="range" min="0" max="0.95" step="0.05" value="0.25" />
-          <b id="g-r2-val" style="font-family:ui-monospace,Menlo,monospace;min-width:38px">0.25</b>
-        </label>
-        <label class="gate-lbl"><span class="mut">เทรด ≥</span>
-          <input id="g-trades" type="number" min="0" max="500" step="5" value="30" />
-        </label>
-        <label class="gate-lbl"><span class="mut">OOS Sharpe ≥</span>
-          <input id="g-sharpe" type="number" min="-5" max="10" step="0.1" value="0" />
-        </label>
-        <label class="gate-lbl">
-          <input id="g-oos-pos" type="checkbox" checked />
-          <span>บังคับกำไร OOS &gt; 0%</span>
-        </label>
-        <label class="gate-lbl"><span class="mut">Top</span>
-          <input id="g-topn" type="number" min="3" max="30" step="1" value="9" style="width:56px" />
-        </label>
+        </div>
+        <div class="gate-grp">
+          <div class="seg-bar" id="g-topn-pills" role="group" aria-label="จำนวนอันดับ Top N">
+            <button type="button" class="seg-btn active" data-topn="9">Top 9</button>
+            <button type="button" class="seg-btn" data-topn="15">Top 15</button>
+            <button type="button" class="seg-btn" data-topn="30">Top 30</button>
+          </div>
+          <label class="gate-lbl"><span class="mut">กำหนดเอง</span>
+            <input id="g-topn" type="number" min="3" max="30" step="1" value="9" style="width:58px" />
+          </label>
+          <input id="rank-search" class="srch" type="search" placeholder="ค้นหาโมเดล, hedge_mode, TF..." />
+        </div>
       </div>
-      <div class="gate-grp">
-        <span class="note" id="g-summary"></span>
-        <button id="g-reset" type="button">รีเซ็ต Gate</button>
+      <div class="gate-tier">
+        <div class="gate-grp">
+          <label class="gate-lbl"><span class="mut">Max DD ≤</span>
+            <input id="g-dd" type="range" min="10" max="100" step="1" value="50" />
+            <b id="g-dd-val" style="font-family:ui-monospace,Menlo,monospace;min-width:38px">50%</b>
+          </label>
+          <label class="gate-lbl"><span class="mut">Vol ≤</span>
+            <input id="g-vol" type="range" min="5" max="100" step="1" value="60" />
+            <b id="g-vol-val" style="font-family:ui-monospace,Menlo,monospace;min-width:38px">60%</b>
+          </label>
+          <label class="gate-lbl"><span class="mut">R² ≥</span>
+            <input id="g-r2" type="range" min="0" max="0.95" step="0.05" value="0.25" />
+            <b id="g-r2-val" style="font-family:ui-monospace,Menlo,monospace;min-width:34px">0.25</b>
+          </label>
+          <label class="gate-lbl"><span class="mut">เทรด ≥</span>
+            <input id="g-trades" type="number" min="0" max="500" step="5" value="30" />
+          </label>
+          <label class="gate-lbl"><span class="mut">Sharpe ≥</span>
+            <input id="g-sharpe" type="number" min="-5" max="10" step="0.1" value="0" />
+          </label>
+          <label class="gate-lbl">
+            <input id="g-oos-pos" type="checkbox" checked />
+            <span>OOS &gt; 0%</span>
+          </label>
+        </div>
+        <div class="gate-grp">
+          <span class="note" id="g-summary"></span>
+          <button id="g-reset" type="button">รีเซ็ต Gate</button>
+        </div>
       </div>
     </div>
-    <div class="card" style="margin-bottom:14px">
+    <div id="rank-tables"></div>
+    <div class="card" style="margin-top:14px">
       <div class="ph" style="margin-bottom:10px">
         <span class="pt" id="rank-panels-title">กราฟ 9-Panel — อันดับ Top 9 สะสม</span>
-        <span class="ps" id="rank-panels-sub">เปรียบเทียบโมเดลอันดับสูงสุดทุกวันพร้อมกัน (คลิกชื่อเพื่อเปิด/ปิดเส้น)</span>
+        <span class="ps" id="rank-panels-sub">เปรียบเทียบโมเดลอันดับสูงสุดพร้อมกัน (คลิกชื่อเพื่อเปิด/ปิดเส้น)</span>
       </div>
       <div class="bar" id="rank-legend" style="margin-bottom:12px"></div>
       <div class="grid" id="rank-panels"></div>
     </div>
-    <div id="rank-tables"></div>
   </div>
-  <div id="tab-all" class="hidden"><div class="card"><div class="tw" id="tbl-all"></div></div></div>
+  <div id="tab-all" class="hidden">
+    <div class="card" style="padding:0">
+      <div class="pager-bar" style="border-top:0;border-bottom:1px solid var(--bd)">
+        <div class="row">
+          <b style="font-size:13px">แค็ตตาล็อกโมเดล Alpha ทั้งหมด</b>
+          <span class="note" id="all-count"></span>
+        </div>
+        <input id="all-search" class="srch" type="search" placeholder="ค้นหาชื่อโมเดล, hedge_mode, size_mode, TF..." />
+      </div>
+      <div class="tw" id="tbl-all"></div>
+      <div class="pager-bar" id="all-pager"></div>
+    </div>
+  </div>
   <div class="note" id="foot"></div>
+</div>
+<div class="drawer-backdrop" id="alpha-drawer-backdrop" aria-hidden="true">
+  <aside class="alpha-drawer" id="alpha-drawer" role="dialog" aria-label="รายละเอียดโมเดล Alpha"></aside>
 </div>
 <div id="tip"></div>
 <script>
+try{if(typeof window!=="undefined"&&window.parent&&window.parent!==window)document.body.classList.add("in-iframe");}catch(_e){}
 const P = __PAYLOAD__;
 const COLORS=["#3b82f6","#f59e0b","#22c55e","#ef4444","#a855f7","#14b8a6","#f472b6","#eab308","#60a5fa","#fb923c","#4ade80","#f87171","#c084fc","#2dd4bf","#f9a8d4","#facc15","#93c5fd","#fdba74","#86efac","#fca5a5"];
 const DEFAULT_GATES={
@@ -249,7 +317,7 @@ const DEFAULT_GATES={
   mode:"oos_sharpe",
   topN:Number(P.top_n||9)
 };
-const S={tab:P.default_tab||"daily",sym:"ALL",round:"ALL",off:new Set(),rankOff:new Set(),gates:Object.assign({},DEFAULT_GATES),sort:{daily:["oos_sharpe_ann",-1],all:["oos_sharpe_ann",-1]}};
+const S={tab:P.default_tab||"daily",sym:"ALL",round:"ALL",rankQ:"",allQ:"",allPage:1,allPageSize:50,off:new Set(),rankOff:new Set(),gates:Object.assign({},DEFAULT_GATES),sort:{daily:["oos_sharpe_ann",-1],all:["oos_sharpe_ann",-1]}};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num=(v,d=2)=>(v===null||v===undefined||Number.isNaN(Number(v)))?"–":Number(v).toFixed(d);
@@ -445,27 +513,120 @@ function drawRankPanels(){
   if(offBtn)offBtn.onclick=()=>{allTop.forEach(m=>S.rankOff.add(m.model_id));drawRankPanels()};
   drawPanelsInto("rcv-",active,m=>m._rkTag,m=>m._rkColor,S.gates.dd);
 }
-const COLS=[["label","โมเดล","l"],["symbol","สินทรัพย์"],["timeframe","TF"],["direction","ฝั่ง"],["oos_return_pct","กำไร OOS"],["oos_sharpe_ann","OOS Sharpe"],["total_return_pct","กำไรรวม"],["max_drawdown_pct","Max DD"],["ann_vol_pct","Vol/ปี"],["equity_r2","R² นิ่ง"],["trades","จำนวนเทรด"],["win_rate_pct","Win%"],["profit_factor","PF"],["rank","อันดับ"]];
+const COLS=[["rank","#"],["label","โมเดล & กลยุทธ์","l"],["symbol","สินทรัพย์ · TF"],["oos_sharpe_ann","OOS Sharpe"],["oos_return_pct","กำไร OOS / รวม"],["max_drawdown_pct","Max DD"],["equity_r2","R² · Vol/ปี"],["trades","เทรด · Win/PF"],["model_id","เจาะลึก"]];
 let RK={};const DSR={};[...(P.ranking.top_ranked||[]),...(P.ranking.disqualified||[])].forEach(r=>DSR[r.model_id]=r.dsr_approx);
-function cell(m,k){
-  const v=m[k];
-  if(k==="label")return `<td class="l" title="${esc(m.model_id+" — "+(m.hypothesis||""))}"><b>${esc(v||m.model_id)}</b></td>`;
-  if(k==="symbol")return `<td>${symBadge(v)}</td>`;
-  if(k==="rank")return `<td>${RK[m.model_id]?"#"+RK[m.model_id]:"–"}</td>`;
-  if(k==="dsr_approx")return `<td>${num(DSR[m.model_id],2)}</td>`;
-  if(["total_return_pct","cagr_pct","oos_return_pct","buy_hold_return_pct"].includes(k))return `<td>${sgn(v)}</td>`;
-  if(["max_drawdown_pct","win_rate_pct","exposure_pct","ann_vol_pct","ulcer_index_pct"].includes(k))return `<td>${num(v,1)}%</td>`;
-  if(k==="equity_r2")return `<td>${num(v,2)}</td>`;
-  if(typeof v==="number")return `<td>${num(v,k==="trades"?0:2)}</td>`;
-  return `<td>${esc(v)}</td>`;
+function gsrChips(m){
+  if(!m.hedge_mode&&!m.size_mode)return `<span class="sub-line" title="${esc(m.model_id)}">${esc(m.model_id)}</span>`;
+  return `<div class="gsr-tags">${m.hedge_mode?`<span class="gsr-chip">${esc(m.hedge_mode)}</span>`:""}${m.size_mode?`<span class="gsr-chip">${esc(m.size_mode)}</span>`:""}</div>`;
+}
+function dirShort(d){return d==="long_only"?"Long":d==="short_only"?"Short":"L/S";}
+function colGroupHtml(){
+  return `<colgroup><col style="width:4.5%"/><col style="width:25.5%"/><col style="width:11.5%"/><col style="width:10.5%"/><col style="width:12%"/><col style="width:9%"/><col style="width:9.5%"/><col style="width:10%"/><col style="width:7.5%"/></colgroup>`;
+}
+function rowCells(m,rkOverride){
+  const rkVal=rkOverride!=null?rkOverride:RK[m.model_id];
+  const ddVal=Math.max(0,Number(m.max_drawdown_pct||0));
+  const ddPct=Math.min(100,Math.round((ddVal/Math.max(20,Number(S.gates.dd||50)))*100));
+  return `<td class="c mut" style="font-family:ui-monospace,Menlo,monospace">${rkVal?"#"+rkVal:"–"}</td>
+    <td class="l" title="${esc(m.model_id+" — "+(m.hypothesis||""))}"><span class="m-title">${esc(m.label||m.model_id)}</span>${gsrChips(m)}</td>
+    <td>${symBadge(m.symbol)}<span class="sub-line">${esc((m.timeframe||"").toUpperCase())} · ${esc(dirShort(m.direction))}</span></td>
+    <td><b>${num(m.oos_sharpe_ann)}</b><span class="sub-line">IS ${num(m.is_sharpe_ann)}</span></td>
+    <td>${sgn(m.oos_return_pct)}<span class="sub-line">รวม ${num(m.total_return_pct,0)}%</span></td>
+    <td><span class="neg">-${num(ddVal,1)}%</span><div class="pbar"><div class="pbar-fill" style="width:${ddPct}%"></div></div></td>
+    <td><b>${num(m.equity_r2,2)}</b><span class="sub-line">Vol ${num(m.ann_vol_pct,1)}%</span></td>
+    <td><b>${m.trades||0}</b><span class="sub-line">W ${num(m.win_rate_pct,0)}% · PF ${num(m.profit_factor,2)}</span></td>
+    <td><button type="button" class="open-mini" data-inspect="${esc(m.model_id)}">สเปก</button></td>`;
+}
+function openAlphaDrawer(mid){
+  const m=MODEL_BY_ID[mid];
+  if(!m)return;
+  const bd=$("alpha-drawer-backdrop"),dr=$("alpha-drawer");
+  if(!bd||!dr)return;
+  bd.classList.add("open");bd.setAttribute("aria-hidden","false");
+  const gsrRows=(m.hedge_mode||m.size_mode||m.symbol==="GSR")?`
+    <div class="mbox"><div class="ml">Hedge Mode</div><div class="mv" style="color:#2dd4bf">${esc(m.hedge_mode||"-")}</div></div>
+    <div class="mbox"><div class="ml">Risk Sizing</div><div class="mv" style="color:#2dd4bf">${esc(m.size_mode||"fixed")}</div></div>
+    <div class="mbox"><div class="ml">Gross / Swap</div><div class="mv">${m.avg_gross_scale!=null?num(m.avg_gross_scale,2)+"x":"1.00x"} · ${m.total_swap_pnl_pct!=null?num(m.total_swap_pnl_pct,1)+"%":"0%"}</div></div>
+  `:"";
+  dr.innerHTML=`
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--bd);padding-bottom:10px">
+      <div>${symBadge(m.symbol)} <span class="badge">${esc((m.timeframe||"").toUpperCase())} · ${esc(dirShort(m.direction))}</span></div>
+      <button type="button" id="alpha-drawer-close">✕ ปิด</button>
+    </div>
+    <div>
+      <div style="font-size:16px;font-weight:800;line-height:1.3">${esc(m.label||m.model_id)}</div>
+      <div class="sub-line">${esc(m.model_id)} · Batch ${esc(m.batch_date||"-")}</div>
+    </div>
+    <div class="spark-box"><canvas id="alpha-drawer-cv"></canvas></div>
+    <div class="row">
+      <a class="nav" style="flex:1;background:var(--pri);border-color:var(--pri);color:#fff" href="../../../library.html#model=${encodeURIComponent(m.model_id)}">เปิด Tearsheet เต็มจอในห้องสมุด →</a>
+    </div>
+    <div class="mgrid">
+      <div class="mbox"><div class="ml">OOS Sharpe</div><div class="mv">${num(m.oos_sharpe_ann,2)}</div></div>
+      <div class="mbox"><div class="ml">กำไร OOS</div><div class="mv ${Number(m.oos_return_pct)>=0?"pos":"neg"}">${Number(m.oos_return_pct)>=0?"+":""}${num(m.oos_return_pct,1)}%</div></div>
+      <div class="mbox"><div class="ml">กำไรสะสม / CAGR</div><div class="mv">${num(m.total_return_pct,1)}% / ${num(m.cagr_pct,1)}%</div></div>
+      <div class="mbox"><div class="ml">Max DD</div><div class="mv neg">-${num(m.max_drawdown_pct,1)}%</div></div>
+      <div class="mbox"><div class="ml">ความนิ่ง R² / Vol</div><div class="mv">${num(m.equity_r2,2)} / ${num(m.ann_vol_pct,1)}%</div></div>
+      <div class="mbox"><div class="ml">เทรด / Win / PF</div><div class="mv">${m.trades||0} · ${num(m.win_rate_pct,0)}% · ${num(m.profit_factor,2)}</div></div>
+      ${gsrRows}
+    </div>
+    ${m.hypothesis?`<div class="mbox"><div class="ml">สมมติฐานกลยุทธ์ (Hypothesis)</div><div style="font-size:12.5px;margin-top:4px;line-height:1.48">${esc(m.hypothesis)}</div></div>`:""}
+  `;
+  $("alpha-drawer-close").onclick=closeAlphaDrawer;
+  requestAnimationFrame(()=>{
+    const cv=$("alpha-drawer-cv"),c=curves(m.model_id);
+    if(cv&&c)lineChart(cv,[{name:m.label||m.model_id,color:"#22c55e",xs:c.xs,ys:c.eq}],v=>v.toFixed(0)+"%");
+    else if(cv){const box=setup(cv);box.c.fillStyle="#8ea0b8";box.c.font="12px sans-serif";box.c.fillText("ดูเส้นกราฟเต็มได้ในหน้า Tearsheet ห้องสมุดโมเดล",16,box.h/2);}
+  });
+}
+function closeAlphaDrawer(){
+  const bd=$("alpha-drawer-backdrop");
+  if(bd){bd.classList.remove("open");bd.setAttribute("aria-hidden","true");}
+}
+function bindInspectRows(root){
+  if(!root)return;
+  root.querySelectorAll("tr[data-mid]").forEach(tr=>{
+    tr.onclick=(ev)=>{if(ev.target.closest("button[data-inspect]"))return;openAlphaDrawer(tr.dataset.mid);};
+  });
+  root.querySelectorAll("button[data-inspect]").forEach(btn=>{
+    btn.onclick=(ev)=>{ev.stopPropagation();openAlphaDrawer(btn.dataset.inspect);};
+  });
+}
+function matchQuery(m,q){
+  if(!q)return true;
+  const hay=`${m.model_id||""} ${m.label||""} ${m.family||""} ${m.symbol||""} ${m.timeframe||""} ${m.hedge_mode||""} ${m.size_mode||""} ${m.hypothesis||""}`.toLowerCase();
+  return hay.includes(q);
 }
 function table(el,rows,key){
+  const q=key==="all"?S.allQ.trim().toLowerCase():"";
+  const filtered=q?rows.filter(m=>matchQuery(m,q)):rows;
   const[sk,sd]=S.sort[key];const val=m=>sk==="rank"?(RK[m.model_id]||1e9):sk==="dsr_approx"?(DSR[m.model_id]??-1):(m[sk]??"");
-  const sorted=[...rows].sort((a,b)=>{const x=val(a),y=val(b);return (typeof x==="string"?x.localeCompare(y):(x-y))*sd});
-  el.innerHTML=`<table><thead><tr>${COLS.map(c=>`<th class="${c[2]||""}" data-k="${c[0]}">${c[1]}${sk===c[0]?(sd>0?" ▲":" ▼"):""}</th>`).join("")}</tr></thead><tbody>${sorted.map(m=>`<tr>${COLS.map(c=>cell(m,c[0])).join("")}</tr>`).join("")}</tbody></table>`;
-  el.querySelectorAll("th").forEach(th=>th.onclick=()=>{const k=th.dataset.k;S.sort[key]=[k,S.sort[key][0]===k?-S.sort[key][1]:-1];render()});
+  const sorted=[...filtered].sort((a,b)=>{const x=val(a),y=val(b);return (typeof x==="string"?x.localeCompare(y):(x-y))*sd});
+  let slice=sorted;
+  if(key==="all"){
+    const totalPages=Math.max(1,Math.ceil(sorted.length/S.allPageSize));
+    if(S.allPage>totalPages)S.allPage=totalPages;
+    if(S.allPage<1)S.allPage=1;
+    const st=(S.allPage-1)*S.allPageSize;
+    slice=sorted.slice(st,st+S.allPageSize);
+    if($("all-count"))$("all-count").textContent=`แสดง ${sorted.length?st+1:0}–${st+slice.length} จาก ${sorted.length.toLocaleString()} โมเดล`;
+    const pg=$("all-pager");
+    if(pg){
+      pg.innerHTML=`<span class="note">หน้า ${S.allPage} / ${totalPages} (50 โมเดลต่อหน้า · คลิกแถวเพื่อดูสเปก)</span><div class="row"><button type="button" id="all-prev" ${S.allPage<=1?"disabled":""}>◀ ก่อนหน้า</button><button type="button" id="all-next" ${S.allPage>=totalPages?"disabled":""}>ถัดไป ▶</button></div>`;
+      const pb=$("all-prev"),nb=$("all-next");
+      if(pb)pb.onclick=()=>{if(S.allPage>1){S.allPage--;render()}};
+      if(nb)nb.onclick=()=>{if(S.allPage<totalPages){S.allPage++;render()}};
+    }
+  }
+  el.innerHTML=`<table>${colGroupHtml()}<thead><tr>${COLS.map(c=>`<th class="${c[2]||""}" data-k="${c[0]}">${c[1]}${sk===c[0]?(sd>0?" ▲":" ▼"):""}</th>`).join("")}</tr></thead><tbody>${slice.map(m=>`<tr data-mid="${esc(m.model_id)}">${rowCells(m,null)}</tr>`).join("")||'<tr><td colspan="9" class="mut l">ไม่พบโมเดลที่ตรงกับตัวกรอง</td></tr>'}</tbody></table>`;
+  el.querySelectorAll("th").forEach(th=>th.onclick=()=>{const k=th.dataset.k;if(k==="model_id")return;S.sort[key]=[k,S.sort[key][0]===k?-S.sort[key][1]:-1];render()});
+  bindInspectRows(el);
 }
-function rankTable(rows){return `<table><thead><tr><th>อันดับ</th><th class="l">โมเดล</th><th>สินทรัพย์</th><th>TF</th><th>OOS Sharpe</th><th>กำไร OOS</th><th>Max DD</th><th>Vol/ปี</th><th>R² นิ่ง</th><th>เทรด</th><th>วันที่ทดสอบ</th></tr></thead><tbody>${rows.map(r=>`<tr><td>#${r.rank}</td><td class="l" title="${esc(r.model_id+" — "+(r.hypothesis||""))}"><b>${esc(r.label||r.model_id)}</b></td><td>${symBadge(r.symbol)}</td><td>${esc(r.timeframe)}</td><td>${num(r.oos_sharpe_ann)}</td><td>${sgn(r.oos_return_pct)}</td><td>${num(r.max_drawdown_pct,1)}%</td><td>${num(r.ann_vol_pct,1)}%</td><td>${num(r.equity_r2,2)}</td><td>${r.trades}</td><td>${esc(r.batch_date)}</td></tr>`).join("")||'<tr><td colspan="11" class="mut">ยังไม่มีโมเดลในหมวดนี้ที่ผ่านเกณฑ์ทั้งหมด</td></tr>'}</tbody></table>`}
+function rankTable(rows){
+  const q=S.rankQ.trim().toLowerCase();
+  const list=q?rows.filter(r=>matchQuery(r,q)):rows;
+  return `<table>${colGroupHtml()}<thead><tr><th class="c">#</th><th class="l">โมเดล &amp; กลยุทธ์</th><th>สินทรัพย์ · TF</th><th>OOS Sharpe</th><th>กำไร OOS / รวม</th><th>Max DD</th><th>R² · Vol/ปี</th><th>เทรด · Win/PF</th><th>เจาะลึก</th></tr></thead><tbody>${list.map(r=>`<tr data-mid="${esc(r.model_id)}">${rowCells(r,r.rank)}</tr>`).join("")||'<tr><td colspan="9" class="mut l">ยังไม่มีโมเดลในหมวดนี้ที่ผ่านเกณฑ์ทั้งหมด</td></tr>'}</tbody></table>`;
+}
 function syncGateUi(){
   const g=S.gates;
   if($("g-dd"))$("g-dd").value=String(g.dd);
@@ -479,6 +640,10 @@ function syncGateUi(){
   if($("g-oos-pos"))$("g-oos-pos").checked=Boolean(g.requireOosPos);
   if($("g-mode"))$("g-mode").value=g.mode;
   if($("g-topn"))$("g-topn").value=String(g.topN);
+  document.querySelectorAll("#g-mode-pills .seg-btn").forEach(b=>b.classList.toggle("active",b.dataset.mode===g.mode));
+  document.querySelectorAll("#g-topn-pills .seg-btn").forEach(b=>b.classList.toggle("active",Number(b.dataset.topn)===Number(g.topN)));
+  const rankTabBtn=document.querySelector('#tabs button[data-tab="ranking"]');
+  if(rankTabBtn)rankTabBtn.textContent=`อันดับ Top ${g.topN}`;
 }
 function renderRanking(){
   const rr=evalAlphaRanking();
@@ -491,12 +656,14 @@ function renderRanking(){
   const gateDesc=`เกณฑ์ปัจจุบัน: ${g.requireOosPos?"OOS > 0%, ":""}OOS Sharpe ${g.minSharpe===0?"> 0":"≥ "+g.minSharpe}, เทรด ≥ ${g.trades}, Max DD ≤ ${g.dd}%, Vol ${volTxt}, R² ≥ ${Number(g.minR2).toFixed(2)}`;
   let h="";
   if(S.sym==="ALL"){
-    h+=`<div class="card"><div class="pt" style="margin-bottom:6px">อันดับ Top-${g.topN} สะสมรวม</div><div class="note" style="margin-bottom:8px">${esc(gateDesc)}</div><div class="tw">${rankTable(rr.top_ranked||[])}</div></div>`;
+    h+=`<div class="card" style="padding:0"><div style="padding:12px 14px;border-bottom:1px solid var(--bd)"><div class="pt">อันดับ Top-${g.topN} สะสมรวมทุกสินทรัพย์</div><div class="note" style="margin-top:3px">${esc(gateDesc)} · คลิกแถวเพื่อเปิดลิ้นชักดูสเปกและสมมติฐาน</div></div><div class="tw">${rankTable(rr.top_ranked||[])}</div></div>`;
   }
-  Object.entries(rr.top_ranked_by_symbol||{}).filter(([s])=>S.sym==="ALL"||S.sym===s).forEach(([s,rows])=>{h+=`<div class="card" style="margin-top:14px"><div class="pt" style="margin-bottom:8px">${symBadge(s)} อันดับ Top-${g.topN} เฉพาะสินทรัพย์นี้</div><div class="note" style="margin-bottom:8px">${esc(gateDesc)}</div><div class="tw">${rankTable(rows)}</div></div>`});
-  const dq=(rr.disqualified||[]).filter(d=>S.sym==="ALL"||d.symbol===S.sym);
-  h+=`<div class="card" style="margin-top:14px"><div class="pt" style="margin-bottom:8px">โมเดลที่ยังไม่ผ่านเกณฑ์ (${dq.length})</div><div class="tw"><table><thead><tr><th class="l">โมเดล</th><th>สินทรัพย์</th><th>TF</th><th>OOS Sharpe</th><th>กำไร OOS</th><th>Max DD</th><th>Vol/ปี</th><th>R²</th><th class="l">สาเหตุ</th></tr></thead><tbody>${dq.map(d=>`<tr><td class="l" title="${esc(d.model_id)}">${esc(d.label||d.model_id)}</td><td>${symBadge(d.symbol)}</td><td>${esc(d.timeframe)}</td><td>${num(d.oos_sharpe_ann)}</td><td>${sgn(d.oos_return_pct)}</td><td>${num(d.max_drawdown_pct,1)}%</td><td>${num(d.ann_vol_pct,1)}%</td><td>${num(d.equity_r2,2)}</td><td class="l mut">${esc((d.disqualify_reasons||[]).join(", "))}</td></tr>`).join("")}</tbody></table></div></div>`;
+  Object.entries(rr.top_ranked_by_symbol||{}).filter(([s])=>S.sym==="ALL"||S.sym===s).forEach(([s,rows])=>{h+=`<div class="card" style="margin-top:14px;padding:0"><div style="padding:12px 14px;border-bottom:1px solid var(--bd)"><div class="pt">${symBadge(s)} อันดับ Top-${g.topN} เฉพาะสินทรัพย์นี้</div><div class="note" style="margin-top:3px">${esc(gateDesc)}</div></div><div class="tw">${rankTable(rows)}</div></div>`});
+  const dqAll=(rr.disqualified||[]).filter(d=>S.sym==="ALL"||d.symbol===S.sym);
+  const dqShow=dqAll.slice(0,30);
+  h+=`<details class="card" style="margin-top:14px"><summary style="cursor:pointer;font-weight:700;font-size:13px">โมเดลที่ยังไม่ผ่านเกณฑ์ (${dqAll.length.toLocaleString()} โมเดล — แสดงตัวอย่าง 30 อันดับแรก)</summary><div class="tw" style="margin-top:10px"><table><colgroup><col style="width:30%"/><col style="width:12%"/><col style="width:11%"/><col style="width:12%"/><col style="width:10%"/><col style="width:25%"/></colgroup><thead><tr><th class="l">โมเดล</th><th>สินทรัพย์ · TF</th><th>OOS Sharpe</th><th>กำไร OOS</th><th>Max DD</th><th class="l">สาเหตุ</th></tr></thead><tbody>${dqShow.map(d=>`<tr data-mid="${esc(d.model_id)}"><td class="l" title="${esc(d.model_id)}"><span class="m-title">${esc(d.label||d.model_id)}</span>${gsrChips(d)}</td><td>${symBadge(d.symbol)}<span class="sub-line">${esc((d.timeframe||"").toUpperCase())}</span></td><td>${num(d.oos_sharpe_ann)}</td><td>${sgn(d.oos_return_pct)}</td><td class="neg">-${num(d.max_drawdown_pct,1)}%</td><td class="l mut" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc((d.disqualify_reasons||[]).join(", "))}">${esc((d.disqualify_reasons||[]).join(", "))}</td></tr>`).join("")}</tbody></table></div></details>`;
   $("rank-tables").innerHTML=h;
+  bindInspectRows($("rank-tables"));
 }
 function renderKpis(){
   const ms=P.batch_models.filter(visible),oos=ms.filter(m=>m.oos_return_pct>0).length,best=ms.reduce((a,m)=>(!a||m.oos_sharpe_ann>a.oos_sharpe_ann)?m:a,null);
@@ -579,13 +746,20 @@ function onGateChange(){
   $("g-dd-val").textContent=S.gates.dd+"%";
   $("g-vol-val").textContent=S.gates.maxVol>=100?"ไม่จำกัด":(S.gates.maxVol+"%");
   $("g-r2-val").textContent=Number(S.gates.minR2).toFixed(2);
+  syncGateUi();
   render();
 }
 ["g-dd","g-vol","g-r2","g-trades","g-sharpe","g-oos-pos","g-mode","g-topn"].forEach(id=>{
   const el=$(id);
   if(el){el.addEventListener("input",onGateChange);el.addEventListener("change",onGateChange)}
 });
-if($("g-reset"))$("g-reset").onclick=()=>{S.gates=Object.assign({},DEFAULT_GATES);S.rankOff.clear();syncGateUi();render()};
+document.querySelectorAll("#g-mode-pills .seg-btn").forEach(b=>b.onclick=()=>{if($("g-mode"))$("g-mode").value=b.dataset.mode;onGateChange()});
+document.querySelectorAll("#g-topn-pills .seg-btn").forEach(b=>b.onclick=()=>{if($("g-topn"))$("g-topn").value=b.dataset.topn;onGateChange()});
+if($("rank-search"))$("rank-search").addEventListener("input",e=>{S.rankQ=e.target.value;renderRanking()});
+if($("all-search"))$("all-search").addEventListener("input",e=>{S.allQ=e.target.value;S.allPage=1;render()});
+if($("alpha-drawer-backdrop"))$("alpha-drawer-backdrop").addEventListener("click",ev=>{if(ev.target===$("alpha-drawer-backdrop"))closeAlphaDrawer()});
+addEventListener("keydown",ev=>{if(ev.key==="Escape")closeAlphaDrawer()});
+if($("g-reset"))$("g-reset").onclick=()=>{S.gates=Object.assign({},DEFAULT_GATES);S.rankQ="";if($("rank-search"))$("rank-search").value="";S.rankOff.clear();syncGateUi();render()};
 document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{S.tab=b.dataset.tab;if(location.hash.includes("tab=")){history.replaceState(null,"",location.hash.replace(/&?tab=(daily|ranking|all)/i,"")||"#");}render()});
 addEventListener("hashchange",()=>render());
 buildPanels();syncGateUi();render();
@@ -731,6 +905,10 @@ _SLIM_KEYS = (
 
 def _slim(m: dict[str, Any], keep_hyp: bool = False) -> dict[str, Any]:
     out = {k: m[k] for k in _SLIM_KEYS if k in m}
+    params = m.get("params") if isinstance(m.get("params"), dict) else {}
+    for pk in ("hedge_mode", "size_mode"):
+        if not out.get(pk) and params.get(pk):
+            out[pk] = str(params[pk])
     out["label"] = humanize_alpha_model(m)
     if keep_hyp and m.get("hypothesis"):
         out["hypothesis"] = str(m["hypothesis"])[:300]
@@ -781,13 +959,15 @@ def render_portal_index_html(
 <title>WriteTime Research Lab — Alpha Research Hub</title>
 <style>
 body{{margin:0;padding:22px;background:#0b1017;color:#e6edf6;font:13px/1.5 -apple-system,Segoe UI,Roboto,sans-serif}}
+body.in-iframe .pbar{{display:none!important}}
 .w{{max-width:1200px;margin:0 auto}}h1{{font-size:20px;margin:0 0 4px}}.m{{color:#8ea0b8}}
-.card{{background:#121923;border:1px solid #263244;border-radius:12px;padding:14px;margin-top:14px;overflow-x:auto}}
-table{{border-collapse:collapse;width:100%}}th,td{{padding:6px 8px;border-bottom:1px solid #263244;text-align:left;white-space:nowrap}}th{{color:#8ea0b8}}
-a{{color:#93c5fd}}a.btn{{display:inline-block;padding:7px 12px;border:1px solid #263244;border-radius:8px;background:#192331;text-decoration:none;margin-right:8px;font-weight:700}}
+.card{{background:#121923;border:1px solid #263244;border-radius:12px;padding:14px;margin-top:14px;overflow-x:hidden}}
+table{{border-collapse:collapse;width:100%;table-layout:fixed}}th,td{{padding:7px 8px;border-bottom:1px solid #263244;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}th{{color:#8ea0b8}}
+@media(max-width:820px){{.card{{overflow-x:auto}}table{{min-width:760px}}}}
+a{{color:#93c5fd}}a.btn{{display:inline-flex;align-items:center;min-height:32px;padding:7px 12px;border:1px solid #263244;border-radius:8px;background:#192331;text-decoration:none;margin-right:8px;font-weight:700}}
 a.btn.alpha-cta{{background:#f59e0b;color:#0b1017;border-color:#f59e0b}}
 .pbar{{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;background:#0f1722;border:1px solid #263244;border-left:4px solid #f59e0b;border-radius:12px;padding:10px 14px;margin-bottom:14px}}
-.pp{{display:inline-flex;padding:5px 11px;border-radius:999px;font-size:12px;font-weight:700;text-decoration:none;border:1px solid #263244;background:#192331;color:#e6edf6;margin-left:6px}}
+.pp{{display:inline-flex;align-items:center;min-height:32px;padding:5px 11px;border-radius:999px;font-size:12px;font-weight:700;text-decoration:none;border:1px solid #263244;background:#192331;color:#e6edf6;margin-left:6px}}
 .pp.a-on{{background:#f59e0b;color:#0b1017;border-color:#f59e0b}}.pp.b-go{{color:#60a5fa;border-color:rgba(59,130,246,.45);background:rgba(59,130,246,.12)}}
 </style></head><body><div class="w">
 <nav class="pbar"><a href="{e(central_hub_href)}" style="display:inline-flex;align-items:center;gap:10px;text-decoration:none;color:inherit;"><img src="../writetime_logo.png" alt="WRITE TIME" style="width:28px;height:28px;border-radius:7px;object-fit:cover;border:1px solid #2d384e;background:#000;" /><b style="font-size:14px">WriteTime Research Lab · Central Portal</b></a><div><a class="pp" href="{e(central_hub_href)}">หน้าหลัก (WriteTime Lab)</a><a class="pp a-on" href="index.html">ALPHA Track · XAU + ETH + NASDAQ + GSR</a><a class="pp b-go" href="{e(beta_hub_href)}">BETA Track · ETH Grid</a></div></nav>
@@ -799,5 +979,5 @@ a.btn.alpha-cta{{background:#f59e0b;color:#0b1017;border-color:#f59e0b}}
 <div class="card"><b>Daily batches</b>
 <table><thead><tr><th>Date</th><th>Models</th><th>Rounds</th><th>By symbol</th><th>OOS profitable</th><th>Best OOS Sharpe</th><th>Links</th></tr></thead><tbody>{"".join(_day_row(d) for d in days)}</tbody></table></div>
 <div class="m" style="margin-top:14px">Exploratory research only. XAUUSD uses Binance PAXGUSDT proxy; ETHUSDT uses Binance ETHUSDT; NASDAQ uses Binance QQQUSDT proxy; GSR uses real Valetax MT5 XAUUSD/XAGUSD 2-leg pairs (per-bar spread + swap).</div>
-</div><script>(function(){{if(!window.parent||window.parent===window)return;document.documentElement.style.minHeight="0";document.body.style.minHeight="0";document.body.style.overflowY="hidden";var l=0;function p(){{var h=Math.ceil(Math.max(document.body.offsetHeight||0,document.body.scrollHeight||0));if(h>0&&Math.abs(h-l)>4){{l=h;try{{window.parent.postMessage({{type:"writetime-lab-height",height:h}},"*");}}catch(e){{}}}}}}window.addEventListener("load",p);window.addEventListener("resize",p);if(typeof ResizeObserver!=="undefined")new ResizeObserver(p).observe(document.body);setTimeout(p,120);setTimeout(p,500);}})();</script></body></html>
+</div><script>(function(){{if(!window.parent||window.parent===window)return;document.body.classList.add("in-iframe");document.documentElement.style.minHeight="0";document.body.style.minHeight="0";document.body.style.overflowY="hidden";var l=0;function p(){{var h=Math.ceil(Math.max(document.body.offsetHeight||0,document.body.scrollHeight||0));if(h>0&&Math.abs(h-l)>4){{l=h;try{{window.parent.postMessage({{type:"writetime-lab-height",height:h}},"*");}}catch(e){{}}}}}}window.addEventListener("load",p);window.addEventListener("resize",p);if(typeof ResizeObserver!=="undefined")new ResizeObserver(p).observe(document.body);setTimeout(p,120);setTimeout(p,500);}})();</script></body></html>
 """
