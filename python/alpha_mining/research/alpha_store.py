@@ -390,9 +390,18 @@ class AlphaModelStore:
                 out.append(row)
             return out
 
+        all_syms = sorted({str(q.get("symbol")) for q in all_metrics if q.get("symbol")})
         by_symbol = {
             sym: _rank([q for q in qualified if q.get("symbol") == sym])
-            for sym in sorted({str(q.get("symbol")) for q in all_metrics})
+            for sym in all_syms
+        }
+        total_by_symbol = {
+            sym: sum(1 for m in all_metrics if m.get("symbol") == sym)
+            for sym in all_syms
+        }
+        qualified_by_symbol = {
+            sym: sum(1 for q in qualified if q.get("symbol") == sym)
+            for sym in all_syms
         }
         board: dict[str, Any] = {
             "schema_version": SCHEMA_VERSION,
@@ -417,6 +426,8 @@ class AlphaModelStore:
             "total_models": len(all_metrics),
             "qualified_count": len(qualified),
             "disqualified_count": len(disqualified),
+            "total_by_symbol": total_by_symbol,
+            "qualified_by_symbol": qualified_by_symbol,
             "top_ranked": _rank(qualified),
             "top_ranked_by_symbol": by_symbol,
             "disqualified": disqualified,

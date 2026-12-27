@@ -55,7 +55,7 @@ function comparisonVisibility() {
 }
 
 const Compare = (() => {
-  const limit = 9;
+  const limit = 30;
   const storageKey = "wt_lab_compare_v1";
   const byId = new Map(MODELS.map(m => [m.model_id, m]));
   const byCode = new Map(MODELS.map(m => [compareCode(m), m]));
@@ -68,8 +68,16 @@ const Compare = (() => {
   const active = () => !panel.classList.contains("hidden");
   const codes = () => [...selected].map(id => compareCode(byId.get(id)));
   const palette = () => document.body.classList.contains("light")
-    ? ["#1563d7","#047a67","#ad5408","#7731c0","#c42763","#087e97","#697610","#c03524","#505aa9"]
-    : ["#60a5fa","#34d399","#fbbf24","#c4a1ff","#fb8bbc","#22d3ee","#b5e55a","#ff816a","#9faeff"];
+    ? [
+        "#1563d7","#047a67","#ad5408","#7731c0","#c42763","#087e97","#697610","#c03524","#505aa9","#0f766e",
+        "#b45309","#9333ea","#be123c","#0369a1","#15803d","#a16207","#4338ca","#be185d","#0e7490","#4d7c0f",
+        "#c2410c","#6d28d9","#9f1239","#1d4ed8","#047857","#92400e","#7e22ce","#881337","#1e40af","#166534"
+      ]
+    : [
+        "#60a5fa","#34d399","#fbbf24","#c4a1ff","#fb8bbc","#22d3ee","#b5e55a","#ff816a","#9faeff","#2dd4bf",
+        "#f59e0b","#a855f7","#fb7185","#38bdf8","#4ade80","#facc15","#818cf8","#f472b6","#06b6d4","#a3e635",
+        "#fb923c","#e879f9","#f87171","#93c5fd","#6ee7b7","#fcd34d","#d8b4fe","#fda4af","#67e8f9","#bef264"
+      ];
   const dot = '<span class="cmp-dot" aria-hidden="true"></span>';
   let sortKey = "", reverse = false, focusId = "", renderVersion = 0, timer, resizeTimer;
   let chartRows = [];
@@ -100,9 +108,10 @@ const Compare = (() => {
     return match ? match[1].toUpperCase() + "-" + String(Number(match[2])).padStart(3,"0") : "";
   }
   function selectedRows() {
+    const pal = palette();
     return [...selected].map((id, idx) => {
       const m = byId.get(id);
-      return {...m, code:compareCode(m), color:palette()[idx], series:series.get(id) || null,
+      return {...m, code:compareCode(m), color:pal[idx % pal.length], series:series.get(id) || null,
         stable_cf:m.cashflow_net_usd / Math.max(1, m.ann_vol_pct || 20),
         stable_sharpe:m.oos_sharpe_ann * Math.max(0.05, m.equity_r2 || 0)};
     });
@@ -167,7 +176,7 @@ const Compare = (() => {
     if (!byId.has(id)) return;
     if (!selected.delete(id)) {
       if (selected.size >= limit) {
-        notify("เลือกได้สูงสุด 9 โมเดล กรุณานำตัวเดิมออกก่อน");
+        notify(`เลือกได้สูงสุด ${limit} โมเดล กรุณานำตัวเดิมออกก่อน`);
         syncPicks();
         return;
       }
@@ -190,7 +199,7 @@ const Compare = (() => {
     if (!active()) return;
     results.hidden = false;
     if (selected.size === limit) {
-      results.innerHTML = '<div class="mut">เลือกครบ 9 โมเดลแล้ว นำโมเดลออกเพื่อเลือกตัวอื่น</div>';
+      results.innerHTML = `<div class="mut">เลือกครบ ${limit} โมเดลแล้ว นำโมเดลออกเพื่อเลือกตัวอื่น</div>`;
       return;
     }
     const hits = searchMatches();
@@ -212,7 +221,7 @@ const Compare = (() => {
       return true;
     }
     const next = new Set([...selected, ...models.map(m => m.model_id)]);
-    if (next.size > limit) { notify("เลือกได้สูงสุด 9 โมเดล"); return true; }
+    if (next.size > limit) { notify(`เลือกได้สูงสุด ${limit} โมเดล`); return true; }
     if (next.size === selected.size) notify("โมเดลนี้อยู่ในชุดเปรียบเทียบแล้ว");
     next.forEach(id => selected.add(id));
     query.value = "";
@@ -349,7 +358,7 @@ const Compare = (() => {
       const group = new Set(tokens.map(t => byCode.get(codeFor(t))?.model_id).filter(Boolean));
       selected.clear();
       [...group].slice(0,limit).forEach(id => selected.add(id));
-      if (group.size > limit || group.size !== tokens.length) notify("โหลดเฉพาะรหัสที่พบและไม่ซ้ำได้สูงสุด 9 โมเดล");
+      if (group.size > limit || group.size !== tokens.length) notify(`โหลดเฉพาะรหัสที่พบและไม่ซ้ำได้สูงสุด ${limit} โมเดล`);
       save();
     }
     visibility.restore(selectedRows(), params.get("hide"));
@@ -382,7 +391,8 @@ const Compare = (() => {
     else syncPicks();
   }
   function navHeight() {
-    document.documentElement.style.setProperty("--cmp-nav-height", document.querySelector(".topnav").offsetHeight + "px");
+    const topEl = document.querySelector(".topnav");
+    document.documentElement.style.setProperty("--cmp-nav-height", (topEl ? topEl.offsetHeight : 0) + "px");
   }
   navHeight();
   window.addEventListener("resize", navHeight);
