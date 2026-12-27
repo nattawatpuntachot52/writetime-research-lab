@@ -417,6 +417,142 @@ assert.equal(BETA_GATES.minActivePct, expected);
 assert.equal(betaPassesGate(PAYLOAD.models[0]), expected <= 0);
 """, models=[_model("beta_zero_activity", active_trading_pct=0.0)], threshold=threshold)
 
+    def test_weekly_cf_ranking_mode_and_top30_selector(self) -> None:
+        rows = [
+            _model(
+                f"beta_m_{idx:02d}",
+                trial_number=idx,
+                cashflow_net_usd=float(4000 - idx * 50),
+                avg_weekly_cf_usd=float(idx * 3.5),
+                max_drawdown_pct=12.0 + (idx % 5),
+            )
+            for idx in range(1, 35)
+        ]
+        # Tie on avg_weekly_cf_usd with highest weekly CF (119.0) to verify cashflow_net_usd -> max_dd tie-break,
+        # plus one model with missing/invalid avg_weekly_cf_usd that must sink cleanly to the bottom.
+        rows.append(
+            _model(
+                "beta_tie_higher_cf",
+                trial_number=90,
+                cashflow_net_usd=9000.0,
+                avg_weekly_cf_usd=119.0,
+                max_drawdown_pct=18.0,
+            )
+        )
+        rows.append(
+            _model(
+                "beta_missing_weekly_cf",
+                trial_number=91,
+                cashflow_net_usd=99999.0,
+                avg_weekly_cf_usd=None,
+                max_drawdown_pct=5.0,
+            )
+        )
+
+        html = render_dashboard_html(
+            batch_date="2026-12-27",
+            batch_metrics=rows[:5],
+            all_models_metrics=rows,
+            ranking_board={"ranking_rule": {"hard_gates": {"max_drawdown_pct_limit": 40.0}, "top_n": 9}},
+        )
+        self.assertIn('<option value="weekly_cf">CF / Week สูงสุด → ต่ำสุด</option>', html)
+        self.assertIn('<option value="weekly_cf">CF / Week สูงสุด → ต่ำสุด (Avg Weekly CF)</option>', html)
+        self.assertIn('id="t9-topn" type="number" min="3" max="30"', html)
+        self.assertIn('id="rank-topn" type="number" min="3" max="30"', html)
+
+        self._run_js(r"""
+assert.equal(node('rank-topn').attrs.max, '30');
+assert.equal(node('t9-topn').attrs.max, '30');
+
+node('rank-mode').value = 'weekly_cf';
+node('rank-mode').dispatch('change');
+assert.equal(BETA_GATES.mode, 'weekly_cf');
+assert.equal(node('t9-rank-mode').value, 'weekly_cf');
+
+node('rank-topn').value = '30';
+node('rank-topn').dispatch('input');
+assert.equal(BETA_GATES.topN, 30);
+assert.equal(node('t9-topn').value, '30');
+assert.match(node('rank-board-title').textContent, /Top-30.*CF \/ Week/);
+assert.match(node('btn-open-top9-panels').textContent, /Top-30/);
+
+const pool = computeBetaRankedPool();
+assert.equal(pool.top.length, 30);
+assert.equal(pool.top[0].model_id, 'beta_tie_higher_cf');
+assert.equal(pool.top[1].model_id, 'beta_m_34');
+assert.equal(pool.top[2].model_id, 'beta_m_33');
+assert.equal(pool.qual[pool.qual.length - 1].model_id, 'beta_missing_weekly_cf');
+
+// Verify strictly descending avg_weekly_cf_usd across Top-30
+for (let i = 1; i < pool.top.length; i++) {
+  assert.ok(
+    Number(pool.top[i - 1].avg_weekly_cf_usd) >= Number(pool.top[i].avg_weekly_cf_usd),
+    `weekly_cf not descending at index ${i}`
+  );
+}
+assert.equal(node('rank-body').children.length, 30);
+assert.match(node('kpi-top1-sub').textContent, /Avg Wk \$119\.00\/wk/);
+
+// Sync from t9 controls and clamp > 30 to 30
+node('t9-topn').value = '45';
+node('t9-topn').dispatch('change');
+assert.equal(BETA_GATES.topN, 30);
+assert.equal(node('rank-topn').value, '30');
+assert.equal(node('t9-topn').value, '30');
+
+// Reset restores defaults
+node('btn-gate-reset').dispatch('click');
+assert.equal(BETA_GATES.mode, 'cashflow_dd');
+assert.equal(BETA_GATES.topN, 9);
+""", models=rows)
+
+    def test_select_dashboard_series_ids_includes_top30_weekly_cf_and_portal_options(self) -> None:
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("beta_mining_cli", REPO_ROOT / "scripts" / "beta_mining.py")
+        assert spec is not None and spec.loader is not None
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        # 35 long-window models with higher cumulative CF but modest weekly CF,
+        # plus 30 high weekly-CF models with lower cumulative CF.
+        long_models = [
+            _model(f"beta_long_{i:02d}", cashflow_net_usd=10000.0 - i, avg_weekly_cf_usd=10.0)
+            for i in range(35)
+        ]
+        weekly_leaders = [
+            _model(f"beta_wk_{i:02d}", cashflow_net_usd=500.0 + i, avg_weekly_cf_usd=200.0 - i)
+            for i in range(30)
+        ]
+        all_models = long_models + weekly_leaders
+        selected = set(mod._select_dashboard_series_ids([], all_models, {"top_ranked": []}, {}))
+        for i in range(30):
+            self.assertIn(f"beta_wk_{i:02d}", selected)
+            self.assertIn(f"beta_long_{i:02d}", selected)
+
+        from alpha_mining.research.alpha_dashboard import render_dashboard_html as render_alpha_html
+        from alpha_mining.research.model_library import render_model_library_html
+
+        alpha_html = render_alpha_html(
+            batch_date="2026-12-27",
+            batch_metrics=[],
+            all_models_metrics=[],
+            ranking_board={"top_ranked": [], "disqualified": [], "ranking_rule": {}},
+            batch_series={},
+        )
+        self.assertIn('id="g-topn" type="number" min="3" max="30"', alpha_html)
+        self.assertIn("Math.min(30,Number(", alpha_html)
+
+        lib_html = render_model_library_html({"models": [], "generated_at_utc": "2026-12-27T00:00:00Z"})
+        self.assertIn('<option value="weekly_cf">', lib_html)
+        node_bin = shutil.which("node")
+        if node_bin:
+            scripts = re.findall(r"<script[^>]*>([\s\S]*?)</script>", lib_html)
+            self.assertTrue(scripts)
+            for code in scripts:
+                res = subprocess.run([node_bin, "-e", "new (require('vm').Script)(require('fs').readFileSync(0,'utf8'))"], input=code, capture_output=True, text=True, encoding="utf-8", check=False)
+                self.assertEqual(res.returncode, 0, res.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

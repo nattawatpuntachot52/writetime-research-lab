@@ -256,9 +256,29 @@ def _select_dashboard_series_ids(
     non_liq = [m for m in all_metrics if not bool(m.get("would_liquidate")) and m.get("model_id")]
     pool = non_liq or [m for m in all_metrics if m.get("model_id")]
 
+    def _safe_f(val: Any, default: float) -> float:
+        if val is None or val == "":
+            return default
+        try:
+            f = float(val)
+            return f if f == f else default
+        except (TypeError, ValueError):
+            return default
+
     extra_cf = [
         str(m["model_id"])
-        for m in sorted(pool, key=lambda x: (-float(x.get("cashflow_net_usd", 0.0)), float(x.get("max_drawdown_pct", 999.0))))[:25]
+        for m in sorted(pool, key=lambda x: (-_safe_f(x.get("cashflow_net_usd"), 0.0), _safe_f(x.get("max_drawdown_pct"), 999.0)))[:30]
+    ]
+    extra_weekly_cf = [
+        str(m["model_id"])
+        for m in sorted(
+            pool,
+            key=lambda x: (
+                -_safe_f(x.get("avg_weekly_cf_usd"), -999999.0),
+                -_safe_f(x.get("cashflow_net_usd"), 0.0),
+                _safe_f(x.get("max_drawdown_pct"), 999.0),
+            ),
+        )[:30]
     ]
     extra_stable = [
         str(m["model_id"])
@@ -268,7 +288,7 @@ def _select_dashboard_series_ids(
                 float(x.get("cashflow_net_usd", 0.0))
                 / max(1.0, float((stability_map.get(str(x.get("model_id", ""))) or {}).get("ann_vol_pct", 99.0)))
             ),
-        )[:20]
+        )[:30]
     ]
     extra_eff = [
         str(m["model_id"])
@@ -283,13 +303,13 @@ def _select_dashboard_series_ids(
                 ),
                 -float(x.get("cashflow_net_usd", 0.0)),
             ),
-        )[:20]
+        )[:30]
     ]
     extra_mtm = [
         str(m["model_id"])
-        for m in sorted(pool, key=lambda x: -float(x.get("mtm_return_pct", -9999.0)))[:20]
+        for m in sorted(pool, key=lambda x: -float(x.get("mtm_return_pct", -9999.0)))[:30]
     ]
-    return list(dict.fromkeys([*batch_ids, *top_ids, *extra_cf, *extra_stable, *extra_eff, *extra_mtm]))
+    return list(dict.fromkeys([*batch_ids, *top_ids, *extra_cf, *extra_weekly_cf, *extra_stable, *extra_eff, *extra_mtm]))
 
 
 def _cmd_run_daily(args: argparse.Namespace) -> int:
