@@ -25,6 +25,6 @@
   "hypothesis": "D1 macro GSR trend follower (EMA 10/40) with vol_parity hedge.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-25",
-  "updated_at_utc": "2026-12-27T16:59:16Z",
-  "spec_sha256": "sha256:05e6073faba4dd5b28eb12b0472c5c12ccd5c2058549079fcefdab5018a4d40e"
+  "updated_at_utc": "2026-12-27T17:42:27Z",
+  "spec_sha256": "sha256:3635575d44bb2412cf2cdf5138d89111308f3c552de42cc57b3f22f667a1a342"
 }

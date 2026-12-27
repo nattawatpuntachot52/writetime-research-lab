@@ -23,6 +23,6 @@
   "hypothesis": "H1 Long-GSR-only (Long XAU / Short XAG) exploits Valetax swap asymmetry (-1.56%/yr vs -2.56%/yr on Short GSR) with vol_parity.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-24",
-  "updated_at_utc": "2026-12-27T16:59:14Z",
-  "spec_sha256": "sha256:be155c4483805a5fd6b65a88c17cad0faf7d727a66f01bdca83bd5b30daecbb1"
+  "updated_at_utc": "2026-12-27T17:42:25Z",
+  "spec_sha256": "sha256:01abbb96285d1efda9b2d74a9b70da56ff25b7f1ed09d6c86c58af9f6ab4974d"
 }

@@ -31,6 +31,6 @@
   "hypothesis": "Venue-agnostic 2-leg cross-leg vol-ratio blow-off fade with kalman_beta + corr_vol_damp risk scaling.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:12Z",
-  "spec_sha256": "sha256:00f0e2b8c9fa6add4f5491c07c2eb0435780fc004b4cec2c0cafdddf88b692cb"
+  "updated_at_utc": "2026-12-27T17:42:22Z",
+  "spec_sha256": "sha256:072ece5f46f31ca8d2cb7420447817409aeec66e74043f5f6b2e1cdf0ca21cd9"
 }

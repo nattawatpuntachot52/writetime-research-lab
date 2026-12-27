@@ -29,6 +29,6 @@
   "hypothesis": "Owner risk-sizing test vs alpha_9375: correlation + vol risk damper (corr_vol_damp) slashes MaxDD and lifts OOS Sharpe while keeping zero XAU correlation.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:08Z",
-  "spec_sha256": "sha256:7d1adca3fc9eee77e0e8b07740e1b87393e44b0037aa4229feee9cf87d043a1b"
+  "updated_at_utc": "2026-12-27T17:42:20Z",
+  "spec_sha256": "sha256:06f16b1d9befc5791d871a12d790baf273f35b91def40087dcc79f01556c1ea8"
 }

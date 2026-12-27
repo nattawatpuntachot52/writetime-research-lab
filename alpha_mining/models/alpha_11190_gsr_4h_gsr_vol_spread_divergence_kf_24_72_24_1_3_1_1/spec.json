@@ -28,6 +28,6 @@
   "hypothesis": "Venue-agnostic 2-leg cross-leg vol-ratio blow-off fade: fades crowded Silver volatility spikes relative to Gold with kalman_beta (ultra-low DD < 4%).",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:11Z",
-  "spec_sha256": "sha256:97df0a74c93fb4fb2813d801c6f4c67b051e09192dc6ee268d79c476d274b81e"
+  "updated_at_utc": "2026-12-27T17:42:21Z",
+  "spec_sha256": "sha256:6fef263f478a331a62fe72bafa959e716bb35a34acda1c4ae46c3d40d8fe31c6"
 }

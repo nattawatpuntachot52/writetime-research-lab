@@ -41,12 +41,24 @@ GSR_LADDER_FAMILIES = (
     "gsr_zscore_reversion",
     "gsr_coint_residual",
     "gsr_kalman_spread",
+    "gsr_macro_percentile_grid",
+    "gsr_nuclear_decay_cascade",
+    "gsr_quantum_potential_well",
+    "gsr_modern_math_manifold",
 )
 GSR_TWO_LEG_FAMILIES = (
     "gsr_coint_residual",
     "gsr_regime_switch",
     "gsr_shock_overreaction",
     "gsr_vol_spread_divergence",
+    "gsr_squeeze_breakout",
+    "gsr_macro_percentile_grid",
+    "gsr_cross_leg_momentum",
+    "gsr_session_orb",
+    "gsr_carry_regime_trend",
+    "gsr_nuclear_decay_cascade",
+    "gsr_quantum_potential_well",
+    "gsr_modern_math_manifold",
 )
 _HEDGE_CODE = {
     "vol_parity": "vp",

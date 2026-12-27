@@ -31,6 +31,6 @@
   "hypothesis": "Type-A Pyramid 3-Tranche Ladder + corr_vol_damp on 4h OU half-life L/S for ultra-low drawdown USD.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:13Z",
-  "spec_sha256": "sha256:2604bcbd649cc23861a073bcf8d2eb7304a6f1a45f6ad2853388ba3e5c14778b"
+  "updated_at_utc": "2026-12-27T17:42:22Z",
+  "spec_sha256": "sha256:09ef99432657ef691d281aea2c6e805273f00f72c019f648ee6ab3da2fb43529"
 }

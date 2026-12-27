@@ -29,6 +29,6 @@
   "hypothesis": "Single-Shot 1.0 oz Long-Only OU half-life + corr_vol_damp (high Sharpe ~0.97, PF ~2.09, PnL/DD ~2.79x baseline).",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:14Z",
-  "spec_sha256": "sha256:8403344d5659ddffdeef6248172ea1219796fe37fc97af1875e3d267b6bb470b"
+  "updated_at_utc": "2026-12-27T17:42:23Z",
+  "spec_sha256": "sha256:f08c456140018833ca2c357cdf1362c04aafd7fd98725ef08ec7f3725c0597d1"
 }

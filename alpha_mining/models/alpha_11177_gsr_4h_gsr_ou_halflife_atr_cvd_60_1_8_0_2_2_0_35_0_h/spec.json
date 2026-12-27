@@ -29,6 +29,6 @@
   "hypothesis": "Combined ATR% parity hedge + correlation-vol risk damper on 4h OU half-life reversion for minimal drawdown across venues.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:09Z",
-  "spec_sha256": "sha256:f7dc8a131a4664455a8189705c6da33a2d600f8a5a15e420c73ac8880d73cb1e"
+  "updated_at_utc": "2026-12-27T17:42:20Z",
+  "spec_sha256": "sha256:f5f4a49ce8545417a73fc57ac0bd07cae1b4869d0b0197cf62ff4b56a35b8a00"
 }

@@ -25,6 +25,6 @@
   "hypothesis": "H4 Ornstein-Uhlenbeck half-life gated spread mean reversion (only trades when causal AR(1) HL in [2, 35] bars) with vol_parity.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-24",
-  "updated_at_utc": "2026-12-27T16:59:14Z",
-  "spec_sha256": "sha256:f1bf085fdfb5e51880bdca61b09236414ca00676b2c945d036ae9a23ff6c5fa2"
+  "updated_at_utc": "2026-12-27T17:42:24Z",
+  "spec_sha256": "sha256:1c5401e8f88f2528953958439eb93f89c6247a38fb864f327659cb7dd6a4f9d3"
 }

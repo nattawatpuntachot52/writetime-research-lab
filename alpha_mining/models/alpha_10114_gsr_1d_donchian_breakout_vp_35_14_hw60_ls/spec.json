@@ -22,6 +22,6 @@
   "hypothesis": "GSR Donchian 35/14 ratio breakout with vol_parity on 1d.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-26",
-  "updated_at_utc": "2026-12-27T16:59:06Z",
-  "spec_sha256": "sha256:66ad57fa2d074266b18ee6405bd224485c525a990766d816227bcb539d7860cc"
+  "updated_at_utc": "2026-12-27T17:42:11Z",
+  "spec_sha256": "sha256:5c88ed15ee21a59e7281a5d61a796e34448652c2ac0aca721971d39e570221f8"
 }

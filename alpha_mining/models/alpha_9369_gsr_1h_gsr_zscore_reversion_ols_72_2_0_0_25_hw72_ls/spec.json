@@ -23,6 +23,6 @@
   "hypothesis": "H1 GSR log-ratio Z-score reversion (72h, z=2.0/0.25) with causal OLS rolling beta-neutral hedge at 1.0x gross exposure.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-24",
-  "updated_at_utc": "2026-12-27T16:59:14Z",
-  "spec_sha256": "sha256:6e74afb67faf32c6ec527a3acf622fca8d89562a87db4854f95b3e92e38f5f73"
+  "updated_at_utc": "2026-12-27T17:42:24Z",
+  "spec_sha256": "sha256:b167b81ec04a4a650b9231b182d6041f719a69e221648f382817c4190bf7891c"
 }

@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_11268_gsr_1d_donchian_breakout_vp_cvd_14_6_hw60_sw60_tv10",
+  "trial_number": 11268,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"donchian_breakout\",\"params\":{\"entry\":14,\"exit\":6,\"hedge_mode\":\"vol_parity\",\"hedge_window\":60,\"min_size\":0.25,\"size_mode\":\"corr_vol_damp\",\"size_window\":60,\"target_vol_ann\":10.0},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"1d\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "1d",
+  "family": "donchian_breakout",
+  "params": {
+    "entry": 14,
+    "exit": 6,
+    "hedge_mode": "vol_parity",
+    "hedge_window": 60,
+    "size_mode": "corr_vol_damp",
+    "size_window": 60,
+    "target_vol_ann": 10.0,
+    "min_size": 0.25
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "gsr_r11_champions_diverse_physics",
+  "hypothesis": "1D Macro Donchian 14/6 Channel Breakout with vol_parity + corr_vol_damp on 1x Full-Cash.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-27",
+  "updated_at_utc": "2026-12-27T17:45:28Z",
+  "spec_sha256": "sha256:ed632b194bce623857e3bccb5f2c0997bd79bab587efe26f8eb33f30f8b4a18b"
+}

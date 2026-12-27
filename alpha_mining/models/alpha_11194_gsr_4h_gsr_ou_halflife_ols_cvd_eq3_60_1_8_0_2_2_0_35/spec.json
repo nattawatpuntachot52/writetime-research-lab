@@ -31,6 +31,6 @@
   "hypothesis": "Type-A Equal 3-Tranche Ladder + corr_vol_damp on 4h OU half-life L/S (highest PnL/DD ~3.0x with lowest DD in 1 oz / 100 oz box).",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:12Z",
-  "spec_sha256": "sha256:0f81e658b55314ea9d8d84ab6aa47e1e243d1daad564aef840971ccd0a2734e4"
+  "updated_at_utc": "2026-12-27T17:42:22Z",
+  "spec_sha256": "sha256:44795ecc1d042e2d64dfba9366df128c0d8dd096da678c8935451101f5034306"
 }

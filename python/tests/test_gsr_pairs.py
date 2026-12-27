@@ -155,12 +155,20 @@ class TestGsrPairsEngineAndCausality(unittest.TestCase):
                 self.assertGreaterEqual(val, 0.25 - 1e-12)
                 self.assertLessEqual(val, 1.0 + 1e-12)
 
-        # 2. All 4 native 2-leg venue-agnostic strategy families are strictly causal & respect direction masks.
+        # 2. All 12 native 2-leg venue-agnostic strategy families (incl. Physics, Nuclear & Modern Math) are strictly causal & respect direction masks.
         family_params = {
             "gsr_coint_residual": {"estimator": "ols", "window": 60, "z_entry": 1.6, "z_exit": 0.2, "min_corr": 0.3},
             "gsr_regime_switch": {"estimator": "ols", "window": 60, "z_entry": 1.6, "z_exit": 0.2, "corr_min": 0.3, "vol_shock_max": 2.0, "shock_mode": "flat"},
             "gsr_shock_overreaction": {"shock_bars": 3, "window": 60, "z_entry": 1.6, "z_exit": 0.2, "min_corr": 0.3, "max_hold": 16},
             "gsr_vol_spread_divergence": {"vol_window": 20, "z_window": 60, "mom_window": 20, "vol_z_entry": 1.0, "mom_z_entry": 0.8, "max_hold": 20, "mode": "fade_blowoff"},
+            "gsr_squeeze_breakout": {"window": 20, "bb_mult": 2.0, "kc_mult": 1.5, "min_squeeze": 3, "mom_window": 12, "exit_bars": 20},
+            "gsr_macro_percentile_grid": {"window": 90, "entry_pct": 0.15, "exit_pct": 0.48, "min_corr": 0.2},
+            "gsr_cross_leg_momentum": {"mom_window": 16, "vol_window": 40, "entry_th": 1.0, "exit_th": 0.15, "max_hold": 20, "mode": "relative_trend"},
+            "gsr_session_orb": {"open_hour_utc": 7, "or_bars": 3, "eod_hour_utc": 20, "buffer_atr": 0.1, "max_hold": 12, "mode": "breakout"},
+            "gsr_carry_regime_trend": {"fast": 10, "slow": 36, "drift_window": 36, "long_tstat": 1.0, "short_hurdle_mult": 1.3, "exit_tstat": 0.2},
+            "gsr_nuclear_decay_cascade": {"window": 60, "fast_vol_win": 14, "z_entry": 1.5, "z_exit": 0.2, "k_crit": 1.4, "min_halflife": 1.5, "max_halflife": 45.0, "mode": "subcritical_scram"},
+            "gsr_quantum_potential_well": {"window": 60, "z_entry": 1.5, "z_exit": 0.2, "anharmonic_alpha": 0.15, "tunnel_max": 0.5, "mode": "bound_well"},
+            "gsr_modern_math_manifold": {"fast_win": 16, "slow_win": 72, "fr_entry": 1.2, "fr_exit": 0.25, "w1_min": 0.3, "rough_max": 0.55, "mode": "geodesic_reversion"},
         }
         self.assertEqual(set(family_params.keys()), set(GSR_TWO_LEG_FAMILIES))
         for fam, prm in family_params.items():
@@ -176,13 +184,22 @@ class TestGsrPairsEngineAndCausality(unittest.TestCase):
             with self.assertRaises(Exception):
                 parse_spec({"symbol": "XAUUSD", "timeframe": "1h", "family": fam, "params": prm, "direction": "long_short"})
 
-        # 3. Generic venue cost helper enforces zero swap and flat bps/side friction.
+        # Verify causal ladder contexts for all new Physics/Nuclear/Modern-Math/Macro-Percentile ladder families
+        for lfam in ("gsr_macro_percentile_grid", "gsr_nuclear_decay_cascade", "gsr_quantum_potential_well", "gsr_modern_math_manifold"):
+            lctx_full = build_gsr_ladder_context(pair, lfam, family_params[lfam], "long_short")
+            lctx_pref = build_gsr_ladder_context(pref, lfam, family_params[lfam], "long_short")
+            self.assertIsNotNone(lctx_full, f"expected ladder context for {lfam}")
+            self.assertIsNotNone(lctx_pref, f"expected ladder context for {lfam}")
+            self.assertEqual(lctx_full.z[:cut], lctx_pref.z, f"ladder lookahead in {lfam}")  # type: ignore[union-attr]
+            self.assertEqual(lctx_full.force_exit[:cut], lctx_pref.force_exit, f"force_exit lookahead in {lfam}")  # type: ignore[union-attr]
+
+        # 3. Generic venue cost helper enforces zero swap, flat bps/side friction & Full-Cash 1x collateral ceiling.
         gen = with_generic_venue_costs(pair, cost_bps_per_side=2.0)
         des = [1 if 80 <= i < 140 else 0 for i in range(len(pair))]
         res_gen = run_gsr_pairs_backtest(
             gen,
             des,
-            AlphaBacktestOptions(cost_bps_per_side=0.0, oos_fraction=0.0, initial_capital=1000.0),
+            AlphaBacktestOptions(cost_bps_per_side=0.0, oos_fraction=0.0, initial_capital=8000.0),
             hedge_mode="kalman_beta",
             size_mode="corr_vol_damp",
             target_vol_ann=8.0,
@@ -195,12 +212,14 @@ class TestGsrPairsEngineAndCausality(unittest.TestCase):
         self.assertAlmostEqual(res_gen.metrics["avg_rt_spread_bps"], 4.0, places=2)
         self.assertEqual(res_gen.metrics["size_mode"], "corr_vol_damp")
         self.assertEqual(res_gen.metrics["accounting_mode"], "inventory_cap_oz")
+        self.assertTrue(res_gen.metrics["full_cash_1x"])
+        self.assertLessEqual(res_gen.metrics["peak_entry_leverage"], 1.0001)
         self.assertEqual(res_gen.metrics["oos_days"], 0)
         self.assertLessEqual(res_gen.metrics["avg_gross_scale"], 1.0)
         self.assertLessEqual(res_gen.metrics["peak_oz_xau"], 1.0 + 1e-9)
         self.assertLessEqual(res_gen.metrics["peak_oz_xag"], 100.0 + 1e-9)
 
-        # 4. 4-year default lookback across all GSR timeframes + Type-A split modes are strictly causal & honor 1oz/100oz box cap.
+        # 4. 4-year default lookback across all GSR timeframes + Type-A split modes are strictly causal & honor 1oz/100oz + 1x cash cap.
         for tf_k, d_val in DEFAULT_GSR_DAYS_BY_TIMEFRAME.items():
             self.assertEqual(d_val, 1460, f"GSR {tf_k} default lookback must be 4 years (1460d)")
 
@@ -217,19 +236,21 @@ class TestGsrPairsEngineAndCausality(unittest.TestCase):
             res_sp = run_gsr_pairs_backtest(
                 pair,
                 des_ou,
-                AlphaBacktestOptions(cost_bps_per_side=0.0, oos_fraction=0.0, initial_capital=1000.0),
+                AlphaBacktestOptions(cost_bps_per_side=0.0, oos_fraction=0.0, initial_capital=8000.0),
                 hedge_mode="ols_beta",
                 size_mode="corr_vol_damp",
                 split_mode=spm,
                 ladder_context=ctx_full if spm != "single_1x" else None,
                 max_oz_xau=1.0,
                 max_oz_xag=100.0,
+                full_cash_1x=True,
                 timeframe="1h",
                 direction="long_short",
             )
             self.assertEqual(res_sp.metrics["split_mode"], spm)
             self.assertLessEqual(res_sp.metrics["peak_oz_xau"], 1.0 + 1e-9)
             self.assertLessEqual(res_sp.metrics["peak_oz_xag"], 100.0 + 1e-9)
+            self.assertLessEqual(res_sp.metrics["peak_entry_leverage"], 1.0001)
 
         # Reject invalid split_mode on non-ladder family or non-GSR symbol
         with self.assertRaises(Exception):
@@ -288,16 +309,17 @@ class TestGsrPairsEngineAndCausality(unittest.TestCase):
         # Crosses Wed->Thu rollover ONCE at bar 24 -> 3x swap on Long XAU (-23.7 pts) + 0 on Short XAG.
         desired = [1 if 9 <= i < 29 else 0 for i in range(n)]
 
-        # A) Default Physical Box Inventory Cap mode (Max 1 oz XAU / Max 100 oz XAG, Cash Ref $1,000, oos_fraction=0.0)
+        # A) Default Physical Box Inventory Cap + 1x Full-Cash Collateral ($8,000, Max 1 oz XAU / 100 oz XAG, oos_fraction=0.0)
         # Under dollar_neutral (50/50 notional) at XAU=$3000, XAG=$40:
-        # 1.0 oz XAU ($3,000) matches 75.0 oz XAG ($3,000 <= 100 oz cap) -> qa = 1.0 oz, qb = 75.0 oz!
+        # 1.0 oz XAU ($3,000) + 75.0 oz XAG ($3,000) = $6,000 <= $8,000 full cash -> exact 1.0 oz & 75.0 oz (0.75x entry lev)!
         res_box = run_gsr_pairs_backtest(
             pair,
             desired,
-            AlphaBacktestOptions(cost_bps_per_side=0.0, oos_fraction=0.0, initial_capital=1000.0),
+            AlphaBacktestOptions(cost_bps_per_side=0.0, oos_fraction=0.0, initial_capital=8000.0),
             hedge_mode="dollar_neutral",
             max_oz_xau=1.0,
             max_oz_xag=100.0,
+            full_cash_1x=True,
             timeframe="1h",
             direction="long_short",
         )
@@ -307,12 +329,34 @@ class TestGsrPairsEngineAndCausality(unittest.TestCase):
         expected_net_usd = 120.0 - 3.30 - 0.711
         self.assertEqual(res_box.metrics["trades"], 1)
         self.assertEqual(res_box.metrics["accounting_mode"], "inventory_cap_oz")
+        self.assertTrue(res_box.metrics["full_cash_1x"])
         self.assertAlmostEqual(res_box.metrics["peak_oz_xau"], 1.0, places=4)
         self.assertAlmostEqual(res_box.metrics["peak_oz_xag"], 75.0, places=4)
+        self.assertAlmostEqual(res_box.metrics["peak_entry_leverage"], 0.75, places=4)
+        self.assertEqual(res_box.metrics["cash_scaled_entries"], 0)
         self.assertAlmostEqual(res_box.metrics["net_pnl_usd"], expected_net_usd, places=2)
         self.assertAlmostEqual(res_box.metrics["total_spread_usd"], 3.30, places=2)
         self.assertAlmostEqual(res_box.metrics["total_swap_usd"], -0.71, places=2)
-        self.assertAlmostEqual(res_box.metrics["total_return_pct"], expected_net_usd / 1000.0 * 100.0, places=2)
+        self.assertAlmostEqual(res_box.metrics["total_return_pct"], expected_net_usd / 8000.0 * 100.0, places=2)
+
+        # A2) High-Price Spike Auto-Scale Test: when cash=$4,000 < $6,000 (1 oz + 75 oz),
+        # full_cash_1x=True MUST scale BOTH legs proportionally by 4000/6000 (2/3) so entry leverage == 1.000x!
+        res_scaled = run_gsr_pairs_backtest(
+            pair,
+            desired,
+            AlphaBacktestOptions(cost_bps_per_side=0.0, oos_fraction=0.0, initial_capital=4000.0),
+            hedge_mode="dollar_neutral",
+            max_oz_xau=1.0,
+            max_oz_xag=100.0,
+            full_cash_1x=True,
+            timeframe="1h",
+            direction="long_short",
+        )
+        self.assertAlmostEqual(res_scaled.metrics["peak_oz_xau"], 2.0 / 3.0, places=4)
+        self.assertAlmostEqual(res_scaled.metrics["peak_oz_xag"], 50.0, places=4)
+        self.assertAlmostEqual(res_scaled.metrics["peak_entry_leverage"], 1.0, places=4)
+        self.assertEqual(res_scaled.metrics["cash_scaled_entries"], 1)
+        self.assertAlmostEqual(res_scaled.metrics["net_pnl_usd"], expected_net_usd * (2.0 / 3.0), places=2)
 
         # B) Opt-in legacy equity_simplex mode still matches exact fractional math
         res = run_gsr_pairs_backtest(
@@ -336,7 +380,7 @@ class TestGsrPairsEngineAndCausality(unittest.TestCase):
         res_eod = run_gsr_pairs_backtest(
             pair,
             desired,
-            AlphaBacktestOptions(cost_bps_per_side=0.0, eod_flat_hour_utc=20, oos_fraction=0.0, initial_capital=1000.0),
+            AlphaBacktestOptions(cost_bps_per_side=0.0, eod_flat_hour_utc=20, oos_fraction=0.0, initial_capital=8000.0),
             hedge_mode="dollar_neutral",
             timeframe="1h",
             direction="long_short",

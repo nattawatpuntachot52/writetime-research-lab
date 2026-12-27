@@ -59,6 +59,14 @@ _FAMILY_LABELS = {
     "gsr_regime_switch": "GSR Regime Switch",
     "gsr_shock_overreaction": "GSR Shock Fade",
     "gsr_vol_spread_divergence": "GSR Vol Spread",
+    "gsr_squeeze_breakout": "GSR Squeeze Breakout",
+    "gsr_macro_percentile_grid": "GSR Macro Percentile Grid",
+    "gsr_cross_leg_momentum": "GSR Cross-Leg Momentum",
+    "gsr_session_orb": "GSR Session ORB",
+    "gsr_carry_regime_trend": "GSR Carry Trend",
+    "gsr_nuclear_decay_cascade": "Nuclear Decay (k_eff)",
+    "gsr_quantum_potential_well": "Quantum Potential Well",
+    "gsr_modern_math_manifold": "Fisher-Rao + W1 Manifold",
 }
 
 _DIR_LABELS = {
@@ -1026,10 +1034,10 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
           <div>
             <div class="cat-top">
               <span class="badge teal">ALPHA TRACK · GSR PAIRS</span>
-              <span class="mono" style="font-size:11.5px;color:var(--mut);">M15–D1 · 4Y · Max 1oz / 100oz</span>
+              <span class="mono" style="font-size:11.5px;color:var(--mut);">M15–D1 · 4Y · 1x Full Cash $8,000</span>
             </div>
             <h3>Gold/Silver Ratio — Pairs Trading (GSR)</h3>
-            <p class="cat-sub">4-Year Full Backtest งบจริง Max 1 oz XAU / 100 oz XAG (ทุนอ้างอิง $1,000) แข่ง Single-Shot vs Type-A Split Ladders + 7 Hedge Ratios หัก Spread &amp; Swap จริง</p>
+            <p class="cat-sub">4-Year Full Backtest เงินเต็มจำนวน 1x ($8,000 · Max 1 oz XAU / 100 oz XAG · Zero Leverage) รวมกลยุทธ์ 20 สายทั้ง Trend, Grid, Intraday, ฟิสิกส์, นิวเคลียร์ และ Modern Math</p>
             <div class="stat-strip" id="stat-gsr"></div>
           </div>
           <div class="leader-list">

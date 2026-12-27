@@ -25,6 +25,6 @@
   "hypothesis": "Venue-agnostic hedge-ratio test vs alpha_9375: True-Range ATR% parity (atr_parity) captures intrabar Silver shock risk on 4h OU reversion.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:08Z",
-  "spec_sha256": "sha256:ab37d4c5c1dc65700f57e8612ee9f58c5376874b235f40632e9d5a60a4d2d4e7"
+  "updated_at_utc": "2026-12-27T17:42:19Z",
+  "spec_sha256": "sha256:70fbd5a4c72349c621c0475cf9eb63a3b09fb0ec2202a242739c7e437fc90d52"
 }

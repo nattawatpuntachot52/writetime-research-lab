@@ -28,6 +28,6 @@
   "hypothesis": "Type-A Pyramid 3-Tranche Ladder (0.20/0.30/0.50) on 4h Long-Only OU half-life (slashes DD from $333 to ~$177).",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:14Z",
-  "spec_sha256": "sha256:7091c7ce8d443e4cab67d06450454f4578d418164891cbf3d58cfee70882d72d"
+  "updated_at_utc": "2026-12-27T17:42:23Z",
+  "spec_sha256": "sha256:1eb97a75f47a207c696074908615b16159cb7d4e2de6c8169953980d7fe6f96f"
 }

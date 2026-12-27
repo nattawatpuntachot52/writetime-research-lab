@@ -32,6 +32,6 @@
   "hypothesis": "Type-A Grid 4-Tranche Partial-TP + corr_vol_damp on 4h OU half-life L/S.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:13Z",
-  "spec_sha256": "sha256:fce52dfbe96852e509c941a8eda0cf9fd180e19089480f9d571d93cec008d311"
+  "updated_at_utc": "2026-12-27T17:42:23Z",
+  "spec_sha256": "sha256:7288cf8cb1d0434ee8b00449500d7bc02ae17524ef375b1701be0a677fe4aabf"
 }

@@ -25,6 +25,6 @@
   "hypothesis": "Venue-agnostic hedge-ratio test vs alpha_9375: 2D causal Kalman cointegration beta (kalman_beta) on 4h OU reversion.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:08Z",
-  "spec_sha256": "sha256:53fd1068a623ded9ca9850307016cbbe89d09701dfd4395e474f1de43f88b888"
+  "updated_at_utc": "2026-12-27T17:42:19Z",
+  "spec_sha256": "sha256:ba24c57a3ade9992eb1f5e6b9d6a795ac634b3217a6f87b6b5746a0cbb9d91b3"
 }

@@ -25,6 +25,6 @@
   "hypothesis": "Venue-agnostic hedge-ratio test vs alpha_9375: analytical minimum-variance simplex hedge (min_var) on 4h OU half-life reversion.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:07Z",
-  "spec_sha256": "sha256:b53b9da2b53ff9ea7ba1f9549241fb9c9ed5354022b5c3de051b38d5fd10ebab"
+  "updated_at_utc": "2026-12-27T17:42:19Z",
+  "spec_sha256": "sha256:07e27985161aba4c0ebd32179bec28a7df9044cb0f757942128be52c9d6cc640"
 }

@@ -31,6 +31,6 @@
   "hypothesis": "Type-A Equal 3-Tranche Ladder + corr_vol_damp on 4h Long-Only OU half-life (swap-advantaged Long XAU / Short XAG).",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:14Z",
-  "spec_sha256": "sha256:f58b815f55cff3ea0f594512305d346104f2f4363f32c8e15d191b4766106a18"
+  "updated_at_utc": "2026-12-27T17:42:23Z",
+  "spec_sha256": "sha256:5c403c94e415c46124a14f346aa223d21482b05b526a582ea9ae682801f077bc"
 }

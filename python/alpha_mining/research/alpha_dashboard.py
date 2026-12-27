@@ -56,7 +56,7 @@ def render_daily_summary_markdown(
         f"- **Top-{top_n} Rule:** `Full Sharpe DESC -> Max DD ASC` (Full Backtest — No IS/OOS) | **Hard Gates:** `no liquidation`, "
         f"`trades >= {gates.get('min_trades', 30)}`, `Total Return > 0`, `Sharpe > 0`, `Max DD <= {gates.get('max_drawdown_pct_limit', 50):g}%`",
         f"- **Multiple-testing:** expected max daily Sharpe under H0 for `N={mt.get('n_trials', '?')}` trials = `{mt.get('expected_max_daily_sharpe_h0', '?')}`; `DSR≈` is the probability a model beats that haircut.",
-        "- **Asset feeds:** XAUUSD uses `PAXGUSDT` spot proxy (2 bps/side); ETHUSDT uses Binance USD-M perp (5 bps/side); NASDAQ uses Binance USD-M `QQQUSDT` perp proxy (5 bps/side); GSR uses real Valetax MT5 `XAUUSD.vxc` + `XAGUSD.vxc` 2-leg pairs (4-year lookback, Box Inventory Cap Max 1 oz XAU / 100 oz XAG, Cash Ref $1,000, per-bar spread + asymmetric overnight swap).",
+        "- **Asset feeds:** XAUUSD uses `PAXGUSDT` spot proxy (2 bps/side); ETHUSDT uses Binance USD-M perp (5 bps/side); NASDAQ uses Binance USD-M `QQQUSDT` perp proxy (5 bps/side); GSR uses real Valetax MT5 `XAUUSD.vxc` + `XAGUSD.vxc` 2-leg pairs (4-year lookback, 1x Full-Cash $8,000 Gross Collateral + Box Cap Max 1 oz XAU / 100 oz XAG, Zero Leverage, per-bar spread + asymmetric overnight swap).",
         "",
         f"## 1. โมเดลที่ Mine วันนี้ ({batch_date} — {len(batch_metrics)} โมเดล)",
         "",
@@ -562,8 +562,8 @@ function openAlphaDrawer(mid){
     <div class="mbox"><div class="ml">Box Peak (1oz/100oz)</div><div class="mv">${isGsrBox?`${num(m.peak_oz_xau,2)}oz / ${num(m.peak_oz_xag,0)}oz`:"1.0x Gross"}</div></div>
     ${isGsrBox?`
     <div class="mbox"><div class="ml">Net PnL / Max DD ($)</div><div class="mv">${usdFmt(m.net_pnl_usd,0)} / <span class="neg">-$${num(m.max_dd_usd,0)}</span></div></div>
-    <div class="mbox"><div class="ml">PnL÷DD / Safe Cash</div><div class="mv">${num(m.pnl_to_dd_ratio,2)}x · $${num(m.safe_cash_100x_usd,0)}</div></div>
-    <div class="mbox"><div class="ml">Spread / Swap ($)</div><div class="mv">-$${num(m.total_spread_usd,0)} / $${num(m.total_swap_usd,0)}</div></div>`:""}
+    <div class="mbox"><div class="ml">PnL÷DD / Full-Cash 1x</div><div class="mv">${num(m.pnl_to_dd_ratio,2)}x · $${num(m.initial_capital||8000,0)} (${num(m.peak_entry_leverage||1,2)}x)</div></div>
+    <div class="mbox"><div class="ml">Peak Notional / Swap</div><div class="mv">$${num(m.peak_notional_usd,0)} · Swap $${num(m.total_swap_usd,0)}</div></div>`:""}
   `:"";
   dr.innerHTML=`
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--bd);padding-bottom:10px">
@@ -749,7 +749,7 @@ function render(){
   if(S.tab==="ranking"){drawRankPanels()}
   if(S.tab==="all")table($("tbl-all"),P.models.filter(m=>S.sym==="ALL"||m.symbol===S.sym),"all");
 }
-$("sub").textContent="คลิกชื่อโมเดลด้านล่างเพื่อเปิด/ปิดเส้นกราฟ · Full Backtest (ไม่แบ่ง IS/OOS) · GSR ใช้กรอบ 4 ปี Max 1 oz XAU / 100 oz XAG (ทุนอ้างอิง $1,000)";
+$("sub").textContent="คลิกชื่อโมเดลด้านล่างเพื่อเปิด/ปิดเส้นกราฟ · Full Backtest (ไม่แบ่ง IS/OOS) · GSR ใช้กรอบ 4 ปี เงินเต็มจำนวน 1x ($8,000 · Max 1 oz XAU / 100 oz XAG)";
 $("foot").textContent="ข้อมูลวิจัยเชิงทดลองแบบ Causal (ตัดสินใจเมื่อปิดแท่ง → เข้าที่ราคาเปิดแท่งถัดไป หักค่าธรรมเนียม/Spread/Swap จริงแล้ว)";
 function onGateChange(){
   S.gates.dd=Math.max(1,Math.min(100,Number($("g-dd").value||50)));
@@ -916,8 +916,9 @@ _SLIM_KEYS = (
     "buy_hold_return_pct", "beta_to_underlying", "corr_to_underlying", "dsr_approx", "oos_fraction", "liquidated",
     "disqualify_reasons", "rank", "days_covered", "data_is_proxy",
     "ann_vol_pct", "ulcer_index_pct", "equity_r2",
-    "accounting_mode", "split_mode", "max_oz_xau", "max_oz_xag",
-    "net_pnl_usd", "max_dd_usd", "pnl_to_dd_ratio", "peak_oz_xau", "peak_oz_xag",
+    "accounting_mode", "full_cash_1x", "split_mode", "max_oz_xau", "max_oz_xag", "initial_capital",
+    "net_pnl_usd", "max_dd_usd", "pnl_to_dd_ratio", "peak_oz_xau", "peak_oz_xag", "peak_notional_usd",
+    "peak_entry_leverage", "peak_gross_leverage", "cash_scaled_entries",
     "peak_margin_100x_usd", "safe_cash_100x_usd", "total_spread_usd", "total_swap_usd", "worst_trade_usd",
     "hedge_mode", "size_mode", "avg_gross_scale", "avg_w_xau", "avg_w_xag", "beta_to_xau", "beta_to_xag", "total_swap_pnl_pct",
 )

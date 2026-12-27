@@ -23,6 +23,6 @@
   "hypothesis": "Venue-agnostic hedge-ratio test vs alpha_9396: symmetric TLS/PCA hedge on 1h Long-GSR Z-score reversion.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:09Z",
-  "spec_sha256": "sha256:1dd9aff35230a7a5512bd3e614591fff68e9b6acdac492e5e0d5a960cba25555"
+  "updated_at_utc": "2026-12-27T17:42:20Z",
+  "spec_sha256": "sha256:307b81f8574e7a0a00e442bef0c4492c5b445f315786b28e25a682f528e2ac8c"
 }

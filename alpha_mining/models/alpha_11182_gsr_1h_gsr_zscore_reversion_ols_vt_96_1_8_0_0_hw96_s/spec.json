@@ -27,6 +27,6 @@
   "hypothesis": "Owner risk-sizing test vs alpha_9396: spread vol-targeting on 1h Long-GSR reversion to test DD vs Sharpe trade-off.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:10Z",
-  "spec_sha256": "sha256:6a7093e9d1919244c5cb7e79605044b0b0a94c49f73459c2dab552a0384efd15"
+  "updated_at_utc": "2026-12-27T17:42:21Z",
+  "spec_sha256": "sha256:6d019f6ed24ef566822ecaf7a680f4001314b520a2d272ef1e73c4119e0302e8"
 }

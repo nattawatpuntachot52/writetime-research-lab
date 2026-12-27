@@ -23,6 +23,6 @@
   "hypothesis": "Venue-agnostic hedge-ratio test vs alpha_9396: 2D Kalman beta hedge on 1h Long-GSR Z-score reversion.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:09Z",
-  "spec_sha256": "sha256:5b8c69c1397c10c231a0f8775a9bc8970e80b5d10f3462c973246e64b36d037c"
+  "updated_at_utc": "2026-12-27T17:42:20Z",
+  "spec_sha256": "sha256:12cdc1f0cad4e694724a33112efee6860bae1f79cb4c136b8c3002e84b544d14"
 }

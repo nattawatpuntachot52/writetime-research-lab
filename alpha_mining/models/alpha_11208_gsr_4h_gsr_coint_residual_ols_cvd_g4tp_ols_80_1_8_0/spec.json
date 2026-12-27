@@ -33,6 +33,6 @@
   "hypothesis": "Type-A Grid 4-Tranche Partial-TP on 2-Leg OLS Cointegration Residual with ols_beta + corr_vol_damp.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:15Z",
-  "spec_sha256": "sha256:43b92963dbb670ec6946011c06b8654f41a609bda7d1c4d0bf84edfd7929c640"
+  "updated_at_utc": "2026-12-27T17:42:24Z",
+  "spec_sha256": "sha256:929376cb24b5459e50c7d1eff5d8bcfad9a38f5bd93d6e427edd079d0761f9a5"
 }
