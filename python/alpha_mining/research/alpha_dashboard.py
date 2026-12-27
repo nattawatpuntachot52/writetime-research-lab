@@ -725,7 +725,7 @@ _SLIM_KEYS = (
     "buy_hold_return_pct", "beta_to_underlying", "corr_to_underlying", "dsr_approx", "oos_fraction",
     "disqualify_reasons", "rank", "days_covered", "data_is_proxy",
     "ann_vol_pct", "ulcer_index_pct", "equity_r2",
-    "hedge_mode", "avg_w_xau", "avg_w_xag", "beta_to_xau", "beta_to_xag", "total_swap_pnl_pct",
+    "hedge_mode", "size_mode", "avg_gross_scale", "avg_w_xau", "avg_w_xag", "beta_to_xau", "beta_to_xag", "total_swap_pnl_pct",
 )
 
 

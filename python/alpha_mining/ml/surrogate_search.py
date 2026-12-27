@@ -740,6 +740,11 @@ def extract_alpha_features(record_or_spec: dict[str, Any] | AlphaSpec) -> dict[s
             feats[f"hedge_mode:{hm}"] = 1.0
             feats[f"ix:sym={sym}|hedge_mode={hm}"] = 1.0
             feats[f"ix:fam={fam}|hedge_mode={hm}"] = 1.0
+        if params.get("size_mode"):
+            sm = str(params["size_mode"]).strip().lower()
+            feats[f"size_mode:{sm}"] = 1.0
+            feats[f"ix:sym={sym}|size_mode={sm}"] = 1.0
+            feats[f"ix:fam={fam}|size_mode={sm}"] = 1.0
         if fam == "symbolic_gp" and params.get("dna"):
             from .symbolic_gp import extract_gp_ast_features
 
