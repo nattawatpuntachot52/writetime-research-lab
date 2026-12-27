@@ -19,7 +19,15 @@ from ..ml.surrogate_search import (
     extract_alpha_features,
 )
 from ..ml.symbolic_gp import evolve_gp_formulas, format_gp_formula
-from .alpha_spec import AlphaSpec, GSR_ALLOWED_TIMEFRAMES, GSR_HEDGE_MODES, GSR_INTRADAY_TIMEFRAMES, INTRADAY_TIMEFRAMES, parse_spec
+from .alpha_spec import (
+    AlphaSpec,
+    GSR_ALLOWED_TIMEFRAMES,
+    GSR_HEDGE_MODES,
+    GSR_INTRADAY_TIMEFRAMES,
+    GSR_SIZE_MODES,
+    INTRADAY_TIMEFRAMES,
+    parse_spec,
+)
 from .alpha_store import AlphaModelStore, spec_key_hash
 
 
@@ -155,14 +163,53 @@ def _gsr_intraday_candidate_stream() -> Iterator[AlphaSpec]:
     dirs = ("long_short", "long_only", "short_only")
     streams: list[list[AlphaSpec]] = []
 
-    # 1. Intraday GSR Z-score Reversion (zero overnight swap)
+    # 1. Native 2-Leg Cointegration Residual (2D Kalman / OLS, intraday EOD-flat)
+    s_coint_in: list[AlphaSpec] = []
+    for tf in intra_tfs:
+        for est in ("ols", "kalman"):
+            for sm in ("corr_vol_damp", "vol_target", "fixed_1x"):
+                for z_e in (1.9, 2.2):
+                    for d in dirs:
+                        for hm in GSR_HEDGE_MODES:
+                            s_coint_in.append(
+                                parse_spec(
+                                    {
+                                        "symbol": "GSR",
+                                        "timeframe": tf,
+                                        "family": "gsr_coint_residual",
+                                        "params": {
+                                            "estimator": est,
+                                            "window": 60,
+                                            "z_entry": z_e,
+                                            "z_exit": 0.2,
+                                            "min_corr": 0.55,
+                                            "max_hold": 20,
+                                            "hedge_mode": hm,
+                                            "hedge_window": 60,
+                                            "size_mode": sm,
+                                            "target_vol_ann": 8.0,
+                                            "min_size": 0.25,
+                                        },
+                                        "direction": d,
+                                        "eod_flat_hour_utc": 21,
+                                        "theme": f"innov_gsr_intraday_coint_{hm}_{sm}",
+                                        "hypothesis": (
+                                            f"Venue-agnostic intraday 2-leg cointegration residual ({est}, z={z_e}) "
+                                            f"with {hm} hedge and {sm} risk sizing on {tf}."
+                                        ),
+                                    }
+                                )
+                            )
+    streams.append(s_coint_in)
+
+    # 2. Intraday GSR Z-score Reversion (EOD-flat)
     s_z: list[AlphaSpec] = []
     for tf in intra_tfs:
         for win in (36, 48, 72, 96):
             for z_e, z_x, mh in ((1.8, 0.2, 16), (2.1, 0.15, 24), (2.4, 0.25, 20), (2.0, 0.0, 0)):
                 for sess_s, eod in ((7, 21), (12, 20), (0, 21)):
-                    for hm in GSR_HEDGE_MODES:
-                        for d in dirs:
+                    for d in dirs:
+                        for hm in GSR_HEDGE_MODES:
                             s_z.append(
                                 parse_spec(
                                     {
@@ -184,7 +231,7 @@ def _gsr_intraday_candidate_stream() -> Iterator[AlphaSpec]:
                                         "theme": f"innov_gsr_intraday_z_{hm}",
                                         "hypothesis": (
                                             f"Intraday EOD-flat GSR Z-score reversion ({win}b, z={z_e}/{z_x}, "
-                                            f"{sess_s}-{eod} UTC, zero swap) using {hm} 1.0x gross exposure on {tf}."
+                                            f"{sess_s}-{eod} UTC) using {hm} gross exposure on {tf}."
                                         ),
                                     }
                                 )
@@ -339,6 +386,158 @@ def _gsr_swing_candidate_stream(preferred_tfs: tuple[str, ...]) -> Iterator[Alph
     ]
     dirs = ("long_short", "long_only", "short_only")
     streams: list[list[AlphaSpec]] = []
+
+    # Stream 0A: Venue-Agnostic 2-Leg Dynamic Cointegration Residual (2D Kalman / Rolling OLS)
+    s_coint: list[AlphaSpec] = []
+    for sm in GSR_SIZE_MODES:
+        for est in ("kalman", "ols"):
+            for tf in tfs:
+                for win, z_e, z_x, max_hl in ((60, 1.8, 0.2, 35.0), (80, 2.0, 0.15, 0.0), (48, 1.9, 0.2, 30.0)):
+                    for hm in GSR_HEDGE_MODES:
+                        for d in dirs:
+                            s_coint.append(
+                                parse_spec(
+                                    {
+                                        "symbol": "GSR",
+                                        "timeframe": tf,
+                                        "family": "gsr_coint_residual",
+                                        "params": {
+                                            "estimator": est,
+                                            "window": win,
+                                            "z_entry": z_e,
+                                            "z_exit": z_x,
+                                            "min_corr": 0.55,
+                                            "max_halflife": max_hl,
+                                            "hedge_mode": hm,
+                                            "hedge_window": win,
+                                            "size_mode": sm,
+                                            "target_vol_ann": 8.0,
+                                            "min_size": 0.25,
+                                        },
+                                        "direction": d,
+                                        "theme": f"innov_gsr_coint_{est}_{hm}_{sm}",
+                                        "hypothesis": (
+                                            f"Venue-agnostic 2-leg {est} cointegration residual ({win}b, z={z_e}/{z_x}, "
+                                            f"HL<={max_hl}) using {hm} hedge & {sm} sizing on {tf}."
+                                        ),
+                                    }
+                                )
+                            )
+    streams.append(s_coint)
+
+    # Stream 0B: Venue-Agnostic 2-Leg Structural Regime Switcher (Cointegrated Reversion vs Shock Flat/Trend)
+    s_reg: list[AlphaSpec] = []
+    for shock_m in ("flat", "trend"):
+        for sm in ("corr_vol_damp", "vol_target", "dd_throttle", "fixed_1x"):
+            for tf in tfs:
+                for hm in GSR_HEDGE_MODES:
+                    for d in dirs:
+                        s_reg.append(
+                            parse_spec(
+                                {
+                                    "symbol": "GSR",
+                                    "timeframe": tf,
+                                    "family": "gsr_regime_switch",
+                                    "params": {
+                                        "window": 60,
+                                        "z_entry": 1.8,
+                                        "z_exit": 0.2,
+                                        "corr_min": 0.65,
+                                        "vol_shock_max": 1.8,
+                                        "fast_ema": 10,
+                                        "slow_ema": 36,
+                                        "shock_mode": shock_m,
+                                        "hedge_mode": hm,
+                                        "hedge_window": 60,
+                                        "size_mode": sm,
+                                        "target_vol_ann": 8.0,
+                                        "min_size": 0.25,
+                                    },
+                                    "direction": d,
+                                    "theme": f"innov_gsr_regime_{shock_m}_{hm}_{sm}",
+                                    "hypothesis": (
+                                        f"Venue-agnostic 2-leg structural regime switcher (shock={shock_m}) "
+                                        f"with {hm} hedge & {sm} sizing on {tf}."
+                                    ),
+                                }
+                            )
+                        )
+    streams.append(s_reg)
+
+    # Stream 0C: Venue-Agnostic 2-Leg Lead-Lag & Silver Overreaction Fade
+    s_shock: list[AlphaSpec] = []
+    for sb in (3, 5, 2):
+        for sm in ("vol_target", "corr_vol_damp", "fixed_1x"):
+            for tf in tfs:
+                for hm in GSR_HEDGE_MODES:
+                    for d in dirs:
+                        s_shock.append(
+                            parse_spec(
+                                {
+                                    "symbol": "GSR",
+                                    "timeframe": tf,
+                                    "family": "gsr_shock_overreaction",
+                                    "params": {
+                                        "shock_bars": sb,
+                                        "window": 72,
+                                        "z_entry": 2.1,
+                                        "z_exit": 0.25,
+                                        "min_corr": 0.55,
+                                        "max_hold": 18,
+                                        "hedge_mode": hm,
+                                        "hedge_window": 60,
+                                        "size_mode": sm,
+                                        "target_vol_ann": 8.0,
+                                        "min_size": 0.25,
+                                    },
+                                    "direction": d,
+                                    "theme": f"innov_gsr_shock_{hm}_{sm}",
+                                    "hypothesis": (
+                                        f"Venue-agnostic 2-leg Silver beta-excess shock fade (L={sb}) "
+                                        f"with {hm} hedge & {sm} sizing on {tf}."
+                                    ),
+                                }
+                            )
+                        )
+    streams.append(s_shock)
+
+    # Stream 0D: Venue-Agnostic 2-Leg Cross-Leg Vol Ratio & Momentum Divergence
+    s_vdiv: list[AlphaSpec] = []
+    for mode in ("fade_blowoff", "breakout"):
+        for sm in ("corr_vol_damp", "dd_throttle", "fixed_1x"):
+            for tf in tfs:
+                for hm in GSR_HEDGE_MODES:
+                    for d in dirs:
+                        s_vdiv.append(
+                            parse_spec(
+                                {
+                                    "symbol": "GSR",
+                                    "timeframe": tf,
+                                    "family": "gsr_vol_spread_divergence",
+                                    "params": {
+                                        "vol_window": 24,
+                                        "z_window": 72,
+                                        "mom_window": 24,
+                                        "vol_z_entry": 1.4,
+                                        "mom_z_entry": 1.2,
+                                        "max_hold": 24,
+                                        "mode": mode,
+                                        "hedge_mode": hm,
+                                        "hedge_window": 60,
+                                        "size_mode": sm,
+                                        "target_vol_ann": 8.0,
+                                        "min_size": 0.25,
+                                    },
+                                    "direction": d,
+                                    "theme": f"innov_gsr_volspread_{mode}_{hm}_{sm}",
+                                    "hypothesis": (
+                                        f"Venue-agnostic 2-leg cross-leg vol-ratio divergence ({mode}) "
+                                        f"with {hm} hedge & {sm} sizing on {tf}."
+                                    ),
+                                }
+                            )
+                        )
+    streams.append(s_vdiv)
 
     # Stream 1: GSR Log-Ratio Z-Score Mean Reversion (with optional z_stop & trend_window)
     s_z: list[AlphaSpec] = []
@@ -1159,6 +1358,7 @@ def _select_diverse_from_pool(
     mined_fam_dir: Counter[tuple[str, str]],
     mined_keys: set[str],
     tf_penalty: float = 3.0,
+    seed_hedge_counts: Counter[str] | None = None,
 ) -> list[AlphaSpec]:
     if quota <= 0 or not pool:
         return []
@@ -1169,7 +1369,8 @@ def _select_diverse_from_pool(
     fam_counts: Counter[str] = Counter()
     tf_counts: Counter[str] = Counter()
     dir_counts: Counter[str] = Counter()
-    hedge_counts: Counter[str] = Counter()
+    hedge_counts: Counter[str] = Counter(seed_hedge_counts or {})
+    size_counts: Counter[str] = Counter()
     combo_counts: Counter[tuple[str, str]] = Counter()
 
     remaining = [s for s in pool if s.key() not in mined_keys]
@@ -1180,6 +1381,7 @@ def _select_diverse_from_pool(
         for idx, spec in enumerate(remaining):
             k = spec.key()
             hm = str((spec.params or {}).get("hedge_mode", "")).lower()
+            sm = str((spec.params or {}).get("size_mode", "")).lower()
             novel_bonus = 0.0
             if mined_fam_dir[(spec.family, spec.direction)] < 5:
                 if spec.family == "symbolic_gp" and spec.direction == "short_only" and dir_counts["short_only"] == 0:
@@ -1191,7 +1393,8 @@ def _select_diverse_from_pool(
                 + 6.0 * fam_counts[spec.family]
                 + tf_penalty * tf_counts[spec.timeframe]
                 + 1.5 * dir_counts[spec.direction]
-                + (3.5 * hedge_counts[hm] if hm else 0.0)
+                + (8.0 * hedge_counts[hm] if hm else 0.0)
+                + (2.5 * size_counts[sm] if sm else 0.0)
                 - 4.0 * ucb_by_key[k]
                 - novel_bonus
                 + idx * 1e-6
@@ -1207,6 +1410,9 @@ def _select_diverse_from_pool(
         ch_hm = str((chosen.params or {}).get("hedge_mode", "")).lower()
         if ch_hm:
             hedge_counts[ch_hm] += 1
+        ch_sm = str((chosen.params or {}).get("size_mode", "")).lower()
+        if ch_sm:
+            size_counts[ch_sm] += 1
         combo_counts[(chosen.family, chosen.timeframe)] += 1
         picked.append(chosen)
     return picked
@@ -1314,7 +1520,7 @@ def generate_novel_alpha_specs(
     general_picked: list[AlphaSpec] = []
     if rem_quota > 0:
         gp_specs = _build_evolved_gp_alpha_specs(store, symbol, preferred_tfs, mined_keys, count=max(12, rem_quota * 2))
-        if surrogate is None:
+        if surrogate is None and symbol.upper() != "GSR":
             gp_iter = iter(gp_specs)
             det_iter = _candidate_stream_for_symbol(symbol, preferred_tfs)
             turn = 0
@@ -1349,6 +1555,11 @@ def generate_novel_alpha_specs(
                 pool.append(spec)
                 if len(pool) >= pool_cap:
                     break
+            seed_hm: Counter[str] = Counter(
+                str((s.params or {}).get("hedge_mode", "")).lower()
+                for s in intra_picked
+                if (s.params or {}).get("hedge_mode")
+            )
             general_picked = _select_diverse_from_pool(
                 pool,
                 rem_quota,
@@ -1356,6 +1567,7 @@ def generate_novel_alpha_specs(
                 mined_fam_dir=mined_fam_dir,
                 mined_keys=mined_keys,
                 tf_penalty=3.0,
+                seed_hedge_counts=seed_hm,
             )
 
     # 3. Interleave intraday and general candidates so intraday always runs early in every round

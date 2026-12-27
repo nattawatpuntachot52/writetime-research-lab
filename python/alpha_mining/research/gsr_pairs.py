@@ -1,26 +1,33 @@
 """Causal 2-leg Gold/Silver Ratio (GSR = XAUUSD / XAGUSD) Pairs Trading engine.
 
-Execution & Accounting Model (zero lookahead, Gross Exposure = 1.0x):
+Execution & Accounting Model (zero lookahead, Venue-Agnostic Strategy Alpha, Gross Exposure <= 1.0x):
     * Position ``pos in {-1, 0, +1}`` decided at bar ``i`` close and filled at bar ``i + 1`` open:
-        - ``pos = +1`` (Long GSR):  Long  ``w_a`` of XAUUSD + Short ``w_b`` of XAGUSD
-        - ``pos = -1`` (Short GSR): Short ``w_a`` of XAUUSD + Long  ``w_b`` of XAGUSD
-    * Gross Exposure is strictly normalized to ``|w_a| + |w_b| == 1.0`` (directly comparable to
-      single-asset ``1x`` Alpha models on the unified dashboard).
-    * Three causal hedge-ratio sizing modes compete head-to-head as strategy parameters:
-        - ``vol_parity``:     inverse rolling volatility parity ``w_a = sig_b / (sig_a + sig_b)``
-        - ``ols_beta``:       causal rolling OLS beta-neutral ``beta = cov(r_a, r_b) / var(r_b)``,
-                              ``w_a = 1 / (1 + beta)``, ``w_b = beta / (1 + beta)``
-        - ``dollar_neutral``: static ``50% / 50%`` notional split
-      Weights are computed strictly from bars ``<= j - 1`` and locked at trade entry (no free
-      intrabar rebalancing).
-    * Real broker execution friction on BOTH legs (Valetax MT5 ``XAUUSD.vxc`` & ``XAGUSD.vxc``):
-        - Entry & exit half-spread from each bar's recorded MT5 ``spread`` column (with a
-          conservative floor at the broker median live spread whenever historical bars record 0)
-          plus an explicit per-side safety slippage buffer.
-        - Asymmetric daily overnight swap carry applied at UTC day rollovers with Wednesday 3x
-          triple-swap rollover (``swap_rollover3days = 3``). Intraday EOD-flat strategies avoid
-          overnight rollover and incur zero swap carry.
-    * Strictly inner-joined timestamps across XAUUSD & XAGUSD (never forward-fills a missing leg).
+        - ``pos = +1`` (Long GSR):  Long  ``s * w_a`` of XAUUSD + Short ``s * w_b`` of XAGUSD
+        - ``pos = -1`` (Short GSR): Short ``s * w_a`` of XAUUSD + Long  ``s * w_b`` of XAGUSD
+    * Unit-simplex cross-leg weights satisfy ``|w_a| + |w_b| == 1.0`` and optional causal dynamic
+      risk scaling ``s in [min_size, 1.0]`` keeps Gross Exposure strictly ``<= 1.0x`` (directly
+      comparable to single-asset ``1x`` Alpha models on the unified dashboard).
+    * Seven venue-agnostic causal hedge-ratio modes compete head-to-head:
+        - ``vol_parity``:     inverse rolling return volatility ``w_a = sig_b / (sig_a + sig_b)``
+        - ``ols_beta``:       causal rolling OLS beta ``beta = cov(r_a, r_b) / var(r_b)``
+        - ``dollar_neutral``: static ``50% / 50%`` notional control baseline
+        - ``min_var``:        analytical minimum-variance simplex hedge minimizing ``Var(w*r_a - (1-w)*r_b)``
+        - ``tls_pca``:        symmetric orthogonal / Total Least Squares (PCA) hedge ratio
+        - ``atr_parity``:     inverse rolling True Range (ATR%) parity capturing intrabar shock risk
+        - ``kalman_beta``:    2D causal Kalman Filter cointegration hedge ratio on centered log prices
+      Weights & risk scale are computed strictly from bars ``<= j - 1`` and locked at trade entry.
+    * Four venue-agnostic causal dynamic position sizing modes test risk reduction:
+        - ``fixed_1x``:       static 1.0x gross exposure (default baseline)
+        - ``vol_target``:     inverse realized pair-spread volatility targeting (capped at 1.0x)
+        - ``corr_vol_damp``:  vol-target multiplied by rolling XAU-XAG correlation confidence damper
+        - ``dd_throttle``:    vol-target with causal equity drawdown risk-budget throttle
+    * Four native 2-leg venue-agnostic strategy families consume both XAUUSD and XAGUSD legs directly:
+        - ``gsr_coint_residual``:        2D Kalman / Rolling OLS dynamic beta-adjusted cointegration residual
+        - ``gsr_regime_switch``:         correlation + volatility regime switcher (reversion vs flat/trend)
+        - ``gsr_shock_overreaction``:    lead-lag / Silver beta-excess overreaction mean reversion
+        - ``gsr_vol_spread_divergence``: cross-leg volatility ratio + beta-neutral momentum divergence
+    * Broker execution friction (spread + swap) is strictly isolated inside the accounting layer so
+      the same venue-agnostic strategies can be audited under MT5, Futures, or generic ECN cost models.
 """
 
 from __future__ import annotations
@@ -35,13 +42,31 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from .alpha_backtest import AlphaBacktestOptions, AlphaResult, _beta_corr, _iso, _psr, _stats
-from .alpha_signals import DAY_MS, HOUR_MS, TIMEFRAME_MS, Series
+from .alpha_signals import DAY_MS, DIRECTIONS, HOUR_MS, TIMEFRAME_MS, AlphaSpecError, Series, build_positions
 
-HEDGE_MODES: tuple[str, ...] = ("vol_parity", "ols_beta", "dollar_neutral")
+HEDGE_MODES: tuple[str, ...] = (
+    "vol_parity",
+    "ols_beta",
+    "dollar_neutral",
+    "min_var",
+    "tls_pca",
+    "atr_parity",
+    "kalman_beta",
+)
+SIZE_MODES: tuple[str, ...] = (
+    "fixed_1x",
+    "vol_target",
+    "corr_vol_damp",
+    "dd_throttle",
+)
 GSR_ALLOWED_TIMEFRAMES: tuple[str, ...] = ("15m", "30m", "1h", "4h", "1d")
 GSR_INTRADAY_TIMEFRAMES: tuple[str, ...] = ("15m", "30m")
 DEFAULT_GSR_HEDGE_MODE = "vol_parity"
 DEFAULT_GSR_HEDGE_WINDOW = 60
+DEFAULT_GSR_SIZE_MODE = "fixed_1x"
+DEFAULT_GSR_SIZE_WINDOW = 60
+DEFAULT_GSR_TARGET_VOL_ANN = 8.0
+DEFAULT_GSR_MIN_SIZE = 0.25
 
 # Calibrated to dense Valetax MT5 overlapping history (M15 minimum; 1m and 5m disabled).
 DEFAULT_GSR_DAYS_BY_TIMEFRAME: dict[str, int] = {
@@ -435,6 +460,123 @@ def load_gsr_pair_series(
     return pair, meta
 
 
+def with_generic_venue_costs(
+    pair: PairSeries,
+    *,
+    cost_bps_per_side: float = 2.0,
+    venue_name: str = "GenericVenue_ZeroSwap",
+) -> PairSeries:
+    """Return a copy of ``pair`` priced under generic venue-agnostic friction (flat bps/side, 0 swap).
+
+    Used to audit strategy edge across non-MT5 venues (e.g. CME GC/SI futures, ECN, or crypto perps)
+    without changing a single price bar or signal rule.
+    """
+    n = len(pair)
+    zeros = (0.0,) * n
+    specs = PairBrokerSpecs(
+        broker_name=venue_name,
+        point_a=pair.broker_specs.point_a,
+        point_b=pair.broker_specs.point_b,
+        default_spread_pts_a=0.0,
+        default_spread_pts_b=0.0,
+        swap_long_a=0.0,
+        swap_short_a=0.0,
+        rollover3days_a=3,
+        swap_long_b=0.0,
+        swap_short_b=0.0,
+        rollover3days_b=3,
+        extra_slippage_bps_per_side=max(0.0, float(cost_bps_per_side)),
+    )
+    return PairSeries(
+        t=pair.t,
+        a_o=pair.a_o,
+        a_h=pair.a_h,
+        a_l=pair.a_l,
+        a_c=pair.a_c,
+        a_v=pair.a_v,
+        a_sp=zeros,
+        b_o=pair.b_o,
+        b_h=pair.b_h,
+        b_l=pair.b_l,
+        b_c=pair.b_c,
+        b_v=pair.b_v,
+        b_sp=zeros,
+        tf_ms=pair.tf_ms,
+        broker_specs=specs,
+    )
+
+
+def _kalman_2d_log_coint(
+    pair: PairSeries,
+    *,
+    q_alpha: float = 1e-5,
+    q_beta: float = 2e-5,
+    r_obs: float = 5e-4,
+    init_beta: float = 0.55,
+) -> tuple[list[float], list[float], list[float], list[float]]:
+    """Strictly causal 2D Kalman Filter tracking centered log-price cointegration.
+
+    Model:
+        ``y_t = alpha_t + beta_t * x_t + e_t``
+        where ``y_t = log(XAU_t / XAU_0)`` and ``x_t = log(XAG_t / XAG_0)``.
+
+    Returns ``(alpha_hat, beta_hat, innovation, innov_var)`` of length ``len(pair)``.
+    Each index ``i`` depends ONLY on bars ``0..i`` (zero lookahead).
+    """
+    n = len(pair)
+    if n == 0:
+        return [], [], [], []
+    ac, bc = pair.a_c, pair.b_c
+    a0 = max(ac[0], 1e-12)
+    b0 = max(bc[0], 1e-12)
+    alphas = [0.0] * n
+    betas = [init_beta] * n
+    innovs = [0.0] * n
+    s_vars = [max(r_obs, 1e-12)] * n
+
+    alpha = 0.0
+    beta = float(init_beta)
+    p00 = 0.05
+    p01 = 0.0
+    p11 = 0.25
+    qa = max(1e-12, float(q_alpha))
+    qb = max(1e-12, float(q_beta))
+    ro = max(1e-12, float(r_obs))
+
+    for i in range(n):
+        y = math.log(max(ac[i], 1e-12) / a0)
+        x = math.log(max(bc[i], 1e-12) / b0)
+
+        # Predict covariance
+        p00_p = p00 + qa
+        p01_p = p01
+        p11_p = p11 + qb
+
+        # Pre-update innovation (strictly 1-step-ahead causal residual)
+        e = y - (alpha + beta * x)
+        v0 = p00_p + x * p01_p
+        v1 = p01_p + x * p11_p
+        s_var = max(v0 + x * v1 + ro, 1e-12)
+
+        k0 = v0 / s_var
+        k1 = v1 / s_var
+        alpha += k0 * e
+        beta += k1 * e
+
+        p00 = max(1e-12, p00_p - v0 * k0)
+        p11 = max(1e-12, p11_p - v1 * k1)
+        p01_raw = p01_p - v0 * k1
+        lim01 = math.sqrt(p00 * p11) * 0.9999
+        p01 = max(-lim01, min(lim01, p01_raw))
+
+        alphas[i] = alpha
+        betas[i] = beta
+        innovs[i] = e
+        s_vars[i] = s_var
+
+    return alphas, betas, innovs, s_vars
+
+
 def compute_causal_hedge_weights(
     pair: PairSeries,
     hedge_mode: str = DEFAULT_GSR_HEDGE_MODE,
@@ -444,7 +586,7 @@ def compute_causal_hedge_weights(
 ) -> tuple[list[float], list[float]]:
     """Compute strictly causal 2-leg weights ``(w_a[i], w_b[i])`` normalized to ``w_a + w_b == 1.0``.
 
-    ``w_a[i]`` and ``w_b[i]`` depend ONLY on closes ``0..i`` (zero lookahead).
+    ``w_a[i]`` and ``w_b[i]`` depend ONLY on bars ``0..i`` (zero lookahead).
     """
     mode = str(hedge_mode or DEFAULT_GSR_HEDGE_MODE).strip().lower()
     if mode not in HEDGE_MODES:
@@ -456,7 +598,71 @@ def compute_causal_hedge_weights(
     if mode == "dollar_neutral" or n < 3:
         return [0.5] * n, [0.5] * n
 
-    # Causal log returns r_a[i], r_b[i] for i >= 1
+    w_a = [0.5] * n
+    w_b = [0.5] * n
+
+    if mode == "atr_parity":
+        # Causal rolling True Range (%) parity — captures intrabar gap/wick shock risk on both legs.
+        ao, ah, al, ac = pair.a_o, pair.a_h, pair.a_l, pair.a_c
+        bo, bh, bl, bc = pair.b_o, pair.b_h, pair.b_l, pair.b_c
+        tra = [0.0] * n
+        trb = [0.0] * n
+        for i in range(n):
+            if i == 0:
+                tr_a_raw = ah[0] - al[0]
+                tr_b_raw = bh[0] - bl[0]
+            else:
+                tr_a_raw = max(ah[i] - al[i], abs(ah[i] - ac[i - 1]), abs(al[i] - ac[i - 1]))
+                tr_b_raw = max(bh[i] - bl[i], abs(bh[i] - bc[i - 1]), abs(bl[i] - bc[i - 1]))
+            tra[i] = max(0.0, tr_a_raw) / max(ac[i], 1e-12)
+            trb[i] = max(0.0, tr_b_raw) / max(bc[i], 1e-12)
+        sa_sum = 0.0
+        sb_sum = 0.0
+        cnt = 0
+        for i in range(n):
+            sa_sum += tra[i]
+            sb_sum += trb[i]
+            cnt += 1
+            if cnt > win:
+                sa_sum -= tra[i - win]
+                sb_sum -= trb[i - win]
+                cnt = win
+            if cnt < 10:
+                w_a[i] = 0.5
+                w_b[i] = 0.5
+                continue
+            denom = sa_sum + sb_sum
+            wa = min(hi_w, max(lo_w, sb_sum / denom)) if denom > 1e-12 else 0.5
+            w_a[i] = wa
+            w_b[i] = 1.0 - wa
+        return w_a, w_b
+
+    if mode == "kalman_beta":
+        # 2D Causal Kalman Filter cointegration beta on centered log prices.
+        q_scale = max(0.25, min(4.0, 60.0 / float(win)))
+        _, betas, _, _ = _kalman_2d_log_coint(
+            pair,
+            q_alpha=1e-5 * q_scale,
+            q_beta=2e-5 * q_scale,
+            r_obs=5e-4,
+            init_beta=0.55,
+        )
+        vp_a, _ = compute_causal_hedge_weights(pair, hedge_mode="vol_parity", hedge_window=win, min_leg_weight=min_leg_weight)
+        for i in range(n):
+            if i < 10:
+                w_a[i] = 0.5
+                w_b[i] = 0.5
+                continue
+            b_val = betas[i]
+            if math.isfinite(b_val) and b_val > 0.05:
+                wa = min(hi_w, max(lo_w, 1.0 / (1.0 + b_val)))
+            else:
+                wa = vp_a[i]
+            w_a[i] = wa
+            w_b[i] = 1.0 - wa
+        return w_a, w_b
+
+    # Causal log returns r_a[i], r_b[i] for i >= 1 (shared by vol_parity, ols_beta, min_var, tls_pca)
     ra = [0.0] * n
     rb = [0.0] * n
     ac, bc = pair.a_c, pair.b_c
@@ -464,8 +670,6 @@ def compute_causal_hedge_weights(
         ra[i] = math.log(ac[i] / ac[i - 1])
         rb[i] = math.log(bc[i] / bc[i - 1])
 
-    w_a = [0.5] * n
-    w_b = [0.5] * n
     sum_a = 0.0
     sum_b = 0.0
     sum_a2 = 0.0
@@ -502,32 +706,809 @@ def compute_causal_hedge_weights(
         mb = sum_b * inv_c
         va = max(sum_a2 * inv_c - ma * ma, 0.0)
         vb = max(sum_b2 * inv_c - mb * mb, 0.0)
+        cov = sum_ab * inv_c - ma * mb
+        sa = math.sqrt(va)
+        sb = math.sqrt(vb)
+        vp_fallback = min(hi_w, max(lo_w, sb / (sa + sb))) if (sa + sb) > 1e-12 else 0.5
 
         if mode == "vol_parity":
-            sa = math.sqrt(va)
-            sb = math.sqrt(vb)
-            denom = sa + sb
-            if denom > 1e-12:
-                wa_raw = sb / denom
-                wa = min(hi_w, max(lo_w, wa_raw))
-            else:
-                wa = 0.5
-        else:  # ols_beta: R_pair = w_a * r_a - w_b * r_b, neutral when w_b = beta * w_a, beta = cov(r_a, r_b) / var(r_b)
-            cov = sum_ab * inv_c - ma * mb
+            wa = vp_fallback
+        elif mode == "ols_beta":
+            # R_pair = w_a * r_a - w_b * r_b, neutral when w_b = beta * w_a, beta = cov(r_a, r_b) / var(r_b)
             if vb > 1e-15 and cov > 0.0:
                 beta = cov / vb
-                wa_raw = 1.0 / (1.0 + beta)
-                wa = min(hi_w, max(lo_w, wa_raw))
+                wa = min(hi_w, max(lo_w, 1.0 / (1.0 + beta)))
             else:
-                # Fallback to vol_parity if rolling covariance is non-positive
-                sa = math.sqrt(va)
-                sb = math.sqrt(vb)
-                wa = min(hi_w, max(lo_w, sb / (sa + sb))) if (sa + sb) > 1e-12 else 0.5
+                wa = vp_fallback
+        elif mode == "min_var":
+            # Exact analytical minimum-variance hedge on unit simplex:
+            # argmin_w Var(w*r_a - (1-w)*r_b) = (var_b + cov) / (var_a + var_b + 2*cov)
+            denom = va + vb + 2.0 * cov
+            if denom > 1e-15:
+                wa = min(hi_w, max(lo_w, (vb + cov) / denom))
+            else:
+                wa = vp_fallback
+        else:  # tls_pca: symmetric orthogonal regression slope beta_tls (invariant to swapping legs A <-> B)
+            if cov > 1e-15:
+                diff = vb - va
+                disc = math.sqrt(diff * diff + 4.0 * cov * cov)
+                beta_tls = (diff + disc) / (2.0 * cov)  # slope of r_b on r_a
+                if math.isfinite(beta_tls) and beta_tls > 0.0:
+                    wa = min(hi_w, max(lo_w, beta_tls / (1.0 + beta_tls)))
+                else:
+                    wa = vp_fallback
+            else:
+                wa = vp_fallback
 
         w_a[i] = wa
         w_b[i] = 1.0 - wa
 
     return w_a, w_b
+
+
+def compute_causal_pair_diagnostics(
+    pair: PairSeries,
+    w_a: Sequence[float],
+    w_b: Sequence[float],
+    window: int = DEFAULT_GSR_SIZE_WINDOW,
+) -> tuple[list[float], list[float]]:
+    """Compute strictly causal rolling hedged pair annualized vol (%) and XAU-XAG return correlation.
+
+    Both arrays at index ``i`` depend ONLY on bars ``0..i`` (zero lookahead).
+    """
+    n = len(pair)
+    win = max(10, int(window))
+    # Metals trade ~252 trading days x ~23h/day (~5796 1h bars/yr).
+    bars_per_year = 252.0 if pair.tf_ms >= DAY_MS else (252.0 * (23.0 * HOUR_MS / float(pair.tf_ms)))
+    ann_mult = math.sqrt(max(1.0, bars_per_year)) * 100.0
+
+    vol_ann = [0.0] * n
+    corr_ab = [0.0] * n
+    if n < 3:
+        return vol_ann, corr_ab
+
+    ac, bc = pair.a_c, pair.b_c
+    ra = [0.0] * n
+    rb = [0.0] * n
+    rp = [0.0] * n
+    for i in range(1, n):
+        ra[i] = math.log(ac[i] / ac[i - 1])
+        rb[i] = math.log(bc[i] / bc[i - 1])
+        # Use bar i-1 weights so rp[i] is the true causal hedged pair return realized at bar i
+        rp[i] = w_a[i - 1] * ra[i] - w_b[i - 1] * rb[i]
+
+    sa = sb = sa2 = sb2 = sab = 0.0
+    sp = sp2 = 0.0
+    cnt = 0
+    for i in range(1, n):
+        x, y, p_r = ra[i], rb[i], rp[i]
+        sa += x
+        sb += y
+        sa2 += x * x
+        sb2 += y * y
+        sab += x * y
+        sp += p_r
+        sp2 += p_r * p_r
+        cnt += 1
+        if cnt > win:
+            ox, oy, op = ra[i - win], rb[i - win], rp[i - win]
+            sa -= ox
+            sb -= oy
+            sa2 -= ox * ox
+            sb2 -= oy * oy
+            sab -= ox * oy
+            sp -= op
+            sp2 -= op * op
+            cnt = win
+        if cnt < 10:
+            continue
+        inv_c = 1.0 / cnt
+        ma = sa * inv_c
+        mb = sb * inv_c
+        mp = sp * inv_c
+        va = max(sa2 * inv_c - ma * ma, 0.0)
+        vb = max(sb2 * inv_c - mb * mb, 0.0)
+        vp = max(sp2 * inv_c - mp * mp, 0.0)
+        vol_ann[i] = math.sqrt(vp) * ann_mult
+        denom = math.sqrt(va * vb)
+        if denom > 1e-15:
+            corr_ab[i] = max(-1.0, min(1.0, (sab * inv_c - ma * mb) / denom))
+
+    return vol_ann, corr_ab
+
+
+def compute_causal_size_scalars(
+    pair: PairSeries,
+    w_a: Sequence[float],
+    w_b: Sequence[float],
+    *,
+    size_mode: str = DEFAULT_GSR_SIZE_MODE,
+    size_window: int = DEFAULT_GSR_SIZE_WINDOW,
+    target_vol_ann: float = DEFAULT_GSR_TARGET_VOL_ANN,
+    min_size: float = DEFAULT_GSR_MIN_SIZE,
+) -> list[float]:
+    """Compute strictly causal pre-drawdown gross-exposure scale factors ``s[i] in [min_size, 1.0]``."""
+    sm = str(size_mode or DEFAULT_GSR_SIZE_MODE).strip().lower()
+    if sm not in SIZE_MODES:
+        raise ValueError(f"unknown size_mode {size_mode!r}; expected one of {SIZE_MODES}")
+    n = len(pair)
+    if sm == "fixed_1x" or n < 3:
+        return [1.0] * n
+
+    lo = max(0.05, min(1.0, float(min_size)))
+    tgt = max(1.0, float(target_vol_ann))
+    vol_ann, corr_ab = compute_causal_pair_diagnostics(pair, w_a, w_b, window=size_window)
+    out = [1.0] * n
+    for i in range(n):
+        v = vol_ann[i]
+        if v <= 1e-9:
+            out[i] = 1.0
+            continue
+        vol_scale = min(1.0, max(lo, tgt / v))
+        if sm == "corr_vol_damp":
+            # Dampen gross size smoothly when Gold-Silver correlation decays below 0.85 toward 0.45 floor
+            c = corr_ab[i]
+            corr_mult = min(1.0, max(0.20, (c - 0.45) / (0.85 - 0.45)))
+            out[i] = min(1.0, max(lo, vol_scale * corr_mult))
+        else:  # vol_target or dd_throttle (dd_throttle applies causal equity DD factor inside loop)
+            out[i] = vol_scale
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Native Venue-Agnostic 2-Leg Gold/Silver Strategy Families
+# ---------------------------------------------------------------------------
+
+def _p2(p: dict[str, Any], key: str, default: float, cast: type = float) -> Any:
+    val = p.get(key, default)
+    if isinstance(val, bool):
+        raise AlphaSpecError(f"invalid boolean for numeric parameter {key!r}")
+    try:
+        out = cast(val)
+    except (TypeError, ValueError) as exc:
+        raise AlphaSpecError(f"invalid value for {key!r}: {val!r}") from exc
+    if isinstance(out, float) and not math.isfinite(out):
+        raise AlphaSpecError(f"non-finite value for {key!r}: {val!r}")
+    return out
+
+
+def _mask_dir2(pos: list[int], allow_long: bool, allow_short: bool) -> list[int]:
+    if allow_long and allow_short:
+        return pos
+    if allow_long:
+        return [1 if x > 0 else 0 for x in pos]
+    if allow_short:
+        return [-1 if x < 0 else 0 for x in pos]
+    return [0] * len(pos)
+
+
+def _rolling_ols_coint_resid(pair: PairSeries, win: int) -> tuple[list[float], list[float], list[float]]:
+    """Causal rolling OLS on centered log prices ``y = a + b*x + e`` -> ``(resid, beta, corr_ret)``."""
+    n = len(pair)
+    if n == 0:
+        return [], [], []
+    ac, bc = pair.a_c, pair.b_c
+    a0 = max(ac[0], 1e-12)
+    b0 = max(bc[0], 1e-12)
+    ys = [math.log(max(ac[i], 1e-12) / a0) for i in range(n)]
+    xs = [math.log(max(bc[i], 1e-12) / b0) for i in range(n)]
+    ra = [0.0] + [ys[i] - ys[i - 1] for i in range(1, n)]
+    rb = [0.0] + [xs[i] - xs[i - 1] for i in range(1, n)]
+
+    resid = [0.0] * n
+    betas = [0.55] * n
+    corrs = [0.0] * n
+
+    sx = sy = sxx = sxy = 0.0
+    sra = srb = sra2 = srb2 = srab = 0.0
+    cnt = 0
+    for i in range(n):
+        x, y = xs[i], ys[i]
+        sx += x
+        sy += y
+        sxx += x * x
+        sxy += x * y
+        if i >= 1:
+            sra += ra[i]
+            srb += rb[i]
+            sra2 += ra[i] * ra[i]
+            srb2 += rb[i] * rb[i]
+            srab += ra[i] * rb[i]
+        cnt += 1
+        if cnt > win:
+            ox, oy = xs[i - win], ys[i - win]
+            sx -= ox
+            sy -= oy
+            sxx -= ox * ox
+            sxy -= ox * oy
+            if i - win >= 1:
+                ora, orb = ra[i - win], rb[i - win]
+                sra -= ora
+                srb -= orb
+                sra2 -= ora * ora
+                srb2 -= orb * orb
+                srab -= ora * orb
+            cnt = win
+        if cnt < max(15, win // 2):
+            continue
+        inv_c = 1.0 / cnt
+        mx = sx * inv_c
+        my = sy * inv_c
+        vx = max(sxx * inv_c - mx * mx, 0.0)
+        cov_xy = sxy * inv_c - mx * my
+        beta = (cov_xy / vx) if vx > 1e-15 else 0.55
+        beta = max(0.10, min(2.0, beta))
+        alpha = my - beta * mx
+        betas[i] = beta
+        resid[i] = y - (alpha + beta * x)
+
+        rcnt = min(i, win)
+        if rcnt >= 10:
+            ir = 1.0 / rcnt
+            mra = sra * ir
+            mrb = srb * ir
+            vra = max(sra2 * ir - mra * mra, 0.0)
+            vrb = max(srb2 * ir - mrb * mrb, 0.0)
+            den = math.sqrt(vra * vrb)
+            if den > 1e-15:
+                corrs[i] = max(-1.0, min(1.0, (srab * ir - mra * mrb) / den))
+
+    return resid, betas, corrs
+
+
+def sig_gsr_coint_residual(
+    pair: PairSeries,
+    p: dict[str, Any],
+    allow_long: bool,
+    allow_short: bool,
+) -> list[int]:
+    """2-Leg Venue-Agnostic Dynamic Beta-Adjusted Cointegration Residual Mean Reversion.
+
+    Computes ``e_t = log(XAU_t/XAU_0) - (alpha_t + beta_t * log(XAG_t/XAG_0))`` via either a
+    2D Kalman Filter (``estimator="kalman"``) or Rolling OLS (``estimator="ols"``), avoiding the
+    static beta=1 bias of raw ``XAU/XAG``. Optionally gates entries on causal return correlation
+    (``min_corr``) and causal AR(1) OU stationarity (``max_halflife``).
+    """
+    est = str(p.get("estimator", "ols")).strip().lower()
+    win = _p2(p, "window", 72, int)
+    z_entry = _p2(p, "z_entry", 2.0)
+    z_exit = _p2(p, "z_exit", 0.2)
+    z_stop = _p2(p, "z_stop", 0.0)
+    min_corr = _p2(p, "min_corr", 0.55)
+    max_hl = _p2(p, "max_halflife", 0.0)
+    max_hold = _p2(p, "max_hold", 0, int)
+    q_beta = _p2(p, "q_beta", 2e-6)
+    r_obs = _p2(p, "r_obs", 5e-3)
+    if est not in {"kalman", "ols"}:
+        raise AlphaSpecError(f"unknown gsr_coint_residual estimator {est!r}; expected 'kalman' or 'ols'")
+    if win < 20 or z_entry <= 0.0 or z_exit < -1.0 or z_stop < 0.0 or max_hl < 0.0 or max_hold < 0:
+        raise AlphaSpecError("invalid gsr_coint_residual parameters")
+    if z_stop > 0.0 and z_stop <= z_entry:
+        raise AlphaSpecError("gsr_coint_residual requires z_stop > z_entry when set")
+    if not (-1.0 <= min_corr <= 0.99):
+        raise AlphaSpecError("gsr_coint_residual min_corr must be in [-1.0, 0.99]")
+
+    n = len(pair)
+    if n < win + 5:
+        return [0] * n
+
+    # Causal rolling XAU-XAG return correlation (shared across both estimators)
+    _, _, corrs = _rolling_ols_coint_resid(pair, win)
+    if est == "kalman":
+        _, _, resid, _ = _kalman_2d_log_coint(pair, q_alpha=q_beta * 0.5, q_beta=q_beta, r_obs=r_obs, init_beta=0.55)
+    else:
+        resid, _, _ = _rolling_ols_coint_resid(pair, win)
+
+    out = [0] * n
+    pos = 0
+    held = 0
+    stopped_dir = 0
+
+    # O(N) rolling stats on resid for both Z-score and AR(1) OU half-life
+    sx = sy = sxx = sxy = syy = 0.0
+    cnt = 0
+    for i in range(1, n):
+        x = resid[i - 1]
+        y = resid[i]
+        sx += x
+        sy += y
+        sxx += x * x
+        sxy += x * y
+        syy += y * y
+        cnt += 1
+        if cnt > win:
+            ox = resid[i - win - 1]
+            oy = resid[i - win]
+            sx -= ox
+            sy -= oy
+            sxx -= ox * ox
+            sxy -= ox * oy
+            syy -= oy * oy
+            cnt = win
+        if cnt < win:
+            continue
+
+        inv_c = 1.0 / cnt
+        mx = sx * inv_c
+        my = sy * inv_c
+        vx = max(sxx * inv_c - mx * mx, 0.0)
+        vy = max(syy * inv_c - my * my, 0.0)
+        sd = math.sqrt(vy)
+        if sd <= 1e-12:
+            continue
+        z = (y - my) / sd
+
+        is_stat = True
+        ou_ok = True
+        if max_hl > 0.0:
+            if vx <= 1e-15:
+                is_stat = False
+                ou_ok = False
+            else:
+                phi = (sxy * inv_c - mx * my) / vx
+                is_stat = 0.0 < phi < 0.995
+                hl = (-math.log(2.0) / math.log(phi)) if is_stat else 1e9
+                ou_ok = is_stat and (1.5 <= hl <= max_hl)
+
+        corr_ok = corrs[i] >= min_corr
+        if stopped_dir != 0 and abs(z) < max(0.5, z_exit):
+            stopped_dir = 0
+
+        if pos != 0:
+            held += 1
+            if max_hold > 0 and held >= max_hold:
+                pos = 0
+                held = 0
+            elif max_hl > 0.0 and not is_stat:
+                pos = 0
+                held = 0
+            elif z_stop > 0.0 and ((pos == 1 and z <= -z_stop) or (pos == -1 and z >= z_stop)):
+                stopped_dir = pos
+                pos = 0
+                held = 0
+            elif (pos == 1 and z >= -z_exit) or (pos == -1 and z <= z_exit):
+                pos = 0
+                held = 0
+
+        if pos == 0 and corr_ok and ou_ok:
+            if allow_long and stopped_dir != 1 and z <= -z_entry:
+                pos = 1
+                held = 0
+            elif allow_short and stopped_dir != -1 and z >= z_entry:
+                pos = -1
+                held = 0
+        out[i] = pos
+
+    return _mask_dir2(out, allow_long, allow_short)
+
+
+def sig_gsr_regime_switch(
+    pair: PairSeries,
+    p: dict[str, Any],
+    allow_long: bool,
+    allow_short: bool,
+) -> list[int]:
+    """2-Leg Venue-Agnostic Structural Regime Switcher (Cointegrated Reversion vs Shock Flat/Trend).
+
+    Monitors causal rolling XAU-XAG return correlation ``corr`` and causal Gold-Silver spread
+    volatility shock ratio ``vol_short / vol_long``:
+      * Cointegrated & calm regime (``corr >= corr_min`` and ``vol_ratio <= vol_shock_max``):
+        executes 2D Kalman cointegration residual mean reversion.
+      * Decoupled / macro-shock regime: immediately disables mean reversion and either goes
+        flat (``shock_mode="flat"``) or flips to causal log-ratio EMA trend following
+        (``shock_mode="trend"``) to avoid cointegration-breakdown drawdowns.
+    """
+    win = _p2(p, "window", 60, int)
+    z_entry = _p2(p, "z_entry", 1.9)
+    z_exit = _p2(p, "z_exit", 0.2)
+    corr_min = _p2(p, "corr_min", 0.65)
+    vol_shock_max = _p2(p, "vol_shock_max", 1.8)
+    fast_ema = _p2(p, "fast_ema", 10, int)
+    slow_ema = _p2(p, "slow_ema", 36, int)
+    shock_mode = str(p.get("shock_mode", "flat")).strip().lower()
+    est = str(p.get("estimator", "ols")).strip().lower()
+    if shock_mode not in {"flat", "trend"}:
+        raise AlphaSpecError(f"unknown gsr_regime_switch shock_mode {shock_mode!r}; expected 'flat' or 'trend'")
+    if est not in {"ols", "kalman"}:
+        raise AlphaSpecError(f"unknown gsr_regime_switch estimator {est!r}; expected 'ols' or 'kalman'")
+    if win < 20 or z_entry <= 0.0 or vol_shock_max <= 1.0 or fast_ema < 2 or slow_ema <= fast_ema:
+        raise AlphaSpecError("invalid gsr_regime_switch parameters")
+
+    n = len(pair)
+    if n < max(win, slow_ema) + 5:
+        return [0] * n
+
+    ols_resid, _, corrs = _rolling_ols_coint_resid(pair, win)
+    if est == "kalman":
+        _, _, resid, _ = _kalman_2d_log_coint(pair, q_alpha=1e-6, q_beta=2e-6, r_obs=5e-3, init_beta=0.55)
+    else:
+        resid = ols_resid
+
+    # Causal log-ratio EMAs for shock trend mode
+    ac, bc = pair.a_c, pair.b_c
+    log_r = [math.log(max(ac[i], 1e-12) / max(bc[i], 1e-12)) for i in range(n)]
+    af = 2.0 / (fast_ema + 1.0)
+    as_ = 2.0 / (slow_ema + 1.0)
+    ef = [log_r[0]] * n
+    es = [log_r[0]] * n
+    for i in range(1, n):
+        ef[i] = af * log_r[i] + (1.0 - af) * ef[i - 1]
+        es[i] = as_ * log_r[i] + (1.0 - as_) * es[i - 1]
+
+    # Causal short vs long spread return volatility ratio
+    d_lr = [0.0] + [abs(log_r[i] - log_r[i - 1]) for i in range(1, n)]
+    short_w = max(8, win // 4)
+    long_w = max(win * 2, 40)
+
+    out = [0] * n
+    pos = 0
+    mode_state = 0  # 0=none, 1=reversion, 2=trend
+    sr = sr2 = 0.0
+    s_short = s_long = 0.0
+    cnt_r = cnt_s = cnt_l = 0
+    warmup = max(win, slow_ema)
+
+    for i in range(n):
+        e = resid[i]
+        sr += e
+        sr2 += e * e
+        cnt_r += 1
+        if cnt_r > win:
+            oe = resid[i - win]
+            sr -= oe
+            sr2 -= oe * oe
+            cnt_r = win
+
+        s_short += d_lr[i]
+        cnt_s += 1
+        if cnt_s > short_w:
+            s_short -= d_lr[i - short_w]
+            cnt_s = short_w
+
+        s_long += d_lr[i]
+        cnt_l += 1
+        if cnt_l > long_w:
+            s_long -= d_lr[i - long_w]
+            cnt_l = long_w
+
+        if i < warmup or cnt_r < win:
+            continue
+
+        mu = sr / cnt_r
+        sd = math.sqrt(max(sr2 / cnt_r - mu * mu, 0.0))
+        if sd <= 1e-12:
+            continue
+        z = (e - mu) / sd
+        vol_s = s_short / max(1, cnt_s)
+        vol_l = s_long / max(1, cnt_l)
+        vol_ratio = (vol_s / vol_l) if vol_l > 1e-12 else 1.0
+
+        coint_calm = (corrs[i] >= corr_min) and (vol_ratio <= vol_shock_max)
+        if coint_calm:
+            # Exiting any shock-trend leg cleanly on return to calm regime
+            if mode_state == 2:
+                pos = 0
+                mode_state = 0
+            if pos != 0 and ((pos == 1 and z >= -z_exit) or (pos == -1 and z <= z_exit)):
+                pos = 0
+                mode_state = 0
+            if pos == 0:
+                if allow_long and z <= -z_entry:
+                    pos = 1
+                    mode_state = 1
+                elif allow_short and z >= z_entry:
+                    pos = -1
+                    mode_state = 1
+        else:
+            # Cointegration broken or vol shock -> kill any open mean-reversion leg immediately
+            if mode_state == 1:
+                pos = 0
+                mode_state = 0
+            if shock_mode == "flat":
+                pos = 0
+                mode_state = 0
+            else:
+                diff_ema = ef[i] - es[i]
+                if pos == 1 and diff_ema < 0.0:
+                    pos = 0
+                    mode_state = 0
+                elif pos == -1 and diff_ema > 0.0:
+                    pos = 0
+                    mode_state = 0
+                if pos == 0:
+                    if allow_long and diff_ema > 0.0:
+                        pos = 1
+                        mode_state = 2
+                    elif allow_short and diff_ema < 0.0:
+                        pos = -1
+                        mode_state = 2
+        out[i] = pos
+
+    return _mask_dir2(out, allow_long, allow_short)
+
+
+def sig_gsr_shock_overreaction(
+    pair: PairSeries,
+    p: dict[str, Any],
+    allow_long: bool,
+    allow_short: bool,
+) -> list[int]:
+    """2-Leg Venue-Agnostic Lead-Lag & Silver Beta-Excess Overreaction Reversion.
+
+    Measures multi-bar cumulative Silver excess return beyond its causal beta response to Gold:
+        ``u_t = r_XAG(L) - beta_{t-L} * r_XAU(L)``
+    When Silver overshoots upward (``z_u >= z_entry``) while Gold-Silver correlation holds
+    (``corr >= min_corr``), enters Long GSR (+1: Long XAU / Short XAG) to harvest the pullback;
+    symmetrically enters Short GSR (-1) on Silver panic undershoots.
+    """
+    shock_bars = _p2(p, "shock_bars", 3, int)
+    win = _p2(p, "window", 72, int)
+    z_entry = _p2(p, "z_entry", 2.2)
+    z_exit = _p2(p, "z_exit", 0.3)
+    min_corr = _p2(p, "min_corr", 0.55)
+    max_hold = _p2(p, "max_hold", 18, int)
+    if shock_bars < 1 or shock_bars > 24 or win < 20 or z_entry <= 0.0 or max_hold < 1:
+        raise AlphaSpecError("invalid gsr_shock_overreaction parameters")
+
+    n = len(pair)
+    if n < win + shock_bars + 5:
+        return [0] * n
+
+    ac, bc = pair.a_c, pair.b_c
+    ra = [0.0] + [math.log(max(ac[i], 1e-12) / max(ac[i - 1], 1e-12)) for i in range(1, n)]
+    rb = [0.0] + [math.log(max(bc[i], 1e-12) / max(bc[i - 1], 1e-12)) for i in range(1, n)]
+
+    # Causal rolling beta of Silver on Gold (beta_ba = cov(ra, rb) / var(ra)) & correlation
+    beta_ba = [1.7] * n
+    corrs = [0.0] * n
+    sa = sb = sa2 = sb2 = sab = 0.0
+    cnt = 0
+    for i in range(1, n):
+        x, y = ra[i], rb[i]
+        sa += x
+        sb += y
+        sa2 += x * x
+        sb2 += y * y
+        sab += x * y
+        cnt += 1
+        if cnt > win:
+            ox, oy = ra[i - win], rb[i - win]
+            sa -= ox
+            sb -= oy
+            sa2 -= ox * ox
+            sb2 -= oy * oy
+            sab -= ox * oy
+            cnt = win
+        if cnt < 15:
+            continue
+        inv_c = 1.0 / cnt
+        ma = sa * inv_c
+        mb = sb * inv_c
+        va = max(sa2 * inv_c - ma * ma, 0.0)
+        vb = max(sb2 * inv_c - mb * mb, 0.0)
+        cov = sab * inv_c - ma * mb
+        if va > 1e-15 and cov > 0.0:
+            beta_ba[i] = max(0.5, min(3.5, cov / va))
+        den = math.sqrt(va * vb)
+        if den > 1e-15:
+            corrs[i] = max(-1.0, min(1.0, cov / den))
+
+    # Multi-bar cumulative Silver excess return u[i]
+    u_arr = [0.0] * n
+    for i in range(shock_bars, n):
+        cum_a = math.log(max(ac[i], 1e-12) / max(ac[i - shock_bars], 1e-12))
+        cum_b = math.log(max(bc[i], 1e-12) / max(bc[i - shock_bars], 1e-12))
+        b_lag = beta_ba[i - shock_bars]
+        u_arr[i] = cum_b - b_lag * cum_a
+
+    # Rolling Z-score of u_arr
+    out = [0] * n
+    pos = 0
+    held = 0
+    su = su2 = 0.0
+    ucnt = 0
+    for i in range(shock_bars, n):
+        u = u_arr[i]
+        su += u
+        su2 += u * u
+        ucnt += 1
+        if ucnt > win:
+            ou = u_arr[i - win]
+            su -= ou
+            su2 -= ou * ou
+            ucnt = win
+        if ucnt < win:
+            continue
+        mu = su / ucnt
+        sd = math.sqrt(max(su2 / ucnt - mu * mu, 0.0))
+        if sd <= 1e-12:
+            continue
+        z_u = (u - mu) / sd
+
+        if pos != 0:
+            held += 1
+            if held >= max_hold:
+                pos = 0
+                held = 0
+            elif (pos == 1 and z_u <= z_exit) or (pos == -1 and z_u >= -z_exit):
+                pos = 0
+                held = 0
+
+        if pos == 0 and corrs[i] >= min_corr:
+            # Positive z_u -> Silver overshot UP relative to Gold -> Long GSR (+1: Long XAU / Short XAG)
+            if allow_long and z_u >= z_entry:
+                pos = 1
+                held = 0
+            elif allow_short and z_u <= -z_entry:
+                pos = -1
+                held = 0
+        out[i] = pos
+
+    return _mask_dir2(out, allow_long, allow_short)
+
+
+def sig_gsr_vol_spread_divergence(
+    pair: PairSeries,
+    p: dict[str, Any],
+    allow_long: bool,
+    allow_short: bool,
+) -> list[int]:
+    """2-Leg Venue-Agnostic Cross-Leg Volatility Ratio & Beta-Neutral Momentum Divergence.
+
+    Tracks causal log volatility ratio ``V_t = log(vol_XAG / vol_XAU)`` standardized over
+    ``vol_z_window``, paired with beta-neutral relative return momentum ``M_t``.
+      * ``mode="fade_blowoff"``: when Silver vol spikes abnormally (``z_v >= vol_z_entry``)
+        and Silver has stretched relative to Gold, fades crowded Silver excess (Long GSR on
+        upward Silver blow-off, Short GSR on capitulation).
+      * ``mode="breakout"``: rides GSR breakouts confirmed by expanding cross-leg vol divergence.
+    """
+    vol_win = _p2(p, "vol_window", 24, int)
+    z_win = _p2(p, "z_window", 72, int)
+    mom_win = _p2(p, "mom_window", 24, int)
+    vol_z_entry = _p2(p, "vol_z_entry", 1.5)
+    mom_z_entry = _p2(p, "mom_z_entry", 1.2)
+    max_hold = _p2(p, "max_hold", 24, int)
+    mode = str(p.get("mode", "fade_blowoff")).strip().lower()
+    if mode not in {"fade_blowoff", "breakout"}:
+        raise AlphaSpecError(f"unknown gsr_vol_spread_divergence mode {mode!r}")
+    if vol_win < 8 or z_win < 20 or mom_win < 6 or vol_z_entry <= 0.0 or mom_z_entry <= 0.0 or max_hold < 1:
+        raise AlphaSpecError("invalid gsr_vol_spread_divergence parameters")
+
+    n = len(pair)
+    if n < max(vol_win, mom_win) + z_win + 5:
+        return [0] * n
+
+    ac, bc = pair.a_c, pair.b_c
+    ra = [0.0] + [math.log(max(ac[i], 1e-12) / max(ac[i - 1], 1e-12)) for i in range(1, n)]
+    rb = [0.0] + [math.log(max(bc[i], 1e-12) / max(bc[i - 1], 1e-12)) for i in range(1, n)]
+
+    # Causal rolling log(vol_XAG / vol_XAU) and beta-neutral relative return
+    vr_arr = [0.0] * n
+    rel_arr = [0.0] * n
+    sa = sb = sa2 = sb2 = 0.0
+    cnt_v = 0
+    for i in range(1, n):
+        x, y = ra[i], rb[i]
+        sa += x
+        sb += y
+        sa2 += x * x
+        sb2 += y * y
+        cnt_v += 1
+        if cnt_v > vol_win:
+            ox, oy = ra[i - vol_win], rb[i - vol_win]
+            sa -= ox
+            sb -= oy
+            sa2 -= ox * ox
+            sb2 -= oy * oy
+            cnt_v = vol_win
+        if cnt_v >= vol_win:
+            inv_v = 1.0 / cnt_v
+            ma = sa * inv_v
+            mb = sb * inv_v
+            sd_a = math.sqrt(max(sa2 * inv_v - ma * ma, 1e-14))
+            sd_b = math.sqrt(max(sb2 * inv_v - mb * mb, 1e-14))
+            vr_arr[i] = math.log(sd_b / sd_a)
+            if i >= mom_win:
+                ca = math.log(max(ac[i], 1e-12) / max(ac[i - mom_win], 1e-12))
+                cb = math.log(max(bc[i], 1e-12) / max(bc[i - mom_win], 1e-12))
+                # Vol-normalized relative momentum: positive => Gold outperforming Silver
+                rel_arr[i] = (ca / sd_a) - (cb / sd_b)
+
+    out = [0] * n
+    pos = 0
+    held = 0
+    sv = sv2 = sm = sm2 = 0.0
+    zcnt = 0
+    start_i = max(vol_win, mom_win)
+    for i in range(start_i, n):
+        v = vr_arr[i]
+        m = rel_arr[i]
+        sv += v
+        sv2 += v * v
+        sm += m
+        sm2 += m * m
+        zcnt += 1
+        if zcnt > z_win:
+            ov = vr_arr[i - z_win]
+            om = rel_arr[i - z_win]
+            sv -= ov
+            sv2 -= ov * ov
+            sm -= om
+            sm2 -= om * om
+            zcnt = z_win
+        if zcnt < z_win:
+            continue
+        mv = sv / zcnt
+        sdv = math.sqrt(max(sv2 / zcnt - mv * mv, 0.0))
+        mm = sm / zcnt
+        sdm = math.sqrt(max(sm2 / zcnt - mm * mm, 0.0))
+        if sdv <= 1e-12 or sdm <= 1e-12:
+            continue
+        z_v = (v - mv) / sdv
+        z_m = (m - mm) / sdm  # positive => Gold outperformed Silver; negative => Silver outperformed Gold
+
+        if pos != 0:
+            held += 1
+            if held >= max_hold:
+                pos = 0
+                held = 0
+            elif mode == "fade_blowoff":
+                if (pos == 1 and z_m >= 0.0) or (pos == -1 and z_m <= 0.0):
+                    pos = 0
+                    held = 0
+            else:
+                if (pos == 1 and z_m < 0.0) or (pos == -1 and z_m > 0.0):
+                    pos = 0
+                    held = 0
+
+        if pos == 0 and z_v >= vol_z_entry:
+            if mode == "fade_blowoff":
+                # Silver vol exploded & Silver stretched up (z_m <= -mom_z_entry) -> fade via Long GSR (+1)
+                if allow_long and z_m <= -mom_z_entry:
+                    pos = 1
+                    held = 0
+                elif allow_short and z_m >= mom_z_entry:
+                    pos = -1
+                    held = 0
+            else:
+                # Vol divergence + relative breakout confirmation
+                if allow_long and z_m >= mom_z_entry:
+                    pos = 1
+                    held = 0
+                elif allow_short and z_m <= -mom_z_entry:
+                    pos = -1
+                    held = 0
+        out[i] = pos
+
+    return _mask_dir2(out, allow_long, allow_short)
+
+
+GSR_TWO_LEG_FAMILIES: dict[str, Any] = {
+    "gsr_coint_residual": sig_gsr_coint_residual,
+    "gsr_regime_switch": sig_gsr_regime_switch,
+    "gsr_shock_overreaction": sig_gsr_shock_overreaction,
+    "gsr_vol_spread_divergence": sig_gsr_vol_spread_divergence,
+}
+
+
+def build_gsr_positions(
+    pair: PairSeries,
+    family: str,
+    params: dict[str, Any],
+    direction: str,
+    *,
+    ratio_series: Series | None = None,
+) -> list[int]:
+    """Compute causal desired positions for either native 2-leg GSR families or 1D ratio families."""
+    if direction not in DIRECTIONS:
+        raise AlphaSpecError(f"invalid direction {direction!r}")
+    fn2 = GSR_TWO_LEG_FAMILIES.get(family)
+    if fn2 is not None:
+        allow_long = direction in {"long_only", "long_short"}
+        allow_short = direction in {"short_only", "long_short"}
+        return fn2(pair, params, allow_long, allow_short)
+    rser = ratio_series if ratio_series is not None else pair.as_ratio_series()
+    return build_positions(rser, family, params, direction)
 
 
 def run_gsr_pairs_backtest(
@@ -537,10 +1518,14 @@ def run_gsr_pairs_backtest(
     *,
     hedge_mode: str = DEFAULT_GSR_HEDGE_MODE,
     hedge_window: int = DEFAULT_GSR_HEDGE_WINDOW,
+    size_mode: str = DEFAULT_GSR_SIZE_MODE,
+    size_window: int = DEFAULT_GSR_SIZE_WINDOW,
+    target_vol_ann: float = DEFAULT_GSR_TARGET_VOL_ANN,
+    min_size: float = DEFAULT_GSR_MIN_SIZE,
     timeframe: str = "",
     direction: str = "long_short",
 ) -> AlphaResult:
-    """Execute a strictly causal 2-leg GSR Pairs Trading backtest at Gross Exposure = 1.0x."""
+    """Execute a strictly causal 2-leg GSR Pairs Trading backtest at Gross Exposure <= 1.0x."""
     opt.validate()
     n = len(pair)
     if n < 50:
@@ -551,8 +1536,21 @@ def run_gsr_pairs_backtest(
     mode = str(hedge_mode or DEFAULT_GSR_HEDGE_MODE).strip().lower()
     if mode not in HEDGE_MODES:
         raise ValueError(f"unknown hedge_mode {hedge_mode!r}; expected one of {HEDGE_MODES}")
+    smode = str(size_mode or DEFAULT_GSR_SIZE_MODE).strip().lower()
+    if smode not in SIZE_MODES:
+        raise ValueError(f"unknown size_mode {size_mode!r}; expected one of {SIZE_MODES}")
 
     w_a_arr, w_b_arr = compute_causal_hedge_weights(pair, hedge_mode=mode, hedge_window=hedge_window)
+    base_scales = compute_causal_size_scalars(
+        pair,
+        w_a_arr,
+        w_b_arr,
+        size_mode=smode,
+        size_window=size_window,
+        target_vol_ann=target_vol_ann,
+        min_size=min_size,
+    )
+    lo_size = max(0.05, min(1.0, float(min_size)))
     specs = pair.broker_specs
     pt_a = specs.point_a
     pt_b = specs.point_b
@@ -565,6 +1563,7 @@ def run_gsr_pairs_backtest(
     bo, bc, bsp = pair.b_o, pair.b_c, pair.b_sp
 
     cur_eq = 1.0
+    peak_eq_causal = 1.0
     eq = [1.0] * n
     pos = 0
     eq_entry = 1.0
@@ -572,6 +1571,7 @@ def run_gsr_pairs_backtest(
     entry_b = 0.0
     entry_wa = 0.5
     entry_wb = 0.5
+    entry_scale = 1.0
     entry_cost = 0.0
     trade_swap = 0.0
     entry_i = 0
@@ -582,6 +1582,7 @@ def run_gsr_pairs_backtest(
     total_spread_cost = 0.0
     total_swap_pnl = 0.0
     wa_samples: list[float] = []
+    scale_samples: list[float] = []
     rt_spread_bps_samples: list[float] = []
     trades: list[tuple[int, int, int, float]] = []
 
@@ -600,7 +1601,8 @@ def run_gsr_pairs_backtest(
         cur_eq = max(eq_entry * (1.0 + r_net), 0.0)
         total_spread_cost += entry_cost + exit_cost
         total_swap_pnl += trade_swap
-        rt_spread_bps_samples.append((entry_cost + exit_cost) * 10_000.0)
+        unit_scale = max(entry_scale, 1e-9)
+        rt_spread_bps_samples.append(((entry_cost + exit_cost) / unit_scale) * 10_000.0)
         trades.append((entry_i, idx, pos, r_net))
         pos = 0
 
@@ -615,7 +1617,7 @@ def run_gsr_pairs_backtest(
         day_j = t_[j] // DAY_MS
         prev_day = t_[j - 1] // DAY_MS
 
-        # Apply real Valetax overnight swap carry ONLY when an open position crosses UTC day rollover.
+        # Apply broker overnight swap carry ONLY when an open position crosses UTC day rollover.
         if pos != 0 and day_j != prev_day:
             prev_wd = date.fromordinal(prev_day + 719163).weekday()  # 0=Mon, 1=Tue, 2=Wed, 3=Thu, 4=Fri
             # MT5 swap_rollover3days == 3 means Wednesday triple swap (weekday 2).
@@ -655,13 +1657,23 @@ def run_gsr_pairs_backtest(
             eq_entry = cur_eq
             entry_a = ao[j]
             entry_b = bo[j]
-            entry_wa = w_a_arr[j - 1]
-            entry_wb = w_b_arr[j - 1]
+            raw_wa = w_a_arr[j - 1]
+            raw_wb = w_b_arr[j - 1]
+            scale = base_scales[j - 1]
+            if smode == "dd_throttle":
+                # Smoothly throttle gross size when strategy equity is in drawdown (causal peak up to j-1)
+                dd_cur = max(0.0, 1.0 - (cur_eq / peak_eq_causal)) if peak_eq_causal > 0.0 else 0.0
+                dd_mult = max(0.35, 1.0 - (dd_cur / 0.15) * 0.65)
+                scale = min(1.0, max(lo_size, scale * dd_mult))
+            entry_scale = scale
+            entry_wa = scale * raw_wa
+            entry_wb = scale * raw_wb
             entry_cost = _half_cost(j, entry_wa, entry_wb, entry_a, entry_b)
             trade_swap = 0.0
             entry_i = j
             bars_in = 0
-            wa_samples.append(entry_wa)
+            wa_samples.append(raw_wa)
+            scale_samples.append(scale)
 
         if pos != 0:
             exposure_bars += 1
@@ -683,6 +1695,8 @@ def run_gsr_pairs_backtest(
                     _close_trade(ac[j], bc[j], j)
                     liquidated = True
         eq[j] = cur_eq
+        if cur_eq > peak_eq_causal:
+            peak_eq_causal = cur_eq
 
     if pos != 0:
         _close_trade(ac[-1], bc[-1], n - 1)
@@ -819,11 +1833,16 @@ def run_gsr_pairs_backtest(
         "time_stop_bars": opt.time_stop_bars,
         "eod_flat_hour_utc": opt.eod_flat_hour_utc,
         "liquidated": bool(liquidated or end_eq <= 0.0),
-        # Pair-trading specific diagnostics (market-neutrality + broker carry transparency)
+        # Pair-trading specific diagnostics (market-neutrality + dynamic sizing + broker carry transparency)
         "execution_model": "gsr_pairs_2leg",
         "hedge_mode": mode,
         "hedge_window": int(hedge_window),
-        "gross_exposure": 1.0,
+        "size_mode": smode,
+        "avg_gross_scale": round(statistics.fmean(scale_samples) if scale_samples else 1.0, 4),
+        "min_gross_scale": round(min(scale_samples) if scale_samples else 1.0, 4),
+        "max_gross_scale": round(max(scale_samples) if scale_samples else 1.0, 4),
+        "target_vol_ann": round(float(target_vol_ann), 3) if smode != "fixed_1x" else 0.0,
+        "gross_exposure": round(statistics.fmean(scale_samples) if scale_samples else 1.0, 4),
         "avg_w_xau": round(avg_wa, 4),
         "avg_w_xag": round(1.0 - avg_wa, 4),
         "beta_to_xau": round(beta_xau, 4),
@@ -858,13 +1877,27 @@ __all__ = [
     "DEFAULT_GSR_DAYS_BY_TIMEFRAME",
     "DEFAULT_GSR_HEDGE_MODE",
     "DEFAULT_GSR_HEDGE_WINDOW",
+    "DEFAULT_GSR_MIN_SIZE",
+    "DEFAULT_GSR_SIZE_MODE",
+    "DEFAULT_GSR_SIZE_WINDOW",
+    "DEFAULT_GSR_TARGET_VOL_ANN",
     "GSR_ALLOWED_TIMEFRAMES",
     "GSR_INTRADAY_TIMEFRAMES",
+    "GSR_TWO_LEG_FAMILIES",
     "HEDGE_MODES",
     "PairBrokerSpecs",
     "PairSeries",
+    "SIZE_MODES",
+    "build_gsr_positions",
     "compute_causal_hedge_weights",
+    "compute_causal_pair_diagnostics",
+    "compute_causal_size_scalars",
     "load_gsr_pair_series",
     "resolve_gsr_data_dir",
     "run_gsr_pairs_backtest",
+    "sig_gsr_coint_residual",
+    "sig_gsr_regime_switch",
+    "sig_gsr_shock_overreaction",
+    "sig_gsr_vol_spread_divergence",
+    "with_generic_venue_costs",
 ]

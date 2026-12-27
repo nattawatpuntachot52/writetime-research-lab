@@ -55,6 +55,10 @@ _FAMILY_LABELS = {
     "gsr_ou_halflife": "GSR OU Half-Life",
     "gsr_kalman_spread": "GSR Kalman",
     "gsr_ratio_trend": "GSR Trend",
+    "gsr_coint_residual": "GSR 2-Leg Coint",
+    "gsr_regime_switch": "GSR Regime Switch",
+    "gsr_shock_overreaction": "GSR Shock Fade",
+    "gsr_vol_spread_divergence": "GSR Vol Spread",
 }
 
 _DIR_LABELS = {
@@ -146,9 +150,20 @@ def humanize_alpha_model(row: dict[str, Any]) -> str:
 
     if sym == "GSR":
         hm = str(row.get("hedge_mode") or params.get("hedge_mode") or "").lower()
-        hm_tag = {"vol_parity": "VP", "ols_beta": "OLS", "dollar_neutral": "DN"}.get(hm, "")
-        if hm_tag:
-            strat = f"{strat} [{hm_tag}]"
+        hm_tag = {
+            "vol_parity": "VP",
+            "ols_beta": "OLS",
+            "dollar_neutral": "DN",
+            "min_var": "MV",
+            "tls_pca": "TLS",
+            "atr_parity": "ATR",
+            "kalman_beta": "KF",
+        }.get(hm, "")
+        sm = str(row.get("size_mode") or params.get("size_mode") or "").lower()
+        sm_tag = {"vol_target": "VT", "corr_vol_damp": "CVD", "dd_throttle": "DDT"}.get(sm, "")
+        tag_parts = [t for t in (hm_tag, sm_tag) if t]
+        if tag_parts:
+            strat = f"{strat} [{'/'.join(tag_parts)}]"
 
     ctx_parts = [p for p in (sym, tf) if p]
     ctx = " ".join(ctx_parts)

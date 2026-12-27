@@ -15,8 +15,42 @@ CORE_SYMBOLS = ("XAUUSD", "ETHUSDT", "NASDAQ")
 INTRADAY_TIMEFRAMES = ("5m", "15m", "30m")
 GSR_ALLOWED_TIMEFRAMES = ("15m", "30m", "1h", "4h", "1d")
 GSR_INTRADAY_TIMEFRAMES = ("15m", "30m")
-GSR_HEDGE_MODES = ("vol_parity", "ols_beta", "dollar_neutral")
-_HEDGE_CODE = {"vol_parity": "vp", "ols_beta": "ols", "dollar_neutral": "dn"}
+GSR_HEDGE_MODES = (
+    "vol_parity",
+    "ols_beta",
+    "dollar_neutral",
+    "min_var",
+    "tls_pca",
+    "atr_parity",
+    "kalman_beta",
+)
+GSR_SIZE_MODES = (
+    "fixed_1x",
+    "vol_target",
+    "corr_vol_damp",
+    "dd_throttle",
+)
+GSR_TWO_LEG_FAMILIES = (
+    "gsr_coint_residual",
+    "gsr_regime_switch",
+    "gsr_shock_overreaction",
+    "gsr_vol_spread_divergence",
+)
+_HEDGE_CODE = {
+    "vol_parity": "vp",
+    "ols_beta": "ols",
+    "dollar_neutral": "dn",
+    "min_var": "mv",
+    "tls_pca": "tls",
+    "atr_parity": "atr",
+    "kalman_beta": "kf",
+}
+_SIZE_CODE = {
+    "fixed_1x": "f1",
+    "vol_target": "vt",
+    "corr_vol_damp": "cvd",
+    "dd_throttle": "ddt",
+}
 _DIR_CODE = {"long_only": "lo", "short_only": "so", "long_short": "ls"}
 
 
@@ -70,18 +104,33 @@ class AlphaSpec:
             if "hedge_mode" in self.params:
                 hm = str(self.params["hedge_mode"]).lower()
                 bits.append(_HEDGE_CODE.get(hm, hm))
+            if "size_mode" in self.params:
+                sm = str(self.params["size_mode"]).lower()
+                if sm != "fixed_1x":
+                    bits.append(_SIZE_CODE.get(sm, sm))
             for k, v in self.params.items():
-                if k == "hedge_mode":
+                if k in {"hedge_mode", "size_mode"}:
                     continue
                 if k == "hedge_window":
                     bits.append(f"hw{v}")
+                elif k == "size_window":
+                    bits.append(f"sw{v}")
+                elif k == "target_vol_ann":
+                    bits.append(f"tv{v}")
+                elif k == "min_size":
+                    bits.append(f"ms{v}")
                 elif isinstance(v, (list, tuple, dict)):
                     bits.append("x")
                 else:
                     bits.append(str(v))
-        if self.family in {"compositional_signal", "symbolic_gp"} and "hedge_mode" in self.params:
-            hm = str(self.params["hedge_mode"]).lower()
-            bits.append(_HEDGE_CODE.get(hm, hm))
+        if self.family in {"compositional_signal", "symbolic_gp"}:
+            if "hedge_mode" in self.params:
+                hm = str(self.params["hedge_mode"]).lower()
+                bits.append(_HEDGE_CODE.get(hm, hm))
+            if "size_mode" in self.params:
+                sm = str(self.params["size_mode"]).lower()
+                if sm != "fixed_1x":
+                    bits.append(_SIZE_CODE.get(sm, sm))
         bits.append(_DIR_CODE[self.direction])
         if self.sl_pct > 0 or self.tp_pct > 0:
             bits.append(f"sl{self.sl_pct:g}tp{self.tp_pct:g}")
@@ -129,7 +178,10 @@ def parse_spec(entry: Mapping[str, Any]) -> AlphaSpec:
             f"GSR minimum timeframe is 15m (1m/5m disabled), got {tf!r}; allowed: {GSR_ALLOWED_TIMEFRAMES}"
         )
     family = str(entry.get("family", ""))
-    if family not in FAMILIES:
+    if family in GSR_TWO_LEG_FAMILIES:
+        if symbol != "GSR":
+            raise AlphaSpecError(f"2-leg GSR family {family!r} requires symbol='GSR', got {symbol!r}")
+    elif family not in FAMILIES:
         raise AlphaSpecError(f"unknown family {family!r}; known: {sorted(FAMILIES)}")
     direction = str(entry.get("direction", "long_only"))
     if direction not in DIRECTIONS:
@@ -145,6 +197,22 @@ def parse_spec(entry: Mapping[str, Any]) -> AlphaSpec:
         hw = params["hedge_window"]
         if isinstance(hw, bool) or not isinstance(hw, int) or hw < 10:
             raise AlphaSpecError(f"hedge_window must be an integer >= 10, got {hw!r}")
+    if "size_mode" in params:
+        sm = str(params["size_mode"]).strip().lower()
+        if sm not in GSR_SIZE_MODES:
+            raise AlphaSpecError(f"invalid size_mode {params['size_mode']!r}; expected one of {GSR_SIZE_MODES}")
+    if "size_window" in params:
+        sw = params["size_window"]
+        if isinstance(sw, bool) or not isinstance(sw, int) or sw < 10:
+            raise AlphaSpecError(f"size_window must be an integer >= 10, got {sw!r}")
+    if "target_vol_ann" in params:
+        tv = params["target_vol_ann"]
+        if isinstance(tv, bool) or not isinstance(tv, (int, float)) or not math.isfinite(float(tv)) or float(tv) < 1.0:
+            raise AlphaSpecError(f"target_vol_ann must be a finite number >= 1.0, got {tv!r}")
+    if "min_size" in params:
+        ms = params["min_size"]
+        if isinstance(ms, bool) or not isinstance(ms, (int, float)) or not math.isfinite(float(ms)) or not (0.05 <= float(ms) <= 1.0):
+            raise AlphaSpecError(f"min_size must be a finite number in [0.05, 1.0], got {ms!r}")
     sl = _num(entry, "sl_pct", 0.0)
     if sl >= 100.0:
         raise AlphaSpecError("sl_pct must be < 100")

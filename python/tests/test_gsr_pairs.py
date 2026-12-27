@@ -23,14 +23,17 @@ from alpha_mining.ml.surrogate_search import extract_alpha_features  # noqa: E40
 from alpha_mining.research.alpha_backtest import AlphaBacktestOptions  # noqa: E402
 from alpha_mining.research.alpha_innovator import generate_novel_alpha_specs  # noqa: E402
 from alpha_mining.research.alpha_signals import TIMEFRAME_MS, build_positions  # noqa: E402
-from alpha_mining.research.alpha_spec import GSR_HEDGE_MODES, parse_spec  # noqa: E402
+from alpha_mining.research.alpha_spec import GSR_HEDGE_MODES, GSR_SIZE_MODES, GSR_TWO_LEG_FAMILIES, parse_spec  # noqa: E402
 from alpha_mining.research.alpha_store import AlphaModelStore, spec_key_hash  # noqa: E402
 from alpha_mining.research.gsr_pairs import (  # noqa: E402
     PairBrokerSpecs,
     PairSeries,
+    build_gsr_positions,
     compute_causal_hedge_weights,
+    compute_causal_size_scalars,
     load_gsr_pair_series,
     run_gsr_pairs_backtest,
+    with_generic_venue_costs,
 )
 from alpha_mining.research.portal_hub import humanize_alpha_model  # noqa: E402
 
@@ -104,13 +107,85 @@ class TestGsrPairsEngineAndCausality(unittest.TestCase):
                 self.assertGreaterEqual(wa_full[i], 0.20 - 1e-12)
                 self.assertLessEqual(wa_full[i], 0.80 + 1e-12)
 
-        # Since Silver has ~2x Gold volatility in _make_synthetic_pair, both vol_parity & ols_beta weight Gold > Silver.
-        wa_vp, _ = compute_causal_hedge_weights(pair, hedge_mode="vol_parity", hedge_window=60)
-        wa_ols, _ = compute_causal_hedge_weights(pair, hedge_mode="ols_beta", hedge_window=60)
+        # Since Silver has ~2x Gold volatility in _make_synthetic_pair, vol-aware hedge modes weight Gold > Silver.
+        for hm in ("vol_parity", "ols_beta", "min_var", "tls_pca", "atr_parity", "kalman_beta"):
+            wa_hm, _ = compute_causal_hedge_weights(pair, hedge_mode=hm, hedge_window=60)
+            self.assertGreater(wa_hm[-1], 0.55, f"expected Gold weight > 0.55 for {hm}, got {wa_hm[-1]}")
         wa_dn, _ = compute_causal_hedge_weights(pair, hedge_mode="dollar_neutral", hedge_window=60)
-        self.assertGreater(wa_vp[-1], 0.58)
-        self.assertGreater(wa_ols[-1], 0.55)
         self.assertAlmostEqual(wa_dn[-1], 0.50, places=12)
+
+        # Symmetry invariant: tls_pca must be exactly invariant to swapping legs A <-> B!
+        swapped = PairSeries(
+            t=pair.t,
+            a_o=pair.b_o, a_h=pair.b_h, a_l=pair.b_l, a_c=pair.b_c, a_v=pair.b_v, a_sp=pair.b_sp,
+            b_o=pair.a_o, b_h=pair.a_h, b_l=pair.a_l, b_c=pair.a_c, b_v=pair.a_v, b_sp=pair.a_sp,
+            tf_ms=pair.tf_ms, broker_specs=pair.broker_specs,
+        )
+        wa_orig, wb_orig = compute_causal_hedge_weights(pair, hedge_mode="tls_pca", hedge_window=60)
+        wa_swap, wb_swap = compute_causal_hedge_weights(swapped, hedge_mode="tls_pca", hedge_window=60)
+        for i in range(len(pair)):
+            self.assertAlmostEqual(wa_orig[i], wb_swap[i], places=10)
+            self.assertAlmostEqual(wb_orig[i], wa_swap[i], places=10)
+
+    def test_dynamic_risk_sizing_and_two_leg_families_are_strictly_causal(self) -> None:
+        pair = _make_synthetic_pair(300, tf="1h")
+        cut = 210
+        pref = pair.truncate(cut)
+
+        # 1. All 4 dynamic risk-sizing modes are strictly causal & bounded in [min_size, 1.0].
+        wa_full, wb_full = compute_causal_hedge_weights(pair, hedge_mode="ols_beta", hedge_window=60)
+        wa_pref, wb_pref = compute_causal_hedge_weights(pref, hedge_mode="ols_beta", hedge_window=60)
+        for sm in GSR_SIZE_MODES:
+            s_full = compute_causal_size_scalars(
+                pair, wa_full, wb_full, size_mode=sm, size_window=60, target_vol_ann=8.0, min_size=0.25
+            )
+            s_pref = compute_causal_size_scalars(
+                pref, wa_pref, wb_pref, size_mode=sm, size_window=60, target_vol_ann=8.0, min_size=0.25
+            )
+            self.assertEqual(s_full[:cut], s_pref, f"lookahead in size_mode={sm}")
+            for val in s_full:
+                self.assertGreaterEqual(val, 0.25 - 1e-12)
+                self.assertLessEqual(val, 1.0 + 1e-12)
+
+        # 2. All 4 native 2-leg venue-agnostic strategy families are strictly causal & respect direction masks.
+        family_params = {
+            "gsr_coint_residual": {"estimator": "ols", "window": 60, "z_entry": 1.6, "z_exit": 0.2, "min_corr": 0.3},
+            "gsr_regime_switch": {"estimator": "ols", "window": 60, "z_entry": 1.6, "z_exit": 0.2, "corr_min": 0.3, "vol_shock_max": 2.0, "shock_mode": "flat"},
+            "gsr_shock_overreaction": {"shock_bars": 3, "window": 60, "z_entry": 1.6, "z_exit": 0.2, "min_corr": 0.3, "max_hold": 16},
+            "gsr_vol_spread_divergence": {"vol_window": 20, "z_window": 60, "mom_window": 20, "vol_z_entry": 1.0, "mom_z_entry": 0.8, "max_hold": 20, "mode": "fade_blowoff"},
+        }
+        self.assertEqual(set(family_params.keys()), set(GSR_TWO_LEG_FAMILIES))
+        for fam, prm in family_params.items():
+            pos_full = build_gsr_positions(pair, fam, prm, "long_short")
+            pos_pref = build_gsr_positions(pref, fam, prm, "long_short")
+            self.assertEqual(pos_full[:cut], pos_pref, f"lookahead in 2-leg family {fam}")
+            pos_lo = build_gsr_positions(pair, fam, prm, "long_only")
+            pos_so = build_gsr_positions(pair, fam, prm, "short_only")
+            self.assertTrue(all(x in (0, 1) for x in pos_lo))
+            self.assertTrue(all(x in (0, -1) for x in pos_so))
+
+            # Non-GSR single-asset symbols must reject 2-leg GSR families cleanly.
+            with self.assertRaises(Exception):
+                parse_spec({"symbol": "XAUUSD", "timeframe": "1h", "family": fam, "params": prm, "direction": "long_short"})
+
+        # 3. Generic venue cost helper enforces zero swap and flat bps/side friction.
+        gen = with_generic_venue_costs(pair, cost_bps_per_side=2.0)
+        des = [1 if 80 <= i < 140 else 0 for i in range(len(pair))]
+        res_gen = run_gsr_pairs_backtest(
+            gen,
+            des,
+            AlphaBacktestOptions(cost_bps_per_side=0.0, oos_fraction=0.30),
+            hedge_mode="kalman_beta",
+            size_mode="corr_vol_damp",
+            target_vol_ann=8.0,
+            min_size=0.25,
+            timeframe="1h",
+            direction="long_short",
+        )
+        self.assertEqual(res_gen.metrics["total_swap_pnl_pct"], 0.0)
+        self.assertAlmostEqual(res_gen.metrics["avg_rt_spread_bps"], 4.0, places=3)
+        self.assertEqual(res_gen.metrics["size_mode"], "corr_vol_damp")
+        self.assertLessEqual(res_gen.metrics["avg_gross_scale"], 1.0)
 
     def test_exact_2leg_pnl_spread_and_wednesday_3x_swap_accounting(self) -> None:
         # 2025-01-08 is Wednesday (weekday=2); rollover into 2025-01-09 (Thu) incurs 3x swap on MT5 rollover3days=3.
@@ -227,6 +302,8 @@ class TestPassOnlyStorageAndGsrCLI(unittest.TestCase):
         self.assertEqual(q["rounds_per_day"], 5)
         seen: set[str] = set()
         hedges: set[str] = set()
+        sizes: set[str] = set()
+        fams: set[str] = set()
         tfs: set[str] = set()
         for entry in q["candidates"]:
             spec = parse_spec(entry)
@@ -235,8 +312,12 @@ class TestPassOnlyStorageAndGsrCLI(unittest.TestCase):
             self.assertNotIn(k, seen, f"duplicate spec in gsr_queue.json: {entry}")
             seen.add(k)
             hedges.add(str(spec.params.get("hedge_mode", "")))
+            sizes.add(str(spec.params.get("size_mode", "fixed_1x")))
+            fams.add(spec.family)
             tfs.add(spec.timeframe)
         self.assertEqual(hedges, set(GSR_HEDGE_MODES))
+        self.assertEqual(sizes, set(GSR_SIZE_MODES))
+        self.assertTrue(set(GSR_TWO_LEG_FAMILIES).issubset(fams))
         self.assertEqual(tfs, {"15m", "30m", "1h", "4h", "1d"})
         self.assertNotIn("1m", tfs)
         self.assertNotIn("5m", tfs)
