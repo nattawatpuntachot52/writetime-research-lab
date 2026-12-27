@@ -169,7 +169,7 @@ fn p1_2_ws_buy_canceled_zero_trade_id_never_inserts_zero_or_drops_subsequent_par
     let ledger = Arc::new(LedgerStore::open(dir.path().join("ws_zero.db"), "Z1B218").unwrap());
     let cfg = RuntimeConfig {
         mode: ExecutionMode::Live,
-        ..RuntimeConfig::eth_b529_usdm_default()
+        ..RuntimeConfig::eth_b560_usdm_default()
     };
     let mut eng = Z1RuntimeEngine::new(cfg, ethusdc_filters(), Arc::clone(&ledger)).unwrap();
     let now = 1_796_301_000_000i64;
@@ -288,7 +288,7 @@ fn p1_2_ws_multifill_buy_and_sell_preserve_exact_per_trade_qty_and_total_commiss
     let ledger = Arc::new(LedgerStore::open(dir.path().join("multifill.db"), "Z1B218").unwrap());
     let cfg = RuntimeConfig {
         mode: ExecutionMode::Live,
-        ..RuntimeConfig::eth_b280_usdm_default()
+        ..RuntimeConfig::eth_b560_usdm_default()
     };
     let mut eng = Z1RuntimeEngine::new(cfg, ethusdc_filters(), Arc::clone(&ledger)).unwrap();
     let now = 1_796_302_000_000i64;
@@ -625,7 +625,7 @@ async fn p1_2_dispatcher_ws_partial_then_zero_tid_cancel_records_real_fill_and_p
     let ledger = Arc::new(LedgerStore::open(dir.path().join("ws_disp.db"), "Z1B218").unwrap());
     let cfg = RuntimeConfig {
         mode: ExecutionMode::Live,
-        ..RuntimeConfig::eth_b280_usdm_default()
+        ..RuntimeConfig::eth_b560_usdm_default()
     };
     let mut raw = Z1RuntimeEngine::new(cfg, ethusdc_filters(), Arc::clone(&ledger)).unwrap();
     let t0 = 1_796_304_000_000i64;
@@ -792,7 +792,7 @@ async fn p1_3_unacked_buy_expires_after_3_misses_and_60s_while_confirmed_never_e
     {
         let mut eng = engine.lock().unwrap();
         eng.telemetry.running = false;
-        eng.switch_model(StrategyModel::B529).unwrap();
+        eng.switch_model(StrategyModel::B560).unwrap();
         eng.switch_model(StrategyModel::B206).unwrap();
         eng.telemetry.running = true;
         seed_signed_risk(&mut eng, t0 + 60_000);
@@ -1163,20 +1163,16 @@ fn feature_b_multiplier_validation_and_scaled_ranges() {
 
     let step = dec("0.001");
     assert_eq!(
-        StrategyModel::B529.scaled_progressive_order_range(dec("1.5"), step),
+        StrategyModel::B560.scaled_progressive_order_range(dec("1.5"), step),
         Some(dec("0.022")..=dec("0.075"))
     );
     assert_eq!(
-        StrategyModel::B529.scaled_progressive_order_range(dec("3.0"), step),
+        StrategyModel::B560.scaled_progressive_order_range(dec("3.0"), step),
         Some(dec("0.045")..=dec("0.150"))
     );
     assert_eq!(
-        StrategyModel::B529.scaled_progressive_order_range(dec("0.5"), step),
+        StrategyModel::B560.scaled_progressive_order_range(dec("0.5"), step),
         Some(dec("0.007")..=dec("0.025"))
-    );
-    assert_eq!(
-        StrategyModel::B280.scaled_progressive_order_range(dec("1.5"), step),
-        Some(dec("0.015")..=dec("0.075"))
     );
     assert_eq!(
         StrategyModel::B206.scaled_progressive_order_range(dec("1.5"), step),
@@ -1194,7 +1190,7 @@ async fn feature_b_sizing_endpoint_persistence_legacy_compat_and_logout_unconfig
         let ledger = Arc::new(LedgerStore::open(&db_path, "Z1B218").unwrap());
         let cfg = RuntimeConfig {
             mode: ExecutionMode::Live,
-            ..RuntimeConfig::eth_b529_usdm_default()
+            ..RuntimeConfig::eth_b560_usdm_default()
         };
         ledger
             .set_meta(
@@ -1214,7 +1210,7 @@ async fn feature_b_sizing_endpoint_persistence_legacy_compat_and_logout_unconfig
         data_dir: dir.path().join("eth"),
         offline: true,
         port: 0,
-        primary_config: Some(RuntimeConfig::eth_b529_usdm_default()),
+        primary_config: Some(RuntimeConfig::eth_b560_usdm_default()),
         ..RuntimeLaunchConfig::default()
     };
     launch
@@ -1266,25 +1262,14 @@ async fn feature_b_sizing_endpoint_persistence_legacy_compat_and_logout_unconfig
     .await;
     assert_eq!(st, StatusCode::BAD_REQUEST);
 
-    // Switch primary to B-280 -> inherits/accepts 1.5x and allows updating to 2.0x
-    let (st, _) = post_json(state, "/api/model", json!({"model": "B280"})).await;
-    assert_eq!(st, StatusCode::OK);
-    let (st, reply) = post_json(state, "/api/sizing", json!({"size_multiplier": 2.0})).await;
-    assert_eq!(st, StatusCode::OK);
-    assert_eq!(reply["config"]["size_multiplier"], json!(2.0));
-    assert_eq!(
-        state.engine.lock().unwrap().config.max_order_qty,
-        Some(dec("0.100"))
-    );
-
     // Switch primary to B-206 -> non-progressive rejects size_multiplier != 1.0
     let (st, _) = post_json(state, "/api/model", json!({"model": "B206"})).await;
     assert_eq!(st, StatusCode::OK);
     let (st, _) = post_json(state, "/api/sizing", json!({"size_multiplier": 1.5})).await;
     assert_eq!(st, StatusCode::BAD_REQUEST);
 
-    // Switch back to B-529 and save 1.5x for restart persistence verification
-    let (st, _) = post_json(state, "/api/model", json!({"model": "B529"})).await;
+    // Switch back to B-560 and save 1.5x for restart persistence verification
+    let (st, _) = post_json(state, "/api/model", json!({"model": "B560"})).await;
     assert_eq!(st, StatusCode::OK);
     let (st, _) = post_json(
         state,
@@ -1313,7 +1298,7 @@ async fn feature_b_sizing_endpoint_persistence_legacy_compat_and_logout_unconfig
     .unwrap();
     {
         let eng = restarted.state.engine.lock().unwrap();
-        assert_eq!(eng.active_model(), Some(StrategyModel::B529));
+        assert_eq!(eng.active_model(), Some(StrategyModel::B560));
         assert!((eng.config.size_multiplier - 1.5).abs() < 1e-12);
         assert_eq!(eng.config.max_order_qty, Some(dec("0.075")));
         assert_eq!(eng.config.max_open_qty, dec("0.50"));
@@ -1322,11 +1307,8 @@ async fn feature_b_sizing_endpoint_persistence_legacy_compat_and_logout_unconfig
 }
 
 #[test]
-fn feature_b_live_planner_and_risk_gate_scale_orders_for_b529_and_b280() {
-    for (model, base_min_1p5) in [
-        (StrategyModel::B529, dec("0.022")),
-        (StrategyModel::B280, dec("0.015")),
-    ] {
+fn feature_b_live_planner_and_risk_gate_scale_orders_for_b560() {
+    for (model, base_min_1p5) in [(StrategyModel::B560, dec("0.022"))] {
         let dir = tempdir().unwrap();
         let mut cfg = RuntimeConfig {
             mode: ExecutionMode::Live,

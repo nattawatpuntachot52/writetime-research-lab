@@ -30,7 +30,7 @@ fn fleet(dir: &Path, mode: ExecutionMode) -> RuntimeLaunchConfig {
         data_dir: dir.join("eth"),
         seed_from_db: Some(dir.join("no-external-seed.db")),
         live_mirror_sync_sec: 0,
-        primary_config: Some(RuntimeConfig::eth_b280_usdm_default()),
+        primary_config: Some(RuntimeConfig::eth_b560_usdm_default()),
         ..RuntimeLaunchConfig::default()
     };
     for index in [2, 3] {
@@ -86,7 +86,7 @@ async fn reject(state: &Arc<AppState>, uri: &str, data: Value) {
 }
 
 fn setup(id: &str) -> Value {
-    json!({"engine_id":id, "model":"B280", "max_open_qty":0.18, "initial_capital_usdc":150.0})
+    json!({"engine_id":id, "model":"B560", "max_open_qty":0.18, "initial_capital_usdc":150.0})
 }
 
 #[tokio::test]
@@ -102,11 +102,11 @@ async fn setup_is_explicit_one_time_and_never_starts_an_engine() {
         let spare = read(state, id).await;
         assert_eq!(spare["configured"], false);
         assert_eq!(spare["telemetry"]["running"], false);
-        assert_eq!(spare["model_options"].as_array().unwrap().len(), 6);
+        assert_eq!(spare["model_options"].as_array().unwrap().len(), 2);
     }
     for (uri, data) in [
         ("/api/start", json!({"engine_id":"eth_02"})),
-        ("/api/model", json!({"engine_id":"eth_02","model":"B529"})),
+        ("/api/model", json!({"engine_id":"eth_02","model":"B206"})),
         (
             "/api/sizing",
             json!({"engine_id":"eth_02","max_open_qty":0.25}),
@@ -144,12 +144,12 @@ async fn setup_is_explicit_one_time_and_never_starts_an_engine() {
     assert_eq!(ok.1["telemetry"]["running"], false);
     let mut overwrite = setup("eth_02");
     overwrite["initial_capital_usdc"] = json!(900);
-    overwrite["model"] = json!("B529");
+    overwrite["model"] = json!("B206");
     reject(state, "/api/eth-bots", overwrite).await;
     let slot = state.slot("eth_02").unwrap();
     {
         let eng = slot.engine.lock().unwrap();
-        assert_eq!(eng.active_model(), Some(StrategyModel::B280));
+        assert_eq!(eng.active_model(), Some(StrategyModel::B560));
         assert_eq!(eng.config.max_open_qty, Decimal::new(18, 2));
         assert_eq!(eng.ledger.get_capital_base_usdc().unwrap(), 150.0);
     }
@@ -165,7 +165,7 @@ async fn setup_is_explicit_one_time_and_never_starts_an_engine() {
         StrategyModel::B206.signal_spec()
     );
     assert_eq!(other["telemetry"]["running"], false);
-    assert_eq!(read(state, "eth_02").await["active_model"], "B280");
+    assert_eq!(read(state, "eth_02").await["active_model"], "B560");
     for before in [primary, sol] {
         let after = read(state, before["engine_id"].as_str().unwrap()).await;
         assert_eq!(before["config"], after["config"]);
@@ -193,7 +193,7 @@ async fn three_paper_bots_trade_the_same_signal_with_independent_order_ids_and_c
         let slot = state.slot(id).unwrap();
         let mut engine = slot.engine.lock().unwrap();
         assert!(engine.telemetry.running);
-        assert_eq!(engine.active_model(), Some(StrategyModel::B280));
+        assert_eq!(engine.active_model(), Some(StrategyModel::B560));
         assert_eq!(engine.exposure_key, id);
         for minute in 0..1800 {
             let px = 1400.0 + minute as f64 / 20.0;
@@ -225,7 +225,7 @@ async fn three_paper_bots_trade_the_same_signal_with_independent_order_ids_and_c
         assert_eq!(buys.len(), 1, "{id}: {outcome:?}");
         assert!(buys[0]
             .client_buy_id
-            .starts_with(&format!("{prefix}_B280_")));
+            .starts_with(&format!("{prefix}_B560_")));
     }
     let stopped = apply(state, "/api/stop", json!({"engine_id":"eth_03"})).await;
     assert_eq!(stopped["stop_cancel"]["canceled_buys"], 1);
@@ -233,13 +233,13 @@ async fn three_paper_bots_trade_the_same_signal_with_independent_order_ids_and_c
     reject(
         state,
         "/api/model",
-        json!({"engine_id":"eth_02","model":"B529"}),
+        json!({"engine_id":"eth_02","model":"B206"}),
     )
     .await;
     apply(
         state,
         "/api/model",
-        json!({"engine_id":"eth_03","model":"B529"}),
+        json!({"engine_id":"eth_03","model":"B206"}),
     )
     .await;
     apply(
@@ -262,8 +262,8 @@ async fn three_paper_bots_trade_the_same_signal_with_independent_order_ids_and_c
         .await
         .unwrap();
     for (id, model, cap, buys) in [
-        ("eth_02", StrategyModel::B280, 18, 1),
-        ("eth_03", StrategyModel::B529, 25, 0),
+        ("eth_02", StrategyModel::B560, 18, 1),
+        ("eth_03", StrategyModel::B206, 25, 0),
     ] {
         let slot = restarted.state.slot(id).unwrap();
         let engine = slot.engine.lock().unwrap();
@@ -302,10 +302,10 @@ async fn one_account_counts_all_eth_lots_and_deduplicates_overlapping_venue_orde
         let mut engine = slot.engine.lock().unwrap();
         assert!(Arc::ptr_eq(&book, &engine.portfolio_book));
         let qty = (i + 2) as f64 / 100.0;
-        let spec = StrategyModel::B280.signal_spec();
+        let spec = StrategyModel::B560.ledger_model_spec();
         let lot = engine
             .ledger
-            .create_open_buy(&format!("{prefix}_B280_E1_BUY"), "1", 1500.0, qty, spec)
+            .create_open_buy(&format!("{prefix}_B560_E1_BUY"), "1", 1500.0, qty, spec)
             .unwrap();
         engine
             .ledger
@@ -314,7 +314,7 @@ async fn one_account_counts_all_eth_lots_and_deduplicates_overlapping_venue_orde
         if i > 0 {
             engine
                 .ledger
-                .create_open_buy(&format!("{prefix}_B280_E2_BUY"), "2", 1500.0, 0.01, spec)
+                .create_open_buy(&format!("{prefix}_B560_E2_BUY"), "2", 1500.0, 0.01, spec)
                 .unwrap();
         }
         engine.on_book_ticker(&tick, now);
@@ -329,7 +329,7 @@ async fn one_account_counts_all_eth_lots_and_deduplicates_overlapping_venue_orde
                 positions_usd: [("ETHUSDC".into(), Decimal::from(venue))].into(),
                 orders_usd: [
                     (
-                        ("ETHUSDC".into(), "Z1E002_B280_E2_BUY".into()),
+                        ("ETHUSDC".into(), "Z1E002_B560_E2_BUY".into()),
                         Decimal::from(15),
                     ),
                     (("ETHUSDC".into(), "manual".into()), Decimal::from(30)),
@@ -421,11 +421,11 @@ async fn check_peer_entry_limit(mode: ExecutionMode, held: f64, sold: f64, expec
     // Change only the other bot's ledger, without waiting for another market tick.
     let id = ledger
         .create_open_buy(
-            "Z1E002_B280_E1_BUY",
+            "Z1E002_B560_E1_BUY",
             "1",
             1500.0,
             held,
-            StrategyModel::B280.signal_spec(),
+            StrategyModel::B560.ledger_model_spec(),
         )
         .unwrap();
     ledger.mark_buy_filled(id, held, 1500.0, 0.0).unwrap();
@@ -434,7 +434,7 @@ async fn check_peer_entry_limit(mode: ExecutionMode, held: f64, sold: f64, expec
         other => panic!("peer must block this entry, got {other:?}"),
     }
     ledger
-        .attach_tp_order(id, "Z1E002_B280_X1525_TP1", "2", 1525.0)
+        .attach_tp_order(id, "Z1E002_B560_X1525_TP1", "2", 1525.0)
         .unwrap();
     ledger.mark_tp_filled(id, sold, 1525.0, 0.0).unwrap();
     assert_allowed(plan());
@@ -520,10 +520,10 @@ async fn retire_eth_bot_endpoint_enforces_guards_archives_recycles_and_survives_
         .await
         .unwrap();
 
-    // Allocate eth_02 as B529, update zone/sizing, record closed trade, and advance next_seq.
+    // Allocate eth_02 as B560, update zone/sizing, record closed trade, and advance next_seq.
     let alloc = json!({
         "engine_id": "eth_02",
-        "model": "B529",
+        "model": "B560",
         "max_open_qty": 0.30,
         "initial_capital_usdc": 400.0
     });
@@ -545,21 +545,21 @@ async fn retire_eth_bot_endpoint_enforces_guards_archives_recycles_and_survives_
     let slot2 = srv.state.slot("eth_02").unwrap();
     let (closed_lot_id, active_lot_id) = {
         let eng = slot2.engine.lock().unwrap();
-        let c1 = eng.ledger.next_client_id("BUY", "B529", None).unwrap();
+        let c1 = eng.ledger.next_client_id("BUY", "B560", None).unwrap();
         let l1 = eng
             .ledger
-            .create_open_buy(&c1, "2001", 1500.0, 0.02, "B529")
+            .create_open_buy(&c1, "2001", 1500.0, 0.02, "B560")
             .unwrap();
         eng.ledger.mark_buy_filled(l1, 0.02, 1500.0, 0.01).unwrap();
         eng.ledger
-            .attach_tp_order(l1, "Z1E002_B529_X1530_TP1", "2002", 1530.0)
+            .attach_tp_order(l1, "Z1E002_B560_X1530_TP1", "2002", 1530.0)
             .unwrap();
         eng.ledger.mark_tp_filled(l1, 0.02, 1530.0, 0.01).unwrap();
 
-        let c2 = eng.ledger.next_client_id("BUY", "B529", None).unwrap();
+        let c2 = eng.ledger.next_client_id("BUY", "B560", None).unwrap();
         let l2 = eng
             .ledger
-            .create_open_buy(&c2, "2003", 1450.0, 0.02, "B529")
+            .create_open_buy(&c2, "2003", 1450.0, 0.02, "B560")
             .unwrap();
         (l1, l2)
     };
@@ -658,17 +658,17 @@ async fn retire_eth_bot_endpoint_enforces_guards_archives_recycles_and_survives_
     let re = apply(
         &srv.state,
         "/api/eth-bots",
-        json!({"engine_id": "eth_02", "model": "B280", "max_open_qty": 0.22, "initial_capital_usdc": 250.0}),
+        json!({"engine_id": "eth_02", "model": "B560", "max_open_qty": 0.22, "initial_capital_usdc": 250.0}),
     )
     .await;
     assert_eq!(re["configured"], true);
-    assert_eq!(re["active_model"], "B280");
+    assert_eq!(re["active_model"], "B560");
     let next_cid = slot2
         .engine
         .lock()
         .unwrap()
         .ledger
-        .next_client_id("BUY", "B280", None)
+        .next_client_id("BUY", "B560", None)
         .unwrap();
     assert!(next_cid.starts_with("Z1E002_000003_"), "got {next_cid}");
 
@@ -742,7 +742,7 @@ async fn retire_eth_bot_live_mode_requires_login_and_zero_exchange_open_orders()
                 if f.load(Ordering::SeqCst) {
                     axum::Json(json!([{
                         "orderId": 777001,
-                        "clientOrderId": "Z1E002_B280_E1400_1_BUY",
+                        "clientOrderId": "Z1E002_B560_E1400_1_BUY",
                         "symbol": "ETHUSDC",
                         "side": "BUY",
                         "status": "NEW",
@@ -902,11 +902,11 @@ async fn monitoring_exposes_price_age_and_o12_without_trading_or_a_login() {
         let e = slot.engine.lock().unwrap();
         e.ledger
             .create_open_buy(
-                "Z1E002_B280_E1_BUY",
+                "Z1E002_B560_E1_BUY",
                 "5",
                 1500.,
                 0.1,
-                StrategyModel::B280.signal_spec(),
+                StrategyModel::B560.ledger_model_spec(),
             )
             .unwrap();
     }

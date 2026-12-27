@@ -14,7 +14,7 @@ use tempfile::tempdir;
 use trading_core::{Bar, ProductType, SymbolFilters, TpMode};
 use z1_runtime::{
     reconcile_with_venue, reprice_decayed_tps_with_venue, sync_holding_tps_with_venue,
-    EngineDecision, ExecutionMode, RuntimeConfig, StrategyModel, Z1RuntimeEngine,
+    EngineDecision, ExecutionMode, RuntimeConfig, Z1RuntimeEngine,
 };
 
 const CID: &str = "Z1B218_B529_X1524_TP1";
@@ -262,7 +262,7 @@ async fn recovered_buy_retains_its_entry_model_in_rest_and_ws_paths() {
             .unwrap()
             .unwrap()
             .model_spec,
-        StrategyModel::B529.signal_spec()
+        "B529"
     );
     let upd = OrderTradeUpdate {
         symbol: "ETHUSDC".into(),
@@ -291,7 +291,7 @@ async fn recovered_buy_retains_its_entry_model_in_rest_and_ws_paths() {
         .find_lot_by_client_buy_id(&upd.client_order_id)
         .unwrap()
         .unwrap();
-    assert_eq!(adopted.model_spec, StrategyModel::B529.signal_spec());
+    assert_eq!(adopted.model_spec, "B529");
     assert_eq!(
         ledger.first_buy_trade_ms(adopted.lot_id).unwrap(),
         Some(upd.event_time_ms)

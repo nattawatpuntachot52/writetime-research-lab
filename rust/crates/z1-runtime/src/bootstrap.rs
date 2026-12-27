@@ -121,7 +121,7 @@ pub fn eth_bot_launch_preset(
         return Err("ETH bots require an ETHUSDC USD-M primary engine".into());
     }
     let engine_id = format!("eth_{slot:02}");
-    let mut config = RuntimeConfig::eth_b280_usdm_default();
+    let mut config = RuntimeConfig::eth_b560_usdm_default();
     config.mode = launch.mode;
     config.client_prefix = format!("Z1E{slot:03}");
     config.start_paused = true;
@@ -135,8 +135,8 @@ pub fn eth_bot_launch_preset(
     Ok(ExtraEngineLaunchConfig {
         data_dir: launch.data_dir.join(&engine_id),
         engine_id,
-        label: format!("ETH {slot:02} · ETHUSDC · B-280 · USD-M"),
-        model_label: StrategyModel::B280.label().into(),
+        label: format!("ETH {slot:02} · ETHUSDC · B-560 · USD-M"),
+        model_label: StrategyModel::B560.label().into(),
         config,
         account_type: launch.account_type,
         offline: launch.offline,
@@ -456,11 +456,35 @@ fn build_engine_slot(
         if restore_saved_model {
             let saved = ledger.get_meta("active_model", "")?;
             if !saved.is_empty() {
-                let model = StrategyModel::parse(&saved)
-                    .ok_or_else(|| format!("unknown saved ETH strategy model {saved:?}"))?;
+                let model = if let Some(m) = StrategyModel::parse(&saved) {
+                    m
+                } else if StrategyModel::is_retired_eth_model(&saved) {
+                    if !ledger.list_lots(Some(&[LotStatus::OpenBuy]))?.is_empty() {
+                        return Err(format!(
+                            "cannot auto-migrate retired ETH strategy model {saved:?} while a pending BUY order exists"
+                        )
+                        .into());
+                    }
+                    let migrated = if is_primary {
+                        StrategyModel::B206
+                    } else {
+                        StrategyModel::B560
+                    };
+                    ledger.set_meta("active_model", migrated.tag())?;
+                    cfg.start_paused = true;
+                    warn!(
+                        engine_id = %engine_id,
+                        retired = %saved,
+                        migrated = migrated.label(),
+                        "Auto-migrated retired ETH strategy model; resting TPs preserved"
+                    );
+                    migrated
+                } else {
+                    return Err(format!("unknown saved ETH strategy model {saved:?}").into());
+                };
                 model.apply(&mut cfg);
-                // Match the explicit B-280 preset even for a paper or shadow restart.
-                if model == StrategyModel::B280 {
+                // Match the explicit B-560 progressive preset even for a paper or shadow restart.
+                if model == StrategyModel::B560 {
                     cfg.start_paused = true;
                 }
                 info!(
@@ -469,7 +493,7 @@ fn build_engine_slot(
                 );
             }
         }
-        if let Some(selected) = StrategyModel::from_signal_spec(&cfg.signal_spec) {
+        if let Some(selected) = cfg.active_eth_model() {
             for lot in ledger.list_lots(Some(&[LotStatus::OpenBuy]))? {
                 // The entry ID survives adoption, even if a legacy ledger stored the
                 // then-active strategy as the orphan's fallback model.
@@ -1050,7 +1074,10 @@ pub async fn start_runtime_server(
         }
     }
 
-    let primary_tag = LedgerStore::model_tag(&primary_cfg.signal_spec);
+    let primary_tag = primary_cfg.active_eth_model().map_or_else(
+        || LedgerStore::model_tag(&primary_cfg.signal_spec),
+        |m| m.tag().to_string(),
+    );
     // Same ETHUSDC portfolio slot id regardless of strategy logic.
     let primary_id = if primary_cfg.symbol == "ETHUSDC" {
         "eth_z1".to_string()
@@ -1356,11 +1383,11 @@ mod tests {
         let ledger = LedgerStore::open(slot_dir.join("state.db"), "Z1B218").unwrap();
         let lot = ledger
             .create_open_buy(
-                "Z1B218_B280_E1_BUY",
+                "Z1B218_B560_E1_BUY",
                 "123",
                 1500.0,
                 0.02,
-                StrategyModel::B280.signal_spec(),
+                StrategyModel::B560.ledger_model_spec(),
             )
             .unwrap();
         ledger.mark_buy_filled(lot, 0.02, 1500.0, 0.0).unwrap();

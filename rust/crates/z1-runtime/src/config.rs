@@ -46,7 +46,7 @@ fn default_max_portfolio_gross_leverage() -> f64 {
     5.0
 }
 
-/// Owner-approved strategy logics selectable for the primary ETHUSDC portfolio slot.
+/// Owner-approved strategy logics selectable for ETHUSDC portfolio slots.
 ///
 /// Switching a model only swaps the strategy logic (signal / spacing / TP / sizing); the portfolio
 /// (ledger, `client_prefix`, cap, zone, capital and user sizing settings) stays the same.
@@ -55,38 +55,19 @@ fn default_max_portfolio_gross_leverage() -> f64 {
 pub enum StrategyModel {
     /// B-206: `tf5m:spring_hooke_45_-0.5_0.6` + ATR spacing + NET-dynamic TP + fixed/min-notional size.
     B206,
-    /// B-280: 30m RSI trend, EWMA spacing, fixed 1.5% net TP and depth-progressive size.
-    B280,
-    /// B-529: `tf5m:ema_13_55` + inventory-convex spacing + NET time-decay TP + depth-progressive size.
-    B529,
-    /// B-129: `rsi_trend_28_50_50` (1m) + fixed 1.0% spacing + fixed 4.0% net TP + `$85` constant-USD size.
-    B129,
-    /// B-179: `reynolds_lam_30_0.45` (1m) + fixed 0.40% spacing + fixed 1.0% net TP + `$25` constant-USD size.
-    B179,
-    /// B-927: `tf5m:choppiness_grid_20_50` + asymmetric-convex spacing + vol-adaptive hourly time-decay TP + `$35` constant-USD size.
-    B927,
+    /// B-560: `tf30m:rsi_trend_21_50_50` + asymmetric downside-vol spacing + fixed 0.8% NET TP + depth-progressive size (`0.015..=0.050 ETH`).
+    B560,
 }
 
 impl StrategyModel {
-    pub const ALL: [Self; 6] = [
-        Self::B206,
-        Self::B280,
-        Self::B529,
-        Self::B129,
-        Self::B179,
-        Self::B927,
-    ];
+    pub const ALL: [Self; 2] = [Self::B206, Self::B560];
 
     /// Ledger model tag used in client order ids (`Z1B218_<TAG>_...`).
     #[must_use]
     pub const fn tag(self) -> &'static str {
         match self {
             Self::B206 => "B206",
-            Self::B280 => "B280",
-            Self::B529 => "B529",
-            Self::B129 => "B129",
-            Self::B179 => "B179",
-            Self::B927 => "B927",
+            Self::B560 => "B560",
         }
     }
 
@@ -95,11 +76,7 @@ impl StrategyModel {
     pub const fn label(self) -> &'static str {
         match self {
             Self::B206 => "B-206",
-            Self::B280 => "B-280",
-            Self::B529 => "B-529",
-            Self::B129 => "B-129",
-            Self::B179 => "B-179",
-            Self::B927 => "B-927",
+            Self::B560 => "B-560",
         }
     }
 
@@ -107,11 +84,19 @@ impl StrategyModel {
     pub const fn signal_spec(self) -> &'static str {
         match self {
             Self::B206 => "tf5m:spring_hooke_45_-0.5_0.6",
-            Self::B280 => "tf30m:rsi_trend_28_50_50",
-            Self::B529 => "tf5m:ema_13_55",
-            Self::B129 => "rsi_trend_28_50_50",
-            Self::B179 => "reynolds_lam_30_0.45",
-            Self::B927 => "tf5m:choppiness_grid_20_50",
+            Self::B560 => "tf30m:rsi_trend_21_50_50",
+        }
+    }
+
+    /// Canonical ledger model spec written to `lots.model_spec` and `next_client_id` so ETH `B-560`
+    /// never collides with COIN-M SOL `B-428` (`tf30m:rsi_trend_21_50_50`).
+    #[must_use]
+    pub const fn ledger_model_spec(self) -> &'static str {
+        match self {
+            Self::B206 => "tf5m:spring_hooke_45_-0.5_0.6",
+            Self::B560 => {
+                "tf30m:rsi_trend_21_50_50@asym_vol_45_2.4_5.0_0.2_1.4@net_fixed_0.8@size_prog_0.015_0.05"
+            }
         }
     }
 
@@ -120,13 +105,33 @@ impl StrategyModel {
     pub fn parse(raw: &str) -> Option<Self> {
         match raw.trim().to_ascii_uppercase().as_str() {
             "206" | "B206" | "B-206" => Some(Self::B206),
-            "280" | "B280" | "B-280" => Some(Self::B280),
-            "529" | "B529" | "B-529" => Some(Self::B529),
-            "129" | "B129" | "B-129" => Some(Self::B129),
-            "179" | "B179" | "B-179" => Some(Self::B179),
-            "927" | "B927" | "B-927" => Some(Self::B927),
+            "560" | "B560" | "B-560" => Some(Self::B560),
             _ => None,
         }
+    }
+
+    /// True iff `raw` identifies a previously supported ETH strategy model that has been pruned
+    /// from the selectable registry and may be auto-migrated safely when no pending BUY exists.
+    #[must_use]
+    pub fn is_retired_eth_model(raw: &str) -> bool {
+        matches!(
+            raw.trim().to_ascii_uppercase().as_str(),
+            "280"
+                | "B280"
+                | "B-280"
+                | "529"
+                | "B529"
+                | "B-529"
+                | "129"
+                | "B129"
+                | "B-129"
+                | "179"
+                | "B179"
+                | "B-179"
+                | "927"
+                | "B927"
+                | "B-927"
+        )
     }
 
     /// The entry tag takes precedence over a stale model spec on an adopted order.
@@ -138,30 +143,23 @@ impl StrategyModel {
         Self::parse(tag)
     }
 
-    /// Depth-progressive presets (`B-280`, `B-529`) require a 30-day rolling high window before trading.
+    /// Depth-progressive presets (`B-560`) require a 30-day rolling high window before trading.
     #[must_use]
     pub const fn uses_progressive_size(self) -> bool {
-        matches!(self, Self::B280 | Self::B529)
+        matches!(self, Self::B560)
     }
 
-    /// Strategies that own their order sizing and TP policy (depth-progressive or constant-USD)
-    /// and support `size_multiplier` (`0.5..=3.0`, step `0.1`).
+    /// Strategies that own their order sizing and TP policy and support `size_multiplier`
+    /// (`0.5..=3.0`, step `0.1`).
     #[must_use]
     pub const fn uses_model_sizing(self) -> bool {
-        matches!(
-            self,
-            Self::B280 | Self::B529 | Self::B129 | Self::B179 | Self::B927
-        )
+        matches!(self, Self::B560)
     }
 
     pub(crate) fn model_order_range(self) -> Option<std::ops::RangeInclusive<Decimal>> {
         match self {
             Self::B206 => None,
-            Self::B280 => Some(Decimal::new(10, 3)..=Decimal::new(50, 3)),
-            Self::B529 => Some(Decimal::new(15, 3)..=Decimal::new(50, 3)),
-            Self::B129 => Some(Decimal::new(5, 3)..=Decimal::new(250, 3)),
-            Self::B179 => Some(Decimal::new(5, 3)..=Decimal::new(30, 3)),
-            Self::B927 => Some(Decimal::new(10, 3)..=Decimal::new(50, 3)),
+            Self::B560 => Some(Decimal::new(15, 3)..=Decimal::new(50, 3)),
         }
     }
 
@@ -200,10 +198,17 @@ impl StrategyModel {
         self.scaled_model_order_range(mult, step_size)
     }
 
-    /// Identify the model whose signal spec matches (`None` for B-428 / unknown specs).
+    /// Identify the ETH model whose signal spec matches (`None` for COIN-M B-428 full spec / unknown specs).
     #[must_use]
     pub fn from_signal_spec(spec: &str) -> Option<Self> {
-        let sig = spec.split('@').next().unwrap_or("").trim();
+        let trimmed = spec.trim();
+        if trimmed.contains("@asym_vol_45_2.4_5.0_1.5_4.0") {
+            return None;
+        }
+        let sig = trimmed.split('@').next().unwrap_or("").trim();
+        if let Some(m) = Self::parse(sig) {
+            return Some(m);
+        }
         Self::ALL.into_iter().find(|m| m.signal_spec() == sig)
     }
 
@@ -222,31 +227,10 @@ impl StrategyModel {
                 cfg.size_spec = None;
                 cfg.size_multiplier = 1.0;
             }
-            Self::B280 => {
-                cfg.spacing_spec = "ewma_logret_30_3.5_1.6_0.1_1.4".into();
-                // Use the net-protected policy even if a previous model had a manual TP override.
-                cfg.tp_spec = "net_fixed_1.5".into();
-                cfg.size_spec = Some("size_prog_0.01_0.05".into());
-            }
-            Self::B529 => {
-                cfg.spacing_spec = "inv_convex_0.3_3.2_4.5_0.3_2.0".into();
-                cfg.tp_spec = "net_decay_1.5_0.30_36".into();
+            Self::B560 => {
+                cfg.spacing_spec = "asym_vol_45_2.4_5.0_0.2_1.4".into();
+                cfg.tp_spec = "net_fixed_0.8".into();
                 cfg.size_spec = Some("size_prog_0.015_0.05".into());
-            }
-            Self::B129 => {
-                cfg.spacing_spec = "fixed_1.0".into();
-                cfg.tp_spec = "net_fixed_4.0".into();
-                cfg.size_spec = Some("size_usd_85".into());
-            }
-            Self::B179 => {
-                cfg.spacing_spec = "fixed_0.40".into();
-                cfg.tp_spec = "net_fixed_1.0".into();
-                cfg.size_spec = Some("size_usd_25_0.005_0.03".into());
-            }
-            Self::B927 => {
-                cfg.spacing_spec = "asym_convex_0.1_1.8_4.2_3.0_0.1_1.4".into();
-                cfg.tp_spec = "net_vdecay_1.8_0.35_1.8_0.22_20".into();
-                cfg.size_spec = Some("size_usd_35_0.01_0.05".into());
             }
         }
     }
@@ -409,6 +393,15 @@ impl RuntimeConfig {
         self.eth_bot_number().is_some_and(|n| n > 1)
     }
 
+    /// Resolve the active selectable ETH `StrategyModel` (`None` for COIN-M SOL `B-428`).
+    #[must_use]
+    pub fn active_eth_model(&self) -> Option<StrategyModel> {
+        if !self.is_eth_bot() {
+            return None;
+        }
+        StrategyModel::from_signal_spec(&self.signal_spec)
+    }
+
     /// Owner-authorized COIN-M Inverse preset for `SOLUSD_PERP` running `B-428`
     /// (`tf30m:rsi_trend_21_50_50@asym_vol_45_2.4_5.0_1.5_4.0@net_fixed_1.5`,
     /// `$10`/contract, `Cap 30`, Capital `$600` = `10 SOL`, `Zone $28–$120`, `L_max $240`).
@@ -456,70 +449,17 @@ impl RuntimeConfig {
         }
     }
 
-    /// Select B-280 on the same, initially paused ETHUSDC ledger.
-    #[must_use]
-    pub fn eth_b280_usdm_default() -> Self {
-        let mut cfg = Self {
-            start_paused: true,
-            ..Self::default()
-        };
-        StrategyModel::B280.apply(&mut cfg);
-        cfg
-    }
-
-    /// Owner-selected USD-M preset for `ETHUSDC` running Beta `B-529`
-    /// (`tf5m:ema_13_55@inv_convex_0.3_3.2_4.5_0.3_2.0@net_decay_1.5_0.30_36@size_prog_0.015_0.05`).
+    /// Owner-selected USD-M preset for `ETHUSDC` running Beta `B-560`
+    /// (`tf30m:rsi_trend_21_50_50@asym_vol_45_2.4_5.0_0.2_1.4@net_fixed_0.8@size_prog_0.015_0.05`).
     ///
-    /// Same ETHUSDC portfolio as B-206 (shared `client_prefix = Z1B218` + ledger): inherited lots,
-    /// their TPs and realized CF carry over; new entries are tagged `Z1B218_B529_...`.
-    /// Only the strategy changes. Capital, total position and loss limits match the ETH defaults.
     /// Always boots paused (`start_paused = true`).
     #[must_use]
-    pub fn eth_b529_usdm_default() -> Self {
+    pub fn eth_b560_usdm_default() -> Self {
         let mut cfg = Self {
             start_paused: true,
             ..Self::default()
         };
-        StrategyModel::B529.apply(&mut cfg);
-        cfg
-    }
-
-    /// Owner-selected USD-M preset for `ETHUSDC` running Beta `B-129`
-    /// (`rsi_trend_28_50_50@fixed_1.0@net_fixed_4.0@size_usd_85`).
-    /// Always boots paused (`start_paused = true`).
-    #[must_use]
-    pub fn eth_b129_usdm_default() -> Self {
-        let mut cfg = Self {
-            start_paused: true,
-            ..Self::default()
-        };
-        StrategyModel::B129.apply(&mut cfg);
-        cfg
-    }
-
-    /// Owner-selected USD-M preset for `ETHUSDC` running Beta `B-179`
-    /// (`reynolds_lam_30_0.45@fixed_0.40@net_fixed_1.0@size_usd_25_0.005_0.03`).
-    /// Always boots paused (`start_paused = true`).
-    #[must_use]
-    pub fn eth_b179_usdm_default() -> Self {
-        let mut cfg = Self {
-            start_paused: true,
-            ..Self::default()
-        };
-        StrategyModel::B179.apply(&mut cfg);
-        cfg
-    }
-
-    /// Owner-selected USD-M preset for `ETHUSDC` running Beta `B-927`
-    /// (`tf5m:choppiness_grid_20_50@asym_convex_0.1_1.8_4.2_3.0_0.1_1.4@net_vdecay_1.8_0.35_1.8_0.22_20@size_usd_35_0.01_0.05`).
-    /// Always boots paused (`start_paused = true`).
-    #[must_use]
-    pub fn eth_b927_usdm_default() -> Self {
-        let mut cfg = Self {
-            start_paused: true,
-            ..Self::default()
-        };
-        StrategyModel::B927.apply(&mut cfg);
+        StrategyModel::B560.apply(&mut cfg);
         cfg
     }
     /// Effective exposure cap: strictly clamps `max_open_qty <= canary_max_open_qty` in `Canary` mode.

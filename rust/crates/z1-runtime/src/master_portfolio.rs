@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use trading_core::ProductType;
 
-use crate::config::StrategyModel;
+use crate::config::{RuntimeConfig, StrategyModel};
 use crate::engine::validate_o12_loss_cap;
 use crate::server::EngineSlot;
 
@@ -77,8 +77,14 @@ fn master_label_for(symbol: &str, pt: ProductType) -> String {
     format!("Master {base} ({kind})")
 }
 
-fn model_tag_and_label(signal_spec: &str, fallback_label: &str) -> (String, String) {
-    let tag = LedgerStore::model_tag(signal_spec);
+fn model_tag_and_label(cfg: &RuntimeConfig, fallback_label: &str) -> (String, String) {
+    if cfg.product_type.is_coin_m() {
+        return ("B428".into(), "B-428".into());
+    }
+    if let Some(m) = cfg.active_eth_model() {
+        return (m.tag().into(), m.label().into());
+    }
+    let tag = LedgerStore::model_tag(&cfg.signal_spec);
     if tag == "B428" {
         return ("B428".into(), "B-428".into());
     }
@@ -497,6 +503,24 @@ impl PortfolioRegistry {
             .cloned()
     }
 
+    /// Sync manifest when `POST /api/model` swaps the active strategy model on a mounted ETH slot.
+    pub fn sync_slot_model(&self, slot_id: &str, model: StrategyModel) {
+        let mut guard = self.manifest.lock().expect("portfolio manifest mutex");
+        if let Some(sleeve) = guard
+            .sleeves
+            .iter_mut()
+            .find(|s| !s.status.is_archived() && s.slot_id.as_deref() == Some(slot_id))
+        {
+            let prev_default = format!("ETH · {}", sleeve.model_label);
+            if sleeve.label == prev_default {
+                sleeve.label = format!("ETH · {}", model.label());
+            }
+            sleeve.model_id = model.tag().into();
+            sleeve.model_label = model.label().into();
+            let _ = Self::persist_locked(self.manifest_path.as_deref(), &guard);
+        }
+    }
+
     /// Sync runtime `running`/`drain_only` status after legacy `/api/start` or `/api/stop`.
     pub fn sync_slot_run_state(&self, slot_id: &str, running: bool, drain_only: bool) {
         let mut guard = self.manifest.lock().expect("portfolio manifest mutex");
@@ -638,7 +662,7 @@ impl PortfolioRegistry {
             zone_high,
         ) = {
             let eng = slot.engine.lock().expect("engine mutex");
-            let (mid, mlabel) = model_tag_and_label(&eng.config.signal_spec, &slot.model_label);
+            let (mid, mlabel) = model_tag_and_label(&eng.config, &slot.model_label);
             let cap = eng
                 .ledger
                 .get_capital_base_usdc()
@@ -1768,6 +1792,13 @@ impl PortfolioRegistry {
                 };
                 let o12_rem = (sleeve.o12_cap_usd - stats.o12_used_usd).max(0.0);
 
+                let model_resumable = master.product_type == "COIN_M"
+                    || StrategyModel::parse(&sleeve.model_id).is_some();
+                let archive_file_ok = sleeve
+                    .archive_db_path
+                    .as_ref()
+                    .is_some_and(|p| Path::new(p).is_file());
+
                 if live_status.is_archived() {
                     let key = format!("{}:{}", master.master_id, sleeve.model_id);
                     archived_by_model.entry(key).or_default().push(json!({
@@ -1780,7 +1811,7 @@ impl PortfolioRegistry {
                         "win_rate_pct": stats.win_rate_pct,
                         "historical_capital_usd": round_dp(sleeve.historical_capital_usd, 2),
                         "archived_utc": sleeve.archived_utc,
-                        "can_resume": sleeve.archive_db_path.as_ref().is_some_and(|p| Path::new(p).is_file()),
+                        "can_resume": model_resumable && archive_file_ok,
                     }));
                 }
 
@@ -1860,7 +1891,7 @@ impl PortfolioRegistry {
                     "created_utc": sleeve.created_utc,
                     "archived_utc": sleeve.archived_utc,
                     "can_archive": !live_status.is_archived() && !stats.running && stats.open_lots == 0 && stats.open_buy_lots == 0,
-                    "can_resume": live_status.is_archived() && sleeve.archive_db_path.as_ref().is_some_and(|p| Path::new(p).is_file()),
+                    "can_resume": live_status.is_archived() && model_resumable && archive_file_ok,
                 }));
             }
 
@@ -2185,8 +2216,7 @@ fn bootstrap_from_slots(slots: &[Arc<EngineSlot>]) -> PortfolioManifest {
             continue;
         }
 
-        let (model_id, model_label) =
-            model_tag_and_label(&eng.config.signal_spec, &slot.model_label);
+        let (model_id, model_label) = model_tag_and_label(&eng.config, &slot.model_label);
         let cap_usd = eng
             .ledger
             .get_capital_base_usdc()
@@ -2336,6 +2366,16 @@ fn reconcile_manifest_with_slots(manifest: &mut PortfolioManifest, slots: &[Arc<
         let mut eng = slot.engine.lock().expect("engine mutex");
         if !eng.is_configured() {
             continue;
+        }
+        if let Some(active) = eng.active_model() {
+            if sleeve.model_id != active.tag() {
+                let prev_default = format!("ETH · {}", sleeve.model_label);
+                if sleeve.label == prev_default {
+                    sleeve.label = format!("ETH · {}", active.label());
+                }
+                sleeve.model_id = active.tag().into();
+                sleeve.model_label = active.label().into();
+            }
         }
         if sleeve.status == SleeveStatus::DrainOnly {
             eng.set_drain_only(true);
