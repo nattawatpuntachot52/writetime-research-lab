@@ -88,7 +88,7 @@ impl RiskGate {
                 "incremental_worst_case_loss_usd must be non-negative".into(),
             ));
         }
-        if order.qty > p.max_order_qty {
+        if !order.reduce_only && order.qty > p.max_order_qty {
             return Err(RiskRejection::OrderQtyExceedsCap {
                 qty: order.qty,
                 max_order_qty: p.max_order_qty,
@@ -187,7 +187,14 @@ impl RiskGate {
 
         // 7. Instrument-Specific Hard Invariants
         match &order.instrument {
-            OrderInstrument::FuturesLinear => {
+            OrderInstrument::FuturesLinear | OrderInstrument::FuturesInverse { .. } => {
+                if let OrderInstrument::FuturesInverse { contract_size_usd } = order.instrument {
+                    if contract_size_usd <= Decimal::ZERO {
+                        return Err(RiskRejection::InvalidOrder(
+                            "COIN-M contract_size_usd must be strictly positive".into(),
+                        ));
+                    }
+                }
                 if order.side == OrderSide::Buy {
                     if p.require_armed_signal_for_buy && market.signal != SignalValue::Armed {
                         return Err(RiskRejection::SignalNotArmed(market.signal));
