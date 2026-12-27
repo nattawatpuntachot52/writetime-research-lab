@@ -29,6 +29,6 @@
   "hypothesis": "Owner risk-sizing test vs alpha_9375: spread volatility targeting (vol_target, 10% ann) scales down during Silver vol spikes.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:08Z",
-  "spec_sha256": "sha256:eb05a93abfe1cf01ae99abc65e74f4942b97b092c7693fa4c740637bb9f77caa"
+  "updated_at_utc": "2026-12-27T17:42:19Z",
+  "spec_sha256": "sha256:8e6cd1e1a5bd240b8637489071883869ce876248846edcf4ee7bda873da11d8a"
 }

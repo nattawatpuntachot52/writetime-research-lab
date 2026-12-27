@@ -149,6 +149,14 @@ _ALPHA_SIGNAL_EXPLAINERS: dict[str, str] = {
     "gsr_regime_switch": "GSR 2-Leg Structural Regime Switch: แยกสภาวะตลาดจาก Correlation และ Vol Shock ของ 2 ขา เล่น Cointegration Reversion ช่วงสัมพันธ์แน่น และพักหรือสลับเป็น Trend ช่วง Cointegration แตก",
     "gsr_shock_overreaction": "GSR 2-Leg Lead-Lag & Overreaction Fade: วัดแรงกระชากส่วนเกินของ Silver ที่เลยค่าเบต้าปกติเทียบ Gold (u_t = r_XAG - β·r_XAU) แล้วเข้าสวนเมื่อสภาพคล่องเงินดีดเกินจริง",
     "gsr_vol_spread_divergence": "GSR 2-Leg Cross-Leg Vol Ratio & Momentum Divergence: ผสม Z-score ของอัตราส่วนความผันผวน ln(σ_XAG/σ_XAU) กับโมเมนตัมปรับความผันผวนเพื่อจับจังหวะ Silver Vol Blow-off หรือ Divergence Breakout",
+    "gsr_squeeze_breakout": "GSR BB/Keltner Volatility Squeeze Breakout: ตรวจจับช่วงความผันผวนบีบแคบ (Bollinger อยู่ใน Keltner) บน ln(XAU/XAG) แล้วเข้าตามแรงส่งโมเมนตัมเมื่อบีบตัวระเบิดออก",
+    "gsr_macro_percentile_grid": "GSR Macro Structural Value-Zone Percentile Grid: คำนวณ Empirical CDF Percentile ย้อนหลังระยะยาว (180–360 แท่ง) ของ ln(XAU/XAG) เพื่อทยอยเข้าตามโซนถูก/แพงระดับมหภาคด้วย Type-A Ladder",
+    "gsr_cross_leg_momentum": "GSR Dual-Leg Relative Strength & Gold-Lead-Silver Catch-Up: เปรียบเทียบโมเมนตัมปรับความผันผวนแยก 2 ขา (Z_XAU vs Z_XAG) เล่นตามขาที่แกร่งกว่า (relative_trend) หรือจังหวะ Silver วิ่งไล่ตาม Gold (laggard_catchup)",
+    "gsr_session_orb": "GSR Intraday Zero-Swap Session ORB: สร้างกรอบ Opening Range ช่วงเปิดตลาด London/NY (M15/M30) เล่น Breakout หรือ False-Break Fade และปิดพอร์ตก่อนจบวันทุกครั้ง (Swap = $0)",
+    "gsr_carry_regime_trend": "GSR Carry-Aware Asymmetric Regime Trend: ใช้ Dual-EMA + Drift t-statistic บน ln(XAU/XAG) โดยกำหนดด่านความแรงฝั่ง Short GSR สูงกว่าฝั่ง Long เพื่อชดเชยความต่างต้นทุน Swap ข้ามคืน",
+    "gsr_nuclear_decay_cascade": "Nuclear Physics — Radioactive Half-Life Decay & Neutron Criticality k_eff: จำลอง Spread Shock เป็นสถานะกัมมันตรังสีที่สลายตัวแบบเอ็กซ์โปเนนเชียล ใช้ค่าวิกฤตนิวตรอน k_eff = (σ_fast²/σ_slow²)·(1+max(0,ρ₁)) คุมแท่งควบคุม SCRAM ตัดหนีทันทีเมื่อเกิด Fission Shock หรือสลับขี่คลื่น Supercritical",
+    "gsr_quantum_potential_well": "Physics — Anharmonic Quantum Potential Well & WKB/Kramers Tunneling: คำนวณพลังงานศักย์ V(x)=½x²+¼αx⁴ + พลังงานจลน์ T=½v² = Hamiltonian H และโอกาสทะลุกำแพงศักย์ WKB P_tunnel เพื่อเข้า Mean Reversion เฉพาะสถานะถูกขังในบ่อศักย์ (Bound State) หรือจับจังหวะ Tunneling Breakout",
+    "gsr_modern_math_manifold": "Modern Mathematics — Fisher-Rao Information Geometry + 1D Wasserstein-1 Optimal Transport + Fractal Roughness: วัดระยะ Geodesic บน Statistical Manifold (μ,σ) ประกอบระยะเคลื่อนย้ายการแจกแจง 1D Wasserstein-1 และดัชนีความขรุขระแฟร็กทัล (Hurst Roughness) เพื่อแยก Geodesic Reversion ออกจาก Optimal-Transport Trend",
 }
 
 
@@ -246,12 +254,16 @@ def _describe_alpha_details(spec: dict[str, Any], metrics: dict[str, Any]) -> di
             max_b = float(metrics.get("max_oz_xag", 100.0) or 100.0)
             pk_a = float(metrics.get("peak_oz_xau", 0.0) or 0.0)
             pk_b = float(metrics.get("peak_oz_xag", 0.0) or 0.0)
+            pk_not = float(metrics.get("peak_notional_usd", 0.0) or 0.0)
+            pk_lev = float(metrics.get("peak_entry_leverage", 0.0) or 0.0)
+            init_c = float(metrics.get("initial_capital", 8000.0) or 8000.0)
             sp_usd = float(metrics.get("total_spread_usd", 0.0) or 0.0)
             sw_usd = float(metrics.get("total_swap_usd", 0.0) or 0.0)
+            fc_tag = f"1x Full-Cash ${init_c:,.0f} (Peak Lev {pk_lev:.2f}x · Notional ${pk_not:,.0f})" if metrics.get("full_cash_1x") else f"Cap ${init_c:,.0f}"
             return {
                 "entry_rule": f"Pairs 2 ขา (XAUUSD / XAGUSD) {spm_txt} · ปิดแท่ง {tf} → เข้า Open แท่งถัดไป ({direction})",
                 "exit_rule": f"{exit_txt} · Spread จริง -${sp_usd:,.0f} ({rt_sp:.1f} bps RT) + Swap สุทธิ ${sw_usd:+,.0f}",
-                "size_rule": f"Box Cap Max {max_a:g} oz XAU / {max_b:g} oz XAG (Peak {pk_a:.2f}oz / {pk_b:.1f}oz · Scale {avg_scale:.2f}x · Size={sm}) · Hedge={hm} (XAU {wa:.1f}% / XAG {wb:.1f}%)",
+                "size_rule": f"{fc_tag} · Box Cap Max {max_a:g} oz XAU / {max_b:g} oz XAG (Peak {pk_a:.2f}oz / {pk_b:.1f}oz · Scale {avg_scale:.2f}x · Size={sm}) · Hedge={hm} (XAU {wa:.1f}% / XAG {wb:.1f}%)",
                 "signal_formula": f"{_ALPHA_SIGNAL_EXPLAINERS.get(fam, fam)} | พารามิเตอร์: {param_str}",
             }
         sw_pnl = float(metrics.get("total_swap_pnl_pct", 0.0) or 0.0)
@@ -433,11 +445,17 @@ def collect_model_library_payload(
                     "size_mode": str((spec.get("params") or {}).get("size_mode") or metrics.get("size_mode") or ""),
                     "split_mode": str((spec.get("params") or {}).get("split_mode") or metrics.get("split_mode") or ""),
                     "accounting_mode": str(metrics.get("accounting_mode") or ""),
+                    "full_cash_1x": bool(metrics.get("full_cash_1x", False)),
+                    "initial_capital": float(metrics.get("initial_capital") or 0.0),
                     "net_pnl_usd": float(metrics["net_pnl_usd"]) if metrics.get("net_pnl_usd") is not None else None,
                     "max_dd_usd": float(metrics["max_dd_usd"]) if metrics.get("max_dd_usd") is not None else None,
                     "pnl_to_dd_ratio": float(metrics["pnl_to_dd_ratio"]) if metrics.get("pnl_to_dd_ratio") is not None else None,
                     "peak_oz_xau": float(metrics["peak_oz_xau"]) if metrics.get("peak_oz_xau") is not None else None,
                     "peak_oz_xag": float(metrics["peak_oz_xag"]) if metrics.get("peak_oz_xag") is not None else None,
+                    "peak_notional_usd": float(metrics["peak_notional_usd"]) if metrics.get("peak_notional_usd") is not None else None,
+                    "peak_entry_leverage": float(metrics["peak_entry_leverage"]) if metrics.get("peak_entry_leverage") is not None else None,
+                    "peak_gross_leverage": float(metrics["peak_gross_leverage"]) if metrics.get("peak_gross_leverage") is not None else None,
+                    "cash_scaled_entries": int(metrics.get("cash_scaled_entries") or 0),
                     "peak_margin_100x_usd": float(metrics["peak_margin_100x_usd"]) if metrics.get("peak_margin_100x_usd") is not None else None,
                     "safe_cash_100x_usd": float(metrics["safe_cash_100x_usd"]) if metrics.get("safe_cash_100x_usd") is not None else None,
                     "total_spread_usd": float(metrics["total_spread_usd"]) if metrics.get("total_spread_usd") is not None else None,
@@ -723,14 +741,15 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
     .kpis-6 {{ display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }}
     @media (max-width: 1120px) {{ .kpis-6 {{ grid-template-columns: repeat(3, minmax(0, 1fr)); }} }}
     @media (max-width: 820px) {{ .kpis {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} .kpis-6 {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} }}
-    @media (max-width: 520px) {{ .kpis, .kpis-6 {{ grid-template-columns: 1fr; }} }}
+    @media (max-width: 520px) {{ .kpis, .kpis-6 {{ grid-template-columns: minmax(0, 1fr); }} .mgrid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} }}
 
     .card {{
       background: var(--card); border: 1px solid var(--bd); border-radius: 12px; padding: 14px 16px;
+      min-width: 0; overflow-wrap: anywhere;
     }}
     .kl {{ color: var(--mut); font-size: 11.5px; font-weight: 600; }}
     .kv {{ font-size: 19px; font-weight: 800; font-family: var(--mono); margin-top: 3px; letter-spacing: -0.01em; }}
-    .ks {{ color: var(--mut); font-size: 11.5px; font-family: var(--mono); margin-top: 2px; }}
+    .ks {{ color: var(--mut); font-size: 11.5px; font-family: var(--mono); margin-top: 2px; overflow-wrap: anywhere; }}
 
     /* Filter Toolbar */
     .toolbar {{ display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }}
@@ -875,8 +894,8 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
     .mgrid {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }}
     .sgrid {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }}
     @media (max-width: 680px) {{ .sgrid {{ grid-template-columns: 1fr; }} }}
-    .mbox {{ background: var(--surf); border: 1px solid var(--bd); border-radius: 9px; padding: 9px 11px; }}
-    .sbox {{ background: var(--surf); border: 1px solid var(--bd); border-radius: 9px; padding: 10px 12px; }}
+    .mbox {{ background: var(--surf); border: 1px solid var(--bd); border-radius: 9px; padding: 9px 11px; min-width: 0; overflow-wrap: anywhere; }}
+    .sbox {{ background: var(--surf); border: 1px solid var(--bd); border-radius: 9px; padding: 10px 12px; min-width: 0; overflow-wrap: anywhere; }}
     .sbox-full {{ grid-column: 1 / -1; }}
     .sv {{ font-size: 12.5px; line-height: 1.48; font-weight: 600; margin-top: 4px; color: var(--fg); }}
     .ml {{ color: var(--mut); font-size: 11px; font-weight: 600; }}
@@ -1350,10 +1369,10 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
 
       const isGsrBox = isAlpha && m.symbol === "GSR" && m.accounting_mode === "inventory_cap_oz" && m.net_pnl_usd != null;
       const kpi6 = isAlpha ? (isGsrBox ? `
-        <div class="card"><div class="kl">Net PnL (4Y · 1oz/100oz)</div><div class="kv ${{tone(m.net_pnl_usd)}}">${{usd(m.net_pnl_usd, 0)}}</div><div class="ks">${{sgnPct(m.total_return_pct, 1)}} · Safe Cash $${{num(m.safe_cash_100x_usd, 0)}}</div></div>
+        <div class="card"><div class="kl">Net PnL (4Y · 1x Full Cash)</div><div class="kv ${{tone(m.net_pnl_usd)}}">${{usd(m.net_pnl_usd, 0)}}</div><div class="ks">${{sgnPct(m.total_return_pct, 1)}} · Capital $${{num(m.initial_capital || 8000, 0)}}</div></div>
         <div class="card"><div class="kl">Full Sharpe / PnL÷DD</div><div class="kv">${{num(m.sharpe_daily_ann, 2)}}</div><div class="ks">PnL÷DD ${{num(m.pnl_to_dd_ratio, 2)}}x · Sortino ${{num(m.sortino_daily_ann, 2)}}</div></div>
         <div class="card"><div class="kl">Max DD ($ / %)</div><div class="kv neg">-${{num(m.max_dd_usd, 0)}}</div><div class="ks">-${{num(m.max_drawdown_pct, 1)}}% · Worst Lot ${{usd(m.worst_trade_usd, 1)}}</div></div>
-        <div class="card"><div class="kl">Peak Box (1oz / 100oz)</div><div class="kv">${{num(m.peak_oz_xau, 2)}} oz</div><div class="ks">XAG ${{num(m.peak_oz_xag, 1)}} oz · Margin 1:100 $${{num(m.peak_margin_100x_usd, 0)}}</div></div>
+        <div class="card"><div class="kl">Peak Box (1oz / 100oz)</div><div class="kv">${{num(m.peak_oz_xau, 2)}} oz</div><div class="ks">XAG ${{num(m.peak_oz_xag, 1)}} oz · Peak Lev ${{num(m.peak_entry_leverage || 1, 2)}}x</div></div>
         <div class="card"><div class="kl">ความนิ่ง R² / Vol</div><div class="kv">${{num(m.equity_r2, 2)}}</div><div class="ks">Vol ${{num(m.ann_vol_pct, 1)}}%/yr · Ulcer ${{num(m.ulcer_index_pct, 1)}}%</div></div>
         <div class="card"><div class="kl">Profit Factor / Win</div><div class="kv">${{num(m.profit_factor, 2)}}</div><div class="ks">${{m.trades}} trades · Win ${{num(m.win_rate_pct, 1)}}%</div></div>
       ` : `
@@ -1411,7 +1430,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       const mReturnRows = isAlpha ? `
         <tr><td>Total Cumulative Return</td><td class="${{m.total_return_pct >= 0 ? 'pos' : 'neg'}}">${{m.total_return_pct >= 0 ? '+' : ''}}${{num(m.total_return_pct, 2)}}%</td></tr>
         ${{isGsrBox ? `<tr><td>Net PnL / Max DD (USD)</td><td class="${{tone(m.net_pnl_usd)}}">${{usd(m.net_pnl_usd, 2)}} / -$${{num(m.max_dd_usd, 2)}}</td></tr>` : ""}}
-        ${{isGsrBox ? `<tr><td>PnL ÷ Max DD / Safe Cash</td><td>${{num(m.pnl_to_dd_ratio, 2)}}x / $${{num(m.safe_cash_100x_usd, 0)}}</td></tr>` : ""}}
+        ${{isGsrBox ? `<tr><td>PnL ÷ Max DD / Peak Lev</td><td>${{num(m.pnl_to_dd_ratio, 2)}}x / ${{num(m.peak_entry_leverage || 1, 2)}}x (Cap $${{num(m.initial_capital || 8000, 0)}})</td></tr>` : ""}}
         <tr><td>CAGR (Annualized)</td><td>${{num(m.cagr_pct, 2)}}%</td></tr>
         <tr><td>Buy &amp; Hold Return</td><td>${{num(m.buy_hold_return_pct, 2)}}%</td></tr>
         <tr><td>Excess vs Buy &amp; Hold</td><td class="${{m.excess_vs_buy_hold_pct >= 0 ? 'pos' : 'neg'}}">${{m.excess_vs_buy_hold_pct >= 0 ? '+' : ''}}${{num(m.excess_vs_buy_hold_pct, 2)}}%</td></tr>
@@ -1583,7 +1602,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
         <div class="mbox"><div class="ml">Full Sharpe / PnL÷DD</div><div class="mv">${{num(m.sharpe_daily_ann)}} / ${{num(m.pnl_to_dd_ratio, 2)}}x</div></div>
         <div class="mbox"><div class="ml">Max DD ($ / %)</div><div class="mv neg">-$${{num(m.max_dd_usd, 0)}} (-${{num(m.max_drawdown_pct, 1)}}%)</div></div>
         <div class="mbox"><div class="ml">Peak oz (1/100)</div><div class="mv">${{num(m.peak_oz_xau, 2)}}oz / ${{num(m.peak_oz_xag, 0)}}oz</div></div>
-        <div class="mbox"><div class="ml">Safe Cash (1:100)</div><div class="mv">$${{num(m.safe_cash_100x_usd, 0)}}</div></div>
+        <div class="mbox"><div class="ml">Full-Cash 1x / Peak Lev</div><div class="mv">$${{num(m.initial_capital || 8000, 0)}} · ${{num(m.peak_entry_leverage || 1, 2)}}x</div></div>
         <div class="mbox"><div class="ml">ความนิ่ง R² / Vol</div><div class="mv">${{num(m.equity_r2, 2)}} / ${{num(m.ann_vol_pct, 1)}}%</div></div>
       ` : `
         <div class="mbox"><div class="ml">กำไรรวม (Full)</div><div class="mv ${{m.total_return_pct >= 0 ? 'pos' : 'neg'}}">${{m.total_return_pct >= 0 ? '+' : ''}}${{num(m.total_return_pct, 1)}}%</div></div>

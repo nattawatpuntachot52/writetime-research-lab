@@ -32,6 +32,7 @@ Execution & Accounting Model (zero lookahead, Venue-Agnostic Strategy Alpha, Gro
 
 from __future__ import annotations
 
+import bisect
 import csv
 import json
 import math
@@ -70,6 +71,10 @@ GSR_LADDER_FAMILIES: tuple[str, ...] = (
     "gsr_zscore_reversion",
     "gsr_coint_residual",
     "gsr_kalman_spread",
+    "gsr_macro_percentile_grid",
+    "gsr_nuclear_decay_cascade",
+    "gsr_quantum_potential_well",
+    "gsr_modern_math_manifold",
 )
 SPLIT_MODE_CONFIGS: dict[str, tuple[tuple[float, ...], float, bool]] = {
     # split_mode -> (tranche_fractions, default_step_z, partial_tp_enabled)
@@ -89,7 +94,8 @@ DEFAULT_GSR_MIN_SIZE = 0.25
 DEFAULT_GSR_SPLIT_MODE = "single_1x"
 DEFAULT_GSR_MAX_OZ_XAU = 1.0
 DEFAULT_GSR_MAX_OZ_XAG = 100.0
-DEFAULT_GSR_INITIAL_CAPITAL = 1000.0
+DEFAULT_GSR_INITIAL_CAPITAL = 8000.0
+DEFAULT_GSR_FULL_CASH_1X = True
 
 # Owner-standardized 4-year (1,460d) lookback across all GSR timeframes (M15 uses max available history).
 DEFAULT_GSR_DAYS_BY_TIMEFRAME: dict[str, int] = {
@@ -1506,11 +1512,1081 @@ def sig_gsr_vol_spread_divergence(
     return _mask_dir2(out, allow_long, allow_short)
 
 
+def _causal_pair_log_ratio_and_tr(pair: PairSeries) -> tuple[list[float], list[float]]:
+    """Return strictly causal log(XAU/XAG) close series and synchronous intrabar log True Range."""
+    n = len(pair)
+    lr = [0.0] * n
+    tr = [0.0] * n
+    ao, ah, al, ac = pair.a_o, pair.a_h, pair.a_l, pair.a_c
+    bo, bh, bl, bc = pair.b_o, pair.b_h, pair.b_l, pair.b_c
+    for i in range(n):
+        ro = math.log(max(ao[i], 1e-12) / max(bo[i], 1e-12))
+        rc = math.log(max(ac[i], 1e-12) / max(bc[i], 1e-12))
+        rh = math.log(max(ah[i], 1e-12) / max(bh[i], 1e-12))
+        rl = math.log(max(al[i], 1e-12) / max(bl[i], 1e-12))
+        hi = max(ro, rc, rh, rl)
+        lo = min(ro, rc, rh, rl)
+        lr[i] = rc
+        if i == 0:
+            tr[i] = hi - lo
+        else:
+            prev = lr[i - 1]
+            tr[i] = max(hi - lo, abs(hi - prev), abs(lo - prev))
+    return lr, tr
+
+
+def _causal_ab_return_corr(pair: PairSeries, window: int) -> list[float]:
+    """Return strictly causal rolling Pearson correlation of XAU and XAG log returns."""
+    n = len(pair)
+    win = max(10, int(window))
+    corrs = [0.0] * n
+    if n < 3:
+        return corrs
+    ac, bc = pair.a_c, pair.b_c
+    ra = [0.0] * n
+    rb = [0.0] * n
+    for i in range(1, n):
+        ra[i] = math.log(max(ac[i], 1e-12) / max(ac[i - 1], 1e-12))
+        rb[i] = math.log(max(bc[i], 1e-12) / max(bc[i - 1], 1e-12))
+    sa = sb = sa2 = sb2 = sab = 0.0
+    cnt = 0
+    for i in range(1, n):
+        x, y = ra[i], rb[i]
+        sa += x
+        sb += y
+        sa2 += x * x
+        sb2 += y * y
+        sab += x * y
+        cnt += 1
+        if cnt > win:
+            ox, oy = ra[i - win], rb[i - win]
+            sa -= ox
+            sb -= oy
+            sa2 -= ox * ox
+            sb2 -= oy * oy
+            sab -= ox * oy
+            cnt = win
+        if cnt >= 10:
+            ic = 1.0 / cnt
+            ma = sa * ic
+            mb = sb * ic
+            va = max(sa2 * ic - ma * ma, 0.0)
+            vb = max(sb2 * ic - mb * mb, 0.0)
+            denom = math.sqrt(va * vb)
+            if denom > 1e-15:
+                corrs[i] = max(-1.0, min(1.0, (sab * ic - ma * mb) / denom))
+    return corrs
+
+
+def sig_gsr_squeeze_breakout(
+    pair: PairSeries,
+    params: dict[str, Any],
+    allow_long: bool,
+    allow_short: bool,
+) -> list[int]:
+    """Volatility Compression / BB-Keltner Squeeze Breakout on causal log(XAU/XAG)."""
+    win = _p2(params, "window", 20, int)
+    bb_mult = _p2(params, "bb_mult", 2.0)
+    kc_mult = _p2(params, "kc_mult", 1.5)
+    min_sq = _p2(params, "min_squeeze", 4, int)
+    mom_win = _p2(params, "mom_window", 12, int)
+    exit_bars = _p2(params, "exit_bars", 24, int)
+    if win < 8 or bb_mult <= 0.0 or kc_mult <= 0.0 or min_sq < 1 or mom_win < 3 or exit_bars < 2:
+        raise AlphaSpecError("invalid gsr_squeeze_breakout parameters")
+
+    n = len(pair)
+    out = [0] * n
+    if n < max(win, mom_win) + 5:
+        return out
+    lr, tr = _causal_pair_log_ratio_and_tr(pair)
+
+    s1 = s2 = str_sum = smom = 0.0
+    cnt = mcnt = 0
+    sq_streak = 0
+    recent_sq = 0
+    pos = 0
+    held = 0
+    for i in range(n):
+        v = lr[i]
+        tv = tr[i]
+        s1 += v
+        s2 += v * v
+        str_sum += tv
+        cnt += 1
+        if cnt > win:
+            ov = lr[i - win]
+            s1 -= ov
+            s2 -= ov * ov
+            str_sum -= tr[i - win]
+            cnt = win
+        smom += v
+        mcnt += 1
+        if mcnt > mom_win:
+            smom -= lr[i - mom_win]
+            mcnt = mom_win
+        if cnt < win or mcnt < mom_win:
+            continue
+
+        mean_v = s1 / cnt
+        sd_v = math.sqrt(max(s2 / cnt - mean_v * mean_v, 0.0))
+        atr_v = str_sum / cnt
+        mom = v - (smom / mcnt)
+        sq_on = (bb_mult * sd_v) < (kc_mult * atr_v)
+        if sq_on:
+            sq_streak += 1
+            recent_sq = sq_streak
+        else:
+            if sq_streak > 0:
+                recent_sq = sq_streak
+            sq_streak = 0
+
+        if pos != 0:
+            held += 1
+            if held >= exit_bars or (pos == 1 and mom <= 0.0) or (pos == -1 and mom >= 0.0):
+                pos = 0
+                held = 0
+
+        if pos == 0 and (not sq_on) and recent_sq >= min_sq and sd_v > 1e-12:
+            if allow_long and mom > 0.25 * sd_v:
+                pos = 1
+                held = 0
+                recent_sq = 0
+            elif allow_short and mom < -0.25 * sd_v:
+                pos = -1
+                held = 0
+                recent_sq = 0
+        out[i] = pos
+    return _mask_dir2(out, allow_long, allow_short)
+
+
+def _compute_macro_percentile_arrays(
+    pair: PairSeries,
+    window: int,
+    min_corr: float,
+) -> tuple[list[float], list[bool], list[bool]]:
+    """Compute strictly causal rolling empirical CDF score z_val in [-3, +3] and coupling gate."""
+    n = len(pair)
+    lr, _ = _causal_pair_log_ratio_and_tr(pair)
+    corrs = _causal_ab_return_corr(pair, min(window, 72))
+    z_arr = [0.0] * n
+    valid = [False] * n
+    ok = [False] * n
+    sorted_win: list[float] = []
+    for i in range(n):
+        v = lr[i]
+        bisect.insort(sorted_win, v)
+        if len(sorted_win) > window:
+            old_v = lr[i - window]
+            del_idx = bisect.bisect_left(sorted_win, old_v)
+            if del_idx < len(sorted_win):
+                sorted_win.pop(del_idx)
+        if len(sorted_win) < window:
+            continue
+        # Causal empirical CDF rank using midpoint rank
+        lo_i = bisect.bisect_left(sorted_win, v)
+        hi_i = bisect.bisect_right(sorted_win, v)
+        pct = 0.5 * (lo_i + hi_i) / float(len(sorted_win))
+        z_arr[i] = (pct - 0.5) * 6.0  # -3.0 at 0th percentile .. +3.0 at 100th percentile
+        valid[i] = True
+        ok[i] = corrs[i] >= min_corr
+    return z_arr, valid, ok
+
+
+def sig_gsr_macro_percentile_grid(
+    pair: PairSeries,
+    params: dict[str, Any],
+    allow_long: bool,
+    allow_short: bool,
+) -> list[int]:
+    """Macro Structural Value-Zone Percentile Grid on rolling empirical CDF of log(XAU/XAG)."""
+    win = _p2(params, "window", 240, int)
+    entry_pct = _p2(params, "entry_pct", 0.15)
+    exit_pct = _p2(params, "exit_pct", 0.48)
+    min_corr = _p2(params, "min_corr", 0.45)
+    max_hold = _p2(params, "max_hold", 0, int)
+    if win < 30 or not (0.02 <= entry_pct < 0.45) or not (entry_pct < exit_pct <= 0.55) or max_hold < 0:
+        raise AlphaSpecError("invalid gsr_macro_percentile_grid parameters")
+
+    z_entry = (0.5 - entry_pct) * 6.0
+    z_exit = max(0.0, (0.5 - exit_pct) * 6.0)
+    z_arr, valid, ok = _compute_macro_percentile_arrays(pair, win, min_corr)
+    n = len(pair)
+    out = [0] * n
+    pos = 0
+    held = 0
+    for i in range(n):
+        if not valid[i]:
+            continue
+        z = z_arr[i]
+        if pos != 0:
+            held += 1
+            if (max_hold > 0 and held >= max_hold) or (pos == 1 and z >= -z_exit) or (pos == -1 and z <= z_exit):
+                pos = 0
+                held = 0
+        if pos == 0 and ok[i]:
+            if allow_long and z <= -z_entry:
+                pos = 1
+                held = 0
+            elif allow_short and z >= z_entry:
+                pos = -1
+                held = 0
+        out[i] = pos
+    return _mask_dir2(out, allow_long, allow_short)
+
+
+def sig_gsr_cross_leg_momentum(
+    pair: PairSeries,
+    params: dict[str, Any],
+    allow_long: bool,
+    allow_short: bool,
+) -> list[int]:
+    """Dual-Leg Volatility-Normalized Relative Strength & Gold-Lead-Silver Catch-Up."""
+    mom_win = _p2(params, "mom_window", 24, int)
+    vol_win = _p2(params, "vol_window", 48, int)
+    entry_th = _p2(params, "entry_th", 1.2)
+    exit_th = _p2(params, "exit_th", 0.15)
+    lead_th = _p2(params, "lead_th", 1.5)
+    lag_max = _p2(params, "lag_max", 0.6)
+    max_hold = _p2(params, "max_hold", 24, int)
+    mode = str(params.get("mode", "relative_trend")).strip().lower()
+    if mode not in {"relative_trend", "laggard_catchup"}:
+        raise AlphaSpecError(f"gsr_cross_leg_momentum mode must be relative_trend/laggard_catchup, got {mode!r}")
+    if mom_win < 3 or vol_win < 10 or entry_th <= 0.0 or lead_th <= 0.0 or lag_max <= 0.0 or max_hold < 1:
+        raise AlphaSpecError("invalid gsr_cross_leg_momentum parameters")
+
+    n = len(pair)
+    out = [0] * n
+    if n < max(mom_win, vol_win) + 5:
+        return out
+    ac, bc = pair.a_c, pair.b_c
+    ra = [0.0] * n
+    rb = [0.0] * n
+    for i in range(1, n):
+        ra[i] = math.log(max(ac[i], 1e-12) / max(ac[i - 1], 1e-12))
+        rb[i] = math.log(max(bc[i], 1e-12) / max(bc[i - 1], 1e-12))
+
+    sa = sa2 = sb = sb2 = 0.0
+    cnt = 0
+    sqrt_m = math.sqrt(float(mom_win))
+    pos = 0
+    held = 0
+    for i in range(1, n):
+        xa, xb = ra[i], rb[i]
+        sa += xa
+        sa2 += xa * xa
+        sb += xb
+        sb2 += xb * xb
+        cnt += 1
+        if cnt > vol_win:
+            oxa, oxb = ra[i - vol_win], rb[i - vol_win]
+            sa -= oxa
+            sa2 -= oxa * oxa
+            sb -= oxb
+            sb2 -= oxb * oxb
+            cnt = vol_win
+        if cnt < vol_win or i < mom_win:
+            continue
+        ma = sa / cnt
+        mb = sb / cnt
+        sda = math.sqrt(max(sa2 / cnt - ma * ma, 0.0))
+        sdb = math.sqrt(max(sb2 / cnt - mb * mb, 0.0))
+        if sda <= 1e-12 or sdb <= 1e-12:
+            continue
+        za = math.log(max(ac[i], 1e-12) / max(ac[i - mom_win], 1e-12)) / (sda * sqrt_m)
+        zb = math.log(max(bc[i], 1e-12) / max(bc[i - mom_win], 1e-12)) / (sdb * sqrt_m)
+        rel_z = za - zb
+
+        if pos != 0:
+            held += 1
+            if held >= max_hold:
+                pos = 0
+                held = 0
+            elif mode == "relative_trend":
+                if (pos == 1 and rel_z <= exit_th) or (pos == -1 and rel_z >= -exit_th):
+                    pos = 0
+                    held = 0
+            else:
+                if (pos == 1 and rel_z >= -exit_th) or (pos == -1 and rel_z <= exit_th):
+                    pos = 0
+                    held = 0
+
+        if pos == 0:
+            if mode == "relative_trend":
+                if allow_long and rel_z >= entry_th:
+                    pos = 1
+                    held = 0
+                elif allow_short and rel_z <= -entry_th:
+                    pos = -1
+                    held = 0
+            else:
+                # Gold broke out first while Silver lagged -> play Silver catch-up spread convergence
+                if allow_short and za >= lead_th and abs(zb) <= lag_max:
+                    pos = -1
+                    held = 0
+                elif allow_long and za <= -lead_th and abs(zb) <= lag_max:
+                    pos = 1
+                    held = 0
+        out[i] = pos
+    return _mask_dir2(out, allow_long, allow_short)
+
+
+def sig_gsr_session_orb(
+    pair: PairSeries,
+    params: dict[str, Any],
+    allow_long: bool,
+    allow_short: bool,
+) -> list[int]:
+    """Intraday Zero-Swap London / NY Opening Range Breakout & Fade on log(XAU/XAG)."""
+    open_h = _p2(params, "open_hour_utc", 7, int)
+    or_bars = _p2(params, "or_bars", 4, int)
+    eod_h = _p2(params, "eod_hour_utc", 20, int)
+    buf_atr = _p2(params, "buffer_atr", 0.15)
+    max_hold = _p2(params, "max_hold", 16, int)
+    mode = str(params.get("mode", "breakout")).strip().lower()
+    if mode not in {"breakout", "fade"}:
+        raise AlphaSpecError(f"gsr_session_orb mode must be breakout/fade, got {mode!r}")
+    if not (0 <= open_h <= 22) or or_bars < 1 or not (open_h < eod_h <= 23) or buf_atr < 0.0 or max_hold < 1:
+        raise AlphaSpecError("invalid gsr_session_orb parameters")
+
+    n = len(pair)
+    out = [0] * n
+    if n < 30 or pair.tf_ms >= DAY_MS:
+        return out
+    lr, tr = _causal_pair_log_ratio_and_tr(pair)
+    t_ = pair.t
+
+    atr_win = 32
+    tr_sum = 0.0
+    tr_cnt = 0
+    cur_day = -1
+    or_count = 0
+    or_hi = -1e18
+    or_lo = 1e18
+    traded_today = False
+    pos = 0
+    held = 0
+
+    for i in range(n):
+        tr_sum += tr[i]
+        tr_cnt += 1
+        if tr_cnt > atr_win:
+            tr_sum -= tr[i - atr_win]
+            tr_cnt = atr_win
+        atr_v = (tr_sum / tr_cnt) if tr_cnt >= 10 else 0.0
+
+        day_i = t_[i] // DAY_MS
+        hour_i = (t_[i] // HOUR_MS) % 24
+        if day_i != cur_day:
+            cur_day = day_i
+            or_count = 0
+            or_hi = -1e18
+            or_lo = 1e18
+            traded_today = False
+            pos = 0
+            held = 0
+
+        if hour_i >= eod_h:
+            pos = 0
+            held = 0
+            out[i] = 0
+            continue
+
+        if hour_i < open_h:
+            out[i] = 0
+            continue
+
+        if or_count < or_bars:
+            or_hi = max(or_hi, lr[i])
+            or_lo = min(or_lo, lr[i])
+            or_count += 1
+            out[i] = 0
+            continue
+
+        or_mid = 0.5 * (or_hi + or_lo)
+        if pos != 0:
+            held += 1
+            if held >= max_hold:
+                pos = 0
+                held = 0
+            elif mode == "breakout":
+                if (pos == 1 and lr[i] < or_mid) or (pos == -1 and lr[i] > or_mid):
+                    pos = 0
+                    held = 0
+            else:
+                if (pos == 1 and lr[i] >= or_mid) or (pos == -1 and lr[i] <= or_mid):
+                    pos = 0
+                    held = 0
+
+        if pos == 0 and (not traded_today) and atr_v > 1e-12:
+            buf = buf_atr * atr_v
+            if mode == "breakout":
+                if allow_long and lr[i] > or_hi + buf:
+                    pos = 1
+                    held = 0
+                    traded_today = True
+                elif allow_short and lr[i] < or_lo - buf:
+                    pos = -1
+                    held = 0
+                    traded_today = True
+            else:
+                # Fade false breakout when bar shows deceleration back toward range
+                if allow_short and lr[i] > or_hi + buf and i > 0 and lr[i] <= lr[i - 1]:
+                    pos = -1
+                    held = 0
+                    traded_today = True
+                elif allow_long and lr[i] < or_lo - buf and i > 0 and lr[i] >= lr[i - 1]:
+                    pos = 1
+                    held = 0
+                    traded_today = True
+        out[i] = pos
+    return _mask_dir2(out, allow_long, allow_short)
+
+
+def sig_gsr_carry_regime_trend(
+    pair: PairSeries,
+    params: dict[str, Any],
+    allow_long: bool,
+    allow_short: bool,
+) -> list[int]:
+    """Carry-Aware Asymmetric Regime Trend exploiting metals Long-GSR vs Short-GSR swap asymmetry."""
+    fast = _p2(params, "fast", 12, int)
+    slow = _p2(params, "slow", 48, int)
+    drift_win = _p2(params, "drift_window", 48, int)
+    long_tstat = _p2(params, "long_tstat", 1.2)
+    short_mult = _p2(params, "short_hurdle_mult", 1.35)
+    exit_tstat = _p2(params, "exit_tstat", 0.2)
+    max_hold = _p2(params, "max_hold", 0, int)
+    if fast < 2 or slow <= fast or drift_win < 12 or long_tstat <= 0.0 or short_mult < 1.0 or max_hold < 0:
+        raise AlphaSpecError("invalid gsr_carry_regime_trend parameters")
+
+    n = len(pair)
+    out = [0] * n
+    if n < max(slow, drift_win) + 5:
+        return out
+    lr, _ = _causal_pair_log_ratio_and_tr(pair)
+    dlr = [0.0] * n
+    for i in range(1, n):
+        dlr[i] = lr[i] - lr[i - 1]
+
+    af = 2.0 / (fast + 1.0)
+    as_ = 2.0 / (slow + 1.0)
+    ef = lr[0]
+    es = lr[0]
+    s1 = s2 = 0.0
+    cnt = 0
+    sqrt_w = math.sqrt(float(drift_win))
+    short_tstat = long_tstat * short_mult
+    pos = 0
+    held = 0
+    for i in range(1, n):
+        ef += af * (lr[i] - ef)
+        es += as_ * (lr[i] - es)
+        d = dlr[i]
+        s1 += d
+        s2 += d * d
+        cnt += 1
+        if cnt > drift_win:
+            od = dlr[i - drift_win]
+            s1 -= od
+            s2 -= od * od
+            cnt = drift_win
+        if i < slow or cnt < drift_win:
+            continue
+        mu = s1 / cnt
+        sd = math.sqrt(max(s2 / cnt - mu * mu, 0.0))
+        t_stat = (mu / sd) * sqrt_w if sd > 1e-12 else 0.0
+
+        if pos != 0:
+            held += 1
+            if max_hold > 0 and held >= max_hold:
+                pos = 0
+                held = 0
+            elif pos == 1 and (ef < es or t_stat < exit_tstat):
+                pos = 0
+                held = 0
+            elif pos == -1 and (ef > es or t_stat > -exit_tstat):
+                pos = 0
+                held = 0
+
+        if pos == 0:
+            if allow_long and ef > es and t_stat >= long_tstat:
+                pos = 1
+                held = 0
+            elif allow_short and ef < es and t_stat <= -short_tstat:
+                pos = -1
+                held = 0
+        out[i] = pos
+    return _mask_dir2(out, allow_long, allow_short)
+
+
+def _compute_nuclear_decay_arrays(
+    pair: PairSeries,
+    window: int,
+    fast_vol_win: int,
+    k_crit: float,
+    min_hl: float,
+    max_hl: float,
+) -> tuple[list[float], list[float], list[bool], list[bool], list[bool]]:
+    """Nuclear Physics state arrays: z-score, criticality k_eff, valid, subcritical_decay_ok, scram."""
+    n = len(pair)
+    lr, _ = _causal_pair_log_ratio_and_tr(pair)
+    dlr = [0.0] * n
+    for i in range(1, n):
+        dlr[i] = lr[i] - lr[i - 1]
+
+    z_arr = [0.0] * n
+    k_eff_arr = [1.0] * n
+    valid = [False] * n
+    subcrit_ok = [False] * n
+    scram = [False] * n
+
+    sx = sy = sxx = sxy = syy = 0.0
+    cnt = 0
+    # Slow & fast return variance + fast lag-1 autocorrelation for neutron multiplication factor k_eff
+    sd1 = sd2 = 0.0
+    scnt = 0
+    fd1 = fd2 = fxy = fx = fy = fx2 = fy2 = 0.0
+    fcnt = 0
+    for i in range(2, n):
+        x = lr[i - 1]
+        y = lr[i]
+        sx += x
+        sy += y
+        sxx += x * x
+        sxy += x * y
+        syy += y * y
+        cnt += 1
+        if cnt > window:
+            ox = lr[i - window - 1]
+            oy = lr[i - window]
+            sx -= ox
+            sy -= oy
+            sxx -= ox * ox
+            sxy -= ox * oy
+            syy -= oy * oy
+            cnt = window
+
+        d_cur = dlr[i]
+        d_prev = dlr[i - 1]
+        sd1 += d_cur
+        sd2 += d_cur * d_cur
+        scnt += 1
+        if scnt > window:
+            od = dlr[i - window]
+            sd1 -= od
+            sd2 -= od * od
+            scnt = window
+
+        fd1 += d_cur
+        fd2 += d_cur * d_cur
+        fx += d_prev
+        fy += d_cur
+        fx2 += d_prev * d_prev
+        fy2 += d_cur * d_cur
+        fxy += d_prev * d_cur
+        fcnt += 1
+        if fcnt > fast_vol_win:
+            od_c = dlr[i - fast_vol_win]
+            od_p = dlr[i - fast_vol_win - 1]
+            fd1 -= od_c
+            fd2 -= od_c * od_c
+            fx -= od_p
+            fy -= od_c
+            fx2 -= od_p * od_p
+            fy2 -= od_c * od_c
+            fxy -= od_p * od_c
+            fcnt = fast_vol_win
+
+        if cnt < window or fcnt < fast_vol_win:
+            continue
+
+        ic = 1.0 / cnt
+        mx = sx * ic
+        my = sy * ic
+        vx = max(sxx * ic - mx * mx, 0.0)
+        vy = max(syy * ic - my * my, 0.0)
+        sd_y = math.sqrt(vy)
+        if vx <= 1e-15 or sd_y <= 1e-12:
+            continue
+
+        phi = (sxy * ic - mx * my) / vx
+        is_stat = 0.0 < phi < 0.995
+        hl = (-math.log(2.0) / math.log(phi)) if is_stat else 1e9
+
+        # Neutron multiplication factor k_eff = (fast_var / slow_var) * (1 + max(0, lag1_autocorr))
+        ms = sd1 / scnt
+        vs = max(sd2 / scnt - ms * ms, 1e-15)
+        mf = fd1 / fcnt
+        vf = max(fd2 / fcnt - mf * mf, 0.0)
+        mfx = fx / fcnt
+        mfy = fy / fcnt
+        vfx = max(fx2 / fcnt - mfx * mfx, 0.0)
+        vfy = max(fy2 / fcnt - mfy * mfy, 0.0)
+        ac_denom = math.sqrt(vfx * vfy)
+        rho1 = max(-1.0, min(1.0, (fxy / fcnt - mfx * mfy) / ac_denom)) if ac_denom > 1e-15 else 0.0
+        k_eff = (vf / vs) * (1.0 + max(0.0, rho1))
+
+        # Bateman daughter stability check: shock is decelerating (not compounding explosively)
+        k_eff_arr[i] = k_eff
+        z_arr[i] = (y - my) / sd_y
+        valid[i] = True
+        subcrit_ok[i] = is_stat and (min_hl <= hl <= max_hl) and (k_eff < k_crit)
+        scram[i] = (not is_stat) or (k_eff >= k_crit)
+    return z_arr, k_eff_arr, valid, subcrit_ok, scram
+
+
+def sig_gsr_nuclear_decay_cascade(
+    pair: PairSeries,
+    params: dict[str, Any],
+    allow_long: bool,
+    allow_short: bool,
+) -> list[int]:
+    """Nuclear Physics: Radioactive Half-Life Decay + Neutron Criticality k_eff (SCRAM or Dual Fission)."""
+    win = _p2(params, "window", 72, int)
+    fast_vol = _p2(params, "fast_vol_win", 16, int)
+    z_entry = _p2(params, "z_entry", 1.7)
+    z_exit = _p2(params, "z_exit", 0.2)
+    k_crit = _p2(params, "k_crit", 1.35)
+    min_hl = _p2(params, "min_halflife", 2.0)
+    max_hl = _p2(params, "max_halflife", 40.0)
+    max_hold = _p2(params, "max_hold", 0, int)
+    mode = str(params.get("mode", "subcritical_scram")).strip().lower()
+    if mode not in {"subcritical_scram", "dual_criticality"}:
+        raise AlphaSpecError(f"gsr_nuclear_decay_cascade mode must be subcritical_scram/dual_criticality, got {mode!r}")
+    if win < 24 or fast_vol < 6 or fast_vol >= win or z_entry <= 0.0 or k_crit <= 0.5 or min_hl <= 0.0 or max_hl <= min_hl or max_hold < 0:
+        raise AlphaSpecError("invalid gsr_nuclear_decay_cascade parameters")
+
+    z_arr, k_eff_arr, valid, subcrit_ok, scram = _compute_nuclear_decay_arrays(
+        pair, win, fast_vol, k_crit, min_hl, max_hl
+    )
+    n = len(pair)
+    out = [0] * n
+    pos = 0
+    pos_regime = 0  # 1 = subcritical decay reversion, 2 = supercritical fission ride
+    held = 0
+    for i in range(n):
+        if not valid[i]:
+            continue
+        z = z_arr[i]
+        ke = k_eff_arr[i]
+        if pos != 0:
+            held += 1
+            if max_hold > 0 and held >= max_hold:
+                pos = 0
+                pos_regime = 0
+                held = 0
+            elif pos_regime == 1:
+                if scram[i] or (pos == 1 and z >= -z_exit) or (pos == -1 and z <= z_exit):
+                    pos = 0
+                    pos_regime = 0
+                    held = 0
+            else:
+                # Supercritical fission trend exits once neutron flux drops subcritical or reverses
+                if ke < k_crit * 0.85 or (pos == 1 and z <= 0.0) or (pos == -1 and z >= 0.0):
+                    pos = 0
+                    pos_regime = 0
+                    held = 0
+
+        if pos == 0:
+            if subcrit_ok[i]:
+                if allow_long and z <= -z_entry:
+                    pos = 1
+                    pos_regime = 1
+                    held = 0
+                elif allow_short and z >= z_entry:
+                    pos = -1
+                    pos_regime = 1
+                    held = 0
+            elif mode == "dual_criticality" and ke >= k_crit:
+                z_fis = z_entry * 0.85
+                if allow_long and z >= z_fis:
+                    pos = 1
+                    pos_regime = 2
+                    held = 0
+                elif allow_short and z <= -z_fis:
+                    pos = -1
+                    pos_regime = 2
+                    held = 0
+        out[i] = pos
+    return _mask_dir2(out, allow_long, allow_short)
+
+
+def _compute_quantum_well_arrays(
+    pair: PairSeries,
+    window: int,
+    z_entry: float,
+    alpha: float,
+    tunnel_max: float,
+) -> tuple[list[float], list[float], list[float], list[bool], list[bool], list[bool]]:
+    """Quantum/Statistical Physics arrays: displacement x, velocity v, P_tunnel, valid, bound_ok, escaped."""
+    n = len(pair)
+    lr, _ = _causal_pair_log_ratio_and_tr(pair)
+    dlr = [0.0] * n
+    for i in range(1, n):
+        dlr[i] = lr[i] - lr[i - 1]
+
+    x_arr = [0.0] * n
+    v_arr = [0.0] * n
+    ptun_arr = [0.0] * n
+    valid = [False] * n
+    bound_ok = [False] * n
+    escaped = [False] * n
+
+    z_bar = z_entry + 1.5
+    v_barrier = 0.5 * z_bar * z_bar + 0.25 * alpha * (z_bar ** 4)
+    esc_th = min(0.90, tunnel_max + 0.25)
+    fast_w = max(8, window // 5)
+
+    s1 = s2 = 0.0
+    cnt = 0
+    ds1 = ds2 = df1 = df2 = 0.0
+    dsc = dfc = 0
+    for i in range(1, n):
+        val = lr[i]
+        s1 += val
+        s2 += val * val
+        cnt += 1
+        if cnt > window:
+            ov = lr[i - window]
+            s1 -= ov
+            s2 -= ov * ov
+            cnt = window
+
+        dv = dlr[i]
+        ds1 += dv
+        ds2 += dv * dv
+        dsc += 1
+        if dsc > window:
+            od = dlr[i - window]
+            ds1 -= od
+            ds2 -= od * od
+            dsc = window
+
+        df1 += dv
+        df2 += dv * dv
+        dfc += 1
+        if dfc > fast_w:
+            odf = dlr[i - fast_w]
+            df1 -= odf
+            df2 -= odf * odf
+            dfc = fast_w
+
+        if cnt < window or dfc < fast_w:
+            continue
+
+        mu = s1 / cnt
+        sd = math.sqrt(max(s2 / cnt - mu * mu, 0.0))
+        if sd <= 1e-12:
+            continue
+        x = (val - mu) / sd
+        v = dv / sd
+        # Anharmonic Potential V(x) + Kinetic T(v) -> Total Hamiltonian H
+        v_pot = 0.5 * x * x + 0.25 * alpha * (x ** 4)
+        t_kin = 0.5 * v * v
+        ham = v_pot + t_kin
+
+        # Local thermal diffusion temperature D_t = fast_var / slow_var
+        ms = ds1 / dsc
+        vs = max(ds2 / dsc - ms * ms, 1e-15)
+        mf = df1 / dfc
+        vf = max(df2 / dfc - mf * mf, 0.0)
+        temp_d = max(0.10, vf / vs)
+
+        # WKB / Kramers tunneling escape probability
+        gap = max(v_barrier - ham, 0.0)
+        p_tunnel = math.exp(-2.0 * gap / temp_d) if gap > 0.0 else 1.0
+
+        x_arr[i] = x
+        v_arr[i] = v
+        ptun_arr[i] = p_tunnel
+        valid[i] = True
+        # Bound state inside well + velocity decelerating (not accelerating outward)
+        decel = (x * v) <= 0.6 * abs(x)
+        bound_ok[i] = (p_tunnel <= tunnel_max) and decel
+        escaped[i] = p_tunnel >= esc_th
+    return x_arr, v_arr, ptun_arr, valid, bound_ok, escaped
+
+
+def sig_gsr_quantum_potential_well(
+    pair: PairSeries,
+    params: dict[str, Any],
+    allow_long: bool,
+    allow_short: bool,
+) -> list[int]:
+    """Physics: Anharmonic Potential Well Hamiltonian H = T + V & WKB/Kramers Tunneling Escape."""
+    win = _p2(params, "window", 80, int)
+    z_entry = _p2(params, "z_entry", 1.7)
+    z_exit = _p2(params, "z_exit", 0.2)
+    alpha = _p2(params, "anharmonic_alpha", 0.15)
+    tunnel_max = _p2(params, "tunnel_max", 0.45)
+    max_hold = _p2(params, "max_hold", 0, int)
+    mode = str(params.get("mode", "bound_well")).strip().lower()
+    if mode not in {"bound_well", "tunnel_escape"}:
+        raise AlphaSpecError(f"gsr_quantum_potential_well mode must be bound_well/tunnel_escape, got {mode!r}")
+    if win < 20 or z_entry <= 0.0 or alpha < 0.0 or not (0.05 <= tunnel_max <= 0.95) or max_hold < 0:
+        raise AlphaSpecError("invalid gsr_quantum_potential_well parameters")
+
+    x_arr, v_arr, ptun_arr, valid, bound_ok, escaped = _compute_quantum_well_arrays(
+        pair, win, z_entry, alpha, tunnel_max
+    )
+    n = len(pair)
+    out = [0] * n
+    pos = 0
+    held = 0
+    for i in range(n):
+        if not valid[i]:
+            continue
+        x = x_arr[i]
+        v = v_arr[i]
+        pt = ptun_arr[i]
+        if pos != 0:
+            held += 1
+            if max_hold > 0 and held >= max_hold:
+                pos = 0
+                held = 0
+            elif mode == "bound_well":
+                if escaped[i] or (pos == 1 and x >= -z_exit) or (pos == -1 and x <= z_exit):
+                    pos = 0
+                    held = 0
+            else:
+                if pt < tunnel_max * 0.65 or (pos == 1 and x <= 0.0) or (pos == -1 and x >= 0.0):
+                    pos = 0
+                    held = 0
+
+        if pos == 0:
+            if mode == "bound_well":
+                if bound_ok[i]:
+                    if allow_long and x <= -z_entry:
+                        pos = 1
+                        held = 0
+                    elif allow_short and x >= z_entry:
+                        pos = -1
+                        held = 0
+            else:
+                # Quantum tunneling escape: high tunneling prob + outward kinetic impulse
+                if pt >= tunnel_max and (x * v) > 0.0:
+                    if allow_long and x >= z_entry:
+                        pos = 1
+                        held = 0
+                    elif allow_short and x <= -z_entry:
+                        pos = -1
+                        held = 0
+        out[i] = pos
+    return _mask_dir2(out, allow_long, allow_short)
+
+
+def _compute_modern_math_manifold_arrays(
+    pair: PairSeries,
+    fast_win: int,
+    slow_win: int,
+    w1_min: float,
+    rough_max: float,
+) -> tuple[list[float], list[float], list[float], list[bool], list[bool], list[bool]]:
+    """Modern Math arrays: signed Fisher-Rao geodesic z_fr, normalized W1 distance, Hurst H, valid, rev_ok, force_exit."""
+    n = len(pair)
+    lr, _ = _causal_pair_log_ratio_and_tr(pair)
+    dlr = [0.0] * n
+    for i in range(1, n):
+        dlr[i] = lr[i] - lr[i - 1]
+
+    z_fr_arr = [0.0] * n
+    w1_arr = [0.0] * n
+    h_arr = [0.5] * n
+    valid = [False] * n
+    rev_ok = [False] * n
+    f_exit = [False] * n
+
+    f_sorted: list[float] = []
+    s_sorted: list[float] = []
+    f_sum = f_sum2 = 0.0
+    s_sum = s_sum2 = 0.0
+    # Lag-4 Variance Ratio rolling accumulators for causal fractal roughness H_t
+    d1_sum = d1_sum2 = d4_sum = d4_sum2 = 0.0
+    dcnt = d4cnt = 0
+    d4_vals = [0.0] * n
+    for i in range(4, n):
+        d4_vals[i] = lr[i] - lr[i - 4]
+
+    sqrt2 = math.sqrt(2.0)
+    two_ln4 = 2.0 * math.log(4.0)
+    quantiles = (0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
+
+    for i in range(n):
+        v = lr[i]
+        bisect.insort(f_sorted, v)
+        f_sum += v
+        f_sum2 += v * v
+        if len(f_sorted) > fast_win:
+            ov = lr[i - fast_win]
+            f_sum -= ov
+            f_sum2 -= ov * ov
+            idx = bisect.bisect_left(f_sorted, ov)
+            if idx < len(f_sorted):
+                f_sorted.pop(idx)
+
+        bisect.insort(s_sorted, v)
+        s_sum += v
+        s_sum2 += v * v
+        if len(s_sorted) > slow_win:
+            ov = lr[i - slow_win]
+            s_sum -= ov
+            s_sum2 -= ov * ov
+            idx = bisect.bisect_left(s_sorted, ov)
+            if idx < len(s_sorted):
+                s_sorted.pop(idx)
+
+        if i >= 1:
+            d1 = dlr[i]
+            d1_sum += d1
+            d1_sum2 += d1 * d1
+            dcnt += 1
+            if dcnt > slow_win:
+                od1 = dlr[i - slow_win]
+                d1_sum -= od1
+                d1_sum2 -= od1 * od1
+                dcnt = slow_win
+        if i >= 4:
+            d4 = d4_vals[i]
+            d4_sum += d4
+            d4_sum2 += d4 * d4
+            d4cnt += 1
+            if d4cnt > slow_win:
+                od4 = d4_vals[i - slow_win]
+                d4_sum -= od4
+                d4_sum2 -= od4 * od4
+                d4cnt = slow_win
+
+        if len(s_sorted) < slow_win or len(f_sorted) < fast_win or d4cnt < slow_win:
+            continue
+
+        mf = f_sum / fast_win
+        ms = s_sum / slow_win
+        sf = math.sqrt(max(f_sum2 / fast_win - mf * mf, 1e-18))
+        ss = math.sqrt(max(s_sum2 / slow_win - ms * ms, 1e-18))
+        if sf <= 1e-9 or ss <= 1e-9:
+            continue
+
+        # 1. Exact Fisher-Rao Information-Geometric Geodesic Distance on 1D Gaussian Manifold
+        arg = 1.0 + ((mf - ms) ** 2 + 2.0 * ((sf - ss) ** 2)) / (4.0 * sf * ss)
+        d_fr = sqrt2 * math.acosh(max(1.0, arg))
+        sign_dir = 1.0 if (mf - ms) >= 0.0 else -1.0
+        z_fr = sign_dir * d_fr
+
+        # 2. Normalized 1D Optimal Transport Wasserstein-1 Distance across 9 empirical deciles
+        nf = len(f_sorted) - 1
+        ns = len(s_sorted) - 1
+        w1_sum = 0.0
+        for u in quantiles:
+            qf = f_sorted[int(u * nf)]
+            qs = s_sorted[int(u * ns)]
+            w1_sum += abs(qf - qs)
+        w1_norm = (w1_sum / float(len(quantiles))) / ss
+
+        # 3. Causal Fractal Roughness / Local Hurst Exponent via lag-4 Variance Ratio
+        m1 = d1_sum / dcnt
+        v1 = max(d1_sum2 / dcnt - m1 * m1, 1e-18)
+        m4 = d4_sum / d4cnt
+        v4 = max(d4_sum2 / d4cnt - m4 * m4, 1e-18)
+        vr4 = max(0.05, (v4 / (4.0 * v1)))
+        h_exp = max(0.05, min(0.95, 0.5 + math.log(vr4) / two_ln4))
+
+        z_fr_arr[i] = z_fr
+        w1_arr[i] = w1_norm
+        h_arr[i] = h_exp
+        valid[i] = True
+        rev_ok[i] = (h_exp <= rough_max) and (w1_norm >= w1_min)
+        f_exit[i] = h_exp > 0.68
+    return z_fr_arr, w1_arr, h_arr, valid, rev_ok, f_exit
+
+
+def sig_gsr_modern_math_manifold(
+    pair: PairSeries,
+    params: dict[str, Any],
+    allow_long: bool,
+    allow_short: bool,
+) -> list[int]:
+    """Modern Mathematics: Fisher-Rao Information Geometry + 1D Wasserstein-1 Optimal Transport + Fractal Roughness."""
+    fast_win = _p2(params, "fast_win", 20, int)
+    slow_win = _p2(params, "slow_win", 96, int)
+    fr_entry = _p2(params, "fr_entry", 1.4)
+    fr_exit = _p2(params, "fr_exit", 0.25)
+    w1_min = _p2(params, "w1_min", 0.45)
+    rough_max = _p2(params, "rough_max", 0.52)
+    max_hold = _p2(params, "max_hold", 0, int)
+    mode = str(params.get("mode", "geodesic_reversion")).strip().lower()
+    if mode not in {"geodesic_reversion", "transport_regime"}:
+        raise AlphaSpecError(f"gsr_modern_math_manifold mode must be geodesic_reversion/transport_regime, got {mode!r}")
+    if fast_win < 8 or slow_win <= fast_win + 10 or fr_entry <= 0.0 or w1_min < 0.0 or not (0.2 <= rough_max <= 0.8) or max_hold < 0:
+        raise AlphaSpecError("invalid gsr_modern_math_manifold parameters")
+
+    z_fr_arr, w1_arr, h_arr, valid, rev_ok, f_exit = _compute_modern_math_manifold_arrays(
+        pair, fast_win, slow_win, w1_min, rough_max
+    )
+    n = len(pair)
+    out = [0] * n
+    pos = 0
+    pos_kind = 0  # 1 = geodesic reversion, 2 = optimal-transport trend
+    held = 0
+    trend_h = min(0.75, rough_max + 0.08)
+    for i in range(n):
+        if not valid[i]:
+            continue
+        z = z_fr_arr[i]
+        w1 = w1_arr[i]
+        h_val = h_arr[i]
+        if pos != 0:
+            held += 1
+            if max_hold > 0 and held >= max_hold:
+                pos = 0
+                pos_kind = 0
+                held = 0
+            elif pos_kind == 1:
+                if f_exit[i] or (pos == 1 and z >= -fr_exit) or (pos == -1 and z <= fr_exit):
+                    pos = 0
+                    pos_kind = 0
+                    held = 0
+            else:
+                if h_val < rough_max or (pos == 1 and z <= 0.0) or (pos == -1 and z >= 0.0):
+                    pos = 0
+                    pos_kind = 0
+                    held = 0
+
+        if pos == 0:
+            if rev_ok[i]:
+                if allow_long and z <= -fr_entry:
+                    pos = 1
+                    pos_kind = 1
+                    held = 0
+                elif allow_short and z >= fr_entry:
+                    pos = -1
+                    pos_kind = 1
+                    held = 0
+            elif mode == "transport_regime" and h_val >= trend_h and w1 >= w1_min:
+                if allow_long and z >= fr_entry * 0.85:
+                    pos = 1
+                    pos_kind = 2
+                    held = 0
+                elif allow_short and z <= -fr_entry * 0.85:
+                    pos = -1
+                    pos_kind = 2
+                    held = 0
+        out[i] = pos
+    return _mask_dir2(out, allow_long, allow_short)
+
+
 GSR_TWO_LEG_FAMILIES: dict[str, Any] = {
     "gsr_coint_residual": sig_gsr_coint_residual,
     "gsr_regime_switch": sig_gsr_regime_switch,
     "gsr_shock_overreaction": sig_gsr_shock_overreaction,
     "gsr_vol_spread_divergence": sig_gsr_vol_spread_divergence,
+    "gsr_squeeze_breakout": sig_gsr_squeeze_breakout,
+    "gsr_macro_percentile_grid": sig_gsr_macro_percentile_grid,
+    "gsr_cross_leg_momentum": sig_gsr_cross_leg_momentum,
+    "gsr_session_orb": sig_gsr_session_orb,
+    "gsr_carry_regime_trend": sig_gsr_carry_regime_trend,
+    "gsr_nuclear_decay_cascade": sig_gsr_nuclear_decay_cascade,
+    "gsr_quantum_potential_well": sig_gsr_quantum_potential_well,
+    "gsr_modern_math_manifold": sig_gsr_modern_math_manifold,
 }
 
 
@@ -1777,6 +2853,113 @@ def build_gsr_ladder_context(
             allow_short=allow_short,
         )
 
+    if family == "gsr_macro_percentile_grid":
+        win = _p2(params, "window", 240, int)
+        entry_pct = _p2(params, "entry_pct", 0.15)
+        exit_pct = _p2(params, "exit_pct", 0.48)
+        min_corr = _p2(params, "min_corr", 0.45)
+        max_hold = _p2(params, "max_hold", 0, int)
+        z_entry = (0.5 - entry_pct) * 6.0
+        z_exit = max(0.0, (0.5 - exit_pct) * 6.0)
+        z_m, valid_m, ok_m = _compute_macro_percentile_arrays(pair, win, min_corr)
+        return GsrLadderContext(
+            z=tuple(z_m),
+            valid=tuple(valid_m),
+            entry_ok_long=tuple(ok_m),
+            entry_ok_short=tuple(ok_m),
+            force_exit=tuple([False] * n),
+            z_entry=z_entry,
+            z_exit=z_exit,
+            z_stop=0.0,
+            max_hold=max_hold,
+            allow_long=allow_long,
+            allow_short=allow_short,
+        )
+
+    if family == "gsr_nuclear_decay_cascade":
+        mode_n = str(params.get("mode", "subcritical_scram")).strip().lower()
+        if mode_n != "subcritical_scram":
+            return None
+        win = _p2(params, "window", 72, int)
+        fast_vol = _p2(params, "fast_vol_win", 16, int)
+        z_entry = _p2(params, "z_entry", 1.7)
+        z_exit = _p2(params, "z_exit", 0.2)
+        k_crit = _p2(params, "k_crit", 1.35)
+        min_hl = _p2(params, "min_halflife", 2.0)
+        max_hl = _p2(params, "max_halflife", 40.0)
+        max_hold = _p2(params, "max_hold", 0, int)
+        z_n, _ke, valid_n, sub_ok, scram_n = _compute_nuclear_decay_arrays(
+            pair, win, fast_vol, k_crit, min_hl, max_hl
+        )
+        return GsrLadderContext(
+            z=tuple(z_n),
+            valid=tuple(valid_n),
+            entry_ok_long=tuple(sub_ok),
+            entry_ok_short=tuple(sub_ok),
+            force_exit=tuple(scram_n),
+            z_entry=z_entry,
+            z_exit=z_exit,
+            z_stop=0.0,
+            max_hold=max_hold,
+            allow_long=allow_long,
+            allow_short=allow_short,
+        )
+
+    if family == "gsr_quantum_potential_well":
+        mode_q = str(params.get("mode", "bound_well")).strip().lower()
+        if mode_q != "bound_well":
+            return None
+        win = _p2(params, "window", 80, int)
+        z_entry = _p2(params, "z_entry", 1.7)
+        z_exit = _p2(params, "z_exit", 0.2)
+        alpha = _p2(params, "anharmonic_alpha", 0.15)
+        tunnel_max = _p2(params, "tunnel_max", 0.45)
+        max_hold = _p2(params, "max_hold", 0, int)
+        x_q, _vq, _pt, valid_q, b_ok, esc_q = _compute_quantum_well_arrays(
+            pair, win, z_entry, alpha, tunnel_max
+        )
+        return GsrLadderContext(
+            z=tuple(x_q),
+            valid=tuple(valid_q),
+            entry_ok_long=tuple(b_ok),
+            entry_ok_short=tuple(b_ok),
+            force_exit=tuple(esc_q),
+            z_entry=z_entry,
+            z_exit=z_exit,
+            z_stop=0.0,
+            max_hold=max_hold,
+            allow_long=allow_long,
+            allow_short=allow_short,
+        )
+
+    if family == "gsr_modern_math_manifold":
+        mode_mm = str(params.get("mode", "geodesic_reversion")).strip().lower()
+        if mode_mm != "geodesic_reversion":
+            return None
+        fast_win = _p2(params, "fast_win", 20, int)
+        slow_win = _p2(params, "slow_win", 96, int)
+        fr_entry = _p2(params, "fr_entry", 1.4)
+        fr_exit = _p2(params, "fr_exit", 0.25)
+        w1_min = _p2(params, "w1_min", 0.45)
+        rough_max = _p2(params, "rough_max", 0.52)
+        max_hold = _p2(params, "max_hold", 0, int)
+        z_mm, _w1, _hm, valid_mm, rev_ok, fex_mm = _compute_modern_math_manifold_arrays(
+            pair, fast_win, slow_win, w1_min, rough_max
+        )
+        return GsrLadderContext(
+            z=tuple(z_mm),
+            valid=tuple(valid_mm),
+            entry_ok_long=tuple(rev_ok),
+            entry_ok_short=tuple(rev_ok),
+            force_exit=tuple(fex_mm),
+            z_entry=fr_entry,
+            z_exit=fr_exit,
+            z_stop=0.0,
+            max_hold=max_hold,
+            allow_long=allow_long,
+            allow_short=allow_short,
+        )
+
     # gsr_kalman_spread (reversion mode only)
     mode = str(params.get("mode", "reversion")).strip().lower()
     if mode != "reversion":
@@ -1855,6 +3038,7 @@ def run_gsr_pairs_backtest(
     accounting_mode: str = "inventory_cap_oz",
     max_oz_xau: float = DEFAULT_GSR_MAX_OZ_XAU,
     max_oz_xag: float = DEFAULT_GSR_MAX_OZ_XAG,
+    full_cash_1x: bool = DEFAULT_GSR_FULL_CASH_1X,
     timeframe: str = "",
     direction: str = "long_short",
 ) -> AlphaResult:
@@ -2052,9 +3236,13 @@ def run_gsr_pairs_backtest(
         peak_oz_xau = 0.0
         peak_oz_xag = 0.0
         peak_notional_usd = cap_usd
+        peak_entry_leverage = 1.0
+        peak_gross_leverage = 1.0
+        cash_scaled_entries = 0
         worst_trade_usd = min((tr[3] * cap_usd for tr in trades), default=0.0)
     else:
         # Canonical Physical Box Inventory Cap Accounting: Max 1 oz XAU / Max 100 oz XAG
+        # with optional strict 1.0x Full-Cash Gross Collateral Ceiling (default True on $8,000).
         tranche_fracs, default_step_z, partial_tp = SPLIT_MODE_CONFIGS[sp_mode]
         step_z = float(split_step_z) if (split_step_z is not None and split_step_z > 0.0) else default_step_z
         use_ladder = (sp_mode != "single_1x") and (ladder_context is not None)
@@ -2081,6 +3269,9 @@ def run_gsr_pairs_backtest(
         peak_oz_xau = 0.0
         peak_oz_xag = 0.0
         peak_notional_usd = 0.0
+        peak_entry_leverage = 0.0
+        peak_gross_leverage = 0.0
+        cash_scaled_entries = 0
         trades = []
         trade_pnls_usd: list[float] = []
 
@@ -2097,6 +3288,32 @@ def run_gsr_pairs_backtest(
             oz_a = min(max_oz_xau, scale * oz_a_cap)
             oz_b = min(max_oz_xag, oz_a * (raw_wb / max(raw_wa, 1e-9)) * (pa / pb))
             return oz_a, oz_b
+
+        def _open_equity_usd(idx: int) -> float:
+            if not open_lots:
+                return cash_usd
+            mtm = 0.0
+            pa_o, pb_o = ao[idx], bo[idx]
+            for lot in open_lots:
+                mtm += (
+                    lot.side * (lot.qa * (pa_o - lot.ea) - lot.qb * (pb_o - lot.eb))
+                    - lot.entry_cost_usd
+                    + lot.swap_usd
+                )
+            return max(cash_usd + mtm, 0.0)
+
+        def _apply_full_cash_cap(idx: int, qa: float, qb: float, avail_usd: float) -> tuple[float, float, bool]:
+            if not full_cash_1x:
+                return qa, qb, False
+            want_not = qa * ao[idx] + qb * bo[idx]
+            if want_not <= 1e-12:
+                return 0.0, 0.0, False
+            if avail_usd <= 1e-9:
+                return 0.0, 0.0, True
+            if want_not <= avail_usd:
+                return qa, qb, False
+            ratio = avail_usd / want_not
+            return qa * ratio, qb * ratio, True
 
         def _close_lot(lot: _OpenPairLot, px_a: float, px_b: float, idx: int) -> None:
             nonlocal cash_usd, total_spread_usd, total_swap_usd
@@ -2184,8 +3401,13 @@ def run_gsr_pairs_backtest(
                     raw_wa = w_a_arr[j - 1]
                     raw_wb = w_b_arr[j - 1]
                     scale = _causal_scale(j)
-                    qa, qb = _box_cap_oz(j, raw_wa, raw_wb, scale)
+                    qa_raw, qb_raw = _box_cap_oz(j, raw_wa, raw_wb, scale)
+                    qa, qb, was_scaled = _apply_full_cash_cap(j, qa_raw, qb_raw, cash_usd)
+                    if was_scaled:
+                        cash_scaled_entries += 1
                     if qa > 1e-6 and qb > 1e-6:
+                        entry_notional = qa * ao[j] + qb * bo[j]
+                        peak_entry_leverage = max(peak_entry_leverage, entry_notional / max(cash_usd, 1e-9))
                         e_cost = _half_cost_usd(j, qa, qb, ao[j], bo[j])
                         open_lots.append(
                             _OpenPairLot(
@@ -2275,10 +3497,14 @@ def run_gsr_pairs_backtest(
                         raw_wa = w_a_arr[j - 1]
                         raw_wb = w_b_arr[j - 1]
                         scale = _causal_scale(j)
-                        oz_a_full, oz_b_full = _box_cap_oz(j, raw_wa, raw_wb, scale)
+                        oz_a_box, oz_b_box = _box_cap_oz(j, raw_wa, raw_wb, scale)
+                        eq_open_usd = _open_equity_usd(j)
+                        # Fit full ladder target inside 1.0x full-cash budget so tranche weights stay proportional
+                        oz_a_full, oz_b_full, full_scaled = _apply_full_cash_cap(j, oz_a_box, oz_b_box, eq_open_usd)
                         open_k_set = {lot.tranche_k for lot in open_lots}
                         cur_oz_a = sum(lot.qa for lot in open_lots)
                         cur_oz_b = sum(lot.qb for lot in open_lots)
+                        cur_notional_open = cur_oz_a * ao[j] + cur_oz_b * bo[j]
 
                         for k_idx, frac in enumerate(tranche_fracs):
                             if k_idx in open_k_set:
@@ -2296,10 +3522,23 @@ def run_gsr_pairs_backtest(
                             qa_want = oz_a_full * frac
                             qb_want = oz_b_full * frac
                             cap_ratio = min(1.0, rem_a / max(qa_want, 1e-12), rem_b / max(qb_want, 1e-12))
+                            rem_scaled = False
+                            if full_cash_1x:
+                                rem_cash = max(0.0, eq_open_usd - cur_notional_open)
+                                want_not_k = qa_want * ao[j] + qb_want * bo[j]
+                                if rem_cash <= 1e-6:
+                                    break
+                                if want_not_k * cap_ratio > rem_cash:
+                                    cap_ratio = rem_cash / max(want_not_k, 1e-12)
+                                    rem_scaled = True
                             qa = qa_want * cap_ratio
                             qb = qb_want * cap_ratio
                             if qa <= 1e-6 or qb <= 1e-6:
                                 continue
+                            if full_scaled or rem_scaled:
+                                cash_scaled_entries += 1
+                            cur_notional_open += qa * ao[j] + qb * bo[j]
+                            peak_entry_leverage = max(peak_entry_leverage, cur_notional_open / max(eq_open_usd, 1e-9))
                             e_cost = _half_cost_usd(j, qa, qb, ao[j], bo[j])
                             tp_lvl = (z_prev + grid_tp_z if cand_side == 1 else z_prev - grid_tp_z) if partial_tp else None
                             if not open_lots:
@@ -2337,9 +3576,10 @@ def run_gsr_pairs_backtest(
                 bars_in += 1
                 tot_oz_a = sum(lot.qa for lot in open_lots)
                 tot_oz_b = sum(lot.qb for lot in open_lots)
+                bar_notional_usd = tot_oz_a * ac[j] + tot_oz_b * bc[j]
                 peak_oz_xau = max(peak_oz_xau, tot_oz_a)
                 peak_oz_xag = max(peak_oz_xag, tot_oz_b)
-                peak_notional_usd = max(peak_notional_usd, tot_oz_a * ac[j] + tot_oz_b * bc[j])
+                peak_notional_usd = max(peak_notional_usd, bar_notional_usd)
 
                 mtm_unreal_usd = 0.0
                 for lot in open_lots:
@@ -2363,6 +3603,8 @@ def run_gsr_pairs_backtest(
                         cash_usd = 0.0
                         cur_eq_usd = 0.0
                         liquidated = True
+                    else:
+                        peak_gross_leverage = max(peak_gross_leverage, bar_notional_usd / max(cur_eq_usd, 1e-9))
             else:
                 cur_eq_usd = cash_usd
 
@@ -2533,6 +3775,7 @@ def run_gsr_pairs_backtest(
         # Pair-trading specific diagnostics (Box Inventory Cap + Type-A Ladders + real USD accounting)
         "execution_model": "gsr_pairs_2leg",
         "accounting_mode": acct_mode,
+        "full_cash_1x": bool(full_cash_1x) if acct_mode == "inventory_cap_oz" else False,
         "split_mode": sp_mode,
         "max_oz_xau": round(float(max_oz_xau), 4),
         "max_oz_xag": round(float(max_oz_xag), 4),
@@ -2544,6 +3787,9 @@ def run_gsr_pairs_backtest(
         "peak_oz_xau": round(peak_oz_xau, 4),
         "peak_oz_xag": round(peak_oz_xag, 4),
         "peak_notional_usd": round(peak_notional_usd, 2),
+        "peak_entry_leverage": round(peak_entry_leverage, 4),
+        "peak_gross_leverage": round(peak_gross_leverage, 4),
+        "cash_scaled_entries": int(cash_scaled_entries),
         "peak_margin_100x_usd": round(peak_margin_100x, 2),
         "safe_cash_100x_usd": round(safe_cash_100x, 2),
         "total_spread_usd": round(total_spread_usd, 2),
@@ -2589,6 +3835,7 @@ def run_gsr_pairs_backtest(
 
 __all__ = [
     "DEFAULT_GSR_DAYS_BY_TIMEFRAME",
+    "DEFAULT_GSR_FULL_CASH_1X",
     "DEFAULT_GSR_HEDGE_MODE",
     "DEFAULT_GSR_HEDGE_WINDOW",
     "DEFAULT_GSR_INITIAL_CAPITAL",
@@ -2618,9 +3865,17 @@ __all__ = [
     "load_gsr_pair_series",
     "resolve_gsr_data_dir",
     "run_gsr_pairs_backtest",
+    "sig_gsr_carry_regime_trend",
     "sig_gsr_coint_residual",
+    "sig_gsr_cross_leg_momentum",
+    "sig_gsr_macro_percentile_grid",
+    "sig_gsr_modern_math_manifold",
+    "sig_gsr_nuclear_decay_cascade",
+    "sig_gsr_quantum_potential_well",
     "sig_gsr_regime_switch",
+    "sig_gsr_session_orb",
     "sig_gsr_shock_overreaction",
+    "sig_gsr_squeeze_breakout",
     "sig_gsr_vol_spread_divergence",
     "with_generic_venue_costs",
 ]

@@ -28,6 +28,6 @@
   "hypothesis": "Type-A Equal 3-Tranche Ladder (0.33/0.33/0.34 at Z=1.8/2.3/2.8, Max 1 oz XAU / 100 oz XAG) head-to-head vs Single-Shot on 4h OU half-life L/S.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:12Z",
-  "spec_sha256": "sha256:6c18c7f82424f0ba42c4b060290325d26980dbd768cb3de2ee89792983e4be5e"
+  "updated_at_utc": "2026-12-27T17:42:22Z",
+  "spec_sha256": "sha256:84a625101c0bae47100a605b78745ae09240bd009f3b888785de6ae41781c459"
 }

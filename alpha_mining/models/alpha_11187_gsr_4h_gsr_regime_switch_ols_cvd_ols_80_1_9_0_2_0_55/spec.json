@@ -31,6 +31,6 @@
   "hypothesis": "Venue-agnostic 2-leg structural regime switcher: trades OLS cointegration reversion when XAU-XAG correlation >= 0.55 & calm, flattens on decoupling shocks.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:11Z",
-  "spec_sha256": "sha256:3e2db94e2a1b9ef899e121984f3742431cb8c58ded06cd3b67597836a0c28cbf"
+  "updated_at_utc": "2026-12-27T17:42:21Z",
+  "spec_sha256": "sha256:6271e922791319c2175e47587195684b323279a0165f92a6ffaba99f015c3621"
 }

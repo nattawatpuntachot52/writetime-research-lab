@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-27T17:03:06Z",
+  "generated_at_utc": "2026-12-27T17:45:52Z",
   "latest_date": "2026-12-27",
   "total_days": 34,
   "dates": [
@@ -42,13 +42,15 @@
   "days": [
     {
       "batch_date": "2026-12-27",
-      "generated_at_utc": "2026-12-27T17:03:06Z",
-      "model_count": 33,
+      "generated_at_utc": "2026-12-27T17:45:52Z",
+      "model_count": 57,
       "rounds": [
-        1
+        1,
+        2,
+        3
       ],
       "by_symbol": {
-        "GSR": 33
+        "GSR": 57
       },
       "model_ids": [
         "alpha_11170_gsr_4h_gsr_ou_halflife_mv_60_1_8_0_2_2_0_35_0_hw60_l",
@@ -83,14 +85,38 @@
         "alpha_11204_gsr_4h_gsr_ou_halflife_ols_cvd_48_1_6_0_15_2_0_30_0",
         "alpha_11205_gsr_1h_gsr_zscore_reversion_ols_cvd_eq3_96_1_8_0_0_h",
         "alpha_11207_gsr_4h_gsr_coint_residual_kf_cvd_eq3_ols_80_1_8_0_15",
-        "alpha_11208_gsr_4h_gsr_coint_residual_ols_cvd_g4tp_ols_80_1_8_0"
+        "alpha_11208_gsr_4h_gsr_coint_residual_ols_cvd_g4tp_ols_80_1_8_0",
+        "alpha_11223_gsr_4h_gsr_nuclear_decay_cascade_ols_cvd_72_16_1_7_0",
+        "alpha_11224_gsr_4h_gsr_nuclear_decay_cascade_ols_cvd_eq3_72_16_1",
+        "alpha_11225_gsr_4h_gsr_nuclear_decay_cascade_ols_cvd_pyr3_60_14",
+        "alpha_11228_gsr_4h_gsr_quantum_potential_well_ols_cvd_80_1_7_0_2",
+        "alpha_11229_gsr_4h_gsr_quantum_potential_well_ols_cvd_eq3_80_1_7",
+        "alpha_11230_gsr_4h_gsr_quantum_potential_well_ols_cvd_pyr3_72_1",
+        "alpha_11233_gsr_4h_gsr_modern_math_manifold_ols_cvd_20_96_1_4_0",
+        "alpha_11234_gsr_4h_gsr_modern_math_manifold_ols_cvd_eq3_20_96_1",
+        "alpha_11235_gsr_4h_gsr_modern_math_manifold_ols_cvd_pyr3_18_84_1",
+        "alpha_11236_gsr_4h_gsr_modern_math_manifold_kf_cvd_20_96_1_4_0_2",
+        "alpha_11245_gsr_4h_gsr_coint_residual_atr_kalman_60_1_8_0_2_0_55",
+        "alpha_11251_gsr_30m_gp_ema20_min2_mul_ret_8_wic_0_5_dn_so",
+        "alpha_11259_gsr_4h_gsr_nuclear_decay_cascade_ols_cvd_eq3_60_14_1",
+        "alpha_11260_gsr_4h_gsr_nuclear_decay_cascade_ols_cvd_48_12_1_6_0",
+        "alpha_11261_gsr_4h_gsr_nuclear_decay_cascade_ols_cvd_pyr3_60_14",
+        "alpha_11262_gsr_4h_gsr_modern_math_manifold_ols_cvd_18_84_1_3_0",
+        "alpha_11263_gsr_4h_damped_oscillator_reversion_ols_cvd_48_14_1_0",
+        "alpha_11264_gsr_4h_damped_oscillator_reversion_ols_cvd_48_14_1_0",
+        "alpha_11265_gsr_1d_fluid_reynolds_breakout_vp_cvd_14_0_55_0_2_hw",
+        "alpha_11266_gsr_1d_gsr_carry_regime_trend_vp_cvd_5_20_20_0_85_1",
+        "alpha_11267_gsr_1d_donchian_breakout_ols_cvd_18_8_hw60_sw60_tv10",
+        "alpha_11268_gsr_1d_donchian_breakout_vp_cvd_14_6_hw60_sw60_tv10",
+        "alpha_11269_gsr_1d_gsr_ratio_trend_vp_cvd_5_20_14_0_18_0_0_hw45",
+        "alpha_11270_gsr_4h_gsr_macro_percentile_grid_ols_cvd_pyr3_96_0_0"
       ],
       "best_sharpe_model_id": "alpha_11201_gsr_4h_gsr_ou_halflife_ols_cvd_eq3_48_1_6_0_15_2_0_3",
-      "best_sharpe": 1.071,
-      "profitable_count": 33,
+      "best_sharpe": 1.041,
+      "profitable_count": 57,
       "best_oos_sharpe_model_id": "alpha_11201_gsr_4h_gsr_ou_halflife_ols_cvd_eq3_48_1_6_0_15_2_0_3",
-      "best_oos_sharpe": 1.071,
-      "profitable_oos_count": 33,
+      "best_oos_sharpe": 1.041,
+      "profitable_oos_count": 57,
       "has_dashboard": true,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-27/dashboard.html",
@@ -273,10 +299,10 @@
       ],
       "best_sharpe_model_id": "alpha_10407_xauusd_5m_overnight_gap_intraday_20_7_20_0_3_4_5_0_d",
       "best_sharpe": 1.264,
-      "profitable_count": 48,
+      "profitable_count": 49,
       "best_oos_sharpe_model_id": "alpha_10407_xauusd_5m_overnight_gap_intraday_20_7_20_0_3_4_5_0_d",
       "best_oos_sharpe": 1.264,
-      "profitable_oos_count": 48,
+      "profitable_oos_count": 49,
       "has_dashboard": true,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-26/dashboard.html",
@@ -1047,7 +1073,7 @@
     },
     {
       "batch_date": "2026-12-22",
-      "generated_at_utc": "2026-12-27T17:03:00Z",
+      "generated_at_utc": "2026-12-22T12:37:49Z",
       "model_count": 622,
       "rounds": [
         1,
@@ -1696,7 +1722,7 @@
     },
     {
       "batch_date": "2026-12-21",
-      "generated_at_utc": "2026-12-27T17:02:59Z",
+      "generated_at_utc": "2026-12-21T12:36:31Z",
       "model_count": 585,
       "rounds": [
         1,
@@ -2308,7 +2334,7 @@
     },
     {
       "batch_date": "2026-12-20",
-      "generated_at_utc": "2026-12-27T17:02:57Z",
+      "generated_at_utc": "2026-12-20T12:14:27Z",
       "model_count": 570,
       "rounds": [
         1,
@@ -2905,7 +2931,7 @@
     },
     {
       "batch_date": "2026-12-19",
-      "generated_at_utc": "2026-12-27T17:02:55Z",
+      "generated_at_utc": "2026-12-19T12:03:08Z",
       "model_count": 520,
       "rounds": [
         1,
@@ -3452,7 +3478,7 @@
     },
     {
       "batch_date": "2026-12-18",
-      "generated_at_utc": "2026-12-27T17:02:54Z",
+      "generated_at_utc": "2026-12-18T12:36:30Z",
       "model_count": 551,
       "rounds": [
         1,
@@ -4030,7 +4056,7 @@
     },
     {
       "batch_date": "2026-12-17",
-      "generated_at_utc": "2026-12-27T17:02:52Z",
+      "generated_at_utc": "2026-12-17T12:36:22Z",
       "model_count": 405,
       "rounds": [
         1,
@@ -4462,7 +4488,7 @@
     },
     {
       "batch_date": "2026-12-16",
-      "generated_at_utc": "2026-12-27T17:02:50Z",
+      "generated_at_utc": "2026-12-16T05:55:58Z",
       "model_count": 482,
       "rounds": [
         1,
@@ -4971,7 +4997,7 @@
     },
     {
       "batch_date": "2026-12-15",
-      "generated_at_utc": "2026-12-27T17:02:49Z",
+      "generated_at_utc": "2026-12-15T10:03:40Z",
       "model_count": 494,
       "rounds": [
         1,
@@ -5492,7 +5518,7 @@
     },
     {
       "batch_date": "2026-12-14",
-      "generated_at_utc": "2026-12-27T17:02:47Z",
+      "generated_at_utc": "2026-12-14T12:36:10Z",
       "model_count": 472,
       "rounds": [
         1,
@@ -5991,7 +6017,7 @@
     },
     {
       "batch_date": "2026-12-13",
-      "generated_at_utc": "2026-12-27T17:02:46Z",
+      "generated_at_utc": "2026-12-13T12:36:14Z",
       "model_count": 508,
       "rounds": [
         1,
@@ -6526,7 +6552,7 @@
     },
     {
       "batch_date": "2026-12-12",
-      "generated_at_utc": "2026-12-27T17:02:44Z",
+      "generated_at_utc": "2026-12-12T12:36:13Z",
       "model_count": 573,
       "rounds": [
         1,
@@ -7126,7 +7152,7 @@
     },
     {
       "batch_date": "2026-12-11",
-      "generated_at_utc": "2026-12-27T17:02:43Z",
+      "generated_at_utc": "2026-12-11T12:35:55Z",
       "model_count": 587,
       "rounds": [
         1,
@@ -7740,7 +7766,7 @@
     },
     {
       "batch_date": "2026-12-10",
-      "generated_at_utc": "2026-12-27T17:02:41Z",
+      "generated_at_utc": "2026-12-10T12:36:16Z",
       "model_count": 571,
       "rounds": [
         1,
@@ -8338,7 +8364,7 @@
     },
     {
       "batch_date": "2026-12-09",
-      "generated_at_utc": "2026-12-27T17:02:40Z",
+      "generated_at_utc": "2026-12-10T01:43:20Z",
       "model_count": 170,
       "rounds": [
         1
@@ -8533,7 +8559,7 @@
     },
     {
       "batch_date": "2026-12-08",
-      "generated_at_utc": "2026-12-27T17:02:38Z",
+      "generated_at_utc": "2026-12-10T01:43:20Z",
       "model_count": 468,
       "rounds": [
         1,
@@ -9028,7 +9054,7 @@
     },
     {
       "batch_date": "2026-12-07",
-      "generated_at_utc": "2026-12-27T17:02:37Z",
+      "generated_at_utc": "2026-12-10T01:43:18Z",
       "model_count": 179,
       "rounds": [
         1
@@ -9232,7 +9258,7 @@
     },
     {
       "batch_date": "2026-12-06",
-      "generated_at_utc": "2026-12-27T17:02:36Z",
+      "generated_at_utc": "2026-12-10T01:43:18Z",
       "model_count": 190,
       "rounds": [
         1
@@ -9447,7 +9473,7 @@
     },
     {
       "batch_date": "2026-12-05",
-      "generated_at_utc": "2026-12-27T17:02:35Z",
+      "generated_at_utc": "2026-12-10T01:43:17Z",
       "model_count": 195,
       "rounds": [
         1
@@ -9667,7 +9693,7 @@
     },
     {
       "batch_date": "2026-12-04",
-      "generated_at_utc": "2026-12-27T17:02:33Z",
+      "generated_at_utc": "2026-12-10T01:43:16Z",
       "model_count": 188,
       "rounds": [
         1
@@ -9880,7 +9906,7 @@
     },
     {
       "batch_date": "2026-12-03",
-      "generated_at_utc": "2026-12-27T17:02:32Z",
+      "generated_at_utc": "2026-12-10T01:43:15Z",
       "model_count": 186,
       "rounds": [
         1
@@ -10091,7 +10117,7 @@
     },
     {
       "batch_date": "2026-12-02",
-      "generated_at_utc": "2026-12-27T17:02:31Z",
+      "generated_at_utc": "2026-12-10T01:43:15Z",
       "model_count": 80,
       "rounds": [
         1,
@@ -10199,7 +10225,7 @@
     },
     {
       "batch_date": "2026-12-01",
-      "generated_at_utc": "2026-12-27T17:02:30Z",
+      "generated_at_utc": "2026-12-10T01:43:14Z",
       "model_count": 107,
       "rounds": [
         1,
@@ -10337,7 +10363,7 @@
     },
     {
       "batch_date": "2026-11-30",
-      "generated_at_utc": "2026-12-27T17:02:29Z",
+      "generated_at_utc": "2026-12-10T01:43:13Z",
       "model_count": 60,
       "rounds": [
         1,
@@ -10426,7 +10452,7 @@
     },
     {
       "batch_date": "2026-11-29",
-      "generated_at_utc": "2026-12-27T17:02:28Z",
+      "generated_at_utc": "2026-12-10T01:43:13Z",
       "model_count": 17,
       "rounds": [
         1,
@@ -10470,7 +10496,7 @@
     },
     {
       "batch_date": "2026-11-28",
-      "generated_at_utc": "2026-12-27T17:02:27Z",
+      "generated_at_utc": "2026-12-10T01:43:12Z",
       "model_count": 20,
       "rounds": [
         1,
@@ -10517,7 +10543,7 @@
     },
     {
       "batch_date": "2026-11-27",
-      "generated_at_utc": "2026-12-27T17:02:26Z",
+      "generated_at_utc": "2026-12-10T01:43:12Z",
       "model_count": 60,
       "rounds": [
         1,
@@ -10606,7 +10632,7 @@
     },
     {
       "batch_date": "2026-11-26",
-      "generated_at_utc": "2026-12-27T17:02:25Z",
+      "generated_at_utc": "2026-12-10T01:43:12Z",
       "model_count": 60,
       "rounds": [
         1,
@@ -10695,7 +10721,7 @@
     },
     {
       "batch_date": "2026-11-25",
-      "generated_at_utc": "2026-12-27T17:02:24Z",
+      "generated_at_utc": "2026-12-10T01:43:11Z",
       "model_count": 60,
       "rounds": [
         1,
@@ -10784,7 +10810,7 @@
     },
     {
       "batch_date": "2026-11-24",
-      "generated_at_utc": "2026-12-27T17:02:23Z",
+      "generated_at_utc": "2026-12-10T01:43:10Z",
       "model_count": 30,
       "rounds": [
         1,

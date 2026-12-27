@@ -25,6 +25,6 @@
   "hypothesis": "Venue-agnostic hedge-ratio test vs alpha_9375: symmetric orthogonal Total Least Squares (tls_pca) hedge on 4h OU half-life reversion.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:07Z",
-  "spec_sha256": "sha256:aec64828b46d797c5ee959747be5466b5d0e365b72ea9979423077507c8a19cd"
+  "updated_at_utc": "2026-12-27T17:42:19Z",
+  "spec_sha256": "sha256:62bf6f4554b3375236a47d77b5db69ee6dff602472525f50b8eaa3447ed1a955"
 }

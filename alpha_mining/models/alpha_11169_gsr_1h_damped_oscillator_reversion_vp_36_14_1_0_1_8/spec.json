@@ -25,6 +25,6 @@
   "hypothesis": "GSR Hooke damped spring reversion (eq=36, z=1.9) with vol_parity on 1h.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-26",
-  "updated_at_utc": "2026-12-27T16:59:14Z",
-  "spec_sha256": "sha256:8335facac61c7a81ba7a44b872a0a02d5346899a5fac3f9e670cc57c2555932f"
+  "updated_at_utc": "2026-12-27T17:42:19Z",
+  "spec_sha256": "sha256:61bc350b43c08c84a40c962411e6edeea157e9f5ce5434f8c0fdc8e24d40bd89"
 }

@@ -29,6 +29,6 @@
   "hypothesis": "Owner risk-sizing test vs alpha_9375: vol-target + drawdown risk-budget throttle (dd_throttle) caps equity drawdown smoothly.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:08Z",
-  "spec_sha256": "sha256:5d78403248b337a69bc4e3d5372975c08874cde9d7eacbfda551d3672dcfe655"
+  "updated_at_utc": "2026-12-27T17:42:20Z",
+  "spec_sha256": "sha256:fcbe4ef29e38bb0f3adabb180880ca38dd70f9a73ba10497aa54700bc67212b0"
 }

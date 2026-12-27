@@ -29,6 +29,6 @@
   "hypothesis": "Type-A Grid 4-Tranche Partial-TP (0.25x4) on 4h Long-Only OU half-life for frequent closed-lot harvesting.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:14Z",
-  "spec_sha256": "sha256:834d21a0ab957d3056ebbc930b6ca5cdb7e8ff742f3597a47f263c8b1bd09092"
+  "updated_at_utc": "2026-12-27T17:42:23Z",
+  "spec_sha256": "sha256:ac4f9db4b6c52dc211d105af925716c6d1c22bd94504f32236ab793968047ee2"
 }

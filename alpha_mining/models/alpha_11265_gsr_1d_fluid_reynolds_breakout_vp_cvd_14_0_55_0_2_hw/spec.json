@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_11265_gsr_1d_fluid_reynolds_breakout_vp_cvd_14_0_55_0_2_hw",
+  "trial_number": 11265,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"fluid_reynolds_breakout\",\"params\":{\"hedge_mode\":\"vol_parity\",\"hedge_window\":45,\"min_size\":0.25,\"re_entry\":0.55,\"re_exit\":0.2,\"size_mode\":\"corr_vol_damp\",\"size_window\":45,\"target_vol_ann\":10.0,\"window\":14},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"1d\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "1d",
+  "family": "fluid_reynolds_breakout",
+  "params": {
+    "window": 14,
+    "re_entry": 0.55,
+    "re_exit": 0.2,
+    "hedge_mode": "vol_parity",
+    "hedge_window": 45,
+    "size_mode": "corr_vol_damp",
+    "size_window": 45,
+    "target_vol_ann": 10.0,
+    "min_size": 0.25
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "gsr_r11_champions_diverse_physics",
+  "hypothesis": "Fluid Dynamics Navier-Stokes Reynolds Number Laminar Flow Breakout on 1D Macro GSR (PF ~1.66, uncorrelated trend alpha).",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-27",
+  "updated_at_utc": "2026-12-27T17:45:27Z",
+  "spec_sha256": "sha256:9e88bfdf8eb3ce767aa79c46e1089a3951167a7c165b3c970b8ea0cc407c1f54"
+}

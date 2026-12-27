@@ -30,6 +30,6 @@
   "hypothesis": "Venue-agnostic 2-leg Rolling OLS cointegration residual with ols_beta + corr_vol_damp risk sizing.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:10Z",
-  "spec_sha256": "sha256:87fb30a184d84a7180d24e8927610bc0300ff324457b1e87dc5a92a0ed5cb453"
+  "updated_at_utc": "2026-12-27T17:42:21Z",
+  "spec_sha256": "sha256:c803525f5a635b0c2dc905193c14250b8b9e78a36fbcbb2209449041021494bc"
 }

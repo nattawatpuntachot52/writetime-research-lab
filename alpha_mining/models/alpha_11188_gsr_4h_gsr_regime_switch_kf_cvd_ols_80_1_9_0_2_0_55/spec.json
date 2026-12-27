@@ -31,6 +31,6 @@
   "hypothesis": "Venue-agnostic 2-leg structural regime switcher (shock_mode=flat) with kalman_beta + corr_vol_damp.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:11Z",
-  "spec_sha256": "sha256:31eaef2cea76d8c5df049886c058e06d1583ef49dabd7ea04622fb1e51683de5"
+  "updated_at_utc": "2026-12-27T17:42:21Z",
+  "spec_sha256": "sha256:ba62e02d4095fdebc8df86b5c0d5e33059c57ac497e4ef701d9893a96c464967"
 }

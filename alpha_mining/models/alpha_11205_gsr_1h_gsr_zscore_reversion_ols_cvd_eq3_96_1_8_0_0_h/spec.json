@@ -29,6 +29,6 @@
   "hypothesis": "Type-A Equal 3-Tranche Ladder + corr_vol_damp on 1h Long-Only GSR Z-score reversion.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:15Z",
-  "spec_sha256": "sha256:358e6c436feaebd97bedd3598c900cb3b234dd928d6b280adc63837c467d6106"
+  "updated_at_utc": "2026-12-27T17:42:24Z",
+  "spec_sha256": "sha256:ba203a9fb0210e377677e7562505988002e0b5cae0740c28dea8e2de24e2f616"
 }

@@ -29,6 +29,6 @@
   "hypothesis": "Type-A Grid 4-Tranche Partial-TP (0.25x4 spaced 0.4Z, per-lot TP 0.6Z) harvests frequent cashflow within Max 1 oz / 100 oz box.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:13Z",
-  "spec_sha256": "sha256:6e601dc796228eab1450ccf8bf6eda921d1d32fe7bf7469249ef9fa4ece892c4"
+  "updated_at_utc": "2026-12-27T17:42:23Z",
+  "spec_sha256": "sha256:314560c7dad33f62b2934ef73a4a96c1eded922e27ecfdd29062fea0880c5701"
 }

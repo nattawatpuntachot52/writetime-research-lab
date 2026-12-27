@@ -32,6 +32,6 @@
   "hypothesis": "Type-A Equal 3-Tranche Ladder on 2-Leg OLS Cointegration Residual with kalman_beta + corr_vol_damp.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:15Z",
-  "spec_sha256": "sha256:e745b96941190ebc35fa331a81823d1c3beb100415855b006db1046fab26f396"
+  "updated_at_utc": "2026-12-27T17:42:24Z",
+  "spec_sha256": "sha256:122e65ee6bdd63e2483acdc62fd73f05de004004ff2b357a223f1cb4849379bd"
 }

@@ -24,6 +24,6 @@
   "hypothesis": "Downside Hedge Signal Timing (-1 downside / 0 flat) on GSR 30m: score=EMA20(min(-vol_ratio(8,32), 0.5·(ret_z(16) - ret_z(32)))) (entry_th=0.5, exit_th=0.15, max_hold=0, hedge=dollar_neutral; nodes=7, depth=3).",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-26",
-  "updated_at_utc": "2026-12-27T16:59:05Z",
-  "spec_sha256": "sha256:011b6b498aa15a9ba63aabb74cb5bcf3bbc36a6feadbd4899fc8b51575a9140a"
+  "updated_at_utc": "2026-12-27T17:42:10Z",
+  "spec_sha256": "sha256:7616aa040de0afa92eeddd441b7c7e96d8b7f214cd3aa146ad1fa25b244b9ab1"
 }

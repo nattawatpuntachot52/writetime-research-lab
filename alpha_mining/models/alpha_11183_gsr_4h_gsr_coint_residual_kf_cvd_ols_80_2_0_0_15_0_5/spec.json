@@ -30,6 +30,6 @@
   "hypothesis": "Venue-agnostic 2-leg Rolling OLS cointegration residual e_t = ln(XAU) - (a + b*ln(XAG)) with kalman_beta + corr_vol_damp (avoids raw ratio beta=1 distortion).",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:10Z",
-  "spec_sha256": "sha256:bfc28a4c1e91f21be3dcc43d7981a4315f7dd51658f9f9872d626df0449992b9"
+  "updated_at_utc": "2026-12-27T17:42:21Z",
+  "spec_sha256": "sha256:c2e5f987eb7add450bc33518112abd4a5688cd84389f910fc8c56149395848f1"
 }

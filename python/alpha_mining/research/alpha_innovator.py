@@ -203,6 +203,45 @@ def _gsr_intraday_candidate_stream() -> Iterator[AlphaSpec]:
                             )
     streams.append(s_coint_in)
 
+    # 1b. Intraday Zero-Swap London/NY Opening Range Breakout & Fade (gsr_session_orb)
+    s_orb_in: list[AlphaSpec] = []
+    for tf in intra_tfs:
+        for mode_orb in ("breakout", "fade"):
+            for open_h, or_b in ((7, 4), (12, 4), (7, 6)):
+                for sm in ("corr_vol_damp", "vol_target", "fixed_1x"):
+                    for hm in GSR_HEDGE_MODES:
+                        for d in dirs:
+                            s_orb_in.append(
+                                parse_spec(
+                                    {
+                                        "symbol": "GSR",
+                                        "timeframe": tf,
+                                        "family": "gsr_session_orb",
+                                        "params": {
+                                            "open_hour_utc": open_h,
+                                            "or_bars": or_b,
+                                            "eod_hour_utc": 20,
+                                            "buffer_atr": 0.15,
+                                            "max_hold": 16,
+                                            "mode": mode_orb,
+                                            "hedge_mode": hm,
+                                            "hedge_window": 80,
+                                            "size_mode": sm,
+                                            "target_vol_ann": 8.0,
+                                            "min_size": 0.25,
+                                        },
+                                        "direction": d,
+                                        "eod_flat_hour_utc": 20,
+                                        "theme": f"innov_gsr_intraday_orb_{mode_orb}_{hm}",
+                                        "hypothesis": (
+                                            f"Intraday Zero-Swap London/NY ORB ({mode_orb}, open={open_h} UTC, {or_b}b) "
+                                            f"with {hm} hedge & {sm} sizing on {tf}."
+                                        ),
+                                    }
+                                )
+                            )
+    streams.append(s_orb_in)
+
     # 2. Intraday GSR Z-score Reversion (EOD-flat)
     s_z: list[AlphaSpec] = []
     for tf in intra_tfs:
@@ -613,6 +652,228 @@ def _gsr_swing_candidate_stream(preferred_tfs: tuple[str, ...]) -> Iterator[Alph
                             )
                         )
     streams.append(s_type_a)
+
+    # Stream 0F: Nuclear Physics (Radioactive Decay + Criticality k_eff), Quantum Potential Well, Modern Math Manifold
+    s_phys_math: list[AlphaSpec] = []
+    for tf in tfs:
+        for spm in ("single_1x", "equal_3x", "pyramid_3x", "grid_4x_tp"):
+            for sm in ("corr_vol_damp", "fixed_1x", "vol_target"):
+                for hm in GSR_HEDGE_MODES:
+                    for d in dirs:
+                        p_nuc: dict[str, object] = {
+                            "window": 72,
+                            "fast_vol_win": 16,
+                            "z_entry": 1.7,
+                            "z_exit": 0.2,
+                            "k_crit": 1.35,
+                            "min_halflife": 2.0,
+                            "max_halflife": 40.0,
+                            "mode": "subcritical_scram",
+                            "hedge_mode": hm,
+                            "hedge_window": 60,
+                            "size_mode": sm,
+                            "target_vol_ann": 10.0,
+                            "min_size": 0.25,
+                        }
+                        if spm != "single_1x":
+                            p_nuc["split_mode"] = spm
+                            p_nuc["split_step_z"] = 0.4 if spm == "grid_4x_tp" else 0.5
+                            if spm == "grid_4x_tp":
+                                p_nuc["grid_tp_z"] = 0.6
+                        s_phys_math.append(
+                            parse_spec(
+                                {
+                                    "symbol": "GSR",
+                                    "timeframe": tf,
+                                    "family": "gsr_nuclear_decay_cascade",
+                                    "params": p_nuc,
+                                    "direction": d,
+                                    "theme": f"innov_gsr_nuclear_{spm}_{hm}",
+                                    "hypothesis": (
+                                        f"Nuclear Physics radioactive half-life decay + k_eff SCRAM ({spm}) "
+                                        f"with {hm} hedge & {sm} sizing on {tf} (1x Full-Cash $8,000)."
+                                    ),
+                                }
+                            )
+                        )
+                        p_q: dict[str, object] = {
+                            "window": 80,
+                            "z_entry": 1.7,
+                            "z_exit": 0.2,
+                            "anharmonic_alpha": 0.15,
+                            "tunnel_max": 0.45,
+                            "mode": "bound_well",
+                            "hedge_mode": hm,
+                            "hedge_window": 60,
+                            "size_mode": sm,
+                            "target_vol_ann": 10.0,
+                            "min_size": 0.25,
+                        }
+                        if spm != "single_1x":
+                            p_q["split_mode"] = spm
+                            p_q["split_step_z"] = 0.4 if spm == "grid_4x_tp" else 0.5
+                            if spm == "grid_4x_tp":
+                                p_q["grid_tp_z"] = 0.6
+                        s_phys_math.append(
+                            parse_spec(
+                                {
+                                    "symbol": "GSR",
+                                    "timeframe": tf,
+                                    "family": "gsr_quantum_potential_well",
+                                    "params": p_q,
+                                    "direction": d,
+                                    "theme": f"innov_gsr_quantum_{spm}_{hm}",
+                                    "hypothesis": (
+                                        f"Physics anharmonic potential well Hamiltonian H=T+V + WKB tunneling ({spm}) "
+                                        f"with {hm} hedge & {sm} sizing on {tf}."
+                                    ),
+                                }
+                            )
+                        )
+                        p_mm: dict[str, object] = {
+                            "fast_win": 20,
+                            "slow_win": 96,
+                            "fr_entry": 1.4,
+                            "fr_exit": 0.25,
+                            "w1_min": 0.45,
+                            "rough_max": 0.52,
+                            "mode": "geodesic_reversion",
+                            "hedge_mode": hm,
+                            "hedge_window": 60,
+                            "size_mode": sm,
+                            "target_vol_ann": 10.0,
+                            "min_size": 0.25,
+                        }
+                        if spm != "single_1x":
+                            p_mm["split_mode"] = spm
+                            p_mm["split_step_z"] = 0.4 if spm == "grid_4x_tp" else 0.5
+                            if spm == "grid_4x_tp":
+                                p_mm["grid_tp_z"] = 0.6
+                        s_phys_math.append(
+                            parse_spec(
+                                {
+                                    "symbol": "GSR",
+                                    "timeframe": tf,
+                                    "family": "gsr_modern_math_manifold",
+                                    "params": p_mm,
+                                    "direction": d,
+                                    "theme": f"innov_gsr_modern_math_{spm}_{hm}",
+                                    "hypothesis": (
+                                        f"Modern Math Fisher-Rao geodesic + 1D Wasserstein-1 Optimal Transport + Fractal Roughness ({spm}) "
+                                        f"with {hm} hedge & {sm} sizing on {tf}."
+                                    ),
+                                }
+                            )
+                        )
+    streams.append(s_phys_math)
+
+    # Stream 0G: Diverse Non-OU Archetypes (Squeeze Breakout, Macro Percentile Grid, Cross-Leg Momentum, Carry Regime Trend)
+    s_diverse: list[AlphaSpec] = []
+    for tf in tfs:
+        for sm in ("corr_vol_damp", "fixed_1x", "vol_target"):
+            for hm in GSR_HEDGE_MODES:
+                for d in dirs:
+                    s_diverse.append(
+                        parse_spec(
+                            {
+                                "symbol": "GSR",
+                                "timeframe": tf,
+                                "family": "gsr_squeeze_breakout",
+                                "params": {
+                                    "window": 20,
+                                    "bb_mult": 2.0,
+                                    "kc_mult": 1.5,
+                                    "min_squeeze": 4,
+                                    "mom_window": 12,
+                                    "exit_bars": 24,
+                                    "hedge_mode": hm,
+                                    "hedge_window": 60,
+                                    "size_mode": sm,
+                                    "target_vol_ann": 10.0,
+                                    "min_size": 0.25,
+                                },
+                                "direction": d,
+                                "theme": f"innov_gsr_squeeze_{hm}_{sm}",
+                                "hypothesis": f"Volatility BB/Keltner Squeeze Breakout on GSR {tf} ({hm}, {sm}).",
+                            }
+                        )
+                    )
+                    s_diverse.append(
+                        parse_spec(
+                            {
+                                "symbol": "GSR",
+                                "timeframe": tf,
+                                "family": "gsr_macro_percentile_grid",
+                                "params": {
+                                    "window": 240,
+                                    "entry_pct": 0.15,
+                                    "exit_pct": 0.48,
+                                    "min_corr": 0.45,
+                                    "hedge_mode": hm,
+                                    "hedge_window": 60,
+                                    "size_mode": sm,
+                                    "target_vol_ann": 10.0,
+                                    "min_size": 0.25,
+                                    "split_mode": "equal_3x",
+                                    "split_step_z": 0.35,
+                                },
+                                "direction": d,
+                                "theme": f"innov_gsr_macro_pct_grid_{hm}_{sm}",
+                                "hypothesis": f"Macro Empirical-CDF Value-Zone Percentile Grid (240b, equal_3x) on GSR {tf} ({hm}, {sm}).",
+                            }
+                        )
+                    )
+                    s_diverse.append(
+                        parse_spec(
+                            {
+                                "symbol": "GSR",
+                                "timeframe": tf,
+                                "family": "gsr_cross_leg_momentum",
+                                "params": {
+                                    "mom_window": 24,
+                                    "vol_window": 48,
+                                    "entry_th": 1.2,
+                                    "exit_th": 0.15,
+                                    "max_hold": 24,
+                                    "mode": "relative_trend",
+                                    "hedge_mode": hm,
+                                    "hedge_window": 60,
+                                    "size_mode": sm,
+                                    "target_vol_ann": 10.0,
+                                    "min_size": 0.25,
+                                },
+                                "direction": d,
+                                "theme": f"innov_gsr_cross_mom_{hm}_{sm}",
+                                "hypothesis": f"Dual-Leg volatility-normalized relative strength momentum on GSR {tf} ({hm}, {sm}).",
+                            }
+                        )
+                    )
+                    s_diverse.append(
+                        parse_spec(
+                            {
+                                "symbol": "GSR",
+                                "timeframe": tf,
+                                "family": "gsr_carry_regime_trend",
+                                "params": {
+                                    "fast": 12,
+                                    "slow": 48,
+                                    "drift_window": 48,
+                                    "long_tstat": 1.2,
+                                    "short_hurdle_mult": 1.35,
+                                    "exit_tstat": 0.2,
+                                    "hedge_mode": hm,
+                                    "hedge_window": 60,
+                                    "size_mode": sm,
+                                    "target_vol_ann": 10.0,
+                                    "min_size": 0.25,
+                                },
+                                "direction": d,
+                                "theme": f"innov_gsr_carry_trend_{hm}_{sm}",
+                                "hypothesis": f"Carry-aware asymmetric drift t-stat regime trend on GSR {tf} ({hm}, {sm}).",
+                            }
+                        )
+                    )
+    streams.append(s_diverse)
 
     # Stream 1: GSR Log-Ratio Z-Score Mean Reversion (with optional z_stop & trend_window)
     s_z: list[AlphaSpec] = []

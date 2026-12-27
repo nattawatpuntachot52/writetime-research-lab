@@ -25,6 +25,6 @@
   "hypothesis": "H4 Ornstein-Uhlenbeck half-life gated spread mean reversion with ols_beta neutral sizing.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-24",
-  "updated_at_utc": "2026-12-27T16:59:14Z",
-  "spec_sha256": "sha256:0f0051a2bc7e9e77f40d0f8d0293fc03c17f61fa067fadbd26b19d174bf1e720"
+  "updated_at_utc": "2026-12-27T17:42:25Z",
+  "spec_sha256": "sha256:7eece54dc48032fa05aaa518ad6653a0eba7deabba5924699b5480b2b06eac30"
 }

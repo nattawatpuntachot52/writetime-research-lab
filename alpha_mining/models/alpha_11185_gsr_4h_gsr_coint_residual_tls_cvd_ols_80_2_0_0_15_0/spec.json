@@ -30,6 +30,6 @@
   "hypothesis": "Venue-agnostic 2-leg Rolling OLS cointegration residual with symmetric tls_pca hedge + corr_vol_damp sizing.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-27",
-  "updated_at_utc": "2026-12-27T17:00:10Z",
-  "spec_sha256": "sha256:4d508ea1e288f73e36b55bbe193208f8be02e9a3ca5c51b8eb030733b37660fc"
+  "updated_at_utc": "2026-12-27T17:42:21Z",
+  "spec_sha256": "sha256:5fc4c53100c1938b7fb614d0dc05cb629c235cd008c7561d15a1293f128f5da7"
 }

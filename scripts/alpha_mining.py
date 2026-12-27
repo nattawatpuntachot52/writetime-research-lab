@@ -720,6 +720,7 @@ def _cmd_rebacktest_gsr(args: argparse.Namespace) -> int:
             split_step_z=split_step_z,
             grid_tp_z=grid_tp_z,
             ladder_context=ladder_ctx,
+            full_cash_1x=True,
             max_oz_xau=float(args.max_oz_xau),
             max_oz_xag=float(args.max_oz_xag),
             timeframe=spec.timeframe,
@@ -770,8 +771,8 @@ def _cmd_rebacktest_gsr(args: argparse.Namespace) -> int:
             affected_dates.add(bdate)
 
     print(
-        f"Re-backtested {len(gsr_ids)} GSR models (4Y={args.days}d, Max {args.max_oz_xau:g}oz XAU / {args.max_oz_xag:g}oz XAG, "
-        f"Cap=${args.initial_capital:g}, oos_fraction=0.0): gate_passed={passed_n}, liquidated={liq_n}."
+        f"Re-backtested {len(gsr_ids)} GSR models (4Y={args.days}d, 1x Full-Cash Cap=${args.initial_capital:g}, "
+        f"Max {args.max_oz_xau:g}oz XAU / {args.max_oz_xag:g}oz XAG, oos_fraction=0.0): gate_passed={passed_n}, liquidated={liq_n}."
     )
     if args.rebuild:
         rb_args = argparse.Namespace(
@@ -806,7 +807,7 @@ def _build_parser() -> argparse.ArgumentParser:
     rd.add_argument("--cache-dir", type=Path, default=DEFAULT_CACHE_DIR)
     rd.add_argument("--local-dir", type=Path, default=None, help="Optional local CSV dir with <SYMBOL>_<TF>.csv or <SYMBOL>_1m.csv.")
     rd.add_argument("--oos-fraction", type=float, default=0.0)
-    rd.add_argument("--initial-capital", type=float, default=None, help="Initial capital USD (default: $1,000 for GSR 1oz/100oz, $10,000 for Core Alpha).")
+    rd.add_argument("--initial-capital", type=float, default=None, help="Initial capital USD (default: $8,000 Full-Cash 1x for GSR 1oz/100oz, $10,000 for Core Alpha).")
     rd.add_argument("--max-oz-xau", type=float, default=DEFAULT_GSR_MAX_OZ_XAU, help="GSR physical box cap max oz XAU (default: 1.0).")
     rd.add_argument("--max-oz-xag", type=float, default=DEFAULT_GSR_MAX_OZ_XAG, help="GSR physical box cap max oz XAG (default: 100.0).")
     rd.add_argument("--top-n", type=int, default=DEFAULT_TOP_N)

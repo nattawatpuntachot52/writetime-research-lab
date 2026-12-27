@@ -25,6 +25,6 @@
   "hypothesis": "GSR secular ratio trend (EMA 8/32, ER>=0.18, band=0.0) using dollar_neutral on 4h.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-26",
-  "updated_at_utc": "2026-12-27T16:59:12Z",
-  "spec_sha256": "sha256:e7855eaf1bd097c1d8a9de712dafb0c0c9fa3e8d613e78de3a3b6ec8cd36b2b0"
+  "updated_at_utc": "2026-12-27T17:42:17Z",
+  "spec_sha256": "sha256:e32bd83e5d72f5a6d34aa4f4e143c912f30256c2f4c962e7505a5b05a9432242"
 }

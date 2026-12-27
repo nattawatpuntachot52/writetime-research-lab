@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_11267_gsr_1d_donchian_breakout_ols_cvd_18_8_hw60_sw60_tv10",
+  "trial_number": 11267,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"donchian_breakout\",\"params\":{\"entry\":18,\"exit\":8,\"hedge_mode\":\"ols_beta\",\"hedge_window\":60,\"min_size\":0.25,\"size_mode\":\"corr_vol_damp\",\"size_window\":60,\"target_vol_ann\":10.0},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"1d\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "1d",
+  "family": "donchian_breakout",
+  "params": {
+    "entry": 18,
+    "exit": 8,
+    "hedge_mode": "ols_beta",
+    "hedge_window": 60,
+    "size_mode": "corr_vol_damp",
+    "size_window": 60,
+    "target_vol_ann": 10.0,
+    "min_size": 0.25
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "gsr_r11_champions_diverse_physics",
+  "hypothesis": "1D Macro Donchian 18/8 Channel Breakout with ols_beta + corr_vol_damp (PF ~1.80, +$583, Max DD 9.9%) on 1x Full-Cash.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-27",
+  "updated_at_utc": "2026-12-27T17:45:28Z",
+  "spec_sha256": "sha256:8720550f22b20972d16194261c11a0000571744168d3a2cd5842421c4f976d8b"
+}
