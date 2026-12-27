@@ -41,6 +41,11 @@ from alpha_mining.research.alpha_store import (  # noqa: E402
 from alpha_mining.research.gsr_pairs import (  # noqa: E402
     DEFAULT_GSR_HEDGE_MODE,
     DEFAULT_GSR_HEDGE_WINDOW,
+    DEFAULT_GSR_MIN_SIZE,
+    DEFAULT_GSR_SIZE_MODE,
+    DEFAULT_GSR_SIZE_WINDOW,
+    DEFAULT_GSR_TARGET_VOL_ANN,
+    build_gsr_positions,
     load_gsr_pair_series,
     run_gsr_pairs_backtest,
 )
@@ -287,15 +292,29 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
                 series_cache[cache_key] = ((pair_ser, ratio_ser), meta)
                 loader_summary["datasets"][f"{spec.symbol}_{spec.timeframe}"] = meta
             (pair_ser, ratio_ser), meta = series_cache[cache_key]
-            desired = build_positions(ratio_ser, spec.family, spec.params, spec.direction)
+            desired = build_gsr_positions(
+                pair_ser,
+                spec.family,
+                spec.params,
+                spec.direction,
+                ratio_series=ratio_ser,
+            )
             hedge_mode = str(spec.params.get("hedge_mode", DEFAULT_GSR_HEDGE_MODE))
             hedge_window = int(spec.params.get("hedge_window", DEFAULT_GSR_HEDGE_WINDOW))
+            size_mode = str(spec.params.get("size_mode", DEFAULT_GSR_SIZE_MODE))
+            size_window = int(spec.params.get("size_window", DEFAULT_GSR_SIZE_WINDOW))
+            target_vol_ann = float(spec.params.get("target_vol_ann", DEFAULT_GSR_TARGET_VOL_ANN))
+            min_size = float(spec.params.get("min_size", DEFAULT_GSR_MIN_SIZE))
             res = run_gsr_pairs_backtest(
                 pair_ser,
                 desired,
                 opt,
                 hedge_mode=hedge_mode,
                 hedge_window=hedge_window,
+                size_mode=size_mode,
+                size_window=size_window,
+                target_vol_ann=target_vol_ann,
+                min_size=min_size,
                 timeframe=spec.timeframe,
                 direction=spec.direction,
             )

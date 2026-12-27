@@ -141,10 +141,14 @@ _ALPHA_SIGNAL_EXPLAINERS: dict[str, str] = {
     "intraday_squeeze_breakout": "Intraday Volatility Squeeze Breakout: ตรวจจับช่วงบีบตัวของความผันผวน (Bollinger อยู่ใน Keltner) ระหว่างวัน แล้วเข้าตามทิศเบรกเอาต์เมื่อปริมาณซื้อขายขยายตัว ปิดจบวัน",
     "intraday_cvd_imbalance": "Intraday Cumulative Volume Delta (CVD): สะสมแรงซื้อ-ขายสุทธิรายวันจากสัดส่วนเนื้อเทียน×Volume เพื่อจับแรงไหล Order-Flow (Trend) หรือสัญญาณขัดแย้งราคา-แรงซื้อ (Divergence) ปิดจบวัน",
     "overnight_gap_intraday": "Overnight Drift Fade / Opening Drive: วัดระยะห่างราคาเปิดเซสชันเทียบราคาปิดอ้างอิงวันก่อน เพื่อเทรดดึงกลับ (Gap Fade) หรือตามแรงเปิดตลาด (Opening Drive) และปิดจบวัน",
-    "gsr_zscore_reversion": "GSR Pairs Log-Ratio Z-Score Mean Reversion: คำนวณ Z-score ของ ln(XAU/XAG) แบบ Causal เข้าเปิดคู่ 2 ขา (Long XAU+Short XAG เมื่อ Z ≤ -z_entry หรือ Short XAU+Long XAG เมื่อ Z ≥ +z_entry) ที่ Gross Exposure 1.0x",
+    "gsr_zscore_reversion": "GSR Pairs Log-Ratio Z-Score Mean Reversion: คำนวณ Z-score ของ ln(XAU/XAG) แบบ Causal เข้าเปิดคู่ 2 ขา (Long XAU+Short XAG เมื่อ Z ≤ -z_entry หรือ Short XAU+Long XAG เมื่อ Z ≥ +z_entry) ที่ Gross Exposure ≤ 1.0x",
     "gsr_ou_halflife": "GSR Ornstein-Uhlenbeck Half-Life Reversion: ประมาณค่า AR(1) Half-Life แบบ Causal ยอมเปิดคู่ Mean Reversion เฉพาะช่วง Spread มีคุณสมบัติ Stationary และบังคับปิดเมื่อสภาวะหลุดกรอบเทรนด์",
     "gsr_kalman_spread": "GSR 1D Kalman Filter Spread: ติดตามจุดสมดุล ln(XAU/XAG) แบบปรับตัว (Kalman Gain) เทรดส่วนต่างนวัตกรรม (Residual Reversion) หรือแรงส่งความเร็ว (Velocity Trend) บนคู่ 2 ขา",
     "gsr_ratio_trend": "GSR Secular Ratio Trend: จับเทรนด์ระยะกลาง-ยาวของอัตราส่วนทอง/เงินด้วย Dual-EMA บน ln(XAU/XAG) กรองด้วย Efficiency Ratio เพื่อเกาะรอบที่เงินหรือทองวิ่งนำต่อเนื่อง",
+    "gsr_coint_residual": "GSR 2-Leg Dynamic Cointegration Residual: ประมาณค่าความสัมพันธ์ ln(XAU) = α_t + β_t·ln(XAG) + e_t ด้วย 2D Kalman/OLS แบบ Causal เพื่อเทรดส่วนต่างผิดราคาแท้จริง (ไม่ติดเบต้าแฝง β=1) พร้อมตัวกรอง Correlation/OU",
+    "gsr_regime_switch": "GSR 2-Leg Structural Regime Switch: แยกสภาวะตลาดจาก Correlation และ Vol Shock ของ 2 ขา เล่น Cointegration Reversion ช่วงสัมพันธ์แน่น และพักหรือสลับเป็น Trend ช่วง Cointegration แตก",
+    "gsr_shock_overreaction": "GSR 2-Leg Lead-Lag & Overreaction Fade: วัดแรงกระชากส่วนเกินของ Silver ที่เลยค่าเบต้าปกติเทียบ Gold (u_t = r_XAG - β·r_XAU) แล้วเข้าสวนเมื่อสภาพคล่องเงินดีดเกินจริง",
+    "gsr_vol_spread_divergence": "GSR 2-Leg Cross-Leg Vol Ratio & Momentum Divergence: ผสม Z-score ของอัตราส่วนความผันผวน ln(σ_XAG/σ_XAU) กับโมเมนตัมปรับความผันผวนเพื่อจับจังหวะ Silver Vol Blow-off หรือ Divergence Breakout",
 }
 
 
@@ -225,14 +229,16 @@ def _describe_alpha_details(spec: dict[str, Any], metrics: dict[str, Any]) -> di
     exit_txt = " · ".join(risk_parts) if risk_parts else "ออกตามสัญญาณกลับทิศ / หมดเงื่อนไข (Signal Exit)"
     if sym == "GSR":
         hm = str(metrics.get("hedge_mode") or params.get("hedge_mode") or "vol_parity")
+        sm = str(metrics.get("size_mode") or params.get("size_mode") or "fixed_1x")
+        avg_scale = float(metrics.get("avg_gross_scale", 1.0) or 1.0)
         wa = float(metrics.get("avg_w_xau", 0.65) or 0.65) * 100.0
         wb = float(metrics.get("avg_w_xag", 0.35) or 0.35) * 100.0
         rt_sp = float(metrics.get("avg_rt_spread_bps", 0.0) or 0.0)
         sw_pnl = float(metrics.get("total_swap_pnl_pct", 0.0) or 0.0)
         return {
-            "entry_rule": f"Pairs 2 ขา (XAUUSD / XAGUSD) ปิดแท่ง {tf} → เข้าที่ Open แท่งถัดไปพร้อมกัน ({direction})",
-            "exit_rule": f"{exit_txt} · Real Valetax Spread เฉลี่ย {rt_sp:.1f} bps RT + Swap สุทธิ {sw_pnl:+.2f}%",
-            "size_rule": f"1.0x Gross Exposure · Hedge={hm} (เฉลี่ย XAU {wa:.1f}% / XAG {wb:.1f}% · Beta XAU {float(metrics.get('beta_to_xau', 0.0)):+.2f})",
+            "entry_rule": f"Pairs 2 ขาแบบ Venue-Agnostic (XAUUSD / XAGUSD) ปิดแท่ง {tf} → เข้าที่ Open แท่งถัดไปพร้อมกัน ({direction})",
+            "exit_rule": f"{exit_txt} · Spread เฉลี่ย {rt_sp:.1f} bps RT + Swap สุทธิ {sw_pnl:+.2f}%",
+            "size_rule": f"Gross Exposure ≤ 1.0x (เฉลี่ย {avg_scale:.2f}x · Size={sm}) · Hedge={hm} (XAU {wa:.1f}% / XAG {wb:.1f}% · Beta XAU {float(metrics.get('beta_to_xau', 0.0)):+.2f})",
             "signal_formula": f"{_ALPHA_SIGNAL_EXPLAINERS.get(fam, fam)} | พารามิเตอร์: {param_str}",
         }
     cost = "2 bps/ขา (PAXG proxy)" if sym == "XAUUSD" else ("5 bps/ขา (QQQUSDT proxy)" if sym == "NASDAQ" else "5 bps/ขา")
