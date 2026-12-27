@@ -394,7 +394,13 @@ impl LedgerStore {
         if matches!(signal, "tf5m:choppiness_grid_20_50" | "B927" | "B-927") {
             return "B927".to_string();
         }
-        if model_spec == "tf30m:rsi_trend_21_50_50"
+        if matches!(signal, "B560" | "B-560")
+            || model_spec.starts_with("tf30m:rsi_trend_21_50_50@asym_vol_45_2.4_5.0_0.2_1.4")
+        {
+            return "B560".to_string();
+        }
+        if matches!(signal, "B428" | "B-428")
+            || model_spec == "tf30m:rsi_trend_21_50_50"
             || model_spec.starts_with("tf30m:rsi_trend_21_50_50@")
         {
             return "B428".to_string();

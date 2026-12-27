@@ -1145,7 +1145,7 @@ pub async fn execute_live_buy_tick<V: ExchangeVenue>(
         (
             eng.config.symbol.clone(),
             eng.config.client_prefix.clone(),
-            eng.config.signal_spec.clone(),
+            eng.active_ledger_model_spec().to_string(),
             act,
         )
     };
@@ -1284,7 +1284,7 @@ async fn submit_new_buy_intent<V: ExchangeVenue>(
     let lot_id = {
         let mut eng = engine.lock().expect("engine mutex");
         if !eng.telemetry.running
-            || eng.config.signal_spec != model_spec
+            || eng.active_ledger_model_spec() != model_spec
             || !owns_client_order_id(&eng.config.client_prefix, &cid)
             || eng.telemetry.kill_switch != risk_gate::KillSwitchState::Normal
             || eng.telemetry.signal_value != 1

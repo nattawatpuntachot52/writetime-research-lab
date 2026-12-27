@@ -85,7 +85,8 @@ fn profile_key(config: &RuntimeConfig, field: &str) -> String {
 
 impl SavedSettings {
     fn from_config(cfg: &RuntimeConfig) -> Self {
-        let size_multiplier = if StrategyModel::from_signal_spec(&cfg.signal_spec)
+        let size_multiplier = if cfg
+            .active_eth_model()
             .is_some_and(StrategyModel::uses_model_sizing)
         {
             quantize_size_multiplier(cfg.size_multiplier)
@@ -135,9 +136,7 @@ impl SavedSettings {
         cfg.zone_low = saved.zone_low;
         cfg.zone_high = saved.zone_high;
         cfg.poll_interval_sec = saved.poll_interval_sec;
-        if let Some(model) =
-            StrategyModel::from_signal_spec(&cfg.signal_spec).filter(|m| m.uses_model_sizing())
-        {
+        if let Some(model) = cfg.active_eth_model().filter(|m| m.uses_model_sizing()) {
             let mult_dec = quantize_size_multiplier(saved.size_multiplier).unwrap_or(Decimal::ONE);
             cfg.size_multiplier = mult_dec.to_f64().unwrap_or(1.0);
             cfg.max_order_qty = model
@@ -420,7 +419,25 @@ impl Z1RuntimeEngine {
                 let saved = ledger
                     .get_meta("active_model", "")
                     .map_err(|e| e.to_string())?;
-                let model = StrategyModel::parse(&saved).ok_or("Unknown ETH slot model")?;
+                let model = if let Some(m) = StrategyModel::parse(&saved) {
+                    m
+                } else if StrategyModel::is_retired_eth_model(&saved) {
+                    let has_pending_buy = !ledger
+                        .list_lots(Some(&[LotStatus::OpenBuy]))
+                        .map_err(|e| e.to_string())?
+                        .is_empty();
+                    if has_pending_buy {
+                        return Err(format!(
+                            "Cannot auto-migrate retired ETH slot model {saved:?} with pending BUY"
+                        ));
+                    }
+                    ledger
+                        .set_meta("active_model", StrategyModel::B560.tag())
+                        .map_err(|e| e.to_string())?;
+                    StrategyModel::B560
+                } else {
+                    return Err("Unknown ETH slot model".into());
+                };
                 model.apply(&mut config);
                 config.max_open_qty = Decimal::from_str(&cap)
                     .ok()
@@ -471,11 +488,7 @@ impl Z1RuntimeEngine {
             size,
             tp_policy,
         } = build_model_providers(&config)?;
-        let active_model = if config.is_eth_bot() {
-            StrategyModel::from_signal_spec(&config.signal_spec)
-        } else {
-            None
-        };
+        let active_model = config.active_eth_model();
         if let Some(model) = active_model.filter(|m| m.uses_model_sizing()) {
             let mult_dec = quantize_size_multiplier(config.size_multiplier).unwrap_or(Decimal::ONE);
             config.size_multiplier = mult_dec.to_f64().unwrap_or(1.0);
@@ -689,11 +702,36 @@ impl Z1RuntimeEngine {
         };
     }
 
+    /// Canonical ledger model spec for order tagging (`B-560` uses its full spec so ETH `B560`
+    /// never collides with COIN-M SOL `B428`).
+    #[must_use]
+    pub fn active_ledger_model_spec(&self) -> &str {
+        match self.active_model {
+            Some(m) => m.ledger_model_spec(),
+            None => self.config.signal_spec.as_str(),
+        }
+    }
+
     /// A known entry tag survives switching models and recovering an orphan after a restart.
     pub(crate) fn entry_model_spec<'a>(&self, cid: &str, fallback: &'a str) -> &'a str {
-        StrategyModel::from_entry_id(cid, &self.config.client_prefix)
-            .map(StrategyModel::signal_spec)
-            .unwrap_or(fallback)
+        if let Some(m) = StrategyModel::from_entry_id(cid, &self.config.client_prefix) {
+            return m.ledger_model_spec();
+        }
+        if let Some((raw_tag, _)) = cid
+            .strip_prefix(&self.config.client_prefix)
+            .and_then(|s| s.strip_prefix('_'))
+            .and_then(|s| s.split_once('_'))
+        {
+            match raw_tag.trim().to_ascii_uppercase().as_str() {
+                "280" | "B280" | "B-280" => return "B280",
+                "529" | "B529" | "B-529" => return "B529",
+                "129" | "B129" | "B-129" => return "B129",
+                "179" | "B179" | "B-179" => return "B179",
+                "927" | "B927" | "B-927" => return "B927",
+                _ => {}
+            }
+        }
+        fallback
     }
 
     fn lot_model_tag(&self, lot: &LotRecord) -> String {
@@ -702,7 +740,7 @@ impl Z1RuntimeEngine {
 
     pub fn format_tp_client_id(&self, lot_id: i64, tp_px: Decimal) -> String {
         let tag = self.ledger.get_lot(lot_id).ok().flatten().map_or_else(
-            || LedgerStore::model_tag(&self.config.signal_spec),
+            || LedgerStore::model_tag(self.active_ledger_model_spec()),
             |lot| self.lot_model_tag(&lot),
         );
         let norm = tp_px.normalize().to_string().replace('.', "p");
@@ -1150,7 +1188,7 @@ impl Z1RuntimeEngine {
             .retire_eth_bot(archive_label)
             .map_err(|e| e.to_string())?;
 
-        let defaults = RuntimeConfig::eth_b280_usdm_default();
+        let defaults = RuntimeConfig::eth_b560_usdm_default();
         self.config.zone_low = defaults.zone_low;
         self.config.zone_high = defaults.zone_high;
         self.config.max_open_qty = defaults.max_open_qty;
@@ -1359,8 +1397,8 @@ impl Z1RuntimeEngine {
         }
     }
 
-    /// TP policy + NET target % for a specific lot: lots opened by another (standby) model keep
-    /// that model's TP logic; time-decay policies use the lot's own hold time.
+    /// TP policy + NET target % for a specific lot: lots opened by another (standby or retired)
+    /// model keep that model's TP logic; time-decay policies use the lot's own hold time.
     fn tp_for_lot(&self, lot: &LotRecord, now_ms: i64) -> (TpMode, DynamicTpPolicy, f64) {
         let lot_tag = self.lot_model_tag(lot);
         let inv_ratio = self.current_inventory_ratio();
@@ -1386,6 +1424,25 @@ impl Z1RuntimeEngine {
                 pol.clone(),
                 pol.target_net_pct_with_live_spacing(sp, inv_ratio, hold, live_sp),
             );
+        }
+        if self.config.is_eth_bot() {
+            let legacy_spec = match lot_tag.as_str() {
+                "B280" => Some("net_fixed_1.5"),
+                "B529" => Some("net_decay_1.5_0.30_36"),
+                "B129" => Some("net_fixed_4.0"),
+                "B179" => Some("net_fixed_1.0"),
+                "B927" => Some("net_vdecay_1.8_0.35_1.8_0.22_20"),
+                _ => None,
+            };
+            if let Some(pol) = legacy_spec.and_then(|s| create_tp_policy(s).ok()) {
+                let hold = if pol.decay_halflife_hours > 0.0 {
+                    self.lot_hold_hours(lot, now_ms)
+                } else {
+                    0.0
+                };
+                let pct = pol.target_net_pct(self.telemetry.spacing_pct, inv_ratio, hold);
+                return (TpMode::NetDyn, pol, pct);
+            }
         }
         if self.tp_policy.decay_halflife_hours > 0.0 {
             let hold = self.lot_hold_hours(lot, now_ms);
@@ -1443,10 +1500,12 @@ impl Z1RuntimeEngine {
             }
             // An untagged legacy order must never be canceled merely because the active
             // strategy changed to one that uses time decay.
+            let lot_tag = self.lot_model_tag(&lot);
             if self.active_model.is_some()
                 && !StrategyModel::ALL
                     .iter()
-                    .any(|model| model.tag() == self.lot_model_tag(&lot))
+                    .any(|model| model.tag() == lot_tag)
+                && !StrategyModel::is_retired_eth_model(&lot_tag)
             {
                 continue;
             }
@@ -2329,7 +2388,7 @@ impl Z1RuntimeEngine {
                     &format!("PAPER-BUY-ORD-{now_ms}"),
                     px_f,
                     qty_f,
-                    &self.config.signal_spec,
+                    self.active_ledger_model_spec(),
                 );
                 self.telemetry.shadow_would_buy_count =
                     self.telemetry.shadow_would_buy_count.saturating_add(1);
@@ -2353,7 +2412,7 @@ impl Z1RuntimeEngine {
                     &format!("PAPER-BUY-ORD-{now_ms}"),
                     px_f,
                     qty_f,
-                    &self.config.signal_spec,
+                    self.active_ledger_model_spec(),
                 );
                 self.telemetry.shadow_would_buy_count =
                     self.telemetry.shadow_would_buy_count.saturating_add(1);
@@ -2647,10 +2706,11 @@ impl Z1RuntimeEngine {
             surface_sanity_ok: self.surface_sanity_ok,
         };
 
-        let cid = match self
-            .ledger
-            .next_client_id("BUY", &self.config.signal_spec, Some(target_px))
-        {
+        let cid = match self.ledger.next_client_id(
+            "BUY",
+            self.active_ledger_model_spec(),
+            Some(target_px),
+        ) {
             Ok(c) => c,
             Err(e) => {
                 self.telemetry.last_error = e.to_string();
@@ -3054,7 +3114,7 @@ impl Z1RuntimeEngine {
                 &upd.order_id,
                 eff_avg_price.to_f64().unwrap_or(0.0),
                 cum_qty_f,
-                self.entry_model_spec(&upd.client_order_id, &self.config.signal_spec),
+                self.entry_model_spec(&upd.client_order_id, self.active_ledger_model_spec()),
             );
             let id = match created {
                 Ok(id) => id,

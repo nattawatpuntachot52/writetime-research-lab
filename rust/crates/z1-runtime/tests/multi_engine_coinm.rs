@@ -1799,7 +1799,7 @@ async fn one_mock_login_can_start_a_second_eth_bot_while_the_first_keeps_running
     assert!(!second.engine.lock().unwrap().is_configured());
     post(
         "/api/eth-bots",
-        json!({"engine_id":"eth_02","model":"B280","max_open_qty":0.18,"initial_capital_usdc":150}),
+        json!({"engine_id":"eth_02","model":"B560","max_open_qty":0.18,"initial_capital_usdc":150}),
     )
     .await;
     assert!(primary.engine.lock().unwrap().telemetry.running);

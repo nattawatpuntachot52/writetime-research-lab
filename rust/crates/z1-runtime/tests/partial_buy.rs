@@ -19,7 +19,7 @@ use z1_runtime::{
 
 const NOW: i64 = 1_796_205_000_000;
 const SYMBOL: &str = "ETHUSDC";
-const CID: &str = "Z1B218_B280_E1500_1_BUY";
+const CID: &str = "Z1B218_B560_E1500_1_BUY";
 const OID: &str = "77";
 fn q(n: i64) -> Decimal {
     Decimal::new(n, 3)
@@ -28,7 +28,7 @@ fn q(n: i64) -> Decimal {
 fn bot(path: &std::path::Path, running: bool) -> (Mutex<Z1RuntimeEngine>, Arc<LedgerStore>) {
     let cfg = RuntimeConfig {
         mode: ExecutionMode::Live,
-        ..RuntimeConfig::eth_b280_usdm_default()
+        ..RuntimeConfig::eth_b560_usdm_default()
     };
     let filters = SymbolFilters {
         symbol: SYMBOL.into(),
@@ -45,7 +45,7 @@ fn bot(path: &std::path::Path, running: bool) -> (Mutex<Z1RuntimeEngine>, Arc<Le
         LedgerStore::open_with_options(path.join("test.db"), "Z1B218", None, 750.0).unwrap(),
     );
     if db.lot_count().unwrap() == 0 {
-        db.create_open_buy(CID, OID, 1500.0, 0.03, "B280").unwrap();
+        db.create_open_buy(CID, OID, 1500.0, 0.03, "B560").unwrap();
     }
     let mut eng = Z1RuntimeEngine::new(cfg, filters, db.clone()).unwrap();
     eng.telemetry.running = running;
@@ -292,7 +292,7 @@ async fn wrong_symbol_owner_order_or_side_never_cancels_a_buy() {
             ..venue.open.clone()
         },
         ExchangeOrder {
-            client_order_id: "Z1E002_B280_E1500_1_BUY".into(),
+            client_order_id: "Z1E002_B560_E1500_1_BUY".into(),
             ..venue.open.clone()
         },
         ExchangeOrder {

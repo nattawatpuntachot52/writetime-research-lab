@@ -110,8 +110,8 @@ fn build_four_slot_fleet(dir: &std::path::Path, mode: ExecutionMode) -> Arc<AppS
         e1,
     );
 
-    // 2. eth_02 (B529, $1,000 capital, 1 closed lot -> +$26.47, 1 open lot)
-    let mut cfg2 = RuntimeConfig::eth_b529_usdm_default();
+    // 2. eth_02 (B560, $1,000 capital, 1 closed lot -> +$26.47, 1 open lot)
+    let mut cfg2 = RuntimeConfig::eth_b560_usdm_default();
     cfg2.mode = mode;
     cfg2.client_prefix = "Z1E002".into();
     cfg2.max_open_qty = Decimal::ONE;
@@ -121,27 +121,27 @@ fn build_four_slot_fleet(dir: &std::path::Path, mode: ExecutionMode) -> Arc<AppS
         LedgerStore::open_with_options(dir.join("eth_02").join("state.db"), "Z1E002", None, 0.0)
             .unwrap(),
     );
-    l2.allocate_eth_bot("B529", "1.0", 1000.0).unwrap();
-    seed_closed_lot(&l2, "Z1E002", "B529", 1, 2000.0, 0.1, 2264.70);
+    l2.allocate_eth_bot("B560", "1.0", 1000.0).unwrap();
+    seed_closed_lot(&l2, "Z1E002", "B560", 1, 2000.0, 0.1, 2264.70);
     let open2 = l2
-        .create_open_buy("Z1E002_B529_E2_BUY", "O2", 2000.0, 0.05, "B529")
+        .create_open_buy("Z1E002_B560_E2_BUY", "O2", 2000.0, 0.05, "B560")
         .unwrap();
     l2.mark_buy_filled(open2, 0.05, 2000.0, 0.0).unwrap();
-    l2.attach_tp_order(open2, "Z1E002_B529_E2_TP", "T2", 2050.0)
+    l2.attach_tp_order(open2, "Z1E002_B560_E2_TP", "T2", 2050.0)
         .unwrap();
     let mut e2 = Z1RuntimeEngine::new(cfg2, eth_filters(), l2.clone()).unwrap();
     e2.portfolio_book = book.clone();
     e2.exposure_key = "eth_02".into();
     let s2 = EngineSlot::new(
         "eth_02",
-        "ETH 02 · B-529 · USD-M",
-        "B-529",
+        "ETH 02 · B-560 · USD-M",
+        "B-560",
         AccountType::PortfolioMargin,
         e2,
     );
 
-    // 3. eth_03 (B280, $300 capital, 1 closed lot -> +$9.69, 0 open lots, stopped -> auto-archive!)
-    let mut cfg3 = RuntimeConfig::eth_b280_usdm_default();
+    // 3. eth_03 (B560, $300 capital, 1 closed lot -> +$9.69, 0 open lots, stopped -> auto-archive!)
+    let mut cfg3 = RuntimeConfig::eth_b560_usdm_default();
     cfg3.mode = mode;
     cfg3.client_prefix = "Z1E003".into();
     cfg3.max_open_qty = Decimal::new(20, 2);
@@ -151,15 +151,15 @@ fn build_four_slot_fleet(dir: &std::path::Path, mode: ExecutionMode) -> Arc<AppS
         LedgerStore::open_with_options(dir.join("eth_03").join("state.db"), "Z1E003", None, 0.0)
             .unwrap(),
     );
-    l3.allocate_eth_bot("B280", "0.2", 300.0).unwrap();
-    seed_closed_lot(&l3, "Z1E003", "B280", 1, 2000.0, 0.1, 2096.90);
+    l3.allocate_eth_bot("B560", "0.2", 300.0).unwrap();
+    seed_closed_lot(&l3, "Z1E003", "B560", 1, 2000.0, 0.1, 2096.90);
     let mut e3 = Z1RuntimeEngine::new(cfg3, eth_filters(), l3.clone()).unwrap();
     e3.portfolio_book = book.clone();
     e3.exposure_key = "eth_03".into();
     let s3 = EngineSlot::new(
         "eth_03",
-        "ETH 03 · B-280 · USD-M",
-        "B-280",
+        "ETH 03 · B-560 · USD-M",
+        "B-560",
         AccountType::PortfolioMargin,
         e3,
     );
@@ -298,7 +298,7 @@ async fn auto_migration_conservation_and_resume_vs_fresh_no_double_count() {
         "/api/portfolio/sleeves",
         json!({
             "master_id": "master_eth",
-            "model": "B280",
+            "model": "B560",
             "allocated_capital_usd": 400.0,
             "max_open_qty": 0.2,
             "o12_cap_usd": 50.0,
@@ -319,8 +319,8 @@ async fn auto_migration_conservation_and_resume_vs_fresh_no_double_count() {
     .await;
     assert_eq!(st_shrink, StatusCode::CONFLICT);
 
-    // 4. RESUME archived B-280 sleeve -> 1x Buying Budget ($250) auto-bound from Master Reserve without any manual O12 step!
-    let archived_id = ov["archived_by_model"]["master_eth:B280"][0]["sleeve_id"]
+    // 4. RESUME archived B-560 sleeve -> 1x Buying Budget ($250) auto-bound from Master Reserve without any manual O12 step!
+    let archived_id = ov["archived_by_model"]["master_eth:B560"][0]["sleeve_id"]
         .as_str()
         .unwrap()
         .to_string();
@@ -329,7 +329,7 @@ async fn auto_migration_conservation_and_resume_vs_fresh_no_double_count() {
         "/api/portfolio/sleeves",
         json!({
             "master_id": "master_eth",
-            "model": "B280",
+            "model": "B560",
             "allocated_capital_usd": 250.0,
             "max_open_qty": 0.25,
             "history_mode": "resume",
@@ -375,7 +375,7 @@ async fn auto_migration_conservation_and_resume_vs_fresh_no_double_count() {
         "/api/portfolio/sleeves",
         json!({
             "master_id": "master_eth",
-            "model": "B280",
+            "model": "B560",
             "allocated_capital_usd": 200.0,
             "max_open_qty": 0.20,
             "o12_cap_usd": 100.0,
@@ -412,7 +412,7 @@ async fn drain_only_cancels_open_buy_allows_tp_close_and_sleeve_o12_gates_entrie
     {
         let mut eng = s2.engine.lock().unwrap();
         eng.ledger
-            .create_open_buy("Z1E002_B529_E9_BUY", "O9", 1900.0, 0.02, "B529")
+            .create_open_buy("Z1E002_B560_E9_BUY", "O9", 1900.0, 0.02, "B560")
             .unwrap();
         eng.telemetry.running = true;
     }
@@ -1082,14 +1082,14 @@ async fn concurrent_state_polling_and_cashflow_mutations_never_deadlock() {
 }
 
 #[tokio::test]
-async fn b129_and_b179_sub_accounts_create_size_scale_and_trade_without_30d_warmup() {
+async fn b560_sub_account_create_size_scale_warmup_and_retired_models_pruned() {
     use std::str::FromStr;
     use trading_core::Bar;
 
     let dir = tempfile::tempdir().unwrap();
     let state = build_four_slot_fleet(dir.path(), ExecutionMode::Shadow);
 
-    // 1. Overview exposes all 5 ETH strategy models including B129 and B179
+    // 1. Overview exposes ONLY B206 & B560 on Master ETH, and B428 on Master SOL
     let (st, ov) = get_json(&state, "/api/portfolio/overview").await;
     assert_eq!(st, StatusCode::OK);
     let eth = ov["masters"]
@@ -1104,310 +1104,67 @@ async fn b129_and_b179_sub_accounts_create_size_scale_and_trade_without_30d_warm
         .iter()
         .map(|o| o["id"].as_str().unwrap())
         .collect();
-    assert_eq!(
-        model_ids,
-        vec!["B206", "B280", "B529", "B129", "B179", "B927"]
-    );
+    assert_eq!(model_ids, vec!["B206", "B560"]);
 
-    // Deposit reserve -> Master ETH 1x buying budget automatically rises to $4,400 (no manual O12 step!)
-    let (sd, dep) = post_json(
-        &state,
-        "/api/portfolio/cashflow",
-        json!({
-            "master_id": "master_eth",
-            "kind": "DEPOSIT",
-            "amount_usd": 500.0,
-            "note": "fund B-129 and B-179"
-        }),
-    )
-    .await;
-    assert_eq!(sd, StatusCode::OK, "Deposit failed: {dep}");
+    let sol = ov["masters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["master_id"] == "master_sol")
+        .unwrap();
+    let sol_ids: Vec<&str> = sol["model_options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| o["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(sol_ids, vec!["B428"]);
 
-    // 2. Create Sub-Account for B-129 on free slot eth_03, test state + size_multiplier + rejection
-    let (s1, r1) = post_json(
-        &state,
-        "/api/portfolio/sleeves",
-        json!({
-            "master_id": "master_eth",
-            "model": "B129",
-            "allocated_capital_usd": 200.0,
-            "max_open_qty": 0.25
-        }),
-    )
-    .await;
-    assert_eq!(s1, StatusCode::OK, "Create B-129 failed: {r1}");
-    assert_eq!(r1["sleeve"]["o12_cap_usd"].as_f64().unwrap(), 200.0);
-    let b129_slot = r1["sleeve"]["slot_id"].as_str().unwrap().to_string();
-    let b129_sleeve_id = r1["sleeve"]["sleeve_id"].as_str().unwrap().to_string();
-
-    let (st129, st_b129) = get_json(&state, &format!("/api/state?engine={b129_slot}")).await;
-    assert_eq!(st129, StatusCode::OK);
-    assert_eq!(st_b129["active_model"], "B129");
-    assert_eq!(st_b129["config"]["signal_spec"], "rsi_trend_28_50_50");
-    assert_eq!(st_b129["config"]["spacing_spec"], "fixed_1.0");
-    assert_eq!(st_b129["config"]["tp_spec"], "net_fixed_4.0");
-    assert_eq!(st_b129["config"]["size_spec"], "size_usd_85");
-
-    let (bad_129, _) = post_json(
-        &state,
-        &format!("/api/sizing?engine={b129_slot}"),
-        json!({ "base_order_qty": 0.02 }),
-    )
-    .await;
-    assert_eq!(bad_129, StatusCode::BAD_REQUEST);
-    let (ok_129, body_129) = post_json(
-        &state,
-        &format!("/api/sizing?engine={b129_slot}"),
-        json!({ "size_multiplier": 1.5 }),
-    )
-    .await;
-    assert_eq!(
-        ok_129,
-        StatusCode::OK,
-        "B-129 size_multiplier failed: {body_129}"
-    );
-    assert!((body_129["config"]["size_multiplier"].as_f64().unwrap() - 1.5).abs() < 1e-9);
-
-    // Archive B-129 sleeve (returning slot eth_03 to free pool) then create B-179 on the recycled slot
-    let (sa, arch_res) = post_json(
-        &state,
-        "/api/portfolio/sleeves/archive",
-        json!({ "sleeve_id": b129_sleeve_id }),
-    )
-    .await;
-    assert_eq!(sa, StatusCode::OK, "Archive B-129 failed: {arch_res}");
-
-    // 3. Create Sub-Account for B-179 on recycled slot eth_03, test state + size_multiplier + rejection
-    let (s2, r2) = post_json(
-        &state,
-        "/api/portfolio/sleeves",
-        json!({
-            "master_id": "master_eth",
-            "model": "B179",
-            "allocated_capital_usd": 150.0,
-            "max_open_qty": 0.20
-        }),
-    )
-    .await;
-    assert_eq!(s2, StatusCode::OK, "Create B-179 failed: {r2}");
-    assert_eq!(r2["sleeve"]["o12_cap_usd"].as_f64().unwrap(), 150.0);
-    let b179_slot = r2["sleeve"]["slot_id"].as_str().unwrap().to_string();
-
-    let (st179, st_b179) = get_json(&state, &format!("/api/state?engine={b179_slot}")).await;
-    assert_eq!(st179, StatusCode::OK);
-    assert_eq!(st_b179["active_model"], "B179");
-    assert_eq!(st_b179["config"]["signal_spec"], "reynolds_lam_30_0.45");
-    assert_eq!(st_b179["config"]["spacing_spec"], "fixed_0.40");
-    assert_eq!(st_b179["config"]["tp_spec"], "net_fixed_1.0");
-    assert_eq!(st_b179["config"]["size_spec"], "size_usd_25_0.005_0.03");
-
-    let (bad_179, _) = post_json(
-        &state,
-        &format!("/api/sizing?engine={b179_slot}"),
-        json!({ "base_order_qty": 0.02 }),
-    )
-    .await;
-    assert_eq!(bad_179, StatusCode::BAD_REQUEST);
-    let (ok_179, body_179) = post_json(
-        &state,
-        &format!("/api/sizing?engine={b179_slot}"),
-        json!({ "size_multiplier": 0.5 }),
-    )
-    .await;
-    assert_eq!(
-        ok_179,
-        StatusCode::OK,
-        "B-179 size_multiplier failed: {body_179}"
-    );
-    assert!((body_179["config"]["size_multiplier"].as_f64().unwrap() - 0.5).abs() < 1e-9);
-
-    // 5. Direct runtime check: B-129 & B-179 trade immediately with only 40 closed 1m bars (NO 30d warmup block),
-    //    exact ConstantUsdSize qty, client tag, and Reynolds crash brake on B-179.
-    let dec = |s: &str| Decimal::from_str(s).unwrap();
-    let filters = eth_filters();
-    let now_ms: i64 = 1_765_000_000_000;
-    let tick = |px: &str, ts: i64| BookTicker {
-        symbol: "ETHUSDC".into(),
-        bid: dec(px),
-        ask: dec(px) + dec("0.10"),
-        event_time_ms: ts,
-    };
-    let seed_risk = |eng: &mut Z1RuntimeEngine, ts: i64| {
-        eng.portfolio_uni_mmr = dec("10");
-        eng.portfolio_cash_usd = dec("5000");
-        eng.update_portfolio_equity(10_000.0, 10_000.0, ts);
-        eng.portfolio_book.record_snapshot(
-            exchange_binance::PortfolioRiskSnapshot {
-                equity_usd: dec("10000"),
-                uni_mmr: dec("10"),
-                ..Default::default()
-            },
-            ts,
-        );
-    };
-
-    // 5a. B-129: RSI(28) <= 50 -> Armed, $85 / ~$1,485 (1.0% below $1,500) = 0.057 ETH
-    let db129 = Arc::new(LedgerStore::open(dir.path().join("direct_b129.db"), "Z1B218").unwrap());
-    let mut cfg129 = RuntimeConfig::eth_b129_usdm_default();
-    cfg129.mode = ExecutionMode::Live;
-    cfg129.max_open_qty = dec("0.50");
-    cfg129.start_paused = false;
-    let mut eng129 = Z1RuntimeEngine::new(cfg129, filters.clone(), db129).unwrap();
-    eng129.telemetry.running = true;
-    seed_risk(&mut eng129, now_ms);
-    // Feed 40 mildly rising bars so RSI(28) > 50 (Armed in RsiTrendSignal) while total bars << 43,200
-    for i in 0..40i64 {
-        let c = 1460.0 + i as f64;
-        let t = now_ms - (40 - i) * 60_000;
-        eng129.on_closed_bar(&Bar {
-            open_time_ms: t,
-            open: c - 0.5,
-            high: c + 0.5,
-            low: c - 1.0,
-            close: c,
-            volume: 50.0,
-            close_time_ms: t + 59_999,
-        });
-    }
-    assert!(
-        !eng129.model_history_ready(now_ms),
-        "40 bars is far short of 30d"
-    );
-    let bt129 = tick("1500.00", now_ms);
-    eng129.on_book_ticker(&bt129, now_ms);
-    match eng129.plan_live_buy_action(&bt129, dec("1500.00"), now_ms) {
-        LiveBuyAction::PlaceOrder(approved) => {
-            assert!(
-                approved.order().client_order_id.contains("_B129_"),
-                "expected B129 tag in {}",
-                approved.order().client_order_id
-            );
-            // Target ~1% below 1500 (~1485); $85 / 1485 = 0.0572 -> 0.057 ETH
-            assert!(
-                approved.order().qty >= dec("0.055") && approved.order().qty <= dec("0.060"),
-                "unexpected B129 qty {}",
-                approved.order().qty
-            );
-        }
-        other => panic!("expected B-129 PlaceOrder without 30d warmup, got {other:?}"),
+    // 2. All retired ETH models (B280, B529, B129, B179, B927) are rejected on sub-account creation
+    for retired in ["B280", "B529", "B129", "B179", "B927"] {
+        let (sr, _) = post_json(
+            &state,
+            "/api/portfolio/sleeves",
+            json!({
+                "master_id": "master_eth",
+                "model": retired,
+                "allocated_capital_usd": 200.0,
+                "max_open_qty": 0.25
+            }),
+        )
+        .await;
+        assert_eq!(sr, StatusCode::BAD_REQUEST, "retired {retired} must reject");
     }
 
-    // 5b. B-179: Armed in chop ($25 / ~$1,494 = 0.016 ETH), also valid at 0.5x (floored to $20.50 = 0.014 ETH),
-    //     and PAUSED during a monotonic laminar waterfall crash.
-    let db179 = Arc::new(LedgerStore::open(dir.path().join("direct_b179.db"), "Z1B218").unwrap());
-    let mut cfg179 = RuntimeConfig::eth_b179_usdm_default();
-    cfg179.mode = ExecutionMode::Live;
-    cfg179.max_open_qty = dec("0.50");
-    cfg179.start_paused = false;
-    let mut eng179 = Z1RuntimeEngine::new(cfg179, filters, db179).unwrap();
-    eng179.telemetry.running = true;
-    seed_risk(&mut eng179, now_ms);
-    for i in 0..40i64 {
-        let c = if i % 2 == 0 { 1502.0 } else { 1498.0 };
-        let t = now_ms - (80 - i) * 60_000;
-        eng179.on_closed_bar(&Bar {
-            open_time_ms: t,
-            open: c,
-            high: c + 1.0,
-            low: c - 1.0,
-            close: c,
-            volume: 50.0,
-            close_time_ms: t + 59_999,
-        });
-    }
-    let bt179 = tick("1500.00", now_ms);
-    eng179.on_book_ticker(&bt179, now_ms);
-    match eng179.plan_live_buy_action(&bt179, dec("1500.00"), now_ms) {
-        LiveBuyAction::PlaceOrder(approved) => {
-            assert!(approved.order().client_order_id.contains("_B179_"));
-            assert_eq!(approved.order().qty, dec("0.016"));
-        }
-        other => panic!("expected B-179 PlaceOrder in chop, got {other:?}"),
-    }
-
-    // 0.5x multiplier on B-179 still passes range check after $20.50 min-notional floor (0.014 ETH <= 0.030 ETH)
-    eng179.config.size_multiplier = 0.5;
-    match eng179.plan_live_buy_action(&bt179, dec("1500.00"), now_ms) {
-        LiveBuyAction::PlaceOrder(approved) => {
-            assert_eq!(approved.order().qty, dec("0.014"));
-        }
-        other => panic!("expected B-179 0.5x PlaceOrder (min-notional floored), got {other:?}"),
-    }
-
-    // Feed 35 steady laminar crash bars -> ReynoldsLaminarSignal flips to PAUSED (-1) and blocks BUYs
-    let mut crash_px = 1500.0;
-    for i in 0..35i64 {
-        crash_px *= 0.996;
-        let t = now_ms - (35 - i) * 60_000;
-        eng179.on_closed_bar(&Bar {
-            open_time_ms: t,
-            open: crash_px * 1.004,
-            high: crash_px * 1.004,
-            low: crash_px,
-            close: crash_px,
-            volume: 80.0,
-            close_time_ms: t + 59_999,
-        });
-    }
-    assert_eq!(eng179.telemetry.signal_value, -1);
-    let bt_crash = tick("1300.00", now_ms);
-    eng179.on_book_ticker(&bt_crash, now_ms);
-    match eng179.plan_live_buy_action(&bt_crash, dec("1300.00"), now_ms) {
-        LiveBuyAction::NoOp(reason) => {
-            assert!(
-                reason.contains("SIGNAL") || reason.contains("PAUSED"),
-                "expected signal pause block, got {reason}"
-            );
-        }
-        other => panic!("expected B-179 laminar crash brake NoOp, got {other:?}"),
-    }
-    assert_eq!(StrategyModel::parse("129"), Some(StrategyModel::B129));
-    assert_eq!(StrategyModel::parse("179"), Some(StrategyModel::B179));
-    assert_eq!(StrategyModel::parse("927"), Some(StrategyModel::B927));
-}
-
-#[tokio::test]
-async fn b927_sub_account_create_size_scale_choppiness_asym_convex_and_hourly_vdecay_tp_ratchet() {
-    use std::str::FromStr;
-    use trading_core::Bar;
-
-    let dir = tempfile::tempdir().unwrap();
-    let state = build_four_slot_fleet(dir.path(), ExecutionMode::Shadow);
-
-    // 1. Create B-927 Sub-Account directly from Master Reserve (1x Buying Budget auto-bound!)
+    // 3. Create B-560 Sub-Account directly from Master Reserve (1x Buying Budget auto-bound!)
     let (s, res) = post_json(
         &state,
         "/api/portfolio/sleeves",
         json!({
             "master_id": "master_eth",
-            "model": "B927",
+            "model": "B560",
             "allocated_capital_usd": 250.0,
-            "max_open_qty": 0.30
+            "max_open_qty": 0.30,
+            "history_mode": "fresh"
         }),
     )
     .await;
-    assert_eq!(s, StatusCode::OK, "Create B-927 failed: {res}");
+    assert_eq!(s, StatusCode::OK, "Create B-560 failed: {res}");
     assert_eq!(res["sleeve"]["o12_cap_usd"].as_f64().unwrap(), 250.0);
     let slot_id = res["sleeve"]["slot_id"].as_str().unwrap().to_string();
 
     let (st_ok, st_body) = get_json(&state, &format!("/api/state?engine={slot_id}")).await;
     assert_eq!(st_ok, StatusCode::OK);
-    assert_eq!(st_body["active_model"], "B927");
-    assert_eq!(
-        st_body["config"]["signal_spec"],
-        "tf5m:choppiness_grid_20_50"
-    );
+    assert_eq!(st_body["active_model"], "B560");
+    assert_eq!(st_body["config"]["signal_spec"], "tf30m:rsi_trend_21_50_50");
     assert_eq!(
         st_body["config"]["spacing_spec"],
-        "asym_convex_0.1_1.8_4.2_3.0_0.1_1.4"
+        "asym_vol_45_2.4_5.0_0.2_1.4"
     );
-    assert_eq!(
-        st_body["config"]["tp_spec"],
-        "net_vdecay_1.8_0.35_1.8_0.22_20"
-    );
-    assert_eq!(st_body["config"]["size_spec"], "size_usd_35_0.01_0.05");
+    assert_eq!(st_body["config"]["tp_spec"], "net_fixed_0.8");
+    assert_eq!(st_body["config"]["size_spec"], "size_prog_0.015_0.05");
 
-    // 2. Rejects manual base_order_qty, accepts size_multiplier (0.5..=3.0)
+    // 4. Rejects manual base_order_qty, accepts size_multiplier (0.5..=3.0)
     let (bad_s, _) = post_json(
         &state,
         &format!("/api/sizing?engine={slot_id}"),
@@ -1424,121 +1181,95 @@ async fn b927_sub_account_create_size_scale_choppiness_asym_convex_and_hourly_vd
     assert_eq!(
         ok_s,
         StatusCode::OK,
-        "B-927 size_multiplier failed: {scaled}"
+        "B-560 size_multiplier failed: {scaled}"
     );
     assert!((scaled["config"]["size_multiplier"].as_f64().unwrap() - 1.5).abs() < 1e-9);
 
-    // 3. Direct runtime check: B-927 trades immediately after ~125 1m bars (25 x 5m bars, NO 30d block),
-    //    sizes ~$35/order ($35 / ~$1,495 = 0.023 ETH), tags _B927_, and triggers hourly vdecay ratchet-down!
+    // 5. Direct runtime check: B-560 enforces 30d progressive warmup, then places _B560_ tagged order
     let dec = |s: &str| Decimal::from_str(s).unwrap();
-    let db = Arc::new(LedgerStore::open(dir.path().join("direct_b927.db"), "Z1B218").unwrap());
-    let mut cfg = RuntimeConfig::eth_b927_usdm_default();
+    let db = Arc::new(LedgerStore::open(dir.path().join("direct_b560.db"), "Z1B218").unwrap());
+    let mut cfg = RuntimeConfig::eth_b560_usdm_default();
     cfg.mode = ExecutionMode::Live;
     cfg.max_open_qty = dec("0.50");
     cfg.start_paused = false;
     let mut eng = Z1RuntimeEngine::new(cfg, eth_filters(), Arc::clone(&db)).unwrap();
     eng.telemetry.running = true;
-    // Aligned to 5m boundary using current UTC so lot created_utc aligns with future_ms = now_ms + 12h
-    let now_ms: i64 = (chrono::Utc::now().timestamp_millis() / 300_000) * 300_000;
+
+    let base_ts: i64 = 1_796_000_100_000;
+    for i in 0..43_199i64 {
+        let px = 1400.0 + (i as f64 / 43_200.0) * 100.0 + if i % 2 == 0 { 0.3 } else { -0.3 };
+        eng.on_closed_bar(&Bar {
+            open_time_ms: base_ts + i * 60_000,
+            open: px - 0.1,
+            high: px + 0.5,
+            low: px - 0.5,
+            close: px,
+            volume: 50.0,
+            close_time_ms: base_ts + i * 60_000 + 59_999,
+        });
+    }
+    let pre_ms = base_ts + 43_199 * 60_000;
     eng.portfolio_uni_mmr = dec("10");
     eng.portfolio_cash_usd = dec("5000");
-    eng.update_portfolio_equity(10_000.0, 10_000.0, now_ms);
+    eng.update_portfolio_equity(10_000.0, 10_000.0, pre_ms);
     eng.portfolio_book.record_snapshot(
         exchange_binance::PortfolioRiskSnapshot {
             equity_usd: dec("10000"),
             uni_mmr: dec("10"),
             ..Default::default()
         },
-        now_ms,
+        pre_ms,
     );
-    // Feed 125 choppy 1m bars (25 x 5m bars) ending slightly below local EMA so ChoppinessGridSignal is Armed (+1)
-    for i in 0..125i64 {
-        let t = now_ms - (125 - i) * 60_000;
-        let phase = (i / 5) % 4;
-        let c = match phase {
-            0 => 1506.0,
-            1 => 1496.0,
-            2 => 1504.0,
-            _ => 1498.0,
-        };
-        let c = if i >= 120 { 1495.0 } else { c };
-        eng.on_closed_bar(&Bar {
-            open_time_ms: t,
-            open: c + 0.5,
-            high: c + 3.0,
-            low: c - 3.0,
-            close: c,
-            volume: 40.0,
-            close_time_ms: t + 59_999,
-        });
-    }
-    assert!(
-        !eng.model_history_ready(now_ms),
-        "125 bars is far short of 30d"
-    );
-    let bt = BookTicker {
+    let pre_bt = BookTicker {
         symbol: "ETHUSDC".into(),
-        bid: dec("1495.00"),
-        ask: dec("1495.10"),
-        event_time_ms: now_ms,
+        bid: dec("1499.90"),
+        ask: dec("1500.00"),
+        event_time_ms: pre_ms,
     };
-    eng.on_book_ticker(&bt, now_ms);
-    match eng.plan_live_buy_action(&bt, dec("1495.00"), now_ms) {
+    assert!(matches!(
+        eng.plan_live_buy_action(&pre_bt, dec("1499.95"), pre_ms),
+        LiveBuyAction::NoOp(r) if r.starts_with("B560_WARMUP")
+    ));
+
+    // Complete 43,200th bar -> ready and places _B560_ order in [0.015, 0.050] ETH!
+    eng.on_closed_bar(&Bar {
+        open_time_ms: pre_ms,
+        open: 1500.0,
+        high: 1500.8,
+        low: 1499.5,
+        close: 1500.4,
+        volume: 50.0,
+        close_time_ms: pre_ms + 59_999,
+    });
+    let ready_ms = pre_ms + 60_000;
+    eng.update_portfolio_equity(10_000.0, 10_000.0, ready_ms);
+    eng.portfolio_book.record_snapshot(
+        exchange_binance::PortfolioRiskSnapshot {
+            equity_usd: dec("10000"),
+            uni_mmr: dec("10"),
+            ..Default::default()
+        },
+        ready_ms,
+    );
+    let ready_bt = BookTicker {
+        symbol: "ETHUSDC".into(),
+        bid: dec("1500.00"),
+        ask: dec("1500.10"),
+        event_time_ms: ready_ms,
+    };
+    match eng.plan_live_buy_action(&ready_bt, dec("1500.05"), ready_ms) {
         LiveBuyAction::PlaceOrder(approved) => {
             assert!(
-                approved.order().client_order_id.contains("_B927_"),
-                "expected B927 tag in {}",
+                approved.order().client_order_id.contains("_B560_"),
+                "expected B560 tag in {}",
                 approved.order().client_order_id
             );
-            // $35 / ~1490 = ~0.023 ETH (strictly within [0.010, 0.050])
             assert!(
-                approved.order().qty >= dec("0.020") && approved.order().qty <= dec("0.026"),
-                "unexpected B927 qty {}",
+                approved.order().qty >= dec("0.015") && approved.order().qty <= dec("0.050"),
+                "unexpected B560 qty {}",
                 approved.order().qty
             );
         }
-        other => panic!("expected B-927 PlaceOrder without 30d warmup, got {other:?}"),
+        other => panic!("expected B-560 PlaceOrder after 30d warmup, got {other:?}"),
     }
-
-    // 4. Verify hourly (1h) cadence for net_vdecay + monotonic ratchet-down TP reprice
-    let hour_start = (now_ms / 3_600_000) * 3_600_000;
-    assert!(eng.decay_reprice_due(hour_start));
-    assert!(
-        !eng.decay_reprice_due(hour_start + 30 * 60_000),
-        "must not re-fire within same 1h bucket"
-    );
-    assert!(
-        eng.decay_reprice_due(hour_start + 3_600_000),
-        "net_vdecay must fire every 1h (not 8h)"
-    );
-
-    // Seed an aged B-927 OPEN_TP lot placed at +1.8% ($1,527.00 on $1,500 entry) -> after 12h hold,
-    // net_vdecay target drops far below $1,527 -> plan_decay_tp_reprices releases it for downward reprice!
-    let lot_id = db
-        .create_open_buy("Z1B218_B927_E1_BUY", "B927_1", 1500.0, 0.023, "B927")
-        .unwrap();
-    db.mark_buy_filled(lot_id, 0.023, 1500.0, 0.0).unwrap();
-    db.attach_tp_order(lot_id, "Z1B218_B927_X1527_TP1", "T927_1", 1527.0)
-        .unwrap();
-    let future_ms = now_ms + 12 * 3_600_000;
-    let to_reprice = eng.plan_decay_tp_reprices(future_ms);
-    assert_eq!(
-        to_reprice.len(),
-        1,
-        "Expected B-927 aged TP to ratchet down after 12h"
-    );
-    assert_eq!(to_reprice[0].0, lot_id);
-
-    // Monotonic invariant: a lot whose existing TP is already tight ($1,504.00) must NEVER be pulled upward!
-    let tight_id = db
-        .create_open_buy("Z1B218_B927_E2_BUY", "B927_2", 1500.0, 0.023, "B927")
-        .unwrap();
-    db.mark_buy_filled(tight_id, 0.023, 1500.0, 0.0).unwrap();
-    db.attach_tp_order(tight_id, "Z1B218_B927_X1504_TP2", "T927_2", 1504.0)
-        .unwrap();
-    let to_reprice2 = eng.plan_decay_tp_reprices(now_ms + 60_000);
-    assert!(
-        !to_reprice2.iter().any(|(id, _)| *id == tight_id),
-        "Monotonic ratchet must never cancel/raise a tighter resting TP"
-    );
 }

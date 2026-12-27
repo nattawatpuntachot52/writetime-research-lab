@@ -1545,7 +1545,7 @@ fn validate_size_multiplier_for_engine(
                 return Err((
                     StatusCode::BAD_REQUEST,
                     Json(json!({
-                        "error": "size_multiplier is only supported on model-sized strategies (B-280, B-529, B-129, B-179, B-927)"
+                        "error": "size_multiplier is only supported on model-sized strategies (B-560)"
                     })),
                 ));
             }
@@ -2735,6 +2735,7 @@ async fn post_model(
             false,
         );
     }
+    state.portfolio.sync_slot_model(&slot.engine_id, model);
     with_security_headers(
         (StatusCode::OK, Json(state.snapshot_json_for(&slot))).into_response(),
         false,
@@ -3538,10 +3539,7 @@ async fn post_portfolio_sleeve(
         Err(err) => return with_security_headers(err.into_response(), false),
     };
     let Some(model) = StrategyModel::parse(&req.model) else {
-        return control_error(
-            StatusCode::BAD_REQUEST,
-            "เลือกโมเดลที่รองรับ (B206 / B280 / B529 / B129 / B179 / B927)",
-        );
+        return control_error(StatusCode::BAD_REQUEST, "เลือกโมเดลที่รองรับ (B-206 / B-560)");
     };
     let Ok(cap_qty) = Decimal::from_str(&req.max_open_qty.to_string()) else {
         return control_error(
@@ -4289,7 +4287,7 @@ mod restart_profile_tests {
         let dir = tempfile::tempdir().unwrap();
         let cfg = RuntimeConfig {
             mode: ExecutionMode::Live,
-            ..RuntimeConfig::eth_b280_usdm_default()
+            ..RuntimeConfig::eth_b560_usdm_default()
         };
         let state = open(dir.path(), cfg.clone());
         let row = state.engines[0].summary_json();
@@ -4375,10 +4373,10 @@ mod restart_profile_tests {
         let cfg = RuntimeConfig {
             mode: ExecutionMode::Live,
             client_prefix: "Z1E002".into(),
-            ..RuntimeConfig::eth_b280_usdm_default()
+            ..RuntimeConfig::eth_b560_usdm_default()
         };
         let ledger = LedgerStore::open(dir.path().join("state.db"), &cfg.client_prefix).unwrap();
-        ledger.allocate_eth_bot("B529", "0.50", 300.0).unwrap();
+        ledger.allocate_eth_bot("B560", "0.50", 300.0).unwrap();
         drop(ledger);
         let state = open(dir.path(), cfg.clone());
         assert_eq!(state.engines[0].summary_json()["max_open_qty"], 0.50);
@@ -4387,7 +4385,7 @@ mod restart_profile_tests {
         drop(state);
         let state = open(dir.path(), cfg);
         let eng = state.engine.lock().unwrap();
-        assert_eq!(eng.active_model(), Some(StrategyModel::B529));
+        assert_eq!(eng.active_model(), Some(StrategyModel::B560));
         assert_eq!(eng.config.poll_interval_sec, 1.0);
         assert_eq!(eng.config.max_open_qty, Decimal::new(47, 2));
         assert_eq!(eng.ledger.get_capital_base_usdc().unwrap(), 300.0);
@@ -4445,12 +4443,12 @@ mod restart_profile_tests {
         let eth2_cfg = RuntimeConfig {
             mode: ExecutionMode::Live,
             client_prefix: "Z1E002".into(),
-            ..RuntimeConfig::eth_b280_usdm_default()
+            ..RuntimeConfig::eth_b560_usdm_default()
         };
         let eth3_cfg = RuntimeConfig {
             mode: ExecutionMode::Live,
             client_prefix: "Z1E003".into(),
-            ..RuntimeConfig::eth_b280_usdm_default()
+            ..RuntimeConfig::eth_b560_usdm_default()
         };
         let sol_cfg = RuntimeConfig {
             mode: ExecutionMode::Live,
@@ -4462,7 +4460,7 @@ mod restart_profile_tests {
             let p2 = dir.path().join("eth2");
             std::fs::create_dir_all(&p2).unwrap();
             let l2 = LedgerStore::open(p2.join("state.db"), "Z1E002").unwrap();
-            l2.allocate_eth_bot("B529", "0.50", 300.0).unwrap();
+            l2.allocate_eth_bot("B560", "0.50", 300.0).unwrap();
         }
 
         let state = AppState::new_multi(
@@ -4532,7 +4530,7 @@ mod restart_profile_tests {
         post_ok(
             &state,
             "/api/eth-bots",
-            json!({"engine_id": "eth_03", "model": "B529", "max_open_qty": 0.2, "initial_capital_usdc": 200}),
+            json!({"engine_id": "eth_03", "model": "B560", "max_open_qty": 0.2, "initial_capital_usdc": 200}),
         )
         .await;
         {

@@ -34,7 +34,7 @@ fn eth_slot(
     let cfg = RuntimeConfig {
         mode: ExecutionMode::Live,
         client_prefix: prefix.into(),
-        ..RuntimeConfig::eth_b280_usdm_default()
+        ..RuntimeConfig::eth_b560_usdm_default()
     };
     let filters = SymbolFilters {
         symbol: SYMBOL.into(),
@@ -57,7 +57,7 @@ fn eth_slot(
         .unwrap(),
     );
     if prefix != A && configured {
-        db.allocate_eth_bot("B280", "0.18", 150.0).unwrap();
+        db.allocate_eth_bot("B560", "0.18", 150.0).unwrap();
     }
     let eng = Z1RuntimeEngine::new(cfg, filters, db.clone()).unwrap();
     assert_eq!(eng.is_configured(), configured);
@@ -68,9 +68,9 @@ fn order(prefix: &str, id: &str, sell: bool) -> ExchangeOrder {
     ExchangeOrder {
         order_id: id.into(),
         client_order_id: if sell {
-            format!("{prefix}_B280_X1524_TP1")
+            format!("{prefix}_B560_X1524_TP1")
         } else {
-            format!("{prefix}_B280_E1500_2_BUY")
+            format!("{prefix}_B560_E1500_2_BUY")
         },
         symbol: SYMBOL.into(),
         side: if sell { "SELL" } else { "BUY" }.into(),
@@ -173,11 +173,11 @@ async fn same_lot_number_does_not_cross_adopt_cancel_or_duplicate_position() {
     for (engine, ledger, pfx, tp_id) in [(&a, &first, A, "11"), (&b, &second, B, "21")] {
         let id = ledger
             .create_open_buy(
-                &format!("{pfx}_B280_E1500_1_BUY"),
+                &format!("{pfx}_B560_E1500_1_BUY"),
                 "1",
                 1500.0,
                 0.03,
-                "B280",
+                "B560",
             )
             .unwrap();
         assert_eq!(id, 1);
@@ -276,7 +276,7 @@ async fn dormant_slot_reports_conflicts_without_adopting_trading_or_canceling() 
         0
     );
     assert!(venue.canceled.lock().unwrap().is_empty());
-    db.allocate_eth_bot("B280", "0.18", 150.0).unwrap();
+    db.allocate_eth_bot("B560", "0.18", 150.0).unwrap();
 }
 
 #[tokio::test]
@@ -285,7 +285,7 @@ async fn signed_buy_history_requires_matching_owner_order_symbol_and_side() {
     let (engine, db) = bot(dir.path(), B);
     let buy = order(B, "22", false);
     let id = db
-        .create_open_buy(&buy.client_order_id, "22", 1500.0, 0.03, "B280")
+        .create_open_buy(&buy.client_order_id, "22", 1500.0, 0.03, "B560")
         .unwrap();
     let trade = |id: &str, symbol: &str, oid: &str, side: &str| UserTrade {
         trade_id: id.into(),
