@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_10407_xauusd_5m_overnight_gap_intraday_20_7_20_0_3_4_5_0_d",
+  "trial_number": 10407,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"eod_flat_hour_utc\":20,\"family\":\"overnight_gap_intraday\",\"params\":{\"eod_hour_utc\":20,\"max_drift_pct\":4.5,\"max_hold\":0,\"min_drift_pct\":0.3,\"mode\":\"drive\",\"open_hour_utc\":7,\"ref_hour_utc\":20},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"5m\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "5m",
+  "family": "overnight_gap_intraday",
+  "params": {
+    "ref_hour_utc": 20,
+    "open_hour_utc": 7,
+    "eod_hour_utc": 20,
+    "min_drift_pct": 0.3,
+    "max_drift_pct": 4.5,
+    "max_hold": 0,
+    "mode": "drive"
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_gap_ldn_drive",
+  "hypothesis": "Overnight drift drive (20->7 UTC, >=0.3%) on XAUUSD 5m, flat at 20:00 UTC.",
+  "eod_flat_hour_utc": 20,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-26",
+  "updated_at_utc": "2026-12-26T11:38:56Z",
+  "spec_sha256": "sha256:75ea2b083d89b539c92555b8413740d38293564a376c3b7981a034a4543d1ca9"
+}

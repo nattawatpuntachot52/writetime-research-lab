@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_11154_gsr_30m_gsr_ou_halflife_ols_60_2_1_0_2_2_0_45_0_24_h",
+  "trial_number": 11154,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"eod_flat_hour_utc\":21,\"family\":\"gsr_ou_halflife\",\"params\":{\"hedge_mode\":\"ols_beta\",\"hedge_window\":60,\"max_halflife\":45.0,\"max_hold\":24,\"min_halflife\":2.0,\"window\":60,\"z_entry\":2.1,\"z_exit\":0.2},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "30m",
+  "family": "gsr_ou_halflife",
+  "params": {
+    "window": 60,
+    "z_entry": 2.1,
+    "z_exit": 0.2,
+    "min_halflife": 2.0,
+    "max_halflife": 45.0,
+    "max_hold": 24,
+    "hedge_mode": "ols_beta",
+    "hedge_window": 60
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_gsr_intraday_ou_ols_beta",
+  "hypothesis": "Intraday EOD-flat GSR OU half-life spread reversion (60b, HL<=45.0, z=2.1) using ols_beta 1.0x gross exposure on 30m.",
+  "eod_flat_hour_utc": 21,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-26",
+  "updated_at_utc": "2026-12-26T20:06:50Z",
+  "spec_sha256": "sha256:bbcb135e276d4af1caad4a241e75d855739f768dc19b2cfa34001a6d367d8d3c"
+}
