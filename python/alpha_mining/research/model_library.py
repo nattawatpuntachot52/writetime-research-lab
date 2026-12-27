@@ -867,6 +867,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
           <select id="q-sort">
             <option value="stability" selected>เรียงตามความนิ่ง (R² สูง → Vol ต่ำ)</option>
             <option value="primary">เรียงตามกำไรหลัก / Cashflow</option>
+            <option value="weekly_cf">เรียงตาม CF / สัปดาห์สูงสุด → ต่ำสุด</option>
             <option value="dd">เรียงตาม Max DD ต่ำสุด</option>
             <option value="vol">เรียงตามความแกว่ง (Vol/ปี) ต่ำสุด</option>
             <option value="newest">เรียงตามวันที่ทดสอบล่าสุด</option>
@@ -1470,6 +1471,21 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
           const va = a.track === "beta" ? a.cashflow_net_usd : a.primary_return_pct * 100;
           const vb = b.track === "beta" ? b.cashflow_net_usd : b.primary_return_pct * 100;
           return vb - va;
+        }}
+        if (ST.sort === "weekly_cf") {{
+          const aBeta = a.track === "beta" ? 1 : 0;
+          const bBeta = b.track === "beta" ? 1 : 0;
+          if (bBeta !== aBeta) return bBeta - aBeta;
+          const safeNum = (v) => (v == null || v === "" || !Number.isFinite(Number(v))) ? -Infinity : Number(v);
+          const wa = safeNum(a.avg_weekly_cf_usd);
+          const wb = safeNum(b.avg_weekly_cf_usd);
+          if (wb !== wa && (!Number.isFinite(wa) || !Number.isFinite(wb) || Math.abs(wb - wa) > 1e-6)) {{
+            return wb > wa ? 1 : -1;
+          }}
+          const ca = Number(a.cashflow_net_usd || 0);
+          const cb = Number(b.cashflow_net_usd || 0);
+          if (Math.abs(cb - ca) > 1e-6) return cb - ca;
+          return Number(a.max_drawdown_pct || 0) - Number(b.max_drawdown_pct || 0);
         }}
         if (ST.sort === "dd") return a.max_drawdown_pct - b.max_drawdown_pct;
         if (ST.sort === "vol") return a.ann_vol_pct - b.ann_vol_pct;

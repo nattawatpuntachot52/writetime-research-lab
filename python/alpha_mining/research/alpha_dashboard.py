@@ -214,7 +214,7 @@ th{cursor:pointer;color:var(--mut);position:sticky;top:0;background:var(--card)}
           <span>บังคับกำไร OOS &gt; 0%</span>
         </label>
         <label class="gate-lbl"><span class="mut">Top</span>
-          <input id="g-topn" type="number" min="3" max="20" step="1" value="9" style="width:52px" />
+          <input id="g-topn" type="number" min="3" max="30" step="1" value="9" style="width:56px" />
         </label>
       </div>
       <div class="gate-grp">
@@ -575,7 +575,7 @@ function onGateChange(){
   S.gates.minSharpe=Number($("g-sharpe").value||0);
   S.gates.requireOosPos=Boolean($("g-oos-pos").checked);
   S.gates.mode=$("g-mode").value||"oos_sharpe";
-  S.gates.topN=Math.max(1,Math.min(20,Number($("g-topn").value||9)));
+  S.gates.topN=Math.max(1,Math.min(30,Number($("g-topn").value||9)));
   $("g-dd-val").textContent=S.gates.dd+"%";
   $("g-vol-val").textContent=S.gates.maxVol>=100?"ไม่จำกัด":(S.gates.maxVol+"%");
   $("g-r2-val").textContent=Number(S.gates.minR2).toFixed(2);

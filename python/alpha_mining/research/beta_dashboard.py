@@ -282,13 +282,33 @@ def render_dashboard_html(
     top_n = int(rule.get("top_n", 9))
     batch_ids = [m["model_id"] for m in batch_metrics]
     top_ids = [m["model_id"] for m in (ranking_board.get("top_ranked") or []) if m.get("model_id")]
-    extra_ids = [
+    def _safe_sort_float(val: Any, default: float) -> float:
+        if val is None or val == "":
+            return default
+        try:
+            f = float(val)
+            return f if f == f else default
+        except (TypeError, ValueError):
+            return default
+
+    extra_cf_ids = [
         str(m["model_id"])
-        for m in sorted(all_models_metrics, key=lambda x: -float(x.get("cashflow_net_usd", 0.0)))[:25]
+        for m in sorted(all_models_metrics, key=lambda x: -_safe_sort_float(x.get("cashflow_net_usd"), 0.0))[:30]
+        if m.get("model_id")
+    ]
+    extra_weekly_ids = [
+        str(m["model_id"])
+        for m in sorted(
+            all_models_metrics,
+            key=lambda x: (
+                -_safe_sort_float(x.get("avg_weekly_cf_usd"), -999999.0),
+                -_safe_sort_float(x.get("cashflow_net_usd"), 0.0),
+            ),
+        )[:30]
         if m.get("model_id")
     ]
     provided_series_ids = list((batch_series or {}).keys())
-    series_ids = list(dict.fromkeys([*batch_ids, *top_ids, *extra_ids, *provided_series_ids]))
+    series_ids = list(dict.fromkeys([*batch_ids, *top_ids, *extra_cf_ids, *extra_weekly_ids, *provided_series_ids]))
     active_tab = default_tab if default_tab in {"daily", "ranking", "all"} else "daily"
 
     resolved_corr = corr_matrix
@@ -653,6 +673,7 @@ def render_dashboard_html(
             <span class="muted">Ranking:</span>
             <select id="t9-rank-mode">
               <option value="cashflow_dd" selected>Cashflow → Max DD</option>
+              <option value="weekly_cf">CF / Week สูงสุด → ต่ำสุด</option>
               <option value="stable_cf">Stable Cashflow (CF / Vol)</option>
               <option value="efficiency">CF / Max DD</option>
               <option value="mtm">MTM Return</option>
@@ -681,7 +702,7 @@ def render_dashboard_html(
           </label>
           <label style="display:flex;align-items:center;gap:5px;">
             <span class="muted">Top</span>
-            <input id="t9-topn" type="number" min="3" max="15" step="1" value="{top_n}" style="width:52px;" />
+            <input id="t9-topn" type="number" min="3" max="30" step="1" value="{top_n}" style="width:56px;" />
           </label>
           <label style="display:flex;align-items:center;gap:5px;">
             <input id="t9-no-liq" type="checkbox" checked />
@@ -830,6 +851,7 @@ def render_dashboard_html(
             <span class="muted">Ranking Mode:</span>
             <select id="rank-mode">
               <option value="cashflow_dd" selected>Cashflow สูงสุด → Max DD ต่ำสุด (Default)</option>
+              <option value="weekly_cf">CF / Week สูงสุด → ต่ำสุด (Avg Weekly CF)</option>
               <option value="stable_cf">Stable Cashflow (CF / Vol ความแกว่งต่ำ)</option>
               <option value="efficiency">Cashflow / Max DD Efficiency</option>
               <option value="mtm">Total MTM Return</option>
@@ -837,7 +859,7 @@ def render_dashboard_html(
           </label>
           <label style="display:flex;align-items:center;gap:6px;">
             <span class="muted">Top:</span>
-            <input id="rank-topn" type="number" min="3" max="15" step="1" value="{top_n}" style="width:52px;" />
+            <input id="rank-topn" type="number" min="3" max="30" step="1" value="{top_n}" style="width:56px;" />
           </label>
           <label style="display:flex;align-items:center;gap:6px;">
             <input id="no-liq-only" type="checkbox" checked />
@@ -873,7 +895,7 @@ def render_dashboard_html(
       <div class="split">
         <div class="card" style="padding:0;overflow:hidden;">
           <div style="padding:10px 14px;border-bottom:1px solid var(--bm-border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-            <strong>Top-{top_n} Cashflow → DD Ranking Board (คลิกแถวเพื่อดู Isolated Model)</strong>
+            <strong id="rank-board-title">Top-{top_n} Cashflow → DD Ranking Board (คลิกแถวเพื่อดู Isolated Model)</strong>
             <div style="display:flex;align-items:center;gap:10px;">
               <span class="muted">Gate: No Liq · DD · Vol · R² · Activity</span>
               <button id="btn-open-top9-panels" type="button" class="pill-mini active">ดูกราฟ 9-Panel ของ Top-{top_n}</button>
@@ -966,7 +988,11 @@ def render_dashboard_html(
     const BATCH_SET = new Set(BATCH_IDS);
     const PALETTE = [
       "#22c55e", "#3b82f6", "#f59e0b", "#a855f7",
-      "#06b6d4", "#f43f5e", "#84cc16", "#ec4899", "#fb923c"
+      "#06b6d4", "#f43f5e", "#84cc16", "#ec4899", "#fb923c",
+      "#10b981", "#60a5fa", "#eab308", "#c084fc", "#2dd4bf",
+      "#fb7185", "#a3e635", "#f472b6", "#fdba74", "#34d399",
+      "#818cf8", "#facc15", "#e879f9", "#38bdf8", "#ef4444",
+      "#4ade80", "#93c5fd", "#fcd34d", "#d8b4fe", "#67e8f9", "#fca5a5"
     ];
 
     const MODEL_MAP = new Map((PAYLOAD.models || []).map(m => [m.model_id, m]));
@@ -1068,6 +1094,24 @@ def render_dashboard_html(
         if (BETA_GATES.mode === "cashflow_dd") {{
           if (Math.abs(b.cashflow_net_usd - a.cashflow_net_usd) > 1e-6) return b.cashflow_net_usd - a.cashflow_net_usd;
           return a.max_drawdown_pct - b.max_drawdown_pct;
+        }}
+        if (BETA_GATES.mode === "weekly_cf") {{
+          const safeNum = v => {{
+            if (v == null || v === "") return -Infinity;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : -Infinity;
+          }};
+          const wa = safeNum(a.avg_weekly_cf_usd);
+          const wb = safeNum(b.avg_weekly_cf_usd);
+          if (wb !== wa && (!Number.isFinite(wa) || !Number.isFinite(wb) || Math.abs(wb - wa) > 1e-6)) {{
+            return wb > wa ? 1 : -1;
+          }}
+          const ca = safeNum(a.cashflow_net_usd);
+          const cb = safeNum(b.cashflow_net_usd);
+          if (cb !== ca && (!Number.isFinite(ca) || !Number.isFinite(cb) || Math.abs(cb - ca) > 1e-6)) {{
+            return cb > ca ? 1 : -1;
+          }}
+          return Number(a.max_drawdown_pct || 0) - Number(b.max_drawdown_pct || 0);
         }}
         if (BETA_GATES.mode === "stable_cf") {{
           const sa = Number(a.cashflow_net_usd || 0) / Math.max(1, Number(a.ann_vol_pct || 20));
@@ -2144,6 +2188,8 @@ def render_dashboard_html(
       const cellH = gridH / n;
       const hCell = hoverState[canvasId];
 
+      const cellGap = cellW >= 16 && cellH >= 14 ? 1 : 0.5;
+      const showCellText = cellW >= 34 && cellH >= 14;
       for (let r = 0; r < n; r++) {{
         for (let c = 0; c < n; c++) {{
           const val = mat[r][c];
@@ -2151,22 +2197,25 @@ def render_dashboard_html(
           const y = padT + r * cellH;
           const col = rdbuColor(val, theme.isLight);
           ctx.fillStyle = col.bg;
-          ctx.fillRect(x + 1, y + 1, cellW - 2, cellH - 2);
+          ctx.fillRect(x + cellGap, y + cellGap, Math.max(1, cellW - cellGap * 2), Math.max(1, cellH - cellGap * 2));
           if (hCell && hCell.r === r && hCell.c === c) {{
             ctx.strokeStyle = theme.fg;
             ctx.lineWidth = 2;
-            ctx.strokeRect(x + 1.5, y + 1.5, cellW - 3, cellH - 3);
+            ctx.strokeRect(x + 1, y + 1, Math.max(1, cellW - 2), Math.max(1, cellH - 2));
           }}
-          ctx.fillStyle = col.text;
-          ctx.font = `700 ${{Math.min(13, Math.max(10, Math.floor(Math.min(cellW, cellH) * 0.28)))}}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText(val.toFixed(3), x + cellW / 2, y + cellH / 2);
+          if (showCellText) {{
+            ctx.fillStyle = col.text;
+            ctx.font = `700 ${{Math.min(13, Math.max(10, Math.floor(Math.min(cellW, cellH) * 0.28)))}}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(val.toFixed(3), x + cellW / 2, y + cellH / 2);
+          }}
         }}
       }}
 
       // Row & Col labels
-      ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
+      const rowFontPx = Math.min(11, Math.max(8, Math.floor(cellH * 0.8)));
+      ctx.font = `${{rowFontPx}}px ui-monospace, SFMono-Regular, Menlo, monospace`;
       ctx.fillStyle = theme.fg;
       ctx.textAlign = "right";
       ctx.textBaseline = "middle";
@@ -2176,7 +2225,8 @@ def render_dashboard_html(
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
       for (let c = 0; c < n; c++) {{
-        const maxChars = Math.max(6, Math.floor(cellW / 7));
+        if (n > 18 && c % 2 === 1) continue;
+        const maxChars = Math.max(4, Math.floor(cellW / 6.5));
         const txt = labels[c].length > maxChars ? labels[c].slice(0, maxChars - 1) + "…" : labels[c];
         ctx.fillText(txt, padL + (c + 0.5) * cellW, padT + gridH + 10);
       }}
@@ -2839,7 +2889,22 @@ def render_dashboard_html(
       }});
       const activityStr = g.minActivePct <= 0 ? "ปิด (0%)" : `≥ ${{g.minActivePct}}%`;
       setTxt("activity-label", activityStr); setTxt("t9-activity-label", activityStr);
-      setVal("rank-topn", g.topN); setVal("t9-topn", g.topN);
+      const BETA_RANK_MODE_TITLES = {{
+        cashflow_dd: "Cashflow → DD",
+        weekly_cf: "CF / Week สูงสุด → ต่ำสุด",
+        stable_cf: "Stable Cashflow (CF / Vol)",
+        efficiency: "CF / Max DD Efficiency",
+        mtm: "Total MTM Return"
+      }};
+      ["rank-topn", "t9-topn"].forEach(id => {{
+        const el = document.getElementById(id);
+        if (el && !(el === document.activeElement && el.value === "")) {{
+          el.value = String(g.topN);
+        }}
+      }});
+      const modeTitle = BETA_RANK_MODE_TITLES[g.mode] || "Cashflow → DD";
+      setTxt("rank-board-title", `Top-${{g.topN}} ${{modeTitle}} Ranking Board (คลิกแถวเพื่อดู Isolated Model)`);
+      setTxt("btn-open-top9-panels", `ดูกราฟ 9-Panel ของ Top-${{g.topN}}`);
       setChk("no-liq-only", g.noLiq); setChk("t9-no-liq", g.noLiq);
       setChk("only-today", g.onlyToday); setChk("t9-only-today", g.onlyToday);
       const totalCnt = (PAYLOAD.models || []).length;
@@ -2872,7 +2937,9 @@ def render_dashboard_html(
       if (activityEl && activityEl.value !== "" && Number.isFinite(Number(activityEl.value))) {{
         BETA_GATES.minActivePct = Math.max(0, Math.min(100, Number(activityEl.value)));
       }}
-      if (tnEl) BETA_GATES.topN = Math.max(1, Math.min(15, Number(tnEl.value || 9)));
+      if (tnEl && tnEl.value !== "" && Number.isFinite(Number(tnEl.value))) {{
+        BETA_GATES.topN = Math.max(1, Math.min(30, Math.round(Number(tnEl.value))));
+      }}
       if (nlEl) BETA_GATES.noLiq = Boolean(nlEl.checked);
       if (tdEl) BETA_GATES.onlyToday = Boolean(tdEl.checked);
       syncBetaGateUi();
@@ -2923,7 +2990,9 @@ def render_dashboard_html(
       document.getElementById("kpi-gate").textContent = `${{g.noLiq ? "No Liq · " : ""}}DD ≤ ${{ddCap}}% · Vol ${{g.maxVol >= 60 ? "∞" : "≤ " + g.maxVol + "%"}} · R² ≥ ${{Number(g.minR2).toFixed(2)}} · Activity ≥ ${{g.minActivePct}}%`;
       if (qual.length > 0) {{
         document.getElementById("kpi-top1").textContent = qual[0].model_id;
-        document.getElementById("kpi-top1-sub").textContent = `CF ${{fmtUsd(qual[0].cashflow_net_usd)}} · DD ${{Number(qual[0].max_drawdown_pct).toFixed(2)}}%`;
+        document.getElementById("kpi-top1-sub").textContent = g.mode === "weekly_cf"
+          ? `Avg Wk ${{fmtUsd(qual[0].avg_weekly_cf_usd || 0)}}/wk · CF ${{fmtUsd(qual[0].cashflow_net_usd)}} · DD ${{Number(qual[0].max_drawdown_pct).toFixed(2)}}%`
+          : `CF ${{fmtUsd(qual[0].cashflow_net_usd)}} · DD ${{Number(qual[0].max_drawdown_pct).toFixed(2)}}%`;
         const low = [...qual].sort((a, b) => a.max_drawdown_pct - b.max_drawdown_pct)[0];
         document.getElementById("kpi-lowdd").textContent = low.model_id;
         document.getElementById("kpi-lowdd-sub").textContent = `DD ${{Number(low.max_drawdown_pct).toFixed(2)}}% · CF ${{fmtUsd(low.cashflow_net_usd)}}`;
@@ -2951,8 +3020,8 @@ def render_dashboard_html(
             <div class="mono mid-trunc" style="font-weight:700;max-width:290px;" title="${{escHtml(m.model_id)}}">${{escHtml(m.label || m.model_id)}}</div>${{todayTag}}
             <div class="muted mid-trunc" style="font-size:11px;max-width:290px;" title="${{escHtml(m.signal_name)}}">${{escHtml(m.signal_label || m.signal_name)}} · #${{Number(m.trial_number || 0)}}</div>
           </td>
-          <td class="num ${{Number(m.cashflow_net_usd || 0) >= 0 ? 'pos' : 'neg'}}" style="font-weight:700;">${{fmtUsd(m.cashflow_net_usd)}}</td>
-          <td class="num ${{Number(m.avg_weekly_cf_usd || 0) >= 0 ? 'pos' : 'neg'}}">${{fmtUsd(m.avg_weekly_cf_usd || 0)}}</td>
+          <td class="num ${{Number(m.cashflow_net_usd || 0) >= 0 ? 'pos' : 'neg'}}"${{g.mode === "weekly_cf" ? "" : ' style="font-weight:700;"'}}>${{fmtUsd(m.cashflow_net_usd)}}</td>
+          <td class="num ${{Number(m.avg_weekly_cf_usd || 0) >= 0 ? 'pos' : 'neg'}}"${{g.mode === "weekly_cf" ? ' style="font-weight:700;"' : ""}}>${{fmtUsd(m.avg_weekly_cf_usd || 0)}}</td>
           <td class="num">${{betaActivityCell(m)}}</td>
           <td class="num warn" style="font-weight:700;">${{Number(m.max_drawdown_pct).toFixed(2)}}%</td>
           <td class="num">${{Number(m.ann_vol_pct || 0).toFixed(1)}}%</td>
