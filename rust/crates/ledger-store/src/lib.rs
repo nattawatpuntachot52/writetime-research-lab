@@ -7,11 +7,15 @@
 #![forbid(unsafe_code)]
 
 pub mod analytics;
+pub mod backup;
 pub mod error;
 pub mod models;
 pub mod store;
 
-pub use analytics::{compute_ledger_analytics, compute_price_zone_profile};
+pub use analytics::{
+    compute_ledger_analytics, compute_ledger_analytics_with_contract, compute_price_zone_profile,
+    compute_price_zone_profile_with_contract,
+};
 pub use error::{LedgerError, LedgerResult};
 pub use models::{
     AccumulatedCfPoint, AuditEvent, BetaMetrics, CapitalAdjustment, CapitalEventRow,
