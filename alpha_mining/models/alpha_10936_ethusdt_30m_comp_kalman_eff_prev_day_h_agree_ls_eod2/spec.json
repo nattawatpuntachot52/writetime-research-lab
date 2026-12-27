@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_10936_ethusdt_30m_comp_kalman_eff_prev_day_h_agree_ls_eod2",
+  "trial_number": 10936,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":21,\"family\":\"compositional_signal\",\"params\":{\"combine\":\"agree\",\"entry_family\":\"prev_day_hl_intraday\",\"entry_params\":{\"eod_hour_utc\":21,\"hold_bars\":12,\"max_trades_per_day\":2,\"mode\":\"sweep_fade\",\"session_start_hour_utc\":7},\"gate_family\":\"kalman_efficiency_trend\",\"gate_params\":{\"er_period\":14,\"slope_atr_thresh\":0.25,\"slope_bars\":4}},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "30m",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "kalman_efficiency_trend",
+    "gate_params": {
+      "er_period": 14,
+      "slope_bars": 4,
+      "slope_atr_thresh": 0.25
+    },
+    "entry_family": "prev_day_hl_intraday",
+    "entry_params": {
+      "session_start_hour_utc": 7,
+      "eod_hour_utc": 21,
+      "mode": "sweep_fade",
+      "hold_bars": 12,
+      "max_trades_per_day": 2
+    },
+    "combine": "agree"
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_compositional",
+  "hypothesis": "Intraday EOD-flat Compositional (kalman_efficiency_trend [agree] prev_day_hl_intraday) on ETHUSDT 30m, flat at 21:00 UTC.",
+  "eod_flat_hour_utc": 21,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-26",
+  "updated_at_utc": "2026-12-26T19:26:17Z",
+  "spec_sha256": "sha256:2c7d921d735899687d6d1b326a415517eca7a7c3012d3db6f6d3abf62197ba99"
+}

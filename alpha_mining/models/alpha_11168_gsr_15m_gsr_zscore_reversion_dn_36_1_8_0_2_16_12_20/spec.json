@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_11168_gsr_15m_gsr_zscore_reversion_dn_36_1_8_0_2_16_12_20",
+  "trial_number": 11168,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"eod_flat_hour_utc\":20,\"family\":\"gsr_zscore_reversion\",\"params\":{\"eod_hour_utc\":20,\"hedge_mode\":\"dollar_neutral\",\"hedge_window\":60,\"max_hold\":16,\"session_start_hour_utc\":12,\"window\":36,\"z_entry\":1.8,\"z_exit\":0.2},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "15m",
+  "family": "gsr_zscore_reversion",
+  "params": {
+    "window": 36,
+    "z_entry": 1.8,
+    "z_exit": 0.2,
+    "max_hold": 16,
+    "session_start_hour_utc": 12,
+    "eod_hour_utc": 20,
+    "hedge_mode": "dollar_neutral",
+    "hedge_window": 60
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_gsr_intraday_z_dollar_neutral",
+  "hypothesis": "Intraday EOD-flat GSR Z-score reversion (36b, z=1.8/0.2, 12-20 UTC, zero swap) using dollar_neutral 1.0x gross exposure on 15m.",
+  "eod_flat_hour_utc": 20,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-26",
+  "updated_at_utc": "2026-12-26T20:06:52Z",
+  "spec_sha256": "sha256:ad74cddf527e0d2fa4c62a001fe72d5961db3c23d4a35c57653e49b54498a2bb"
+}

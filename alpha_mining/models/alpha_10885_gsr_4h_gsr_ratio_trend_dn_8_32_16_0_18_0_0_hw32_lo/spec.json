@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_10885_gsr_4h_gsr_ratio_trend_dn_8_32_16_0_18_0_0_hw32_lo",
+  "trial_number": 10885,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"gsr_ratio_trend\",\"params\":{\"band_z\":0.0,\"er_min\":0.18,\"er_period\":16,\"fast\":8,\"hedge_mode\":\"dollar_neutral\",\"hedge_window\":32,\"slow\":32},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "4h",
+  "family": "gsr_ratio_trend",
+  "params": {
+    "fast": 8,
+    "slow": 32,
+    "er_period": 16,
+    "er_min": 0.18,
+    "band_z": 0.0,
+    "hedge_mode": "dollar_neutral",
+    "hedge_window": 32
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_gsr_trend_dollar_neutral",
+  "hypothesis": "GSR secular ratio trend (EMA 8/32, ER>=0.18, band=0.0) using dollar_neutral on 4h.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-26",
+  "updated_at_utc": "2026-12-26T16:51:14Z",
+  "spec_sha256": "sha256:8a29265c59e610fc3d597fc0ece0d0062cf317b8abbca193e4bcbad1e99910ed"
+}

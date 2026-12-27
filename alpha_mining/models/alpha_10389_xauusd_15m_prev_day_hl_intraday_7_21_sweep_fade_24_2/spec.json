@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_10389_xauusd_15m_prev_day_hl_intraday_7_21_sweep_fade_24_2",
+  "trial_number": 10389,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"eod_flat_hour_utc\":21,\"family\":\"prev_day_hl_intraday\",\"params\":{\"eod_hour_utc\":21,\"hold_bars\":24,\"max_trades_per_day\":2,\"mode\":\"sweep_fade\",\"session_start_hour_utc\":7},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "15m",
+  "family": "prev_day_hl_intraday",
+  "params": {
+    "session_start_hour_utc": 7,
+    "eod_hour_utc": 21,
+    "mode": "sweep_fade",
+    "hold_bars": 24,
+    "max_trades_per_day": 2
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_pdhl_sweep",
+  "hypothesis": "Previous-Day High/Low sweep_fade (7-21 UTC, hold=24) on XAUUSD 15m, flat at 21:00 UTC.",
+  "eod_flat_hour_utc": 21,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-26",
+  "updated_at_utc": "2026-12-26T11:38:51Z",
+  "spec_sha256": "sha256:6c353f942cd318c41ecab95e512f831b412dfdfe360c35e1b58db82151fae8ca"
+}
