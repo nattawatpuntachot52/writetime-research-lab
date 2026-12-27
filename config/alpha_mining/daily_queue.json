@@ -9,7 +9,7 @@
   "auto_innovate": true,
   "symbols": ["XAUUSD", "ETHUSDT", "NASDAQ"],
   "defaults": {
-    "oos_fraction": 0.3,
+    "oos_fraction": 0.0,
     "initial_capital": 10000.0,
     "top_n": 9,
     "max_dd_gate": 50.0,

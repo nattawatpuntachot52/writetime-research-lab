@@ -30,6 +30,18 @@ GSR_SIZE_MODES = (
     "corr_vol_damp",
     "dd_throttle",
 )
+GSR_SPLIT_MODES = (
+    "single_1x",
+    "equal_3x",
+    "pyramid_3x",
+    "grid_4x_tp",
+)
+GSR_LADDER_FAMILIES = (
+    "gsr_ou_halflife",
+    "gsr_zscore_reversion",
+    "gsr_coint_residual",
+    "gsr_kalman_spread",
+)
 GSR_TWO_LEG_FAMILIES = (
     "gsr_coint_residual",
     "gsr_regime_switch",
@@ -50,6 +62,12 @@ _SIZE_CODE = {
     "vol_target": "vt",
     "corr_vol_damp": "cvd",
     "dd_throttle": "ddt",
+}
+_SPLIT_CODE = {
+    "single_1x": "s1",
+    "equal_3x": "eq3",
+    "pyramid_3x": "pyr3",
+    "grid_4x_tp": "g4tp",
 }
 _DIR_CODE = {"long_only": "lo", "short_only": "so", "long_short": "ls"}
 
@@ -108,8 +126,12 @@ class AlphaSpec:
                 sm = str(self.params["size_mode"]).lower()
                 if sm != "fixed_1x":
                     bits.append(_SIZE_CODE.get(sm, sm))
+            if "split_mode" in self.params:
+                spm = str(self.params["split_mode"]).lower()
+                if spm != "single_1x":
+                    bits.append(_SPLIT_CODE.get(spm, spm))
             for k, v in self.params.items():
-                if k in {"hedge_mode", "size_mode"}:
+                if k in {"hedge_mode", "size_mode", "split_mode"}:
                     continue
                 if k == "hedge_window":
                     bits.append(f"hw{v}")
@@ -119,6 +141,10 @@ class AlphaSpec:
                     bits.append(f"tv{v}")
                 elif k == "min_size":
                     bits.append(f"ms{v}")
+                elif k == "split_step_z":
+                    bits.append(f"sz{v}")
+                elif k == "grid_tp_z":
+                    bits.append(f"gtp{v}")
                 elif isinstance(v, (list, tuple, dict)):
                     bits.append("x")
                 else:
@@ -131,6 +157,10 @@ class AlphaSpec:
                 sm = str(self.params["size_mode"]).lower()
                 if sm != "fixed_1x":
                     bits.append(_SIZE_CODE.get(sm, sm))
+            if "split_mode" in self.params:
+                spm = str(self.params["split_mode"]).lower()
+                if spm != "single_1x":
+                    bits.append(_SPLIT_CODE.get(spm, spm))
         bits.append(_DIR_CODE[self.direction])
         if self.sl_pct > 0 or self.tp_pct > 0:
             bits.append(f"sl{self.sl_pct:g}tp{self.tp_pct:g}")
@@ -213,6 +243,25 @@ def parse_spec(entry: Mapping[str, Any]) -> AlphaSpec:
         ms = params["min_size"]
         if isinstance(ms, bool) or not isinstance(ms, (int, float)) or not math.isfinite(float(ms)) or not (0.05 <= float(ms) <= 1.0):
             raise AlphaSpecError(f"min_size must be a finite number in [0.05, 1.0], got {ms!r}")
+    if "split_mode" in params:
+        spm = str(params["split_mode"]).strip().lower()
+        if spm not in GSR_SPLIT_MODES:
+            raise AlphaSpecError(f"invalid split_mode {params['split_mode']!r}; expected one of {GSR_SPLIT_MODES}")
+        if spm != "single_1x":
+            if symbol != "GSR":
+                raise AlphaSpecError(f"split_mode {spm!r} requires symbol='GSR', got {symbol!r}")
+            if family not in GSR_LADDER_FAMILIES:
+                raise AlphaSpecError(
+                    f"split_mode {spm!r} requires a Z-score ladder family in {GSR_LADDER_FAMILIES}, got {family!r}"
+                )
+    if "split_step_z" in params:
+        ssz = params["split_step_z"]
+        if isinstance(ssz, bool) or not isinstance(ssz, (int, float)) or not math.isfinite(float(ssz)) or not (0.1 <= float(ssz) <= 3.0):
+            raise AlphaSpecError(f"split_step_z must be a finite number in [0.1, 3.0], got {ssz!r}")
+    if "grid_tp_z" in params:
+        gtz = params["grid_tp_z"]
+        if isinstance(gtz, bool) or not isinstance(gtz, (int, float)) or not math.isfinite(float(gtz)) or not (0.1 <= float(gtz) <= 4.0):
+            raise AlphaSpecError(f"grid_tp_z must be a finite number in [0.1, 4.0], got {gtz!r}")
     sl = _num(entry, "sl_pct", 0.0)
     if sl >= 100.0:
         raise AlphaSpecError("sl_pct must be < 100")

@@ -230,10 +230,30 @@ def _describe_alpha_details(spec: dict[str, Any], metrics: dict[str, Any]) -> di
     if sym == "GSR":
         hm = str(metrics.get("hedge_mode") or params.get("hedge_mode") or "vol_parity")
         sm = str(metrics.get("size_mode") or params.get("size_mode") or "fixed_1x")
+        spm = str(metrics.get("split_mode") or params.get("split_mode") or "single_1x")
+        spm_txt = {
+            "single_1x": "Single-Shot ยิง 1 ไม้เต็มกรอบ",
+            "equal_3x": "Type-A Equal 3-Tranche (0.33/0.33/0.34 แบ่งเข้าทุก +0.5Z)",
+            "pyramid_3x": "Type-A Pyramid 3-Tranche (0.20/0.30/0.50 แบ่งเข้าทุก +0.5Z)",
+            "grid_4x_tp": "Type-A Grid 4-Tranche Partial-TP (0.25×4 แบ่งเข้าทุก +0.4Z ปิดทำกำไรทีละไม้)",
+        }.get(spm, spm)
         avg_scale = float(metrics.get("avg_gross_scale", 1.0) or 1.0)
         wa = float(metrics.get("avg_w_xau", 0.65) or 0.65) * 100.0
         wb = float(metrics.get("avg_w_xag", 0.35) or 0.35) * 100.0
         rt_sp = float(metrics.get("avg_rt_spread_bps", 0.0) or 0.0)
+        if str(metrics.get("accounting_mode") or "") == "inventory_cap_oz":
+            max_a = float(metrics.get("max_oz_xau", 1.0) or 1.0)
+            max_b = float(metrics.get("max_oz_xag", 100.0) or 100.0)
+            pk_a = float(metrics.get("peak_oz_xau", 0.0) or 0.0)
+            pk_b = float(metrics.get("peak_oz_xag", 0.0) or 0.0)
+            sp_usd = float(metrics.get("total_spread_usd", 0.0) or 0.0)
+            sw_usd = float(metrics.get("total_swap_usd", 0.0) or 0.0)
+            return {
+                "entry_rule": f"Pairs 2 ขา (XAUUSD / XAGUSD) {spm_txt} · ปิดแท่ง {tf} → เข้า Open แท่งถัดไป ({direction})",
+                "exit_rule": f"{exit_txt} · Spread จริง -${sp_usd:,.0f} ({rt_sp:.1f} bps RT) + Swap สุทธิ ${sw_usd:+,.0f}",
+                "size_rule": f"Box Cap Max {max_a:g} oz XAU / {max_b:g} oz XAG (Peak {pk_a:.2f}oz / {pk_b:.1f}oz · Scale {avg_scale:.2f}x · Size={sm}) · Hedge={hm} (XAU {wa:.1f}% / XAG {wb:.1f}%)",
+                "signal_formula": f"{_ALPHA_SIGNAL_EXPLAINERS.get(fam, fam)} | พารามิเตอร์: {param_str}",
+            }
         sw_pnl = float(metrics.get("total_swap_pnl_pct", 0.0) or 0.0)
         return {
             "entry_rule": f"Pairs 2 ขาแบบ Venue-Agnostic (XAUUSD / XAGUSD) ปิดแท่ง {tf} → เข้าที่ Open แท่งถัดไปพร้อมกัน ({direction})",
@@ -328,12 +348,11 @@ def _describe_alpha_conditions(spec: dict[str, Any], metrics: dict[str, Any]) ->
         if sym == "GSR"
         else ("2 bps/ขา (PAXG proxy)" if sym == "XAUUSD" else ("5 bps/ขา (QQQUSDT Binance USD-M Perp proxy)" if sym == "NASDAQ" else "5 bps/ขา (Binance USD-M Perp)"))
     )
-    oos_pct = int(round(float(metrics.get("oos_fraction", 0.3)) * 100))
     return [
         f"สินทรัพย์ / Timeframe: {sym} · {tf} · {direction}",
         f"ตระกูลสัญญาณ: {fam} ({param_str})",
         f"การบริหารความเสี่ยง: {risk_txt}",
-        f"สมมติฐานการทำงาน: Causal ปิดแท่งตัดสินใจ → เข้าที่ราคาเปิดแท่งถัดไป · ค่าธรรมเนียม {cost} · แบ่ง OOS {oos_pct}% ล่าสุด",
+        f"สมมติฐานการทำงาน: Causal ปิดแท่งตัดสินใจ → เข้าที่ราคาเปิดแท่งถัดไป · ค่าธรรมเนียม {cost} · Full Backtest (ไม่แบ่ง IS/OOS)",
     ]
 
 
@@ -412,21 +431,33 @@ def collect_model_library_payload(
                     "spec": spec,
                     "hedge_mode": str((spec.get("params") or {}).get("hedge_mode") or metrics.get("hedge_mode") or ""),
                     "size_mode": str((spec.get("params") or {}).get("size_mode") or metrics.get("size_mode") or ""),
+                    "split_mode": str((spec.get("params") or {}).get("split_mode") or metrics.get("split_mode") or ""),
+                    "accounting_mode": str(metrics.get("accounting_mode") or ""),
+                    "net_pnl_usd": float(metrics["net_pnl_usd"]) if metrics.get("net_pnl_usd") is not None else None,
+                    "max_dd_usd": float(metrics["max_dd_usd"]) if metrics.get("max_dd_usd") is not None else None,
+                    "pnl_to_dd_ratio": float(metrics["pnl_to_dd_ratio"]) if metrics.get("pnl_to_dd_ratio") is not None else None,
+                    "peak_oz_xau": float(metrics["peak_oz_xau"]) if metrics.get("peak_oz_xau") is not None else None,
+                    "peak_oz_xag": float(metrics["peak_oz_xag"]) if metrics.get("peak_oz_xag") is not None else None,
+                    "peak_margin_100x_usd": float(metrics["peak_margin_100x_usd"]) if metrics.get("peak_margin_100x_usd") is not None else None,
+                    "safe_cash_100x_usd": float(metrics["safe_cash_100x_usd"]) if metrics.get("safe_cash_100x_usd") is not None else None,
+                    "total_spread_usd": float(metrics["total_spread_usd"]) if metrics.get("total_spread_usd") is not None else None,
+                    "total_swap_usd": float(metrics["total_swap_usd"]) if metrics.get("total_swap_usd") is not None else None,
+                    "worst_trade_usd": float(metrics["worst_trade_usd"]) if metrics.get("worst_trade_usd") is not None else None,
                     "reuse_cmd": f"python3 scripts/alpha_mining.py show {mid}",
                     "dashboard_href": f"{a_pref}/daily/{safe_bdate}/dashboard.html#sym={sym}" if safe_bdate else f"{a_pref}/index.html",
                     "top9_href": f"{a_pref}/daily/{alpha_latest or safe_bdate}/dashboard.html#sym={sym}&tab=ranking" if (alpha_latest or safe_bdate) else f"{a_pref}/index.html",
                     "report_href": f"{a_pref}/daily/{safe_bdate}/daily_summary.md" if safe_bdate else "",
                     **_alpha_series_pack(series),
                     **publish_compare_series(compare_dir, mdir, mid, "alpha", series),
-                    # Keep the stored precision of ranking inputs until display.
-                    "primary_return_pct": float(metrics.get("oos_return_pct", 0.0)),
+                    # Full-Backtest ranking inputs (no IS/OOS split).
+                    "primary_return_pct": float(metrics.get("total_return_pct", 0.0)),
                     "total_return_pct": float(metrics.get("total_return_pct", 0.0)),
                     "cagr_pct": float(metrics.get("cagr_pct", 0.0)),
-                    "oos_sharpe_ann": float(metrics.get("oos_sharpe_ann", 0.0)),
-                    "is_sharpe_ann": float(metrics.get("is_sharpe_ann", 0.0)),
-                    "is_return_pct": round(float(metrics.get("is_return_pct", 0.0)), 2),
-                    "is_max_drawdown_pct": round(float(metrics.get("is_max_drawdown_pct", 0.0)), 2),
-                    "oos_max_drawdown_pct": round(float(metrics.get("oos_max_drawdown_pct", 0.0)), 2),
+                    "oos_sharpe_ann": float(metrics.get("oos_sharpe_ann", metrics.get("sharpe_daily_ann", 0.0))),
+                    "is_sharpe_ann": float(metrics.get("is_sharpe_ann", metrics.get("sharpe_daily_ann", 0.0))),
+                    "is_return_pct": round(float(metrics.get("is_return_pct", metrics.get("total_return_pct", 0.0))), 2),
+                    "is_max_drawdown_pct": round(float(metrics.get("is_max_drawdown_pct", metrics.get("max_drawdown_pct", 0.0))), 2),
+                    "oos_max_drawdown_pct": round(float(metrics.get("oos_max_drawdown_pct", metrics.get("max_drawdown_pct", 0.0))), 2),
                     "oos_days": int(metrics.get("oos_days", 0) or 0),
                     "sharpe_daily_ann": float(metrics.get("sharpe_daily_ann", 0.0)),
                     "sortino_daily_ann": round(float(metrics.get("sortino_daily_ann", 0.0)), 2),
@@ -451,7 +482,7 @@ def collect_model_library_payload(
                     "exposure_pct": round(float(metrics.get("exposure_pct", 0.0)), 1),
                     "beta": round(float(metrics.get("beta_to_underlying", 0.0)), 2),
                     "corr": round(float(metrics.get("corr_to_underlying", 0.0)), 2),
-                    "would_liquidate": False,
+                    "would_liquidate": bool(metrics.get("liquidated", False)),
                     "cashflow_net_usd": 0.0,
                     "avg_weekly_cf_usd": 0.0,
                     "cashflow_to_dd_ratio": 0.0,
@@ -1103,7 +1134,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       if (Number(m.max_drawdown_pct || 0) > ST.maxDd) reasons.push(`DD>${{ST.maxDd}}%`);
       if (ST.maxVol < 100 && Number(m.ann_vol_pct || 0) > ST.maxVol) reasons.push(`VOL>${{ST.maxVol}}%`);
       if (ST.minR2 > 0 && Number(m.equity_r2 || 0) < ST.minR2) reasons.push(`R2<${{ST.minR2.toFixed(2)}}`);
-      if (m.track === "alpha" && Number(m.primary_return_pct || 0) <= 0) reasons.push("OOS<=0%");
+      if (m.track === "alpha" && Number(m.total_return_pct || 0) <= 0) reasons.push("RET<=0%");
       return {{ pass: reasons.length === 0, reasons }};
     }}
 
@@ -1317,14 +1348,22 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       const nextM = (idx >= 0 && idx < list.length - 1) ? list[idx + 1] : null;
       const winText = (m.window_start && m.window_end) ? `${{m.window_start}} → ${{m.window_end}} (${{num(m.days_covered, 0)}} วัน)` : `Batch ${{m.batch_date}}`;
 
-      const kpi6 = isAlpha ? `
-        <div class="card"><div class="kl">ผลตอบแทน OOS</div><div class="kv ${{m.primary_return_pct >= 0 ? 'pos' : 'neg'}}">${{m.primary_return_pct >= 0 ? '+' : ''}}${{num(m.primary_return_pct, 2)}}%</div><div class="ks">IS: ${{num(m.is_return_pct, 1)}}% · ${{m.oos_days || 0}}d OOS</div></div>
-        <div class="card"><div class="kl">OOS Sharpe (Ann)</div><div class="kv">${{num(m.oos_sharpe_ann, 2)}}</div><div class="ks">IS: ${{num(m.is_sharpe_ann, 2)}} · Full: ${{num(m.sharpe_daily_ann, 2)}}</div></div>
-        <div class="card"><div class="kl">กำไรสะสม / CAGR</div><div class="kv">${{num(m.total_return_pct, 1)}}%</div><div class="ks">CAGR ${{num(m.cagr_pct, 1)}}% · B&amp;H ${{num(m.buy_hold_return_pct, 1)}}%</div></div>
-        <div class="card"><div class="kl">Max Drawdown</div><div class="kv neg">-${{num(m.max_drawdown_pct, 2)}}%</div><div class="ks">OOS DD: -${{num(m.oos_max_drawdown_pct, 1)}}%</div></div>
+      const isGsrBox = isAlpha && m.symbol === "GSR" && m.accounting_mode === "inventory_cap_oz" && m.net_pnl_usd != null;
+      const kpi6 = isAlpha ? (isGsrBox ? `
+        <div class="card"><div class="kl">Net PnL (4Y · 1oz/100oz)</div><div class="kv ${{tone(m.net_pnl_usd)}}">${{usd(m.net_pnl_usd, 0)}}</div><div class="ks">${{sgnPct(m.total_return_pct, 1)}} · Safe Cash $${{num(m.safe_cash_100x_usd, 0)}}</div></div>
+        <div class="card"><div class="kl">Full Sharpe / PnL÷DD</div><div class="kv">${{num(m.sharpe_daily_ann, 2)}}</div><div class="ks">PnL÷DD ${{num(m.pnl_to_dd_ratio, 2)}}x · Sortino ${{num(m.sortino_daily_ann, 2)}}</div></div>
+        <div class="card"><div class="kl">Max DD ($ / %)</div><div class="kv neg">-${{num(m.max_dd_usd, 0)}}</div><div class="ks">-${{num(m.max_drawdown_pct, 1)}}% · Worst Lot ${{usd(m.worst_trade_usd, 1)}}</div></div>
+        <div class="card"><div class="kl">Peak Box (1oz / 100oz)</div><div class="kv">${{num(m.peak_oz_xau, 2)}} oz</div><div class="ks">XAG ${{num(m.peak_oz_xag, 1)}} oz · Margin 1:100 $${{num(m.peak_margin_100x_usd, 0)}}</div></div>
         <div class="card"><div class="kl">ความนิ่ง R² / Vol</div><div class="kv">${{num(m.equity_r2, 2)}}</div><div class="ks">Vol ${{num(m.ann_vol_pct, 1)}}%/yr · Ulcer ${{num(m.ulcer_index_pct, 1)}}%</div></div>
         <div class="card"><div class="kl">Profit Factor / Win</div><div class="kv">${{num(m.profit_factor, 2)}}</div><div class="ks">${{m.trades}} trades · Win ${{num(m.win_rate_pct, 1)}}%</div></div>
       ` : `
+        <div class="card"><div class="kl">ผลตอบแทนรวม (Full)</div><div class="kv ${{m.total_return_pct >= 0 ? 'pos' : 'neg'}}">${{m.total_return_pct >= 0 ? '+' : ''}}${{num(m.total_return_pct, 2)}}%</div><div class="ks">CAGR ${{num(m.cagr_pct, 1)}}% · B&amp;H ${{num(m.buy_hold_return_pct, 1)}}%</div></div>
+        <div class="card"><div class="kl">Full Sharpe (Ann)</div><div class="kv">${{num(m.sharpe_daily_ann, 2)}}</div><div class="ks">Sortino ${{num(m.sortino_daily_ann, 2)}} · Calmar ${{num(m.calmar_ratio, 2)}}</div></div>
+        <div class="card"><div class="kl">Excess vs Buy &amp; Hold</div><div class="kv ${{m.excess_vs_buy_hold_pct >= 0 ? 'pos' : 'neg'}}">${{m.excess_vs_buy_hold_pct >= 0 ? '+' : ''}}${{num(m.excess_vs_buy_hold_pct, 1)}}%</div><div class="ks">B&amp;H ${{num(m.buy_hold_return_pct, 1)}}% · ${{num(m.days_covered, 0)}}d</div></div>
+        <div class="card"><div class="kl">Max Drawdown</div><div class="kv neg">-${{num(m.max_drawdown_pct, 2)}}%</div><div class="ks">Ulcer ${{num(m.ulcer_index_pct, 1)}}%</div></div>
+        <div class="card"><div class="kl">ความนิ่ง R² / Vol</div><div class="kv">${{num(m.equity_r2, 2)}}</div><div class="ks">Vol ${{num(m.ann_vol_pct, 1)}}%/yr · PSR ${{num(m.psr_vs_zero, 2)}}</div></div>
+        <div class="card"><div class="kl">Profit Factor / Win</div><div class="kv">${{num(m.profit_factor, 2)}}</div><div class="ks">${{m.trades}} trades · Win ${{num(m.win_rate_pct, 1)}}%</div></div>
+      `) : `
         <div class="card"><div class="kl">Realized Cashflow</div><div class="kv ${{tone(m.cashflow_net_usd)}}">${{usd(m.cashflow_net_usd, 2)}}</div><div class="ks">${{sgnPct(m.primary_return_pct, 2)}} · ${{usd(m.cashflow_per_30d_usd, 1)}}/30d</div></div>
         <div class="card"><div class="kl">AVG Weekly CF</div><div class="kv ${{tone(m.avg_weekly_cf_usd)}}">${{usd(m.avg_weekly_cf_usd, 2)}}</div><div class="ks">Positive weeks: ${{num(m.weekly_positive_cf_pct, 1)}}%</div></div>
         <div class="card"><div class="kl">MTM Return / CF÷DD</div><div class="kv">${{num(m.total_return_pct, 2)}}%</div><div class="ks">Ratio CF/DD: ${{num(m.cashflow_to_dd_ratio, 2)}}x</div></div>
@@ -1343,7 +1382,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
           <div class="chart-box"><canvas id="det-c2"></canvas></div>
         </div>
         <div class="chart-card">
-          <div class="chart-hdr"><span class="chart-t">In-Sample vs Out-of-Sample Comparison</span><span class="chart-sub">IS vs OOS Return &amp; Max DD (%)</span></div>
+          <div class="chart-hdr"><span class="chart-t">Risk-Adjusted Ratios (Full Backtest)</span><span class="chart-sub">Sharpe · Sortino · Calmar · Profit Factor</span></div>
           <div class="chart-box"><canvas id="det-c3"></canvas></div>
         </div>
         <div class="chart-card">
@@ -1370,9 +1409,9 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       `;
 
       const mReturnRows = isAlpha ? `
-        <tr><td>Out-of-Sample Return</td><td class="${{m.primary_return_pct >= 0 ? 'pos' : 'neg'}}">${{m.primary_return_pct >= 0 ? '+' : ''}}${{num(m.primary_return_pct, 2)}}%</td></tr>
-        <tr><td>In-Sample Return</td><td>${{num(m.is_return_pct, 2)}}%</td></tr>
-        <tr><td>Total Cumulative Return</td><td>${{num(m.total_return_pct, 2)}}%</td></tr>
+        <tr><td>Total Cumulative Return</td><td class="${{m.total_return_pct >= 0 ? 'pos' : 'neg'}}">${{m.total_return_pct >= 0 ? '+' : ''}}${{num(m.total_return_pct, 2)}}%</td></tr>
+        ${{isGsrBox ? `<tr><td>Net PnL / Max DD (USD)</td><td class="${{tone(m.net_pnl_usd)}}">${{usd(m.net_pnl_usd, 2)}} / -$${{num(m.max_dd_usd, 2)}}</td></tr>` : ""}}
+        ${{isGsrBox ? `<tr><td>PnL ÷ Max DD / Safe Cash</td><td>${{num(m.pnl_to_dd_ratio, 2)}}x / $${{num(m.safe_cash_100x_usd, 0)}}</td></tr>` : ""}}
         <tr><td>CAGR (Annualized)</td><td>${{num(m.cagr_pct, 2)}}%</td></tr>
         <tr><td>Buy &amp; Hold Return</td><td>${{num(m.buy_hold_return_pct, 2)}}%</td></tr>
         <tr><td>Excess vs Buy &amp; Hold</td><td class="${{m.excess_vs_buy_hold_pct >= 0 ? 'pos' : 'neg'}}">${{m.excess_vs_buy_hold_pct >= 0 ? '+' : ''}}${{num(m.excess_vs_buy_hold_pct, 2)}}%</td></tr>
@@ -1389,7 +1428,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
 
       const mRiskRows = isAlpha ? `
         <tr><td>Max Drawdown (Full)</td><td class="neg">-${{num(m.max_drawdown_pct, 2)}}%</td></tr>
-        <tr><td>IS Max DD / OOS Max DD</td><td>-${{num(m.is_max_drawdown_pct, 2)}}% / -${{num(m.oos_max_drawdown_pct, 2)}}%</td></tr>
+        ${{isGsrBox ? `<tr><td>Spread / Swap (USD)</td><td>-$${{num(m.total_spread_usd, 2)}} / $${{num(m.total_swap_usd, 2)}}</td></tr>` : ""}}
         <tr><td>Annualized Volatility</td><td>${{num(m.ann_vol_pct, 2)}}%</td></tr>
         <tr><td>Ulcer Index</td><td>${{num(m.ulcer_index_pct, 2)}}%</td></tr>
         <tr><td>Equity Smoothness (R²)</td><td>${{num(m.equity_r2, 3)}}</td></tr>
@@ -1496,15 +1535,15 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
           drawMultiLine($("det-c1"), [
             {{ pts: m.bench_spark, color: "#94a3b8", width: 1.5, dashed: true }},
             {{ pts: m.spark, color: col, width: 2.2 }}
-          ], {{ unit: "%", oosRatio: m.oos_ratio, windowLabel: winText }});
+          ], {{ unit: "%", windowLabel: winText }});
           drawMultiLine($("det-c2"), [
             {{ pts: m.dd_spark, color: "#ef4444", width: 1.8, fill: "rgba(239,68,68,0.16)", fillToZero: true }}
-          ], {{ unit: "%", oosRatio: m.oos_ratio, windowLabel: "Underwater Drawdown" }});
+          ], {{ unit: "%", windowLabel: "Underwater Drawdown" }});
           drawCompareBars($("det-c3"), [
-            {{ label: "IS Return%", val: m.is_return_pct, valText: num(m.is_return_pct, 1) + "%", color: "#3b82f6" }},
-            {{ label: "OOS Return%", val: m.primary_return_pct, valText: num(m.primary_return_pct, 1) + "%", color: m.primary_return_pct >= 0 ? "#22c55e" : "#ef4444" }},
-            {{ label: "IS MaxDD%", val: -Math.abs(m.is_max_drawdown_pct || 0), valText: "-" + num(m.is_max_drawdown_pct, 1) + "%", color: "#f59e0b" }},
-            {{ label: "OOS MaxDD%", val: -Math.abs(m.oos_max_drawdown_pct || 0), valText: "-" + num(m.oos_max_drawdown_pct, 1) + "%", color: "#ef4444" }}
+            {{ label: "Sharpe", val: m.sharpe_daily_ann, valText: num(m.sharpe_daily_ann, 2), color: "#22c55e" }},
+            {{ label: "Sortino", val: m.sortino_daily_ann, valText: num(m.sortino_daily_ann, 2), color: "#3b82f6" }},
+            {{ label: "Calmar", val: m.calmar_ratio, valText: num(m.calmar_ratio, 2), color: "#06b6d4" }},
+            {{ label: "PF", val: Math.min(Number(m.profit_factor || 0), 5), valText: num(m.profit_factor, 2), color: "#eab308" }}
           ]);
           drawCompareBars($("det-c4"), [
             {{ label: "Strategy%", val: m.total_return_pct, valText: num(m.total_return_pct, 1) + "%", color: col }},
@@ -1538,14 +1577,22 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       const g = evalGate(m);
       const isAlpha = m.track === "alpha";
       const col = accentColor(m);
-      const metricsHtml = isAlpha ? `
-        <div class="mbox"><div class="ml">กำไร OOS</div><div class="mv ${{m.primary_return_pct >= 0 ? 'pos' : 'neg'}}">${{m.primary_return_pct >= 0 ? '+' : ''}}${{num(m.primary_return_pct, 1)}}%</div></div>
-        <div class="mbox"><div class="ml">OOS / IS Sharpe</div><div class="mv">${{num(m.oos_sharpe_ann)}} / ${{num(m.is_sharpe_ann)}}</div></div>
-        <div class="mbox"><div class="ml">กำไรรวม / CAGR</div><div class="mv">${{num(m.total_return_pct, 1)}}% / ${{num(m.cagr_pct, 1)}}%</div></div>
+      const isGsrBox = isAlpha && m.symbol === "GSR" && m.accounting_mode === "inventory_cap_oz" && m.net_pnl_usd != null;
+      const metricsHtml = isAlpha ? (isGsrBox ? `
+        <div class="mbox"><div class="ml">Net PnL (4Y)</div><div class="mv ${{tone(m.net_pnl_usd)}}">${{usd(m.net_pnl_usd, 0)}} (${{sgnPct(m.total_return_pct, 1)}})</div></div>
+        <div class="mbox"><div class="ml">Full Sharpe / PnL÷DD</div><div class="mv">${{num(m.sharpe_daily_ann)}} / ${{num(m.pnl_to_dd_ratio, 2)}}x</div></div>
+        <div class="mbox"><div class="ml">Max DD ($ / %)</div><div class="mv neg">-$${{num(m.max_dd_usd, 0)}} (-${{num(m.max_drawdown_pct, 1)}}%)</div></div>
+        <div class="mbox"><div class="ml">Peak oz (1/100)</div><div class="mv">${{num(m.peak_oz_xau, 2)}}oz / ${{num(m.peak_oz_xag, 0)}}oz</div></div>
+        <div class="mbox"><div class="ml">Safe Cash (1:100)</div><div class="mv">$${{num(m.safe_cash_100x_usd, 0)}}</div></div>
+        <div class="mbox"><div class="ml">ความนิ่ง R² / Vol</div><div class="mv">${{num(m.equity_r2, 2)}} / ${{num(m.ann_vol_pct, 1)}}%</div></div>
+      ` : `
+        <div class="mbox"><div class="ml">กำไรรวม (Full)</div><div class="mv ${{m.total_return_pct >= 0 ? 'pos' : 'neg'}}">${{m.total_return_pct >= 0 ? '+' : ''}}${{num(m.total_return_pct, 1)}}%</div></div>
+        <div class="mbox"><div class="ml">Full Sharpe / Sortino</div><div class="mv">${{num(m.sharpe_daily_ann)}} / ${{num(m.sortino_daily_ann)}}</div></div>
+        <div class="mbox"><div class="ml">CAGR / Calmar</div><div class="mv">${{num(m.cagr_pct, 1)}}% / ${{num(m.calmar_ratio, 2)}}</div></div>
         <div class="mbox"><div class="ml">Max DD</div><div class="mv neg">-${{num(m.max_drawdown_pct, 1)}}%</div></div>
         <div class="mbox"><div class="ml">ความแกว่ง (Vol/ปี)</div><div class="mv">${{num(m.ann_vol_pct, 1)}}%</div></div>
         <div class="mbox"><div class="ml">ความนิ่ง R² / Ulcer</div><div class="mv">${{num(m.equity_r2, 2)}} / ${{num(m.ulcer_index_pct, 1)}}%</div></div>
-      ` : `
+      `) : `
         <div class="mbox"><div class="ml">Realized Cashflow</div><div class="mv ${{tone(m.cashflow_net_usd)}}">${{usd(m.cashflow_net_usd, 0)}}</div></div>
         <div class="mbox"><div class="ml">AVG Weekly CF</div><div class="mv ${{tone(m.avg_weekly_cf_usd)}}">${{usd(m.avg_weekly_cf_usd, 1)}}/wk</div></div>
         <div class="mbox"><div class="ml">MTM / CF÷DD</div><div class="mv">${{num(m.total_return_pct, 1)}}% · ${{num(m.cashflow_to_dd_ratio, 2)}}x</div></div>
@@ -1574,7 +1621,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
           </div>
           <div class="d-title">${{esc(m.title)}}</div>
           <div class="mut mono" style="font-size:11.5px;">${{esc(m.model_id)}}</div>
-          ${{(m.hedge_mode || m.size_mode) ? `<div class="gsr-tags">${{m.hedge_mode ? `<span class="gsr-chip">hedge: ${{esc(m.hedge_mode)}}</span>` : ""}}${{m.size_mode ? `<span class="gsr-chip">size: ${{esc(m.size_mode)}}</span>` : ""}}</div>` : ""}}
+          ${{(m.hedge_mode || m.size_mode || m.split_mode) ? `<div class="gsr-tags">${{m.split_mode ? `<span class="gsr-chip" style="background:var(--gold-soft);color:var(--gold)">split: ${{esc(m.split_mode)}}</span>` : ""}}${{m.hedge_mode ? `<span class="gsr-chip">hedge: ${{esc(m.hedge_mode)}}</span>` : ""}}${{m.size_mode ? `<span class="gsr-chip">size: ${{esc(m.size_mode)}}</span>` : ""}}</div>` : ""}}
         </div>
         <div class="spark-box"><canvas id="lib-spark"></canvas></div>
         <div class="btn-row">
@@ -1591,7 +1638,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
         drawMultiLine($("lib-spark"), [
           {{ pts: m.bench_spark, color: "rgba(148,163,184,0.45)", width: 1.2, dashed: true }},
           {{ pts: m.spark, color: col, width: 2 }}
-        ], {{ unit: "%", oosRatio: m.oos_ratio }});
+        ], {{ unit: "%" }});
       }});
     }}
 
@@ -1681,20 +1728,24 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
         const isBeta = m.track === "beta";
         const wcfVal = Number(m.avg_weekly_cf_usd || 0);
         const wcfPct = Math.min(100, Math.max(4, Math.round((Math.abs(wcfVal) / maxWcf) * 100)));
+        const isGsrBox = !isBeta && m.symbol === "GSR" && m.accounting_mode === "inventory_cap_oz" && m.net_pnl_usd != null;
         const wcfCell = isBeta
           ? `<div class="${{tone(wcfVal)}}">${{usd(wcfVal, 2)}}/wk</div>
              <div class="pbar"><div class="pbar-fill ${{wcfVal >= 0 ? 'ok' : 'err'}}" style="width:${{wcfPct}}%"></div></div>`
-          : `<div style="font-weight:700;">Sh ${{num(m.oos_sharpe_ann, 2)}}</div>
-             <span class="sub-line">IS ${{num(m.is_sharpe_ann, 2)}}</span>`;
+          : `<div style="font-weight:700;">Sh ${{num(m.sharpe_daily_ann, 2)}}</div>
+             <span class="sub-line">${{isGsrBox && m.pnl_to_dd_ratio != null ? ("PnL/DD " + num(m.pnl_to_dd_ratio, 2) + "x") : ("PF " + num(m.profit_factor, 2))}}</span>`;
         const perf = isBeta
           ? `<div class="${{tone(m.cashflow_net_usd)}}">${{usd(m.cashflow_net_usd, 0)}}</div>
              <span class="sub-line">MTM ${{sgnPct(m.total_return_pct, 1)}}</span>`
-          : `<div class="${{m.primary_return_pct >= 0 ? 'pos' : 'neg'}}">${{m.primary_return_pct >= 0 ? '+' : ''}}${{num(m.primary_return_pct, 1)}}% OOS</div>
-             <span class="sub-line">รวม ${{num(m.total_return_pct, 0)}}%</span>`;
+          : (isGsrBox
+            ? `<div class="${{tone(m.net_pnl_usd)}}">${{usd(m.net_pnl_usd, 0)}}</div>
+               <span class="sub-line">${{sgnPct(m.total_return_pct, 1)}} · 4Y</span>`
+            : `<div class="${{m.total_return_pct >= 0 ? 'pos' : 'neg'}}">${{m.total_return_pct >= 0 ? '+' : ''}}${{num(m.total_return_pct, 1)}}%</div>
+               <span class="sub-line">CAGR ${{num(m.cagr_pct, 1)}}%</span>`);
         const ddVal = Math.max(0, Number(m.max_drawdown_pct || 0));
         const ddPct = Math.min(100, Math.round((ddVal / Math.max(20, ST.maxDd)) * 100));
-        const gsrSub = (m.hedge_mode || m.size_mode)
-          ? `<div class="gsr-tags">${{m.hedge_mode ? `<span class="gsr-chip">${{esc(m.hedge_mode)}}</span>` : ""}}${{m.size_mode ? `<span class="gsr-chip">${{esc(m.size_mode)}}</span>` : ""}}</div>`
+        const gsrSub = (m.hedge_mode || m.size_mode || m.split_mode)
+          ? `<div class="gsr-tags">${{m.split_mode && m.split_mode !== "single_1x" ? `<span class="gsr-chip" style="background:var(--gold-soft);color:var(--gold)">${{esc(m.split_mode)}}</span>` : ""}}${{m.hedge_mode ? `<span class="gsr-chip">${{esc(m.hedge_mode)}}</span>` : ""}}${{m.size_mode ? `<span class="gsr-chip">${{esc(m.size_mode)}}</span>` : ""}}</div>`
           : `<span class="sub-line" title="${{esc(m.model_id)}}">${{esc(m.model_id)}}</span>`;
         return `<tr data-id="${{esc(m.model_id)}}" class="${{m.model_id === ST.selectedId ? 'sel' : ''}}">
           <td class="cmp-col">${{Compare.checkbox(m)}}</td>

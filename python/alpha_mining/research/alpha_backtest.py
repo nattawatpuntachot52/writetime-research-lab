@@ -31,7 +31,7 @@ class AlphaBacktestOptions:
     tp_pct: float = 0.0
     time_stop_bars: int = 0
     eod_flat_hour_utc: int | None = None
-    oos_fraction: float = 0.3
+    oos_fraction: float = 0.0
     periods_per_year: float = 365.0
     initial_capital: float = 10_000.0
 
@@ -42,8 +42,8 @@ class AlphaBacktestOptions:
                 raise ValueError(f"{name} must be a finite number >= 0, got {v!r}")
         if self.sl_pct >= 100.0:
             raise ValueError("sl_pct must be < 100")
-        if not 0.05 <= self.oos_fraction <= 0.6:
-            raise ValueError("oos_fraction must be within [0.05, 0.6]")
+        if not 0.0 <= self.oos_fraction <= 0.6:
+            raise ValueError("oos_fraction must be within [0.0, 0.6]")
         if self.time_stop_bars < 0:
             raise ValueError("time_stop_bars must be >= 0")
         if self.eod_flat_hour_utc is not None:
@@ -292,11 +292,18 @@ def run_alpha_backtest(
     sortino = (statistics.fmean(rets) / dd_dev * math.sqrt(ppy)) if dd_dev > 1e-12 else 0.0
     calmar = (cagr / max_dd) if max_dd > 1e-9 else 0.0
 
-    split_bar = int(n * (1.0 - opt.oos_fraction))
-    split_day = series.t[split_bar] // DAY_MS - d0
-    is_rets, oos_rets = rets[:split_day], rets[split_day:]
-    is_ret, is_sharpe, is_dd = _stats(is_rets, ppy)
-    oos_ret, oos_sharpe, oos_dd = _stats(oos_rets, ppy)
+    if opt.oos_fraction <= 0.0:
+        split_day = 0
+        is_ret, is_sharpe, is_dd = total_ret, sharpe, max_dd
+        oos_ret, oos_sharpe, oos_dd = total_ret, sharpe, max_dd
+        oos_days_cnt = 0
+    else:
+        split_bar = int(n * (1.0 - opt.oos_fraction))
+        split_day = series.t[split_bar] // DAY_MS - d0
+        is_rets, oos_rets = rets[:split_day], rets[split_day:]
+        is_ret, is_sharpe, is_dd = _stats(is_rets, ppy)
+        oos_ret, oos_sharpe, oos_dd = _stats(oos_rets, ppy)
+        oos_days_cnt = len(oos_rets)
     beta, corr = _beta_corr(rets, bh)
 
     tr_rets = [t[3] for t in trades]
@@ -347,7 +354,7 @@ def run_alpha_backtest(
         "oos_sharpe_ann": round(oos_sharpe, 4),
         "oos_max_drawdown_pct": round(oos_dd * 100.0, 4),
         "oos_fraction": opt.oos_fraction,
-        "oos_days": len(oos_rets),
+        "oos_days": oos_days_cnt,
         "initial_capital": opt.initial_capital,
         "ending_equity_usd": round(opt.initial_capital * end_eq, 2),
         "cost_bps_per_side": opt.cost_bps_per_side,

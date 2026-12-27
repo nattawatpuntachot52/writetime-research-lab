@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_11170_gsr_4h_gsr_ou_halflife_mv_60_1_8_0_2_2_0_35_0_hw60_l",
+  "trial_number": 11170,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"gsr_ou_halflife\",\"params\":{\"hedge_mode\":\"min_var\",\"hedge_window\":60,\"max_halflife\":35.0,\"min_halflife\":2.0,\"window\":60,\"z_entry\":1.8,\"z_exit\":0.2},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "4h",
+  "family": "gsr_ou_halflife",
+  "params": {
+    "window": 60,
+    "z_entry": 1.8,
+    "z_exit": 0.2,
+    "min_halflife": 2.0,
+    "max_halflife": 35.0,
+    "hedge_mode": "min_var",
+    "hedge_window": 60
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "gsr_r6_hedge_race_vs_9375",
+  "hypothesis": "Venue-agnostic hedge-ratio test vs alpha_9375: analytical minimum-variance simplex hedge (min_var) on 4h OU half-life reversion.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-27",
+  "updated_at_utc": "2026-12-27T17:00:07Z",
+  "spec_sha256": "sha256:b53b9da2b53ff9ea7ba1f9549241fb9c9ed5354022b5c3de051b38d5fd10ebab"
+}

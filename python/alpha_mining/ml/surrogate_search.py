@@ -745,6 +745,11 @@ def extract_alpha_features(record_or_spec: dict[str, Any] | AlphaSpec) -> dict[s
             feats[f"size_mode:{sm}"] = 1.0
             feats[f"ix:sym={sym}|size_mode={sm}"] = 1.0
             feats[f"ix:fam={fam}|size_mode={sm}"] = 1.0
+        if params.get("split_mode"):
+            spm = str(params["split_mode"]).strip().lower()
+            feats[f"split_mode:{spm}"] = 1.0
+            feats[f"ix:sym={sym}|split_mode={spm}"] = 1.0
+            feats[f"ix:fam={fam}|split_mode={spm}"] = 1.0
         if fam == "symbolic_gp" and params.get("dna"):
             from .symbolic_gp import extract_gp_ast_features
 
@@ -758,23 +763,23 @@ def alpha_quality_and_pass(
     max_dd_gate: float = 45.0,
     min_trades: int = 10,
 ) -> tuple[float, float]:
-    """Compute bounded Alpha OOS-first quality score and binary hard-gate pass label."""
+    """Compute bounded Full-Backtest Alpha quality score and binary hard-gate pass label (no IS/OOS)."""
     liq = bool(metrics.get("liquidated", False))
     trades = int(metrics.get("trades", 0))
     dd = float(metrics.get("max_drawdown_pct", 100.0))
-    oos_ret = float(metrics.get("oos_return_pct", 0.0))
-    oos_sr = float(metrics.get("oos_sharpe_ann", 0.0))
-    is_sr = float(metrics.get("is_sharpe_ann", 0.0))
+    full_ret = float(metrics.get("total_return_pct", metrics.get("oos_return_pct", 0.0)))
+    full_sr = float(metrics.get("sharpe_daily_ann", metrics.get("oos_sharpe_ann", 0.0)))
+    pf = float(metrics.get("profit_factor", 1.0))
 
-    passed = (not liq) and trades >= min_trades and oos_ret > 0.0 and dd <= max_dd_gate
+    passed = (not liq) and trades >= min_trades and full_ret > 0.0 and full_sr > 0.0 and dd <= max_dd_gate
 
-    # OOS-dominant composite quality with mild IS consistency & DD penalty
-    sr_clamped = max(-3.0, min(4.0, oos_sr))
-    consistency = 0.25 * max(-1.5, min(2.0, min(oos_sr, is_sr)))
+    # Full-backtest Sharpe + profit-factor quality with DD & trade-count penalties
+    sr_clamped = max(-3.0, min(4.0, full_sr))
+    pf_bonus = 0.25 * max(-1.0, min(2.0, pf - 1.0))
     dd_pen = max(0.0, dd - 20.0) * 0.03
     trade_pen = 0.6 if trades < min_trades else 0.0
     liq_pen = 2.0 if liq else 0.0
-    quality = sr_clamped + consistency - dd_pen - trade_pen - liq_pen
+    quality = sr_clamped + pf_bonus - dd_pen - trade_pen - liq_pen
     quality = max(-3.5, min(5.0, quality))
     return quality, (1.0 if passed else 0.0)
 

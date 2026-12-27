@@ -25,6 +25,7 @@ from .alpha_spec import (
     GSR_HEDGE_MODES,
     GSR_INTRADAY_TIMEFRAMES,
     GSR_SIZE_MODES,
+    GSR_SPLIT_MODES,
     INTRADAY_TIMEFRAMES,
     parse_spec,
 )
@@ -538,6 +539,80 @@ def _gsr_swing_candidate_stream(preferred_tfs: tuple[str, ...]) -> Iterator[Alph
                             )
                         )
     streams.append(s_vdiv)
+
+    # Stream 0E: Type-A Staggered Split-Entry & Grid Partial-TP Ladders (Max 1 oz XAU / 100 oz XAG)
+    s_type_a: list[AlphaSpec] = []
+    for spm in ("equal_3x", "pyramid_3x", "grid_4x_tp"):
+        for sm in ("corr_vol_damp", "fixed_1x", "vol_target", "dd_throttle"):
+            for tf in tfs:
+                for hm in GSR_HEDGE_MODES:
+                    for d in dirs:
+                        prm_ou: dict[str, object] = {
+                            "window": 60,
+                            "z_entry": 1.7,
+                            "z_exit": 0.2,
+                            "min_halflife": 2.0,
+                            "max_halflife": 35.0,
+                            "hedge_mode": hm,
+                            "hedge_window": 60,
+                            "size_mode": sm,
+                            "target_vol_ann": 10.0,
+                            "min_size": 0.25,
+                            "split_mode": spm,
+                            "split_step_z": 0.4 if spm == "grid_4x_tp" else 0.5,
+                        }
+                        if spm == "grid_4x_tp":
+                            prm_ou["grid_tp_z"] = 0.6
+                        s_type_a.append(
+                            parse_spec(
+                                {
+                                    "symbol": "GSR",
+                                    "timeframe": tf,
+                                    "family": "gsr_ou_halflife",
+                                    "params": prm_ou,
+                                    "direction": d,
+                                    "theme": f"innov_gsr_type_a_{spm}_{hm}_{sm}",
+                                    "hypothesis": (
+                                        f"Type-A {spm} staggered ladder on GSR OU half-life (Max 1 oz XAU / 100 oz XAG) "
+                                        f"with {hm} hedge & {sm} sizing on {tf}."
+                                    ),
+                                }
+                            )
+                        )
+                        prm_coint: dict[str, object] = {
+                            "estimator": "ols",
+                            "window": 72,
+                            "z_entry": 1.8,
+                            "z_exit": 0.15,
+                            "min_corr": 0.50,
+                            "max_halflife": 0.0,
+                            "hedge_mode": hm,
+                            "hedge_window": 60,
+                            "size_mode": sm,
+                            "target_vol_ann": 8.0,
+                            "min_size": 0.25,
+                            "split_mode": spm,
+                            "split_step_z": 0.4 if spm == "grid_4x_tp" else 0.5,
+                        }
+                        if spm == "grid_4x_tp":
+                            prm_coint["grid_tp_z"] = 0.6
+                        s_type_a.append(
+                            parse_spec(
+                                {
+                                    "symbol": "GSR",
+                                    "timeframe": tf,
+                                    "family": "gsr_coint_residual",
+                                    "params": prm_coint,
+                                    "direction": d,
+                                    "theme": f"innov_gsr_type_a_coint_{spm}_{hm}_{sm}",
+                                    "hypothesis": (
+                                        f"Type-A {spm} staggered ladder on 2-leg OLS cointegration residual "
+                                        f"with {hm} hedge & {sm} sizing on {tf}."
+                                    ),
+                                }
+                            )
+                        )
+    streams.append(s_type_a)
 
     # Stream 1: GSR Log-Ratio Z-Score Mean Reversion (with optional z_stop & trend_window)
     s_z: list[AlphaSpec] = []

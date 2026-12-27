@@ -150,9 +150,9 @@ class TestMlSurrogateSearch(unittest.TestCase):
                 "liquidated": False,
                 "trades": 30,
                 "max_drawdown_pct": 15.0,
-                "oos_return_pct": 12.0,
-                "oos_sharpe_ann": 1.4,
-                "is_sharpe_ann": 1.2,
+                "total_return_pct": 12.0,
+                "sharpe_daily_ann": 1.4,
+                "profit_factor": 1.6,
             }
         )
         aq_fail, ap_fail = alpha_quality_and_pass(
@@ -160,9 +160,9 @@ class TestMlSurrogateSearch(unittest.TestCase):
                 "liquidated": False,
                 "trades": 3,
                 "max_drawdown_pct": 55.0,
-                "oos_return_pct": -8.0,
-                "oos_sharpe_ann": -1.1,
-                "is_sharpe_ann": 0.2,
+                "total_return_pct": -8.0,
+                "sharpe_daily_ann": -1.1,
+                "profit_factor": 0.7,
             }
         )
         self.assertEqual(ap_pass, 1.0)

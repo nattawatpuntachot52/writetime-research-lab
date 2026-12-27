@@ -161,7 +161,9 @@ def humanize_alpha_model(row: dict[str, Any]) -> str:
         }.get(hm, "")
         sm = str(row.get("size_mode") or params.get("size_mode") or "").lower()
         sm_tag = {"vol_target": "VT", "corr_vol_damp": "CVD", "dd_throttle": "DDT"}.get(sm, "")
-        tag_parts = [t for t in (hm_tag, sm_tag) if t]
+        spm = str(row.get("split_mode") or params.get("split_mode") or "").lower()
+        spm_tag = {"equal_3x": "EQ3", "pyramid_3x": "PYR3", "grid_4x_tp": "G4TP"}.get(spm, "")
+        tag_parts = [t for t in (hm_tag, sm_tag, spm_tag) if t]
         if tag_parts:
             strat = f"{strat} [{'/'.join(tag_parts)}]"
 
@@ -355,8 +357,14 @@ def _slim_alpha_item(r: dict[str, Any], *, qualified: bool) -> dict[str, Any]:
         "direction_label": _DIR_LABELS.get(str(r.get("direction", "")), str(r.get("direction", ""))),
         "hedge_mode": str(params.get("hedge_mode") or r.get("hedge_mode") or ""),
         "size_mode": str(params.get("size_mode") or r.get("size_mode") or ""),
-        "oos_sharpe_ann": round(float(r.get("oos_sharpe_ann", 0.0)), 2),
-        "oos_return_pct": round(float(r.get("oos_return_pct", 0.0)), 1),
+        "split_mode": str(params.get("split_mode") or r.get("split_mode") or ""),
+        "accounting_mode": str(r.get("accounting_mode") or ""),
+        "net_pnl_usd": round(float(r["net_pnl_usd"]), 2) if r.get("net_pnl_usd") is not None else None,
+        "max_dd_usd": round(float(r["max_dd_usd"]), 2) if r.get("max_dd_usd") is not None else None,
+        "pnl_to_dd_ratio": round(float(r["pnl_to_dd_ratio"]), 2) if r.get("pnl_to_dd_ratio") is not None else None,
+        "sharpe_daily_ann": round(float(r.get("sharpe_daily_ann", 0.0)), 2),
+        "oos_sharpe_ann": round(float(r.get("oos_sharpe_ann", r.get("sharpe_daily_ann", 0.0))), 2),
+        "oos_return_pct": round(float(r.get("oos_return_pct", r.get("total_return_pct", 0.0))), 1),
         "total_return_pct": round(float(r.get("total_return_pct", 0.0)), 1),
         "max_drawdown_pct": round(float(r.get("max_drawdown_pct", 0.0)), 1),
         "trades": int(r.get("trades", 0)),
@@ -385,12 +393,12 @@ def _leaders_for_symbol(alpha_rank: dict[str, Any], symbol: str, limit: int = 3)
     qual_rows = [_slim_alpha_item(r, qualified=True) for r in by_sym[:limit]]
     qual_total = len(by_sym)
     if len(qual_rows) < limit:
-        # Show best OOS candidates transparently when fewer than `limit` passed all hard gates
+        # Show best Full-Backtest candidates transparently when fewer than `limit` passed all hard gates
         disq = [
             d for d in (alpha_rank.get("disqualified") or [])
-            if d.get("symbol") == symbol and float(d.get("oos_return_pct", 0.0)) > 0
+            if d.get("symbol") == symbol and float(d.get("total_return_pct", 0.0)) > 0 and not bool(d.get("liquidated", False))
         ]
-        disq.sort(key=lambda x: -float(x.get("oos_sharpe_ann", -999.0)))
+        disq.sort(key=lambda x: -float(x.get("sharpe_daily_ann", -999.0)))
         for d in disq[: limit - len(qual_rows)]:
             qual_rows.append(_slim_alpha_item(d, qualified=False))
     return qual_rows, qual_total
@@ -958,11 +966,11 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
               <span class="mono" style="font-size:11.5px;color:var(--mut);">M5–D1 · 3 รอบ/วัน</span>
             </div>
             <h3>ทองคำ — จับทิศทาง (XAUUSD)</h3>
-            <p class="cat-sub">กลยุทธ์จับทิศทางและกลับตัวบนทองคำ ทดสอบ Out-of-Sample แบบ Walk-Forward</p>
+            <p class="cat-sub">กลยุทธ์จับทิศทางและกลับตัวบนทองคำ ประเมินผลแบบ Full Backtest (ไม่แบ่ง IS/OOS)</p>
             <div class="stat-strip" id="stat-xau"></div>
           </div>
           <div class="leader-list">
-            <div class="leader-hdr"><span>โมเดลเด่น (เรียงตาม OOS)</span><span>คลิกเพื่อดู Dashboard</span></div>
+            <div class="leader-hdr"><span>โมเดลเด่น (เรียงตาม Full Sharpe)</span><span>คลิกเพื่อดู Dashboard</span></div>
             <div id="list-xau" class="leader-list"></div>
           </div>
           <div class="cta-row">
@@ -983,7 +991,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
             <div class="stat-strip" id="stat-eth"></div>
           </div>
           <div class="leader-list">
-            <div class="leader-hdr"><span>โมเดลเด่น (เรียงตาม OOS)</span><span>คลิกเพื่อดู Dashboard</span></div>
+            <div class="leader-hdr"><span>โมเดลเด่น (เรียงตาม Full Sharpe)</span><span>คลิกเพื่อดู Dashboard</span></div>
             <div id="list-eth" class="leader-list"></div>
           </div>
           <div class="cta-row">
@@ -1000,11 +1008,11 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
               <span class="mono" style="font-size:11.5px;color:var(--mut);">M5–D1 · 3 รอบ/วัน</span>
             </div>
             <h3>ดัชนีหุ้นสหรัฐฯ — จับทิศทาง (NASDAQ)</h3>
-            <p class="cat-sub">ทดสอบกลยุทธ์บนดัชนี NASDAQ (QQQUSDT proxy) แยก IS/OOS ชัดเจน</p>
+            <p class="cat-sub">ทดสอบกลยุทธ์บนดัชนี NASDAQ (QQQUSDT proxy) แบบ Full Backtest</p>
             <div class="stat-strip" id="stat-nas"></div>
           </div>
           <div class="leader-list">
-            <div class="leader-hdr"><span>โมเดลเด่น (เรียงตาม OOS)</span><span>คลิกเพื่อดู Dashboard</span></div>
+            <div class="leader-hdr"><span>โมเดลเด่น (เรียงตาม Full Sharpe)</span><span>คลิกเพื่อดู Dashboard</span></div>
             <div id="list-nas" class="leader-list"></div>
           </div>
           <div class="cta-row">
@@ -1018,14 +1026,14 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
           <div>
             <div class="cat-top">
               <span class="badge teal">ALPHA TRACK · GSR PAIRS</span>
-              <span class="mono" style="font-size:11.5px;color:var(--mut);">M15–D1 · 5 รอบ/วัน · 1.0x Gross</span>
+              <span class="mono" style="font-size:11.5px;color:var(--mut);">M15–D1 · 4Y · Max 1oz / 100oz</span>
             </div>
             <h3>Gold/Silver Ratio — Pairs Trading (GSR)</h3>
-            <p class="cat-sub">Market-Neutral 2 ขา (XAUUSD / XAGUSD) จากข้อมูลจริง Valetax MT5 แข่ง vol_parity / ols_beta / dollar_neutral พร้อมหัก Spread &amp; Swap จริง</p>
+            <p class="cat-sub">4-Year Full Backtest งบจริง Max 1 oz XAU / 100 oz XAG (ทุนอ้างอิง $1,000) แข่ง Single-Shot vs Type-A Split Ladders + 7 Hedge Ratios หัก Spread &amp; Swap จริง</p>
             <div class="stat-strip" id="stat-gsr"></div>
           </div>
           <div class="leader-list">
-            <div class="leader-hdr"><span>โมเดลเด่น (เรียงตาม OOS)</span><span>คลิกเพื่อดู Dashboard</span></div>
+            <div class="leader-hdr"><span>โมเดลเด่น 4 ปี (เรียงตาม Full Sharpe)</span><span>คลิกเพื่อดู Dashboard</span></div>
             <div id="list-gsr" class="leader-list"></div>
           </div>
           <div class="cta-row">
@@ -1060,7 +1068,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
     <section class="lib-banner">
       <div class="lib-banner-l">
         <div class="lib-banner-t">ห้องสมุดโมเดล &amp; Dashboard รายโมเดล (Model Library)</div>
-        <div class="lib-banner-s">เจาะลึกโมเดลทุกตัวใน WriteTime Research Lab แบบเจาะจง — ดูกราฟ Equity vs Benchmark, Drawdown, Cashflow/Inventory, ตารางผลตอบแทนรายเดือน, IS/OOS (เฉพาะ Alpha), Full-Epoch Cashflow/DD (Beta) และเงื่อนไขสเปกครบชุด</div>
+        <div class="lib-banner-s">เจาะลึกโมเดลทุกตัวใน WriteTime Research Lab แบบเจาะจง — ดูกราฟ Equity vs Benchmark, Drawdown, Cashflow/Inventory, Full Backtest (Alpha &amp; GSR 4Y 1oz/100oz), Full-Epoch Cashflow/DD (Beta) และเงื่อนไขสเปกครบชุด</div>
       </div>
       <a class="btn-pri" href="library.html">เปิดห้องสมุดโมเดลทั้งหมด →</a>
     </section>
@@ -1163,7 +1171,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
         }},
         {{
           badge: `<span class="badge teal">ALPHA · GSR Pairs</span>`,
-          asset: "XAUUSD / XAGUSD 2-Leg (Valetax MT5, 1.0x)",
+          asset: "XAUUSD / XAGUSD 4Y Box Cap (1oz / 100oz)",
           total: (a.gsr && a.gsr.total) || 0,
           qual: (a.gsr && a.gsr.qualified) || 0,
           top: (a.gsr && a.gsr.leaders && a.gsr.leaders[0]) || null,
@@ -1184,17 +1192,23 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
       ];
       $("matrix-body").innerHTML = rows.map((row) => {{
         const t = row.top;
-        const gsrMeta = (t && (t.hedge_mode || t.size_mode)) ? `${{t.hedge_mode || ""}}${{t.hedge_mode && t.size_mode ? " · " : ""}}${{t.size_mode || ""}}` : "";
+        const gsrParts = t ? [t.split_mode && t.split_mode !== "single_1x" ? t.split_mode : "", t.hedge_mode || "", t.size_mode || ""].filter(Boolean) : [];
+        const gsrMeta = gsrParts.join(" · ");
         const topCell = t
           ? `<a class="mx-link" href="${{modelHref(t.model_id)}}" title="${{esc(t.title)}}">${{esc(t.title)}}</a>${{gsrMeta ? `<span class="mx-sub" style="color:var(--teal);font-family:var(--mono);">${{esc(gsrMeta)}}</span>` : `<span class="mx-sub" style="font-family:var(--mono);">${{esc(t.model_id)}}</span>`}}`
           : `<span style="color:var(--mut);">กำลังสะสมผล</span>`;
+        const isGsrUsd = t && t.symbol === "GSR" && t.net_pnl_usd != null;
         const perfCell = !t ? "–" : (row.isBeta
           ? `<span class="pos">+$${{Number(t.cashflow_net_usd || 0).toFixed(0)}}</span><span class="mx-sub">${{Number(t.cashflow_pct || 0).toFixed(1)}}% CF</span>`
-          : `<span class="${{t.oos_return_pct >= 0 ? 'pos' : 'neg'}}">${{t.oos_return_pct >= 0 ? '+' : ''}}${{Number(t.oos_return_pct || 0).toFixed(1)}}% OOS</span><span class="mx-sub">รวม ${{Number(t.total_return_pct || 0).toFixed(0)}}%</span>`);
+          : (isGsrUsd
+            ? `<span class="${{t.net_pnl_usd >= 0 ? 'pos' : 'neg'}}">${{t.net_pnl_usd >= 0 ? '+$' : '-$'}}${{Math.abs(Number(t.net_pnl_usd)).toFixed(0)}}</span><span class="mx-sub">${{t.total_return_pct >= 0 ? '+' : ''}}${{Number(t.total_return_pct || 0).toFixed(1)}}% (4Y)</span>`
+            : `<span class="${{t.total_return_pct >= 0 ? 'pos' : 'neg'}}">${{t.total_return_pct >= 0 ? '+' : ''}}${{Number(t.total_return_pct || 0).toFixed(1)}}%</span><span class="mx-sub">Full Backtest</span>`));
         const ratioCell = !t ? "–" : (row.isBeta
           ? `<span class="pos">+$${{Number(t.avg_weekly_cf_usd || 0).toFixed(1)}}/wk</span><span class="mx-sub">${{Number(t.cashflow_to_dd_ratio || 0).toFixed(2)}}x CF/DD</span>`
-          : `<b>Sh ${{Number(t.oos_sharpe_ann || 0).toFixed(2)}}</b><span class="mx-sub">${{t.trades || 0}} เทรด</span>`);
-        const ddCell = !t ? "–" : `<span class="neg">-${{Number(t.max_drawdown_pct || 0).toFixed(1)}}%</span>`;
+          : `<b>Sh ${{Number(t.sharpe_daily_ann || 0).toFixed(2)}}</b><span class="mx-sub">${{isGsrUsd && t.pnl_to_dd_ratio != null ? (Number(t.pnl_to_dd_ratio).toFixed(2) + "x PnL/DD") : ((t.trades || 0) + " เทรด")}}</span>`);
+        const ddCell = !t ? "–" : (isGsrUsd && t.max_dd_usd != null
+          ? `<span class="neg">-${{Number(t.max_drawdown_pct || 0).toFixed(1)}}%</span><span class="mx-sub">-$${{Number(t.max_dd_usd).toFixed(0)}}</span>`
+          : `<span class="neg">-${{Number(t.max_drawdown_pct || 0).toFixed(1)}}%</span>`);
         const passPct = row.total > 0 ? Math.min(100, Math.round((row.qual / row.total) * 100)) : 0;
         return `<tr>
           <td class="l">${{row.badge}}<span class="mx-sub" title="${{esc(row.asset)}}">${{esc(row.asset)}}</span></td>
@@ -1221,7 +1235,15 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
         return;
       }}
       $(boxList).innerHTML = rows.map((r, idx) => {{
-        const gsrInfo = (r.hedge_mode || r.size_mode) ? ` · ${{r.hedge_mode || ""}}${{r.hedge_mode && r.size_mode ? "/" : ""}}${{r.size_mode || ""}}` : "";
+        const gsrBits = [r.split_mode && r.split_mode !== "single_1x" ? r.split_mode : "", r.hedge_mode || "", r.size_mode || ""].filter(Boolean);
+        const gsrInfo = gsrBits.length ? (" · " + gsrBits.join("/")) : "";
+        const isGsrUsd = r.symbol === "GSR" && r.net_pnl_usd != null;
+        const valMain = isGsrUsd
+          ? `<div class="${{r.net_pnl_usd >= 0 ? 'pos' : 'neg'}}">${{r.net_pnl_usd >= 0 ? "+$" : "-$"}}${{Math.abs(Number(r.net_pnl_usd)).toFixed(0)}}</div>`
+          : `<div class="${{r.total_return_pct >= 0 ? 'pos' : 'neg'}}">${{r.total_return_pct >= 0 ? "+" : ""}}${{Number(r.total_return_pct || 0).toFixed(1)}}%</div>`;
+        const valSub = isGsrUsd && r.max_dd_usd != null
+          ? `Sh ${{Number(r.sharpe_daily_ann || 0).toFixed(2)}} · DD -$${{Number(r.max_dd_usd).toFixed(0)}}`
+          : `Sh ${{Number(r.sharpe_daily_ann || 0).toFixed(2)}} · DD ${{Number(r.max_drawdown_pct || 0).toFixed(1)}}%`;
         return `
         <a class="lrow" href="${{modelHref(r.model_id)}}">
           <div style="min-width:0;">
@@ -1229,8 +1251,8 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
             <div class="l-sub">${{esc(r.direction_label)}}${{esc(gsrInfo)}} · ${{r.qualified ? "ผ่านเกณฑ์" : "รอคุม DD (" + r.max_drawdown_pct + "%)"}}</div>
           </div>
           <div class="l-val">
-            <div class="${{r.oos_return_pct >= 0 ? 'pos' : 'neg'}}">${{r.oos_return_pct >= 0 ? "+" : ""}}${{r.oos_return_pct.toFixed(1)}}% OOS</div>
-            <div class="l-sub">Sharpe ${{r.oos_sharpe_ann.toFixed(2)}} · DD ${{r.max_drawdown_pct.toFixed(1)}}%</div>
+            ${{valMain}}
+            <div class="l-sub">${{valSub}}</div>
           </div>
         </a>
       `;

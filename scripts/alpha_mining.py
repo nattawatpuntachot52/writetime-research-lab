@@ -41,10 +41,15 @@ from alpha_mining.research.alpha_store import (  # noqa: E402
 from alpha_mining.research.gsr_pairs import (  # noqa: E402
     DEFAULT_GSR_HEDGE_MODE,
     DEFAULT_GSR_HEDGE_WINDOW,
+    DEFAULT_GSR_INITIAL_CAPITAL,
+    DEFAULT_GSR_MAX_OZ_XAG,
+    DEFAULT_GSR_MAX_OZ_XAU,
     DEFAULT_GSR_MIN_SIZE,
     DEFAULT_GSR_SIZE_MODE,
     DEFAULT_GSR_SIZE_WINDOW,
+    DEFAULT_GSR_SPLIT_MODE,
     DEFAULT_GSR_TARGET_VOL_ANN,
+    build_gsr_ladder_context,
     build_gsr_positions,
     load_gsr_pair_series,
     run_gsr_pairs_backtest,
@@ -269,6 +274,11 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
         days_override = args.days if args.days > 0 else (spec.days if spec.days > 0 else None)
         cache_key = (spec.symbol, spec.timeframe, days_override)
         asset_cfg = ASSETS[spec.symbol]
+        init_cap = (
+            float(args.initial_capital)
+            if args.initial_capital is not None
+            else (DEFAULT_GSR_INITIAL_CAPITAL if spec.symbol == "GSR" else 10_000.0)
+        )
         opt = AlphaBacktestOptions(
             cost_bps_per_side=asset_cfg.cost_bps_per_side,
             sl_pct=spec.sl_pct,
@@ -276,7 +286,7 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
             time_stop_bars=spec.time_stop_bars,
             eod_flat_hour_utc=spec.eod_flat_hour_utc,
             oos_fraction=args.oos_fraction,
-            initial_capital=args.initial_capital,
+            initial_capital=init_cap,
         )
         if spec.symbol == "GSR":
             if cache_key not in series_cache:
@@ -305,6 +315,20 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
             size_window = int(spec.params.get("size_window", DEFAULT_GSR_SIZE_WINDOW))
             target_vol_ann = float(spec.params.get("target_vol_ann", DEFAULT_GSR_TARGET_VOL_ANN))
             min_size = float(spec.params.get("min_size", DEFAULT_GSR_MIN_SIZE))
+            split_mode = str(spec.params.get("split_mode", DEFAULT_GSR_SPLIT_MODE))
+            split_step_z = float(spec.params["split_step_z"]) if "split_step_z" in spec.params else None
+            grid_tp_z = float(spec.params.get("grid_tp_z", 0.6))
+            ladder_ctx = (
+                build_gsr_ladder_context(
+                    pair_ser,
+                    spec.family,
+                    spec.params,
+                    spec.direction,
+                    ratio_series=ratio_ser,
+                )
+                if split_mode != "single_1x"
+                else None
+            )
             res = run_gsr_pairs_backtest(
                 pair_ser,
                 desired,
@@ -315,6 +339,12 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
                 size_window=size_window,
                 target_vol_ann=target_vol_ann,
                 min_size=min_size,
+                split_mode=split_mode,
+                split_step_z=split_step_z,
+                grid_tp_z=grid_tp_z,
+                ladder_context=ladder_ctx,
+                max_oz_xau=float(getattr(args, "max_oz_xau", DEFAULT_GSR_MAX_OZ_XAU)),
+                max_oz_xag=float(getattr(args, "max_oz_xag", DEFAULT_GSR_MAX_OZ_XAG)),
                 timeframe=spec.timeframe,
                 direction=spec.direction,
             )
@@ -345,7 +375,8 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
             gate_ok = (
                 (not bool(res.metrics["liquidated"]))
                 and int(res.metrics["trades"]) >= int(args.min_trades)
-                and float(res.metrics["oos_return_pct"]) > 0.0
+                and float(res.metrics["total_return_pct"]) > 0.0
+                and float(res.metrics["sharpe_daily_ann"]) > 0.0
                 and float(res.metrics["max_drawdown_pct"]) <= float(args.max_dd_gate)
             )
             if gate_ok:
@@ -412,7 +443,7 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
         str(m["model_id"])
         for m in sorted(
             all_metrics,
-            key=lambda x: (-float(x.get("oos_sharpe_ann", -999.0)), float(x.get("max_drawdown_pct", 999.0))),
+            key=lambda x: (-float(x.get("sharpe_daily_ann", -999.0)), float(x.get("max_drawdown_pct", 999.0))),
         )[:60]
         if m.get("model_id")
     ]
@@ -543,8 +574,8 @@ def _cmd_list_dates(args: argparse.Namespace) -> int:
     for d in days:
         print(
             f"  - {d['batch_date']}: {d['model_count']} models (rounds {d['rounds']}, {d['by_symbol']}) | "
-            f"OOS+ {d['profitable_oos_count']}/{d['model_count']} | "
-            f"best OOS Sh {d['best_oos_sharpe']:.2f} ({d['best_oos_sharpe_model_id']})"
+            f"Profit+ {d.get('profitable_count', d.get('profitable_oos_count', 0))}/{d['model_count']} | "
+            f"best Sharpe {d.get('best_sharpe', d.get('best_oos_sharpe', 0.0)):.2f} ({d.get('best_sharpe_model_id', d.get('best_oos_sharpe_model_id', ''))})"
         )
     return 0
 
@@ -583,7 +614,7 @@ def _cmd_rebuild_dashboard(args: argparse.Namespace) -> int:
         for sym_rows in by_sym_all.values():
             ranked_sym = sorted(
                 sym_rows,
-                key=lambda x: (-float(x.get("oos_sharpe_ann", -999.0)), float(x.get("max_drawdown_pct", 999.0))),
+                key=lambda x: (-float(x.get("sharpe_daily_ann", -999.0)), float(x.get("max_drawdown_pct", 999.0))),
             )
             extra_ids.extend(str(m["model_id"]) for m in ranked_sym[:30] if m.get("model_id"))
         batch_series = store.load_batch_series(list(dict.fromkeys([*batch_ids, *top_ids, *extra_ids])))
@@ -616,6 +647,145 @@ def _cmd_rebuild_dashboard(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_rebacktest_gsr(args: argparse.Namespace) -> int:
+    """Re-backtest all stored GSR models in-place under 4-year Max 1 oz XAU / 100 oz XAG + Full-Backtest rules."""
+    store = AlphaModelStore(args.store_dir)
+    store.ensure_initialized()
+    catalog = store.load_catalog()
+    models_map = catalog.get("models") or {}
+    gsr_ids = sorted(mid for mid, info in models_map.items() if str(info.get("symbol", "")).upper() == "GSR")
+    if not gsr_ids:
+        print("No stored GSR models found in catalog.")
+        return 0
+
+    series_cache: dict[tuple[str, int], tuple[Any, dict[str, Any]]] = {}
+    updated_by_id: dict[str, dict[str, Any]] = {}
+    affected_dates: set[str] = set()
+    passed_n = 0
+    liq_n = 0
+
+    for mid in gsr_ids:
+        spec_doc = store.load_spec(mid)
+        old_metrics = store.load_metrics(mid) or {}
+        spec = parse_spec(spec_doc)
+        days_req = int(args.days) if int(args.days) > 0 else 1460
+        cache_key = (spec.timeframe, days_req)
+        if cache_key not in series_cache:
+            pair_ser, meta = load_gsr_pair_series(
+                spec.timeframe,
+                days=days_req,
+                cache_dir=args.cache_dir,
+                local_dir=args.local_dir,
+                repo_root=REPO_ROOT,
+            )
+            ratio_ser = pair_ser.as_ratio_series()
+            series_cache[cache_key] = ((pair_ser, ratio_ser), meta)
+        (pair_ser, ratio_ser), meta = series_cache[cache_key]
+
+        opt = AlphaBacktestOptions(
+            cost_bps_per_side=ASSETS["GSR"].cost_bps_per_side,
+            sl_pct=spec.sl_pct,
+            tp_pct=spec.tp_pct,
+            time_stop_bars=spec.time_stop_bars,
+            eod_flat_hour_utc=spec.eod_flat_hour_utc,
+            oos_fraction=0.0,
+            initial_capital=float(args.initial_capital),
+        )
+        desired = build_gsr_positions(pair_ser, spec.family, spec.params, spec.direction, ratio_series=ratio_ser)
+        hedge_mode = str(spec.params.get("hedge_mode", DEFAULT_GSR_HEDGE_MODE))
+        hedge_window = int(spec.params.get("hedge_window", DEFAULT_GSR_HEDGE_WINDOW))
+        size_mode = str(spec.params.get("size_mode", DEFAULT_GSR_SIZE_MODE))
+        size_window = int(spec.params.get("size_window", DEFAULT_GSR_SIZE_WINDOW))
+        target_vol_ann = float(spec.params.get("target_vol_ann", DEFAULT_GSR_TARGET_VOL_ANN))
+        min_size = float(spec.params.get("min_size", DEFAULT_GSR_MIN_SIZE))
+        split_mode = str(spec.params.get("split_mode", DEFAULT_GSR_SPLIT_MODE))
+        split_step_z = float(spec.params["split_step_z"]) if "split_step_z" in spec.params else None
+        grid_tp_z = float(spec.params.get("grid_tp_z", 0.6))
+        ladder_ctx = (
+            build_gsr_ladder_context(pair_ser, spec.family, spec.params, spec.direction, ratio_series=ratio_ser)
+            if split_mode != "single_1x"
+            else None
+        )
+        res = run_gsr_pairs_backtest(
+            pair_ser,
+            desired,
+            opt,
+            hedge_mode=hedge_mode,
+            hedge_window=hedge_window,
+            size_mode=size_mode,
+            size_window=size_window,
+            target_vol_ann=target_vol_ann,
+            min_size=min_size,
+            split_mode=split_mode,
+            split_step_z=split_step_z,
+            grid_tp_z=grid_tp_z,
+            ladder_context=ladder_ctx,
+            max_oz_xau=float(args.max_oz_xau),
+            max_oz_xag=float(args.max_oz_xag),
+            timeframe=spec.timeframe,
+            direction=spec.direction,
+        )
+        bdate = str(old_metrics.get("batch_date") or datetime.now(timezone.utc).date().isoformat())
+        round_no = int(old_metrics.get("round_no") or 1)
+        rec = store.record_model_run(
+            model_id=mid,
+            batch_date=bdate,
+            spec=spec,
+            result=res,
+            round_no=round_no,
+            loader_meta=meta,
+        )
+        updated_by_id[mid] = rec
+        affected_dates.add(bdate)
+        if bool(res.metrics["liquidated"]):
+            liq_n += 1
+        elif (
+            int(res.metrics["trades"]) >= int(args.min_trades)
+            and float(res.metrics["total_return_pct"]) > 0.0
+            and float(res.metrics["sharpe_daily_ann"]) > 0.0
+            and float(res.metrics["max_drawdown_pct"]) <= float(args.max_dd_gate)
+        ):
+            passed_n += 1
+
+    # Sync updated GSR records inside every archived daily batch.json that references them
+    for bdate in store.list_daily_dates():
+        batch = store.load_daily_batch(bdate)
+        if not batch or not isinstance(batch.get("models"), list):
+            continue
+        changed = False
+        new_rows = []
+        for row in batch["models"]:
+            rmid = str(row.get("model_id", ""))
+            if rmid in updated_by_id:
+                new_rows.append(dict(updated_by_id[rmid]))
+                changed = True
+            else:
+                new_rows.append(row)
+        if changed:
+            batch["models"] = new_rows
+            (store._daily_date_dir(bdate) / "batch.json").write_text(
+                json.dumps(batch, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+            affected_dates.add(bdate)
+
+    print(
+        f"Re-backtested {len(gsr_ids)} GSR models (4Y={args.days}d, Max {args.max_oz_xau:g}oz XAU / {args.max_oz_xag:g}oz XAG, "
+        f"Cap=${args.initial_capital:g}, oos_fraction=0.0): gate_passed={passed_n}, liquidated={liq_n}."
+    )
+    if args.rebuild:
+        rb_args = argparse.Namespace(
+            store_dir=args.store_dir,
+            date=None,
+            all_dates=True,
+            top_n=args.top_n,
+            max_dd_gate=args.max_dd_gate,
+            min_trades=args.min_trades,
+        )
+        return _cmd_rebuild_dashboard(rb_args)
+    return 0
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Daily Alpha Mining Factory — 4 rounds/day x 10 models (5 XAUUSD + 5 ETHUSDT = 40/day)."
@@ -635,8 +805,10 @@ def _build_parser() -> argparse.ArgumentParser:
     rd.add_argument("--end-date", default=None, help="Optional end date YYYY-MM-DD (default: yesterday UTC).")
     rd.add_argument("--cache-dir", type=Path, default=DEFAULT_CACHE_DIR)
     rd.add_argument("--local-dir", type=Path, default=None, help="Optional local CSV dir with <SYMBOL>_<TF>.csv or <SYMBOL>_1m.csv.")
-    rd.add_argument("--oos-fraction", type=float, default=0.30)
-    rd.add_argument("--initial-capital", type=float, default=10_000.0)
+    rd.add_argument("--oos-fraction", type=float, default=0.0)
+    rd.add_argument("--initial-capital", type=float, default=None, help="Initial capital USD (default: $1,000 for GSR 1oz/100oz, $10,000 for Core Alpha).")
+    rd.add_argument("--max-oz-xau", type=float, default=DEFAULT_GSR_MAX_OZ_XAU, help="GSR physical box cap max oz XAU (default: 1.0).")
+    rd.add_argument("--max-oz-xag", type=float, default=DEFAULT_GSR_MAX_OZ_XAG, help="GSR physical box cap max oz XAG (default: 100.0).")
     rd.add_argument("--top-n", type=int, default=DEFAULT_TOP_N)
     rd.add_argument("--max-dd-gate", type=float, default=DEFAULT_MAX_DD_GATE_PCT)
     rd.add_argument("--min-trades", type=int, default=DEFAULT_MIN_TRADES)
@@ -688,6 +860,18 @@ def _build_parser() -> argparse.ArgumentParser:
     rb.add_argument("--top-n", type=int, default=DEFAULT_TOP_N)
     rb.add_argument("--max-dd-gate", type=float, default=DEFAULT_MAX_DD_GATE_PCT)
     rb.add_argument("--min-trades", type=int, default=DEFAULT_MIN_TRADES)
+
+    rg = sub.add_parser("rebacktest-gsr", help="Re-backtest all stored GSR models in-place under 4Y 1oz/100oz Full-Backtest rules.")
+    rg.add_argument("--local-dir", type=Path, default=None)
+    rg.add_argument("--cache-dir", type=Path, default=DEFAULT_CACHE_DIR)
+    rg.add_argument("--days", type=int, default=1460)
+    rg.add_argument("--initial-capital", type=float, default=DEFAULT_GSR_INITIAL_CAPITAL)
+    rg.add_argument("--max-oz-xau", type=float, default=DEFAULT_GSR_MAX_OZ_XAU)
+    rg.add_argument("--max-oz-xag", type=float, default=DEFAULT_GSR_MAX_OZ_XAG)
+    rg.add_argument("--top-n", type=int, default=DEFAULT_TOP_N)
+    rg.add_argument("--max-dd-gate", type=float, default=DEFAULT_MAX_DD_GATE_PCT)
+    rg.add_argument("--min-trades", type=int, default=DEFAULT_MIN_TRADES)
+    rg.add_argument("--rebuild", action="store_true", help="Also rebuild all archived dashboards and hub.")
     return parser
 
 
@@ -705,6 +889,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_list_dates(args)
     if args.command == "rebuild-dashboard":
         return _cmd_rebuild_dashboard(args)
+    if args.command == "rebacktest-gsr":
+        return _cmd_rebacktest_gsr(args)
     return 2
 
 
