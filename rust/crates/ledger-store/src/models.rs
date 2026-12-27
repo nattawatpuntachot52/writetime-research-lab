@@ -64,6 +64,10 @@ pub struct LedgerSummary {
     pub bot_committed_qty: f64,
     pub bot_unrealized_pnl: f64,
     pub bot_realized_cashflow: f64,
+    #[serde(default)]
+    pub bot_unrealized_pnl_coin: f64,
+    #[serde(default)]
+    pub bot_realized_cf_coin: f64,
     pub closed_trades: usize,
     pub open_buy_orders: usize,
     pub open_tp_orders: usize,
