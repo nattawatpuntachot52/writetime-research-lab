@@ -875,6 +875,81 @@ def _gsr_swing_candidate_stream(preferred_tfs: tuple[str, ...]) -> Iterator[Alph
                     )
     streams.append(s_diverse)
 
+    # Stream 0H: Physical-Timescale-Invariant 1H & 30M Short-TF Ladders (8-12 day horizons on 1h/30m bars)
+    s_short_phys: list[AlphaSpec] = []
+    for tf_s, win_s, fvol_s, min_hl_s, max_hl_s in (
+        ("1h", 240, 48, 6.0, 140.0),
+        ("1h", 288, 56, 8.0, 160.0),
+        ("1h", 192, 40, 5.0, 120.0),
+        ("30m", 480, 96, 12.0, 280.0),
+    ):
+        for spm in ("pyramid_3x", "equal_3x", "single_1x"):
+            for sm in ("corr_vol_damp", "vol_target", "dd_throttle"):
+                for hm in GSR_HEDGE_MODES:
+                    for d in dirs:
+                        p_ou_s: dict[str, object] = {
+                            "window": win_s,
+                            "z_entry": 1.9 if d == "long_short" else 1.7,
+                            "z_exit": 0.2 if d == "long_short" else 0.15,
+                            "min_halflife": min_hl_s,
+                            "max_halflife": max_hl_s,
+                            "hedge_mode": hm,
+                            "hedge_window": min(win_s, 240) if tf_s == "1h" else win_s,
+                            "size_mode": sm,
+                            "size_window": min(win_s, 240) if tf_s == "1h" else win_s,
+                            "target_vol_ann": 10.0,
+                            "min_size": 0.25,
+                        }
+                        if spm != "single_1x":
+                            p_ou_s["split_mode"] = spm
+                            p_ou_s["split_step_z"] = 0.5
+                        s_short_phys.append(
+                            parse_spec(
+                                {
+                                    "symbol": "GSR",
+                                    "timeframe": tf_s,
+                                    "family": "gsr_ou_halflife",
+                                    "params": p_ou_s,
+                                    "direction": d,
+                                    "theme": f"innov_gsr_short_phys_ou_{tf_s}_{spm}_{hm}",
+                                    "hypothesis": f"Physical-timescale {tf_s} ({win_s}b) OU Half-Life ({spm}) with {hm} & {sm}.",
+                                }
+                            )
+                        )
+                        p_nuc_s: dict[str, object] = {
+                            "window": win_s,
+                            "fast_vol_win": fvol_s,
+                            "z_entry": 1.9 if d == "long_short" else 1.7,
+                            "z_exit": 0.2 if d == "long_short" else 0.15,
+                            "k_crit": 2.0,
+                            "min_halflife": min_hl_s,
+                            "max_halflife": max_hl_s,
+                            "mode": "subcritical_scram",
+                            "hedge_mode": hm,
+                            "hedge_window": min(win_s, 240) if tf_s == "1h" else win_s,
+                            "size_mode": sm,
+                            "size_window": min(win_s, 240) if tf_s == "1h" else win_s,
+                            "target_vol_ann": 10.0,
+                            "min_size": 0.25,
+                        }
+                        if spm != "single_1x":
+                            p_nuc_s["split_mode"] = spm
+                            p_nuc_s["split_step_z"] = 0.5
+                        s_short_phys.append(
+                            parse_spec(
+                                {
+                                    "symbol": "GSR",
+                                    "timeframe": tf_s,
+                                    "family": "gsr_nuclear_decay_cascade",
+                                    "params": p_nuc_s,
+                                    "direction": d,
+                                    "theme": f"innov_gsr_short_phys_nuc_{tf_s}_{spm}_{hm}",
+                                    "hypothesis": f"Physical-timescale {tf_s} ({win_s}b) Nuclear Decay k_eff SCRAM ({spm}) with {hm} & {sm}.",
+                                }
+                            )
+                        )
+    streams.append(s_short_phys)
+
     # Stream 1: GSR Log-Ratio Z-Score Mean Reversion (with optional z_stop & trend_window)
     s_z: list[AlphaSpec] = []
     for tf in tfs:
