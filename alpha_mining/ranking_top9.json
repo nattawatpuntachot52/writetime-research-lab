@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-28T00:36:53Z",
+  "generated_at_utc": "2026-12-28T01:02:54Z",
   "ranking_rule": {
     "primary": "sharpe_daily_ann DESC",
     "secondary": "max_drawdown_pct ASC",
@@ -13,24 +13,24 @@
       "require_oos_profit": false
     },
     "multiple_testing": {
-      "n_trials": 11501,
-      "expected_max_daily_sharpe_h0": 0.951774,
+      "n_trials": 11565,
+      "expected_max_daily_sharpe_h0": 0.951819,
       "dsr_note": "dsr_approx = P(SR > expected max SR of N_trials) under normal-returns approximation"
     }
   },
-  "total_trials": 11501,
-  "total_models": 9668,
-  "qualified_count": 1049,
+  "total_trials": 11565,
+  "total_models": 9675,
+  "qualified_count": 1056,
   "disqualified_count": 8619,
   "total_by_symbol": {
     "ETHUSDT": 3870,
-    "GSR": 125,
+    "GSR": 132,
     "NASDAQ": 3723,
     "XAUUSD": 1950
   },
   "qualified_by_symbol": {
     "ETHUSDT": 431,
-    "GSR": 76,
+    "GSR": 83,
     "NASDAQ": 109,
     "XAUUSD": 433
   },

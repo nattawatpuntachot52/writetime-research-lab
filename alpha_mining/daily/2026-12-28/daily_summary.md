@@ -1,12 +1,12 @@
 # Alpha_mining — Alpha Mining Daily Summary (2026-12-28)
 
-- **Generated (UTC):** `2026-12-28T00:36:53Z`
-- **Models Tested Today:** `13` (`ETHUSDT`: 4, `XAUUSD`: 9) | **Rounds:** `[1]` | **Cumulative Trials (`N_trials`):** `11501`
+- **Generated (UTC):** `2026-12-28T01:02:54Z`
+- **Models Tested Today:** `20` (`ETHUSDT`: 4, `GSR`: 7, `XAUUSD`: 9) | **Rounds:** `[1]` | **Cumulative Trials (`N_trials`):** `11565`
 - **Top-9 Rule:** `Full Sharpe DESC -> Max DD ASC` (Full Backtest — No IS/OOS) | **Hard Gates:** `no liquidation`, `trades >= 30`, `Total Return > 0`, `Sharpe > 0`, `Max DD <= 50%`
-- **Multiple-testing:** expected max daily Sharpe under H0 for `N=11501` trials = `0.951774`; `DSR≈` is the probability a model beats that haircut.
+- **Multiple-testing:** expected max daily Sharpe under H0 for `N=11565` trials = `0.951819`; `DSR≈` is the probability a model beats that haircut.
 - **Asset feeds:** XAUUSD uses `PAXGUSDT` spot proxy (2 bps/side); ETHUSDT uses Binance USD-M perp (5 bps/side); NASDAQ uses Binance USD-M `QQQUSDT` perp proxy (5 bps/side); GSR uses real Valetax MT5 `XAUUSD.vxc` + `XAGUSD.vxc` 2-leg pairs (4-year lookback, 1x Full-Cash $8,000 Gross Collateral + Box Cap Max 1 oz XAU / 100 oz XAG, Zero Leverage, per-bar spread + asymmetric overnight swap).
 
-## 1. โมเดลที่ Mine วันนี้ (2026-12-28 — 13 โมเดล)
+## 1. โมเดลที่ Mine วันนี้ (2026-12-28 — 20 โมเดล)
 
 | Model ID | Sym | TF | Dir | Return | PnL ($) | CAGR | Max DD | Sharpe | Sortino | Trades | Win% | PF | B&H |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -23,6 +23,13 @@
 | `alpha_11345_ethusdt_15m_kalman_efficiency_trend_40_8_0_25_3_30_l` | ETHUSDT | 15m | long_only | +4.3% | $+431 | +1.7% | 46.0% | 0.24 | 0.46 | 481 | 31.6% | 1.06 | -49.0% |
 | `alpha_11401_ethusdt_30m_gp_sub_ema20_ret_4_min2_gt0_0_5_lo` | ETHUSDT | 30m | long_only | +29.7% | $+2,965 | +9.0% | 14.6% | 0.65 | 1.46 | 88 | 52.3% | 1.54 | -31.5% |
 | `alpha_11408_ethusdt_15m_asia_range_breakout_0_6_18_1_8_ls_eod18` | ETHUSDT | 15m | long_short | +78.0% | $+7,803 | +26.4% | 25.4% | 1.06 | 2.01 | 392 | 44.1% | 1.29 | -49.0% |
+| `alpha_11503_gsr_4h_gsr_vol_spread_divergence_vp_cvd_24_72_24_1_4` | GSR | 4h | long_short | +1.4% | $+111 | +0.3% | 3.7% | 0.20 | 0.28 | 53 | 54.7% | 1.18 | +15.1% |
+| `alpha_11509_gsr_4h_gsr_coint_residual_ols_kalman_60_1_8_0_2_0_55` | GSR | 4h | short_only | +0.4% | $+33 | +0.1% | 4.2% | 0.05 | 0.07 | 63 | 57.1% | 1.03 | +15.1% |
+| `alpha_11513_gsr_4h_gsr_zscore_reversion_mv_36_1_6_0_1_0_0_0_hw40` | GSR | 4h | long_short | +0.0% | $+2 | +0.0% | 10.4% | 0.03 | 0.04 | 140 | 56.4% | 1.00 | +15.1% |
+| `alpha_11533_gsr_4h_gsr_nuclear_decay_cascade_kf_cvd_72_16_1_7_0` | GSR | 4h | short_only | +2.4% | $+191 | +0.6% | 3.1% | 0.41 | 0.77 | 41 | 39.0% | 1.44 | +15.1% |
+| `alpha_11535_gsr_4h_damped_oscillator_reversion_vp_36_14_1_0_1_8` | GSR | 4h | long_only | +1.4% | $+114 | +0.4% | 8.7% | 0.11 | 0.15 | 117 | 62.4% | 1.07 | +15.1% |
+| `alpha_11543_gsr_4h_gsr_quantum_potential_well_tls_cvd_80_1_7_0_2` | GSR | 4h | long_short | +9.1% | $+730 | +2.2% | 7.9% | 0.64 | 0.99 | 83 | 57.8% | 1.49 | +15.1% |
+| `alpha_11562_gsr_30m_gp_ema20_min2_sub_eff_8_vol_0_35_atr_ls` | GSR | 30m | long_short | +0.5% | $+37 | +0.1% | 2.9% | 0.07 | 0.13 | 42 | 40.5% | 1.07 | +14.2% |
 
 ## 2. Cumulative Top-9 Ranking Board (Full Sharpe สูงสุด → DD ต่ำสุด)
 
