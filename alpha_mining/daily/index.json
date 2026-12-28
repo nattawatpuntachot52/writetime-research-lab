@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-28T02:49:16Z",
+  "generated_at_utc": "2026-12-28T06:12:48Z",
   "latest_date": "2026-12-28",
   "total_days": 35,
   "dates": [
@@ -43,16 +43,17 @@
   "days": [
     {
       "batch_date": "2026-12-28",
-      "generated_at_utc": "2026-12-28T02:49:15Z",
-      "model_count": 34,
+      "generated_at_utc": "2026-12-28T06:12:48Z",
+      "model_count": 54,
       "rounds": [
         1,
         2
       ],
       "by_symbol": {
-        "XAUUSD": 9,
-        "ETHUSDT": 4,
-        "GSR": 21
+        "XAUUSD": 19,
+        "ETHUSDT": 12,
+        "GSR": 21,
+        "NASDAQ": 2
       },
       "model_ids": [
         "alpha_11272_xauusd_4h_kalman_efficiency_trend_28_3_0_4_3_30_lo",
@@ -88,15 +89,35 @@
         "alpha_11519_gsr_30m_session_gated_reversal_ols_cvd_7_20_10_24_0",
         "alpha_11520_gsr_30m_session_gated_reversal_ols_cvd_7_20_8_22_0_7",
         "alpha_11521_gsr_15m_gsr_nuclear_decay_cascade_ols_cvd_360_72_2_0",
-        "alpha_11522_gsr_15m_gsr_ou_halflife_ols_cvd_eq3_360_2_0_0_15_10"
+        "alpha_11522_gsr_15m_gsr_ou_halflife_ols_cvd_eq3_360_2_0_0_15_10",
+        "alpha_11523_xauusd_30m_gp_ema20_min2_sub_ret_32_vo_0_5_lo_eod0",
+        "alpha_11524_xauusd_4h_kalman_efficiency_trend_28_3_0_55_3_30_lo",
+        "alpha_11527_xauusd_5m_overnight_gap_intraday_20_7_20_0_8_4_5_24",
+        "alpha_11528_xauusd_4h_comp_heiken_ma_ibs_revers_dip_in_lo",
+        "alpha_11530_xauusd_1h_kalman_efficiency_trend_18_3_0_55_3_30_lo",
+        "alpha_11539_xauusd_15m_asia_range_breakout_0_6_18_1_2_ls_eod18",
+        "alpha_11548_xauusd_30m_gp_ema20_min2_max2_ret_32_w_0_3_ls",
+        "alpha_11555_xauusd_5m_asia_range_breakout_0_6_18_0_8_lo_eod18",
+        "alpha_11561_xauusd_30m_comp_daily_anch_liquidity_dip_in_lo_eod21",
+        "alpha_11562_xauusd_1h_kalman_efficiency_trend_18_5_0_25_3_30_lo",
+        "alpha_11563_ethusdt_30m_gp_ema20_min2_add_ret_32_wi_0_35_so_eod2",
+        "alpha_11579_ethusdt_15m_asia_range_breakout_0_6_18_1_8_so_eod18",
+        "alpha_11582_ethusdt_1h_gp_ema20_add_gt05_volr_6_24_0_3_ls",
+        "alpha_11585_ethusdt_15m_session_gated_reversal_7_13_14_28_0_72_0",
+        "alpha_11597_ethusdt_5m_prev_day_hl_intraday_13_21_sweep_fade_24",
+        "alpha_11605_ethusdt_5m_asia_range_breakout_0_7_17_0_0_ls_eod17",
+        "alpha_11611_ethusdt_15m_gp_ema20_sub_ret_32_sub_ret_0_45_so_eod2",
+        "alpha_11627_ethusdt_15m_asia_range_breakout_0_7_17_0_0_so_eod17",
+        "alpha_11685_nasdaq_30m_comp_kalman_eff_liquidity_dip_in_so_eod21",
+        "alpha_11697_nasdaq_15m_overnight_gap_intraday_20_13_21_0_3_4_5_0"
       ],
       "best_sharpe_model_id": "alpha_11502_gsr_1h_gsr_ou_halflife_ols_cvd_pyr3_288_1_9_0_2_8_0",
       "best_sharpe": 1.163,
-      "profitable_count": 34,
+      "profitable_count": 54,
       "best_oos_sharpe_model_id": "alpha_11502_gsr_1h_gsr_ou_halflife_ols_cvd_pyr3_288_1_9_0_2_8_0",
       "best_oos_sharpe": 1.163,
-      "profitable_oos_count": 34,
-      "has_dashboard": true,
+      "profitable_oos_count": 54,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-28/dashboard.html",
       "summary_rel_path": "daily/2026-12-28/daily_summary.md"
@@ -178,7 +199,7 @@
       "best_oos_sharpe_model_id": "alpha_11201_gsr_4h_gsr_ou_halflife_ols_cvd_eq3_48_1_6_0_15_2_0_3",
       "best_oos_sharpe": 1.041,
       "profitable_oos_count": 57,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-27/dashboard.html",
       "summary_rel_path": "daily/2026-12-27/daily_summary.md"
@@ -364,7 +385,7 @@
       "best_oos_sharpe_model_id": "alpha_10407_xauusd_5m_overnight_gap_intraday_20_7_20_0_3_4_5_0_d",
       "best_oos_sharpe": 1.264,
       "profitable_oos_count": 49,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-26/dashboard.html",
       "summary_rel_path": "daily/2026-12-26/daily_summary.md"
@@ -426,7 +447,7 @@
       "best_oos_sharpe_model_id": "alpha_9669_ethusdt_5m_intraday_orb_7_0_60_20_0_15_1_5_retest_1_l",
       "best_oos_sharpe": 1.001,
       "profitable_oos_count": 16,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-25/dashboard.html",
       "summary_rel_path": "daily/2026-12-25/daily_summary.md"
@@ -491,7 +512,7 @@
       "best_oos_sharpe_model_id": "alpha_9620_nasdaq_15m_overnight_gap_intraday_20_7_20_0_3_4_5_0_d",
       "best_oos_sharpe": 1.26,
       "profitable_oos_count": 12,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-24/dashboard.html",
       "summary_rel_path": "daily/2026-12-24/daily_summary.md"
@@ -1127,7 +1148,7 @@
       "best_oos_sharpe_model_id": "alpha_9141_nasdaq_1h_vwap_volume_dislocation_32_2_3_1_7_absorpti",
       "best_oos_sharpe": 2.332,
       "profitable_oos_count": 56,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-23/dashboard.html",
       "summary_rel_path": "daily/2026-12-23/daily_summary.md"
@@ -1776,7 +1797,7 @@
       "best_oos_sharpe_model_id": "alpha_8141_xauusd_30m_comp_asymmetric_vwap_volum_dip_in_lo",
       "best_oos_sharpe": 1.403,
       "profitable_oos_count": 64,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-22/dashboard.html",
       "summary_rel_path": "daily/2026-12-22/daily_summary.md"
@@ -2388,7 +2409,7 @@
       "best_oos_sharpe_model_id": "alpha_7736_nasdaq_1h_kalman_efficiency_trend_40_5_0_55_3_30_lo",
       "best_oos_sharpe": 1.258,
       "profitable_oos_count": 78,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-21/dashboard.html",
       "summary_rel_path": "daily/2026-12-21/daily_summary.md"
@@ -2985,7 +3006,7 @@
       "best_oos_sharpe_model_id": "alpha_7352_nasdaq_4h_kalman_efficiency_trend_40_3_0_55_3_30_lo",
       "best_oos_sharpe": 1.969,
       "profitable_oos_count": 78,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-20/dashboard.html",
       "summary_rel_path": "daily/2026-12-20/daily_summary.md"
@@ -3532,7 +3553,7 @@
       "best_oos_sharpe_model_id": "alpha_6575_ethusdt_15m_kalman_efficiency_trend_28_8_0_4_3_30_so",
       "best_oos_sharpe": 1.204,
       "profitable_oos_count": 85,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-19/dashboard.html",
       "summary_rel_path": "daily/2026-12-19/daily_summary.md"
@@ -4110,7 +4131,7 @@
       "best_oos_sharpe_model_id": "alpha_6387_nasdaq_4h_gp_ema20_min2_ema20_wick_4_0_45_so",
       "best_oos_sharpe": 1.486,
       "profitable_oos_count": 87,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-18/dashboard.html",
       "summary_rel_path": "daily/2026-12-18/daily_summary.md"
@@ -4542,7 +4563,7 @@
       "best_oos_sharpe_model_id": "alpha_5876_nasdaq_1d_gp_ema20_min2_sub_fundz_21_0_3_ls",
       "best_oos_sharpe": 1.214,
       "profitable_oos_count": 76,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-17/dashboard.html",
       "summary_rel_path": "daily/2026-12-17/daily_summary.md"
@@ -5051,7 +5072,7 @@
       "best_oos_sharpe_model_id": "alpha_5039_xauusd_5m_gp_ema20_min2_neg_ret_32_su_0_5_lo",
       "best_oos_sharpe": 2.31,
       "profitable_oos_count": 83,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-16/dashboard.html",
       "summary_rel_path": "daily/2026-12-16/daily_summary.md"
@@ -5572,7 +5593,7 @@
       "best_oos_sharpe_model_id": "alpha_4864_nasdaq_5m_gp_ema20_min2_mul_ret_8_vol_0_5_lo",
       "best_oos_sharpe": 1.421,
       "profitable_oos_count": 91,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-15/dashboard.html",
       "summary_rel_path": "daily/2026-12-15/daily_summary.md"
@@ -6071,7 +6092,7 @@
       "best_oos_sharpe_model_id": "alpha_4495_nasdaq_4h_comp_heiken_ma_vwap_volum_dip_in_lo",
       "best_oos_sharpe": 1.81,
       "profitable_oos_count": 110,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-14/dashboard.html",
       "summary_rel_path": "daily/2026-12-14/daily_summary.md"
@@ -6606,7 +6627,7 @@
       "best_oos_sharpe_model_id": "alpha_4015_nasdaq_1d_hurst_variance_regime_8_48_0_16_1_8_so",
       "best_oos_sharpe": 1.886,
       "profitable_oos_count": 125,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-13/dashboard.html",
       "summary_rel_path": "daily/2026-12-13/daily_summary.md"
@@ -7206,7 +7227,7 @@
       "best_oos_sharpe_model_id": "alpha_3507_nasdaq_4h_vwap_volume_dislocation_48_2_0_1_45_thrust",
       "best_oos_sharpe": 1.618,
       "profitable_oos_count": 153,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-12/dashboard.html",
       "summary_rel_path": "daily/2026-12-12/daily_summary.md"
@@ -7820,7 +7841,7 @@
       "best_oos_sharpe_model_id": "alpha_2530_nasdaq_1d_hurst_variance_regime_8_96_0_2_2_0_ls",
       "best_oos_sharpe": 2.606,
       "profitable_oos_count": 172,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-11/dashboard.html",
       "summary_rel_path": "daily/2026-12-11/daily_summary.md"
@@ -8418,7 +8439,7 @@
       "best_oos_sharpe_model_id": "alpha_1770_nasdaq_1d_hurst_variance_regime_6_96_0_12_1_6_ls",
       "best_oos_sharpe": 1.384,
       "profitable_oos_count": 131,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-10/dashboard.html",
       "summary_rel_path": "daily/2026-12-10/daily_summary.md"
@@ -8613,7 +8634,7 @@
       "best_oos_sharpe_model_id": "alpha_1567_nasdaq_4h_vwap_volume_dislocation_20_2_3_1_7_thrust_b",
       "best_oos_sharpe": 1.804,
       "profitable_oos_count": 52,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-09/dashboard.html",
       "summary_rel_path": "daily/2026-12-09/daily_summary.md"
@@ -9108,7 +9129,7 @@
       "best_oos_sharpe_model_id": "alpha_2010_nasdaq_1d_hurst_variance_regime_8_96_0_2_2_0_lo",
       "best_oos_sharpe": 2.574,
       "profitable_oos_count": 127,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-08/dashboard.html",
       "summary_rel_path": "daily/2026-12-08/daily_summary.md"
@@ -9312,7 +9333,7 @@
       "best_oos_sharpe_model_id": "alpha_1380_nasdaq_1d_hurst_variance_regime_6_96_0_2_2_0_lo",
       "best_oos_sharpe": 2.35,
       "profitable_oos_count": 43,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-07/dashboard.html",
       "summary_rel_path": "daily/2026-12-07/daily_summary.md"
@@ -9527,7 +9548,7 @@
       "best_oos_sharpe_model_id": "alpha_1196_nasdaq_1d_hurst_variance_regime_6_48_0_2_2_0_ls",
       "best_oos_sharpe": 1.839,
       "profitable_oos_count": 76,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-06/dashboard.html",
       "summary_rel_path": "daily/2026-12-06/daily_summary.md"
@@ -9747,7 +9768,7 @@
       "best_oos_sharpe_model_id": "alpha_1026_nasdaq_1d_vwap_volume_dislocation_20_1_6_1_25_thrust",
       "best_oos_sharpe": 1.435,
       "profitable_oos_count": 75,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-05/dashboard.html",
       "summary_rel_path": "daily/2026-12-05/daily_summary.md"
@@ -9960,7 +9981,7 @@
       "best_oos_sharpe_model_id": "alpha_791_nasdaq_1d_hurst_variance_regime_4_36_0_2_2_0_lo",
       "best_oos_sharpe": 1.617,
       "profitable_oos_count": 78,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-04/dashboard.html",
       "summary_rel_path": "daily/2026-12-04/daily_summary.md"
@@ -10171,7 +10192,7 @@
       "best_oos_sharpe_model_id": "alpha_578_nasdaq_1d_vwap_volume_dislocation_20_2_3_1_7_absorptio",
       "best_oos_sharpe": 1.589,
       "profitable_oos_count": 80,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-03/dashboard.html",
       "summary_rel_path": "daily/2026-12-03/daily_summary.md"
@@ -10279,7 +10300,7 @@
       "best_oos_sharpe_model_id": "alpha_465_nasdaq_1d_hurst_variance_regime_3_48_0_16_1_8_ls",
       "best_oos_sharpe": 1.392,
       "profitable_oos_count": 37,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-02/dashboard.html",
       "summary_rel_path": "daily/2026-12-02/daily_summary.md"
@@ -10417,7 +10438,7 @@
       "best_oos_sharpe_model_id": "alpha_367_nasdaq_30m_comp_kalman_eff_liquidity_dip_in_ls",
       "best_oos_sharpe": 1.242,
       "profitable_oos_count": 45,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-01/dashboard.html",
       "summary_rel_path": "daily/2026-12-01/daily_summary.md"
@@ -10506,7 +10527,7 @@
       "best_oos_sharpe_model_id": "alpha_363_nasdaq_1d_liquidity_sweep_reversal_16_0_38_6_lo",
       "best_oos_sharpe": 1.445,
       "profitable_oos_count": 31,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-11-30/dashboard.html",
       "summary_rel_path": "daily/2026-11-30/daily_summary.md"
@@ -10550,7 +10571,7 @@
       "best_oos_sharpe_model_id": "alpha_029_ethusdt_1d_momentum_roc_14_lo",
       "best_oos_sharpe": 0.906,
       "profitable_oos_count": 7,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-11-29/dashboard.html",
       "summary_rel_path": "daily/2026-11-29/daily_summary.md"
@@ -10597,7 +10618,7 @@
       "best_oos_sharpe_model_id": "alpha_335_nasdaq_30m_comp_kalman_eff_liquidity_dip_in_lo",
       "best_oos_sharpe": 1.637,
       "profitable_oos_count": 10,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-11-28/dashboard.html",
       "summary_rel_path": "daily/2026-11-28/daily_summary.md"
@@ -10686,7 +10707,7 @@
       "best_oos_sharpe_model_id": "alpha_311_nasdaq_1d_kinematic_jerk_momentum_8_5_14_0_12_lo",
       "best_oos_sharpe": 1.821,
       "profitable_oos_count": 25,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-11-27/dashboard.html",
       "summary_rel_path": "daily/2026-11-27/daily_summary.md"
@@ -10775,7 +10796,7 @@
       "best_oos_sharpe_model_id": "alpha_080_ethusdt_1d_rsi_regime_14_55_48_42_lo",
       "best_oos_sharpe": 0.958,
       "profitable_oos_count": 12,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-11-26/dashboard.html",
       "summary_rel_path": "daily/2026-11-26/daily_summary.md"
@@ -10864,7 +10885,7 @@
       "best_oos_sharpe_model_id": "alpha_284_nasdaq_4h_kalman_efficiency_trend_12_3_0_25_3_30_lo",
       "best_oos_sharpe": 2.129,
       "profitable_oos_count": 15,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-11-25/dashboard.html",
       "summary_rel_path": "daily/2026-11-25/daily_summary.md"
@@ -10921,7 +10942,7 @@
       "best_oos_sharpe_model_id": "alpha_266_nasdaq_1d_rsi_reversion_2_15_85_65_35_lo",
       "best_oos_sharpe": 2.302,
       "profitable_oos_count": 13,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-11-24/dashboard.html",
       "summary_rel_path": "daily/2026-11-24/daily_summary.md"
