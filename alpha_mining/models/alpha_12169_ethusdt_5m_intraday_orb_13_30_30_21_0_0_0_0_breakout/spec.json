@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_12169_ethusdt_5m_intraday_orb_13_30_30_21_0_0_0_0_breakout",
+  "trial_number": 12169,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"eod_flat_hour_utc\":21,\"family\":\"intraday_orb\",\"params\":{\"buffer_frac\":0.0,\"eod_hour_utc\":21,\"max_range_pct\":0.0,\"max_trades_per_day\":1,\"mode\":\"breakout\",\"orb_minutes\":30,\"orb_start_hour_utc\":13,\"orb_start_min_utc\":30},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"5m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "5m",
+  "family": "intraday_orb",
+  "params": {
+    "orb_start_hour_utc": 13,
+    "orb_start_min_utc": 30,
+    "orb_minutes": 30,
+    "eod_hour_utc": 21,
+    "buffer_frac": 0.0,
+    "max_range_pct": 0.0,
+    "mode": "breakout",
+    "max_trades_per_day": 1
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_orb_ny_cash_30m",
+  "hypothesis": "Intraday NY_CASH_30M ORB (breakout, buf=0.0, max_rng=0.0%) on ETHUSDT 5m, flat at 21:00 UTC.",
+  "eod_flat_hour_utc": 21,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-28",
+  "updated_at_utc": "2026-12-28T20:51:04Z",
+  "spec_sha256": "sha256:0d506bff9604843a8b196e9cddf4f8881ca284dc92c1d63e861b162376940ac9"
+}
