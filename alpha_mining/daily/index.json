@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-28T00:37:04Z",
+  "generated_at_utc": "2026-12-28T02:49:16Z",
   "latest_date": "2026-12-28",
   "total_days": 35,
   "dates": [
@@ -43,14 +43,16 @@
   "days": [
     {
       "batch_date": "2026-12-28",
-      "generated_at_utc": "2026-12-28T00:37:04Z",
-      "model_count": 13,
+      "generated_at_utc": "2026-12-28T02:49:15Z",
+      "model_count": 34,
       "rounds": [
-        1
+        1,
+        2
       ],
       "by_symbol": {
         "XAUUSD": 9,
-        "ETHUSDT": 4
+        "ETHUSDT": 4,
+        "GSR": 21
       },
       "model_ids": [
         "alpha_11272_xauusd_4h_kalman_efficiency_trend_28_3_0_4_3_30_lo",
@@ -65,14 +67,35 @@
         "alpha_11342_ethusdt_30m_gp_ema20_add_max2_ret_32_re_0_5_lo_eod0",
         "alpha_11345_ethusdt_15m_kalman_efficiency_trend_40_8_0_25_3_30_l",
         "alpha_11401_ethusdt_30m_gp_sub_ema20_ret_4_min2_gt0_0_5_lo",
-        "alpha_11408_ethusdt_15m_asia_range_breakout_0_6_18_1_8_ls_eod18"
+        "alpha_11408_ethusdt_15m_asia_range_breakout_0_6_18_1_8_ls_eod18",
+        "alpha_11502_gsr_1h_gsr_ou_halflife_ols_cvd_pyr3_288_1_9_0_2_8_0",
+        "alpha_11503_gsr_1h_gsr_nuclear_decay_cascade_ols_cvd_pyr3_288_56",
+        "alpha_11504_gsr_1h_gsr_ou_halflife_ols_cvd_pyr3_192_1_9_0_2_5_0",
+        "alpha_11505_gsr_1h_gsr_ou_halflife_ols_vt_pyr3_192_1_9_0_2_5_0_1",
+        "alpha_11506_gsr_1h_gsr_nuclear_decay_cascade_ols_cvd_pyr3_240_48",
+        "alpha_11507_gsr_1h_gsr_ou_halflife_ols_cvd_eq3_192_1_9_0_2_5_0_1",
+        "alpha_11508_gsr_1h_gsr_nuclear_decay_cascade_ols_cvd_eq3_240_48",
+        "alpha_11509_gsr_1h_gsr_ou_halflife_ols_cvd_pyr3_192_1_7_0_15_5_0",
+        "alpha_11510_gsr_1h_gsr_nuclear_decay_cascade_ols_cvd_240_48_1_9",
+        "alpha_11511_gsr_1h_gsr_ou_halflife_ols_cvd_192_1_9_0_2_5_0_120_0",
+        "alpha_11512_gsr_1h_gsr_quantum_potential_well_ols_cvd_288_1_7_0",
+        "alpha_11513_gsr_1h_gsr_quantum_potential_well_ols_cvd_192_2_0_0",
+        "alpha_11514_gsr_1h_gsr_modern_math_manifold_ols_cvd_pyr3_64_336",
+        "alpha_11515_gsr_1h_gsr_modern_math_manifold_ols_cvd_pyr3_64_336",
+        "alpha_11516_gsr_1h_damped_oscillator_reversion_ols_cvd_192_48_1",
+        "alpha_11517_gsr_1h_gsr_coint_residual_kf_cvd_pyr3_ols_288_2_0_0",
+        "alpha_11518_gsr_30m_gsr_ou_halflife_ols_cvd_pyr3_480_1_9_0_2_12",
+        "alpha_11519_gsr_30m_session_gated_reversal_ols_cvd_7_20_10_24_0",
+        "alpha_11520_gsr_30m_session_gated_reversal_ols_cvd_7_20_8_22_0_7",
+        "alpha_11521_gsr_15m_gsr_nuclear_decay_cascade_ols_cvd_360_72_2_0",
+        "alpha_11522_gsr_15m_gsr_ou_halflife_ols_cvd_eq3_360_2_0_0_15_10"
       ],
-      "best_sharpe_model_id": "alpha_11408_ethusdt_15m_asia_range_breakout_0_6_18_1_8_ls_eod18",
-      "best_sharpe": 1.063,
-      "profitable_count": 13,
-      "best_oos_sharpe_model_id": "alpha_11408_ethusdt_15m_asia_range_breakout_0_6_18_1_8_ls_eod18",
-      "best_oos_sharpe": 1.063,
-      "profitable_oos_count": 13,
+      "best_sharpe_model_id": "alpha_11502_gsr_1h_gsr_ou_halflife_ols_cvd_pyr3_288_1_9_0_2_8_0",
+      "best_sharpe": 1.163,
+      "profitable_count": 34,
+      "best_oos_sharpe_model_id": "alpha_11502_gsr_1h_gsr_ou_halflife_ols_cvd_pyr3_288_1_9_0_2_8_0",
+      "best_oos_sharpe": 1.163,
+      "profitable_oos_count": 34,
       "has_dashboard": true,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-28/dashboard.html",

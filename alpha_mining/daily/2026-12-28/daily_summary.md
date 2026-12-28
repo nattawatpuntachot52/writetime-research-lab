@@ -1,12 +1,12 @@
 # Alpha_mining — Alpha Mining Daily Summary (2026-12-28)
 
-- **Generated (UTC):** `2026-12-28T00:36:53Z`
-- **Models Tested Today:** `13` (`ETHUSDT`: 4, `XAUUSD`: 9) | **Rounds:** `[1]` | **Cumulative Trials (`N_trials`):** `11501`
+- **Generated (UTC):** `2026-12-28T02:48:32Z`
+- **Models Tested Today:** `34` (`ETHUSDT`: 4, `GSR`: 21, `XAUUSD`: 9) | **Rounds:** `[1, 2]` | **Cumulative Trials (`N_trials`):** `11522`
 - **Top-9 Rule:** `Full Sharpe DESC -> Max DD ASC` (Full Backtest — No IS/OOS) | **Hard Gates:** `no liquidation`, `trades >= 30`, `Total Return > 0`, `Sharpe > 0`, `Max DD <= 50%`
-- **Multiple-testing:** expected max daily Sharpe under H0 for `N=11501` trials = `0.951774`; `DSR≈` is the probability a model beats that haircut.
+- **Multiple-testing:** expected max daily Sharpe under H0 for `N=11522` trials = `0.951125`; `DSR≈` is the probability a model beats that haircut.
 - **Asset feeds:** XAUUSD uses `PAXGUSDT` spot proxy (2 bps/side); ETHUSDT uses Binance USD-M perp (5 bps/side); NASDAQ uses Binance USD-M `QQQUSDT` perp proxy (5 bps/side); GSR uses real Valetax MT5 `XAUUSD.vxc` + `XAGUSD.vxc` 2-leg pairs (4-year lookback, 1x Full-Cash $8,000 Gross Collateral + Box Cap Max 1 oz XAU / 100 oz XAG, Zero Leverage, per-bar spread + asymmetric overnight swap).
 
-## 1. โมเดลที่ Mine วันนี้ (2026-12-28 — 13 โมเดล)
+## 1. โมเดลที่ Mine วันนี้ (2026-12-28 — 34 โมเดล)
 
 | Model ID | Sym | TF | Dir | Return | PnL ($) | CAGR | Max DD | Sharpe | Sortino | Trades | Win% | PF | B&H |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -23,6 +23,27 @@
 | `alpha_11345_ethusdt_15m_kalman_efficiency_trend_40_8_0_25_3_30_l` | ETHUSDT | 15m | long_only | +4.3% | $+431 | +1.7% | 46.0% | 0.24 | 0.46 | 481 | 31.6% | 1.06 | -49.0% |
 | `alpha_11401_ethusdt_30m_gp_sub_ema20_ret_4_min2_gt0_0_5_lo` | ETHUSDT | 30m | long_only | +29.7% | $+2,965 | +9.0% | 14.6% | 0.65 | 1.46 | 88 | 52.3% | 1.54 | -31.5% |
 | `alpha_11408_ethusdt_15m_asia_range_breakout_0_6_18_1_8_ls_eod18` | ETHUSDT | 15m | long_short | +78.0% | $+7,803 | +26.4% | 25.4% | 1.06 | 2.01 | 392 | 44.1% | 1.29 | -49.0% |
+| `alpha_11502_gsr_1h_gsr_ou_halflife_ols_cvd_pyr3_288_1_9_0_2_8_0` | GSR | 1h | long_short | +7.9% | $+630 | +1.9% | 2.5% | 1.16 | 2.67 | 266 | 40.6% | 2.18 | +13.2% |
+| `alpha_11503_gsr_1h_gsr_nuclear_decay_cascade_ols_cvd_pyr3_288_56` | GSR | 1h | long_short | +7.0% | $+561 | +1.7% | 2.0% | 1.06 | 2.68 | 245 | 40.4% | 2.31 | +13.2% |
+| `alpha_11504_gsr_1h_gsr_ou_halflife_ols_cvd_pyr3_192_1_9_0_2_5_0` | GSR | 1h | long_short | +5.4% | $+429 | +1.3% | 1.3% | 0.97 | 1.84 | 283 | 44.2% | 1.76 | +13.2% |
+| `alpha_11505_gsr_1h_gsr_ou_halflife_ols_vt_pyr3_192_1_9_0_2_5_0_1` | GSR | 1h | long_short | +7.1% | $+572 | +1.7% | 2.4% | 0.94 | 1.77 | 283 | 44.9% | 1.78 | +13.2% |
+| `alpha_11506_gsr_1h_gsr_nuclear_decay_cascade_ols_cvd_pyr3_240_48` | GSR | 1h | long_short | +4.7% | $+376 | +1.2% | 1.2% | 0.91 | 1.75 | 270 | 40.4% | 1.80 | +13.2% |
+| `alpha_11507_gsr_1h_gsr_ou_halflife_ols_cvd_eq3_192_1_9_0_2_5_0_1` | GSR | 1h | long_short | +5.6% | $+449 | +1.4% | 1.5% | 0.87 | 1.57 | 283 | 44.9% | 1.62 | +13.2% |
+| `alpha_11508_gsr_1h_gsr_nuclear_decay_cascade_ols_cvd_eq3_240_48` | GSR | 1h | long_short | +5.0% | $+398 | +1.2% | 1.5% | 0.87 | 1.64 | 270 | 40.4% | 1.67 | +13.2% |
+| `alpha_11509_gsr_1h_gsr_ou_halflife_ols_cvd_pyr3_192_1_7_0_15_5_0` | GSR | 1h | long_only | +4.0% | $+321 | +1.0% | 2.1% | 0.80 | 1.37 | 162 | 55.6% | 1.93 | +13.2% |
+| `alpha_11510_gsr_1h_gsr_nuclear_decay_cascade_ols_cvd_240_48_1_9` | GSR | 1h | long_short | +5.1% | $+407 | +1.3% | 2.7% | 0.61 | 1.09 | 156 | 39.7% | 1.38 | +13.2% |
+| `alpha_11511_gsr_1h_gsr_ou_halflife_ols_cvd_192_1_9_0_2_5_0_120_0` | GSR | 1h | long_short | +5.8% | $+460 | +1.4% | 3.0% | 0.60 | 1.02 | 154 | 42.2% | 1.34 | +13.2% |
+| `alpha_11512_gsr_1h_gsr_quantum_potential_well_ols_cvd_288_1_7_0` | GSR | 1h | long_only | +4.8% | $+387 | +1.2% | 6.6% | 0.51 | 0.73 | 65 | 49.2% | 1.42 | +13.2% |
+| `alpha_11513_gsr_1h_gsr_quantum_potential_well_ols_cvd_192_2_0_0` | GSR | 1h | long_short | +5.9% | $+474 | +1.5% | 6.8% | 0.46 | 0.71 | 135 | 47.4% | 1.25 | +13.2% |
+| `alpha_11514_gsr_1h_gsr_modern_math_manifold_ols_cvd_pyr3_64_336` | GSR | 1h | long_only | +5.8% | $+460 | +1.4% | 8.4% | 0.43 | 0.72 | 93 | 69.9% | 2.30 | +13.2% |
+| `alpha_11515_gsr_1h_gsr_modern_math_manifold_ols_cvd_pyr3_64_336` | GSR | 1h | long_short | +5.6% | $+449 | +1.4% | 8.2% | 0.34 | 0.55 | 180 | 65.0% | 1.52 | +13.2% |
+| `alpha_11516_gsr_1h_damped_oscillator_reversion_ols_cvd_192_48_1` | GSR | 1h | long_only | +2.5% | $+204 | +0.6% | 7.2% | 0.24 | 0.34 | 226 | 62.8% | 1.13 | +13.2% |
+| `alpha_11517_gsr_1h_gsr_coint_residual_kf_cvd_pyr3_ols_288_2_0_0` | GSR | 1h | long_short | +1.8% | $+141 | +0.4% | 4.5% | 0.22 | 0.29 | 195 | 65.1% | 1.18 | +13.2% |
+| `alpha_11518_gsr_30m_gsr_ou_halflife_ols_cvd_pyr3_480_1_9_0_2_12` | GSR | 30m | long_short | +3.8% | $+303 | +0.9% | 1.3% | 0.83 | 1.59 | 249 | 39.0% | 1.77 | +12.4% |
+| `alpha_11519_gsr_30m_session_gated_reversal_ols_cvd_7_20_10_24_0` | GSR | 30m | short_only | +4.0% | $+323 | +1.0% | 1.5% | 0.78 | 1.70 | 173 | 49.1% | 1.67 | +12.4% |
+| `alpha_11520_gsr_30m_session_gated_reversal_ols_cvd_7_20_8_22_0_7` | GSR | 30m | short_only | +3.3% | $+262 | +0.8% | 1.9% | 0.65 | 1.39 | 215 | 49.3% | 1.47 | +12.4% |
+| `alpha_11521_gsr_15m_gsr_nuclear_decay_cascade_ols_cvd_360_72_2_0` | GSR | 15m | long_only | +1.9% | $+152 | +0.6% | 3.2% | 0.41 | 0.63 | 155 | 40.6% | 1.18 | -0.3% |
+| `alpha_11522_gsr_15m_gsr_ou_halflife_ols_cvd_eq3_360_2_0_0_15_10` | GSR | 15m | long_only | +1.1% | $+91 | +0.4% | 2.4% | 0.33 | 0.47 | 295 | 39.7% | 1.16 | -0.3% |
 
 ## 2. Cumulative Top-9 Ranking Board (Full Sharpe สูงสุด → DD ต่ำสุด)
 
