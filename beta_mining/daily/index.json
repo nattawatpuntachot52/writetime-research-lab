@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-28T07:14:24Z",
+  "generated_at_utc": "2026-12-28T17:10:54Z",
   "latest_date": "2026-12-28",
   "total_days": 28,
   "dates": [
@@ -36,9 +36,9 @@
   "days": [
     {
       "batch_date": "2026-12-28",
-      "generated_at_utc": "2026-12-28T07:14:24Z",
-      "model_count": 51,
-      "qualified_count": 51,
+      "generated_at_utc": "2026-12-28T17:10:54Z",
+      "model_count": 68,
+      "qualified_count": 68,
       "model_ids": [
         "beta_1085_tf30m_amihud_abs_45_0_30_atr_45_3_2_0_1_1_2_net_fixed",
         "beta_1086_tf30m_amihud_abs_45_0_30_atr_45_3_2_0_1_1_2_net_fixed",
@@ -90,7 +90,24 @@
         "beta_1132_tf15m_rsi_trend_21_50_50_inv_convex_0_3_3_2_4_5_0_3_2",
         "beta_1133_tf5m_asym_skew_32_0_25_asym_convex_0_2_2_0_4_8_3_5_0_2",
         "beta_1134_tf15m_mtf_brake_10_30_8_atr_60_4_5_0_1_1_5_net_decay_1",
-        "beta_1135_tf30m_supertrend_14_4_logret_60_3_8_0_1_1_2_net_fixed"
+        "beta_1135_tf30m_supertrend_14_4_logret_60_3_8_0_1_1_2_net_fixed",
+        "beta_1136_tf5m_supertrend_10_3_asym_convex_0_1_1_8_4_2_3_0_0_1_1",
+        "beta_1137_tf30m_spring_hooke_60_0_7_0_5_inv_convex_0_2_2_8_4_0_0",
+        "beta_1138_tf15m_ha_fixed_1_0_net_fixed_3_0_size_valbar_65_1_1_0",
+        "beta_1139_tf5m_ema_20_50_ewma_logret_60_4_8_1_8_0_1_1_8_net_dyn",
+        "beta_1140_tf15m_rsi_trend_21_50_50_atr_45_3_2_0_1_1_2_net_decay",
+        "beta_1141_tf30m_vwap_z_60_0_6_0_4_inv_step_0_2_3_5_2_0_0_1_2_0_n",
+        "beta_1142_tf15m_gp_0_15_0_22_min2_sub_ret_16_volr_12_48_tanh_ret",
+        "beta_1143_tf30m_mtf_brake_8_24_6_parkinson_60_4_2_0_1_1_8_net_fi",
+        "beta_1144_tf5m_squeeze_pulse_20_2_0_1_5_asym_vol_45_2_4_5_0_0_2",
+        "beta_1145_tf5m_hawkes_flow_24_0_85_1_4_inv_convex_0_3_3_2_4_5_0",
+        "beta_1146_tf30m_asym_skew_32_0_25_fixed_1_5_net_fixed_5_0_size_f",
+        "beta_1147_tf15m_thermo_grid_36_6_0_82_atr_60_4_5_0_1_1_5_net_dec",
+        "beta_1148_tf15m_choppiness_grid_20_50_asym_convex_0_2_2_0_4_8_3",
+        "beta_1149_tf30m_amihud_abs_45_0_30_ewma_logret_30_3_5_1_6_0_1_1",
+        "beta_1150_tf5m_rsi_reversion_14_40_60_inv_step_0_1_3_0_1_6_0_1_1",
+        "beta_1151_tf15m_hurst_vr_6_60_1_10_asym_vol_60_2_8_5_5_0_2_1_6_n",
+        "beta_1152_tf5m_reynolds_lam_30_0_45_logret_90_4_8_0_1_1_6_net_dy"
       ],
       "best_cashflow_model_id": "beta_1121_tf5m_squeeze_pulse_20_2_0_1_5_asym_convex_0_1_1_8_4_2",
       "best_cashflow_usd": 4192.16,
