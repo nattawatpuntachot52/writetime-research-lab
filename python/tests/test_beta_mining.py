@@ -527,23 +527,51 @@ class TestBetaMiningStoreAndDashboard(unittest.TestCase):
             self.assertNotIn("http://", empty_portal)
 
     def test_repo_dashboard_and_portal_js_syntax_and_lookback_math(self) -> None:
-        dash_path = REPO_ROOT / "beta_mining" / "daily" / "2026-11-23" / "dashboard.html"
-        portal_path = REPO_ROOT / "beta_mining" / "index.html"
         index_json_path = REPO_ROOT / "beta_mining" / "daily" / "index.json"
-        self.assertTrue(dash_path.is_file())
-        self.assertTrue(portal_path.is_file())
         self.assertTrue(index_json_path.is_file())
+        store = BetaModelStore(REPO_ROOT / "beta_mining")
+        idx_doc = json.loads(index_json_path.read_text(encoding="utf-8"))
+        sample_date = str(idx_doc.get("latest_date") or "2026-11-23")
+        batch = store.load_daily_batch(sample_date)
+        self.assertIsNotNone(batch)
+        batch_metrics = [dict(m) for m in (batch or {}).get("models", [])[:6]]
+        self.assertTrue(batch_metrics)
+        batch_ids = [str(m["model_id"]) for m in batch_metrics]
+        batch_series = store.load_batch_series(batch_ids)
+        corr_matrix = compute_return_correlation_matrix(batch_ids, batch_series)
+        board = json.loads((REPO_ROOT / "beta_mining" / "ranking_top9.json").read_text(encoding="utf-8"))
+        avail_days = idx_doc.get("days") or []
 
-        for html_p in (dash_path, portal_path):
-            txt = html_p.read_text(encoding="utf-8")
-            self.assertNotIn("https://", txt)
-            self.assertNotIn("http://", txt)
+        with tempfile.TemporaryDirectory() as tmp:
+            dash_path = Path(tmp) / "dashboard.html"
+            portal_path = Path(tmp) / "index.html"
+            dash_path.write_text(
+                render_dashboard_html(
+                    batch_date=sample_date,
+                    batch_metrics=batch_metrics,
+                    all_models_metrics=batch_metrics,
+                    ranking_board=board,
+                    batch_series=batch_series,
+                    corr_matrix=corr_matrix,
+                    available_dates=avail_days,
+                ),
+                encoding="utf-8",
+            )
+            portal_path.write_text(
+                render_portal_index_html(daily_days=avail_days, ranking_board=board, latest_date=sample_date),
+                encoding="utf-8",
+            )
 
-        node_bin = shutil.which("node")
-        if not node_bin:
-            self.skipTest("node not installed")
+            for html_p in (dash_path, portal_path):
+                txt = html_p.read_text(encoding="utf-8")
+                self.assertNotIn("https://", txt)
+                self.assertNotIn("http://", txt)
 
-        js_verify = r"""
+            node_bin = shutil.which("node")
+            if not node_bin:
+                self.skipTest("node not installed")
+
+            js_verify = r"""
 const fs = require("fs");
 for (const path of process.argv.slice(1)) {
   const html = fs.readFileSync(path, "utf8");
@@ -589,13 +617,13 @@ if (w1.daysCount !== 1 || w1.stats[mid].beta !== 0 || w1.stats[mid].corr !== 0) 
   throw new Error("1D edge case failed");
 }
 """
-        proc = subprocess.run(
-            [node_bin, "-e", js_verify, str(dash_path), str(portal_path)],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
+            proc = subprocess.run(
+                [node_bin, "-e", js_verify, str(dash_path), str(portal_path)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
 
 
 if __name__ == "__main__":

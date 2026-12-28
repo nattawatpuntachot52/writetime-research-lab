@@ -766,7 +766,7 @@ class BetaModelStore:
         batch_metrics: Sequence[dict[str, Any]],
         ranking_board: dict[str, Any],
         summary_markdown: str,
-        dashboard_html: str,
+        dashboard_html: str | None = None,
         loader_meta: dict[str, Any] | None = None,
         portal_html: str | None = None,
     ) -> Path:
@@ -794,7 +794,8 @@ class BetaModelStore:
         }
         _atomic_write_json(ddir / "batch.json", batch_payload)
         _atomic_write_text(ddir / "daily_summary.md", summary_markdown)
-        _atomic_write_text(ddir / "dashboard.html", dashboard_html)
+        if dashboard_html is not None:
+            _atomic_write_text(ddir / "dashboard.html", dashboard_html)
         dd_cap = float(ranking_board.get("ranking_rule", {}).get("hard_gates", {}).get("max_drawdown_pct_limit", DEFAULT_MAX_DD_GATE_PCT))
         self.write_daily_index(max_dd_pct=dd_cap)
         if portal_html is not None:

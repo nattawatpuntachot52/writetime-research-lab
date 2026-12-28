@@ -535,7 +535,7 @@ class AlphaModelStore:
         batch_metrics: Sequence[dict[str, Any]],
         ranking_board: dict[str, Any],
         summary_markdown: str,
-        dashboard_html: str,
+        dashboard_html: str | None = None,
         loader_meta: dict[str, Any] | None = None,
         rounds_by_symbol: dict[str, list[int]] | None = None,
     ) -> Path:
@@ -576,7 +576,8 @@ class AlphaModelStore:
         }
         _atomic_write_json(ddir / "batch.json", payload)
         _atomic_write_text(ddir / "daily_summary.md", summary_markdown)
-        _atomic_write_text(ddir / "dashboard.html", dashboard_html)
+        if dashboard_html is not None:
+            _atomic_write_text(ddir / "dashboard.html", dashboard_html)
         self.write_daily_index()
         return ddir
 
