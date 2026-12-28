@@ -1,9 +1,10 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-27T17:45:52Z",
-  "latest_date": "2026-12-27",
-  "total_days": 34,
+  "generated_at_utc": "2026-12-28T00:37:04Z",
+  "latest_date": "2026-12-28",
+  "total_days": 35,
   "dates": [
+    "2026-12-28",
     "2026-12-27",
     "2026-12-26",
     "2026-12-25",
@@ -40,6 +41,43 @@
     "2026-11-24"
   ],
   "days": [
+    {
+      "batch_date": "2026-12-28",
+      "generated_at_utc": "2026-12-28T00:37:04Z",
+      "model_count": 13,
+      "rounds": [
+        1
+      ],
+      "by_symbol": {
+        "XAUUSD": 9,
+        "ETHUSDT": 4
+      },
+      "model_ids": [
+        "alpha_11272_xauusd_4h_kalman_efficiency_trend_28_3_0_4_3_30_lo",
+        "alpha_11276_xauusd_4h_comp_heiken_ma_liquidity_dip_in_lo",
+        "alpha_11278_xauusd_1h_kalman_efficiency_trend_18_3_0_25_3_30_lo",
+        "alpha_11283_xauusd_15m_asia_range_breakout_0_7_20_1_8_so_eod20",
+        "alpha_11306_xauusd_4h_gp_ema20_add_min2_ret_32_vs_0_45_so",
+        "alpha_11312_xauusd_1h_kalman_efficiency_trend_18_3_0_4_3_30_lo",
+        "alpha_11318_xauusd_4h_vwap_volume_dislocation_72_2_0_1_45_thrust",
+        "alpha_11325_xauusd_15m_session_gated_reversal_7_13_8_22_0_78_0_5",
+        "alpha_11331_xauusd_5m_overnight_gap_intraday_20_7_20_0_3_4_5_0_d",
+        "alpha_11342_ethusdt_30m_gp_ema20_add_max2_ret_32_re_0_5_lo_eod0",
+        "alpha_11345_ethusdt_15m_kalman_efficiency_trend_40_8_0_25_3_30_l",
+        "alpha_11401_ethusdt_30m_gp_sub_ema20_ret_4_min2_gt0_0_5_lo",
+        "alpha_11408_ethusdt_15m_asia_range_breakout_0_6_18_1_8_ls_eod18"
+      ],
+      "best_sharpe_model_id": "alpha_11408_ethusdt_15m_asia_range_breakout_0_6_18_1_8_ls_eod18",
+      "best_sharpe": 1.063,
+      "profitable_count": 13,
+      "best_oos_sharpe_model_id": "alpha_11408_ethusdt_15m_asia_range_breakout_0_6_18_1_8_ls_eod18",
+      "best_oos_sharpe": 1.063,
+      "profitable_oos_count": 13,
+      "has_dashboard": true,
+      "has_summary": true,
+      "dashboard_rel_path": "daily/2026-12-28/dashboard.html",
+      "summary_rel_path": "daily/2026-12-28/daily_summary.md"
+    },
     {
       "batch_date": "2026-12-27",
       "generated_at_utc": "2026-12-27T17:45:52Z",
