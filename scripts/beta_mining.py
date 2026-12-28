@@ -579,15 +579,20 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
     summary_md = render_daily_summary_markdown(
         batch_date=batch_date, batch_metrics=batch_metrics, ranking_board=board
     )
-    dash_html = render_dashboard_html(
-        batch_date=batch_date,
-        batch_metrics=batch_metrics,
-        all_models_metrics=all_metrics,
-        ranking_board=board,
-        batch_series=batch_series,
-        corr_matrix=corr_matrix,
-        available_dates=existing_days,
-        stability_map=stability_map,
+    skip_html = bool(getattr(args, "skip_html", False))
+    dash_html = (
+        None
+        if skip_html
+        else render_dashboard_html(
+            batch_date=batch_date,
+            batch_metrics=batch_metrics,
+            all_models_metrics=all_metrics,
+            ranking_board=board,
+            batch_series=batch_series,
+            corr_matrix=corr_matrix,
+            available_dates=existing_days,
+            stability_map=stability_map,
+        )
     )
     ddir = store.save_daily_batch(
         batch_date=batch_date,
@@ -598,18 +603,36 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
         loader_meta=loader_meta,
     )
     daily_days = store.load_daily_batches_summary(max_dd_pct=args.max_dd_gate)
-    portal_html = render_portal_index_html(
-        daily_days=daily_days,
-        ranking_board=board,
-        latest_date=daily_days[0]["batch_date"] if daily_days else batch_date,
-    )
-    portal_path = store.write_portal_index(portal_html)
+    portal_path: Path | None = None
+    if not skip_html:
+        portal_html = render_portal_index_html(
+            daily_days=daily_days,
+            ranking_board=board,
+            latest_date=daily_days[0]["batch_date"] if daily_days else batch_date,
+        )
+        portal_path = store.write_portal_index(portal_html)
+
+    registry_dir = getattr(args, "registry_dir", None)
+    if registry_dir is not None:
+        from alpha_mining.research.strategy_registry import sync_strategy_registry
+
+        reg_summary = sync_strategy_registry(
+            alpha_dir=REPO_ROOT / "alpha_mining",
+            beta_dir=args.store_dir,
+            registry_dir=registry_dir,
+            tracks=["grid"],
+            write_aliases=False,
+        )
+        print(f"Synced sharded Strategy ID registry tracks=['grid']: minted={reg_summary['newly_minted']}")
+
     print(summary_md)
     print(f"Saved isolated models under: {store.models_dir}")
     print(f"Saved Top-{args.top_n} Ranking Board: {store.ranking_path}")
-    print(f"Saved Daily Dashboard HTML: {ddir / 'dashboard.html'}")
+    if not skip_html:
+        print(f"Saved Daily Dashboard HTML: {ddir / 'dashboard.html'}")
     print(f"Saved Daily Index JSON: {store.daily_index_path}")
-    print(f"Saved Archive Hub HTML: {portal_path}")
+    if portal_path is not None:
+        print(f"Saved Archive Hub HTML: {portal_path}")
     return 0
 
 
@@ -1306,6 +1329,17 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Count only Hard-Gate-passing models toward --batch-size (incrementing honest total_trials on rejects).",
     )
     rd.add_argument("--max-attempts", type=int, default=60, help="Safety cap on candidate trials per round in --require-gate-pass mode.")
+    rd.add_argument(
+        "--skip-html",
+        action="store_true",
+        help="Skip writing legacy daily/*/dashboard.html & index.html (Unified Portal v2 builds HTML at deploy time).",
+    )
+    rd.add_argument(
+        "--registry-dir",
+        type=Path,
+        default=None,
+        help="Optional v2 sharded registry directory to sync the grid shard (conflict-free, write_aliases=False).",
+    )
 
     nb = sub.add_parser("next-batch", help="Preview the next N unmined models from a daily mining queue JSON.")
     nb.add_argument("--queue-file", type=Path, default=REPO_ROOT / "config" / "beta_mining" / "daily_queue.json")

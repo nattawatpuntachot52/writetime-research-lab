@@ -21,19 +21,39 @@ from alpha_mining.research.portal_hub import (  # noqa: E402
     collect_unified_portal_payload,
     render_unified_portal_html,
 )
+from alpha_mining.research.unified_portal import build_unified_portal  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Build unified Alpha + Beta central portal index.html (and optional Model Library) for GitHub Pages."
+        description="Build Unified Research Platform v2 (--unified-dir) or legacy portal (--out / --library-out)."
     )
     parser.add_argument("--alpha-dir", type=Path, default=REPO_ROOT / "alpha_mining")
     parser.add_argument("--beta-dir", type=Path, default=REPO_ROOT / "beta_mining")
+    parser.add_argument("--registry-dir", type=Path, default=REPO_ROOT / "registry")
     parser.add_argument("--alpha-prefix", default="alpha")
     parser.add_argument("--beta-prefix", default="beta")
-    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--unified-dir", type=Path, default=None, help="Output directory for Unified Single Dashboard v2.")
+    parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--library-out", type=Path, default=None)
     args = parser.parse_args(argv)
+
+    if args.unified_dir is not None:
+        summary = build_unified_portal(
+            alpha_dir=args.alpha_dir,
+            beta_dir=args.beta_dir,
+            out_dir=args.unified_dir,
+            registry_dir=args.registry_dir,
+        )
+        print(
+            f"Built Unified Research Lab v2 into {summary['out_dir']} "
+            f"(Total: {summary['total_models']} models | Pass: {summary['passed_models']} | "
+            f"Fail: {summary['failed_models']} | Lazy series: {summary['series_exported']})"
+        )
+        return 0
+
+    if args.out is None:
+        parser.error("Either --unified-dir or --out is required.")
 
     payload = collect_unified_portal_payload(
         alpha_dir=args.alpha_dir,

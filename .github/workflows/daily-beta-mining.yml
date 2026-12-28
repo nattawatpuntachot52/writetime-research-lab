@@ -197,18 +197,17 @@ jobs:
             --max-dd-gate 40
             --top-n 9
             --stress-crash-days 30
+            --skip-html
+            --registry-dir registry
           )
           if [[ -n "$SIGNALS" ]]; then
             CMD+=(--signals "$SIGNALS")
           fi
           PYTHONDONTWRITEBYTECODE=1 "${CMD[@]}"
 
-          DASH_PATH="beta_mining/daily/${BATCH_DATE}/dashboard.html"
           SUMMARY_PATH="beta_mining/daily/${BATCH_DATE}/daily_summary.md"
-          test -f "$DASH_PATH"
           test -f "$SUMMARY_PATH"
           test -f "beta_mining/daily/index.json"
-          test -f "beta_mining/index.html"
           cat "$SUMMARY_PATH" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Save Refreshed Binance Vision 1m UM Data Cache
@@ -264,13 +263,15 @@ jobs:
           RCLONE_CONFIG="$RCLONE_TMP" rclone copyto \
             "beta_mining/daily/index.json" \
             "gdrive:00_Katherine_Workspace/01_Alpha_Mining/04_reports/beta_mining/daily/index.json" </dev/null
-          RCLONE_CONFIG="$RCLONE_TMP" rclone copyto \
-            "beta_mining/index.html" \
-            "gdrive:00_Katherine_Workspace/01_Alpha_Mining/04_reports/beta_mining/index.html" </dev/null
+          if [[ -f "beta_mining/index.html" ]]; then
+            RCLONE_CONFIG="$RCLONE_TMP" rclone copyto \
+              "beta_mining/index.html" \
+              "gdrive:00_Katherine_Workspace/01_Alpha_Mining/04_reports/beta_mining/index.html" </dev/null
+          fi
           RCLONE_CONFIG="$RCLONE_TMP" rclone copyto \
             "beta_mining/ranking_top9.json" \
             "gdrive:00_Katherine_Workspace/01_Alpha_Mining/04_reports/beta_mining/ranking_top9.json" </dev/null
-          echo "Synced daily 9-panel dashboard, archive hub index.html & ranking_top9.json to $REMOTE_DIR"
+          echo "Synced daily summary, batch JSON & ranking_top9.json to $REMOTE_DIR"
 
       - name: Commit Isolated Models & Open PR-Only Proposal (Never Push to main)
         if: ${{ success() && steps.params.outputs.open_pr == 'true' }}
@@ -280,8 +281,8 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          if [[ -z "$(git status --porcelain -- beta_mining/)" ]]; then
-            echo "No changes under beta_mining/ to commit."
+          if [[ -z "$(git status --porcelain -- beta_mining/ registry/tracks/grid/)" ]]; then
+            echo "No changes under beta_mining/ or registry/tracks/grid/ to commit."
             exit 0
           fi
           MODEL_COUNT=$(python3 -c "import json; d=json.load(open('beta_mining/daily/${BATCH_DATE}/batch.json')); print(d.get('model_count', 5))")
@@ -298,8 +299,8 @@ jobs:
             fi
           fi
           git checkout -B "$BRANCH"
-          git add beta_mining/
-          git commit -m "chore(beta-mining): daily ${MODEL_COUNT}-model batch (${ROUNDS_TAG}) & 9-panel dashboard (${BATCH_DATE})"
+          git add beta_mining/ registry/tracks/grid/
+          git commit -m "chore(beta-mining): daily ${MODEL_COUNT}-model batch (${ROUNDS_TAG}) & sharded grid registry (${BATCH_DATE})"
           if ! git push --force-with-lease origin "HEAD:refs/heads/${BRANCH}"; then
             git fetch origin --prune
             git push --force-with-lease origin "HEAD:refs/heads/${BRANCH}"

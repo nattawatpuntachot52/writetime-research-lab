@@ -35,6 +35,20 @@ ISOLATED_FACTORY_DATA_PREFIXES = (
     "beta_mining/",
 )
 
+ISOLATED_FACTORY_DOMAIN_PREFIXES: dict[str, tuple[str, ...]] = {
+    "alpha_mining/": (
+        "alpha_mining/",
+        "registry/tracks/gsr/",
+        "registry/tracks/xau/",
+        "registry/tracks/eth/",
+        "registry/tracks/nas/",
+    ),
+    "beta_mining/": (
+        "beta_mining/",
+        "registry/tracks/grid/",
+    ),
+}
+
 _FAIL_CONCLUSIONS = frozenset(
     {
         "FAILURE",
@@ -61,12 +75,12 @@ def _is_contract_file(path: str) -> bool:
 
 
 def _isolated_factory_domain(files: tuple[str, ...]) -> str | None:
-    """Return the factory prefix if all PR files stay strictly inside one non-contract data factory directory."""
+    """Return the factory prefix if all PR files stay strictly inside one non-contract data factory domain."""
     if not files:
         return None
-    for prefix in ISOLATED_FACTORY_DATA_PREFIXES:
-        if all(f.startswith(prefix) and not _is_contract_file(f) for f in files):
-            return prefix
+    for domain, prefixes in ISOLATED_FACTORY_DOMAIN_PREFIXES.items():
+        if all(any(f.startswith(p) for p in prefixes) and not _is_contract_file(f) for f in files):
+            return domain
     return None
 
 

@@ -1,0 +1,29 @@
+{
+  "schema_version": "2.0.0",
+  "track": "grid",
+  "prefix": "GRID",
+  "updated_at_utc": "2026-12-28T03:19:32Z",
+  "families": {
+    "AMIH": 31,
+    "ASEM": 48,
+    "CHOP": 35,
+    "EMA": 90,
+    "GP": 32,
+    "HA": 53,
+    "HAWK": 45,
+    "HOOK": 86,
+    "HURST": 33,
+    "JERK": 40,
+    "KLM": 49,
+    "MTF": 32,
+    "PURE": 22,
+    "REYN": 47,
+    "RSIR": 64,
+    "RSIT": 108,
+    "SQZ": 45,
+    "SUPT": 88,
+    "SWEEP": 43,
+    "THERM": 51,
+    "VWAP": 67
+  }
+}
