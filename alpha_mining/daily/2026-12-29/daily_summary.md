@@ -1,12 +1,12 @@
 # Alpha_mining — Alpha Mining Daily Summary (2026-12-29)
 
-- **Generated (UTC):** `2026-12-29T00:38:03Z`
-- **Models Tested Today:** `26` (`ETHUSDT`: 8, `GSR`: 6, `NASDAQ`: 2, `XAUUSD`: 10) | **Rounds:** `[1]` | **Cumulative Trials (`N_trials`):** `11793`
+- **Generated (UTC):** `2026-12-29T02:56:55Z`
+- **Models Tested Today:** `43` (`ETHUSDT`: 13, `GSR`: 6, `NASDAQ`: 4, `XAUUSD`: 20) | **Rounds:** `[1, 2]` | **Cumulative Trials (`N_trials`):** `12025`
 - **Top-9 Rule:** `Full Sharpe DESC -> Max DD ASC` (Full Backtest — No IS/OOS) | **Hard Gates:** `no liquidation`, `trades >= 30`, `Total Return > 0`, `Sharpe > 0`, `Max DD <= 50%`
-- **Multiple-testing:** expected max daily Sharpe under H0 for `N=11793` trials = `0.951507`; `DSR≈` is the probability a model beats that haircut.
+- **Multiple-testing:** expected max daily Sharpe under H0 for `N=12025` trials = `0.952008`; `DSR≈` is the probability a model beats that haircut.
 - **Asset feeds:** XAUUSD uses `PAXGUSDT` spot proxy (2 bps/side); ETHUSDT uses Binance USD-M perp (5 bps/side); NASDAQ uses Binance USD-M `QQQUSDT` perp proxy (5 bps/side); GSR uses real Valetax MT5 `XAUUSD.vxc` + `XAGUSD.vxc` 2-leg pairs (4-year lookback, 1x Full-Cash $8,000 Gross Collateral + Box Cap Max 1 oz XAU / 100 oz XAG, Zero Leverage, per-bar spread + asymmetric overnight swap).
 
-## 1. โมเดลที่ Mine วันนี้ (2026-12-29 — 26 โมเดล)
+## 1. โมเดลที่ Mine วันนี้ (2026-12-29 — 43 โมเดล)
 
 | Model ID | Sym | TF | Dir | Return | PnL ($) | CAGR | Max DD | Sharpe | Sortino | Trades | Win% | PF | B&H |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -36,6 +36,23 @@
 | `alpha_11754_gsr_4h_gsr_modern_math_manifold_atr_cvd_20_96_1_4_0` | GSR | 4h | long_short | +0.7% | $+53 | +0.2% | 13.4% | 0.06 | 0.09 | 59 | 67.8% | 1.04 | +15.1% |
 | `alpha_11776_gsr_4h_gsr_squeeze_breakout_mv_cvd_20_2_0_1_5_4_12_2` | GSR | 4h | long_only | +2.9% | $+235 | +0.7% | 2.1% | 0.54 | 0.79 | 41 | 48.8% | 1.74 | +15.1% |
 | `alpha_11784_gsr_1h_gsr_nuclear_decay_cascade_ols_vt_pyr3_240_48` | GSR | 1h | short_only | +5.4% | $+436 | +1.3% | 1.8% | 0.93 | 2.19 | 154 | 46.1% | 2.25 | +14.3% |
+| `alpha_11795_xauusd_4h_kalman_efficiency_trend_28_5_0_25_3_30_lo` | XAUUSD | 4h | long_only | +55.8% | $+5,582 | +9.3% | 16.3% | 0.74 | 1.06 | 80 | 46.2% | 1.93 | +98.2% |
+| `alpha_11801_xauusd_4h_vwap_volume_dislocation_72_2_3_1_7_thrust` | XAUUSD | 4h | short_only | +6.1% | $+614 | +1.2% | 6.3% | 0.43 | 0.84 | 39 | 53.9% | 1.57 | +98.2% |
+| `alpha_11804_xauusd_5m_intraday_orb_7_0_60_20_0_15_1_5_retest_1_l` | XAUUSD | 5m | long_short | +5.4% | $+545 | +3.7% | 11.8% | 0.33 | 0.65 | 508 | 34.8% | 1.05 | +7.5% |
+| `alpha_11810_xauusd_15m_asia_range_breakout_0_6_18_1_8_ls_eod18` | XAUUSD | 15m | long_short | +27.9% | $+2,786 | +10.5% | 13.3% | 0.90 | 1.46 | 749 | 45.7% | 1.17 | +49.9% |
+| `alpha_11832_xauusd_5m_asia_range_breakout_0_6_18_1_2_lo_eod18` | XAUUSD | 5m | long_only | +1.0% | $+100 | +0.7% | 8.9% | 0.12 | 0.17 | 239 | 47.7% | 1.03 | +7.5% |
+| `alpha_11835_xauusd_1h_kalman_efficiency_trend_18_5_0_55_3_30_lo` | XAUUSD | 1h | long_only | +4.6% | $+459 | +1.1% | 26.9% | 0.15 | 0.20 | 203 | 40.9% | 1.07 | +97.8% |
+| `alpha_11845_xauusd_4h_kalman_efficiency_trend_28_5_0_4_3_30_lo` | XAUUSD | 4h | long_only | +54.6% | $+5,461 | +9.1% | 19.3% | 0.75 | 1.08 | 70 | 45.7% | 2.13 | +98.2% |
+| `alpha_11848_xauusd_5m_overnight_gap_intraday_20_7_20_0_8_4_5_24` | XAUUSD | 5m | long_short | +1.1% | $+111 | +0.7% | 5.7% | 0.17 | 0.25 | 135 | 51.1% | 1.06 | +7.5% |
+| `alpha_11853_xauusd_5m_gp_ema20_min2_max2_ret_16_v_0_5_lo` | XAUUSD | 5m | long_only | +0.8% | $+85 | +0.6% | 12.8% | 0.12 | 0.18 | 186 | 46.8% | 1.04 | +7.5% |
+| `alpha_11865_xauusd_15m_gp_ema20_sub_ret_32_volr_6_0_3_ls` | XAUUSD | 15m | long_short | +0.8% | $+79 | +0.3% | 18.6% | 0.09 | 0.15 | 906 | 35.8% | 1.02 | +49.9% |
+| `alpha_11882_ethusdt_15m_session_gated_reversal_7_13_14_28_0_72_0` | ETHUSDT | 15m | short_only | +8.5% | $+848 | +3.4% | 11.9% | 0.50 | 0.69 | 165 | 52.1% | 1.17 | -49.1% |
+| `alpha_11886_ethusdt_30m_comp_kalman_eff_intraday_s_filter_so_eod` | ETHUSDT | 30m | short_only | +1.9% | $+194 | +0.6% | 22.7% | 0.14 | 0.25 | 514 | 37.5% | 1.03 | -30.3% |
+| `alpha_11902_ethusdt_15m_asia_range_breakout_0_7_17_0_0_ls_eod17` | ETHUSDT | 15m | long_short | +47.2% | $+4,718 | +17.0% | 32.2% | 0.62 | 1.00 | 787 | 44.4% | 1.10 | -49.1% |
+| `alpha_11905_ethusdt_1d_gp_ema20_min2_ret_32_sub_re_0_3_ls` | ETHUSDT | 1d | long_short | +181.6% | $+18,155 | +18.9% | 49.8% | 0.60 | 0.88 | 30 | 63.3% | 2.60 | +109.5% |
+| `alpha_11924_ethusdt_15m_overnight_gap_intraday_20_13_21_0_3_4_5` | ETHUSDT | 15m | short_only | +42.8% | $+4,283 | +15.6% | 33.5% | 0.62 | 0.91 | 389 | 47.8% | 1.16 | -49.1% |
+| `alpha_12016_nasdaq_5m_overnight_gap_intraday_20_13_21_0_3_4_5_0` | NASDAQ | 5m | long_short | +3.8% | $+385 | +5.3% | 12.0% | 0.38 | 0.59 | 197 | 44.2% | 1.07 | +15.2% |
+| `alpha_12023_nasdaq_30m_gp_ema20_min2_sub_ret_32_vo_0_5_lo` | NASDAQ | 30m | long_only | +3.5% | $+348 | +4.8% | 5.3% | 0.89 | 1.58 | 30 | 40.0% | 1.48 | +15.1% |
 
 ## 2. Cumulative Top-9 Ranking Board (Full Sharpe สูงสุด → DD ต่ำสุด)
 
