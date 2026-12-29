@@ -1,9 +1,10 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-28T00:39:34Z",
-  "latest_date": "2026-12-28",
-  "total_days": 28,
+  "generated_at_utc": "2026-12-29T00:38:43Z",
+  "latest_date": "2026-12-29",
+  "total_days": 29,
   "dates": [
+    "2026-12-29",
     "2026-12-28",
     "2026-12-26",
     "2026-12-25",
@@ -34,6 +35,52 @@
     "2026-11-23"
   ],
   "days": [
+    {
+      "batch_date": "2026-12-29",
+      "generated_at_utc": "2026-12-29T00:38:43Z",
+      "model_count": 27,
+      "qualified_count": 27,
+      "model_ids": [
+        "beta_1110_tf30m_choppiness_grid_28_54_inv_convex_0_2_2_8_4_0_0_2",
+        "beta_1111_tf30m_choppiness_grid_28_54_inv_convex_0_2_2_8_4_0_0_2",
+        "beta_1112_tf5m_supertrend_14_4_asym_convex_0_2_2_0_4_8_3_5_0_2_1",
+        "beta_1113_tf15m_rsi_trend_28_50_50_logret_60_3_8_0_1_1_2_net_fix",
+        "beta_1114_tf30m_ema_20_50_inv_convex_0_3_3_2_4_5_0_3_2_0_net_fix",
+        "beta_1115_tf5m_vwap_z_90_0_8_0_5_asym_vol_60_2_8_5_5_0_2_1_6_net",
+        "beta_1116_tf15m_spring_hooke_45_0_5_0_6_fixed_1_0_net_fixed_3_0",
+        "beta_1117_tf30m_asym_skew_48_0_20_ewma_logret_30_3_5_1_6_0_1_1_4",
+        "beta_1118_tf15m_hawkes_flow_24_0_85_1_4_atr_60_4_5_0_1_1_5_net_d",
+        "beta_1119_tf30m_ha_inv_step_0_2_3_5_2_0_0_1_2_0_net_fixed_2_5_si",
+        "beta_1120_tf5m_rsi_reversion_14_40_60_parkinson_45_3_5_0_1_1_4_n",
+        "beta_1121_tf30m_gp_0_08_0_12_add_sub_ret_16_volr_12_48_tanh_ret",
+        "beta_1122_tf15m_thermo_grid_36_6_0_82_fixed_0_4_net_fixed_1_5_si",
+        "beta_1123_tf5m_squeeze_pulse_20_2_0_1_5_asym_convex_0_1_1_8_4_2",
+        "beta_1124_tf15m_amihud_abs_30_0_35_atr_45_3_2_0_1_1_2_net_decay",
+        "beta_1125_tf5m_mtf_brake_10_30_8_parkinson_60_4_2_0_1_1_8_net_dy",
+        "beta_1126_tf15m_hurst_vr_4_48_1_15_asym_vol_45_2_4_5_0_0_2_1_4_n",
+        "beta_1127_tf5m_kalman_er_30_0_55_inv_step_0_1_3_0_1_6_0_1_1_5_ne",
+        "beta_1128_tf30m_sweep_rev_30_logret_90_4_8_0_1_1_6_net_fixed_2_0",
+        "beta_1129_tf30m_reynolds_lam_45_0_40_fixed_1_2_net_fixed_4_0_siz",
+        "beta_1130_tf15m_kinematic_brake_20_0_25_fixed_0_1_net_fixed_0_6",
+        "beta_1131_tf5m_spring_hooke_45_0_5_0_6_fixed_1_5_net_fixed_2_5_s",
+        "beta_1132_tf30m_vwap_z_90_0_8_0_5_fixed_2_0_net_fixed_5_0_size_i",
+        "beta_1133_tf15m_rsi_trend_21_50_50_inv_convex_0_3_3_2_4_5_0_3_2",
+        "beta_1134_tf5m_asym_skew_32_0_25_asym_convex_0_2_2_0_4_8_3_5_0_2",
+        "beta_1135_tf15m_mtf_brake_10_30_8_atr_60_4_5_0_1_1_5_net_decay_1",
+        "beta_1136_tf30m_supertrend_14_4_logret_60_3_8_0_1_1_2_net_fixed"
+      ],
+      "best_cashflow_model_id": "beta_1123_tf5m_squeeze_pulse_20_2_0_1_5_asym_convex_0_1_1_8_4_2",
+      "best_cashflow_usd": 4192.16,
+      "lowest_dd_model_id": "beta_1128_tf30m_sweep_rev_30_logret_90_4_8_0_1_1_6_net_fixed_2_0",
+      "lowest_dd_pct": 6.44,
+      "window_start_utc": "2024-01-01T00:00:00Z",
+      "window_end_utc": "2026-11-30T23:59:00Z",
+      "days_covered": 1065.0,
+      "has_dashboard": false,
+      "has_summary": true,
+      "dashboard_rel_path": "daily/2026-12-29/dashboard.html",
+      "summary_rel_path": "daily/2026-12-29/daily_summary.md"
+    },
     {
       "batch_date": "2026-12-28",
       "generated_at_utc": "2026-12-28T00:39:34Z",
@@ -73,7 +120,7 @@
       "window_start_utc": "2024-01-01T00:00:00Z",
       "window_end_utc": "2026-11-30T23:59:00Z",
       "days_covered": 1065.0,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-28/dashboard.html",
       "summary_rel_path": "daily/2026-12-28/daily_summary.md"
@@ -178,7 +225,7 @@
       "window_start_utc": "2024-01-01T00:00:00Z",
       "window_end_utc": "2026-11-30T23:59:00Z",
       "days_covered": 1065.0,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-26/dashboard.html",
       "summary_rel_path": "daily/2026-12-26/daily_summary.md"
@@ -241,7 +288,7 @@
       "window_start_utc": "2024-01-01T00:00:00Z",
       "window_end_utc": "2026-11-30T23:59:00Z",
       "days_covered": 1065.0,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-25/dashboard.html",
       "summary_rel_path": "daily/2026-12-25/daily_summary.md"
@@ -323,7 +370,7 @@
       "window_start_utc": "2024-01-01T00:00:00Z",
       "window_end_utc": "2026-11-30T23:59:00Z",
       "days_covered": 1065.0,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-24/dashboard.html",
       "summary_rel_path": "daily/2026-12-24/daily_summary.md"
@@ -373,7 +420,7 @@
       "window_start_utc": "2024-01-01T00:00:00Z",
       "window_end_utc": "2026-11-30T23:59:00Z",
       "days_covered": 1065.0,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-22/dashboard.html",
       "summary_rel_path": "daily/2026-12-22/daily_summary.md"
@@ -497,7 +544,7 @@
       "window_start_utc": "2024-01-01T00:00:00Z",
       "window_end_utc": "2026-11-30T23:59:00Z",
       "days_covered": 1065.0,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-21/dashboard.html",
       "summary_rel_path": "daily/2026-12-21/daily_summary.md"
@@ -570,7 +617,7 @@
       "window_start_utc": "2024-01-01T00:00:00Z",
       "window_end_utc": "2026-11-30T23:59:00Z",
       "days_covered": 1065.0,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-14/dashboard.html",
       "summary_rel_path": "daily/2026-12-14/daily_summary.md"
@@ -666,7 +713,7 @@
       "window_start_utc": "2024-01-01T00:00:00Z",
       "window_end_utc": "2026-11-30T23:59:00Z",
       "days_covered": 1065.0,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-13/dashboard.html",
       "summary_rel_path": "daily/2026-12-13/daily_summary.md"
@@ -772,7 +819,7 @@
       "window_start_utc": "2024-01-01T00:00:00Z",
       "window_end_utc": "2026-11-30T23:59:00Z",
       "days_covered": 1065.0,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-12/dashboard.html",
       "summary_rel_path": "daily/2026-12-12/daily_summary.md"
@@ -874,7 +921,7 @@
       "window_start_utc": "2024-01-01T00:00:00Z",
       "window_end_utc": "2026-11-30T23:59:00Z",
       "days_covered": 1065.0,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-11/dashboard.html",
       "summary_rel_path": "daily/2026-12-11/daily_summary.md"
@@ -958,7 +1005,7 @@
       "window_start_utc": "2024-01-01T00:00:00Z",
       "window_end_utc": "2026-11-30T23:59:00Z",
       "days_covered": 1065.0,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-10/dashboard.html",
       "summary_rel_path": "daily/2026-12-10/daily_summary.md"
@@ -997,7 +1044,7 @@
       "window_start_utc": "2024-01-01T00:00:00Z",
       "window_end_utc": "2026-11-30T23:59:00Z",
       "days_covered": 1065.0,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-09/dashboard.html",
       "summary_rel_path": "daily/2026-12-09/daily_summary.md"
@@ -1062,7 +1109,7 @@
       "window_start_utc": "2024-01-01T00:00:00Z",
       "window_end_utc": "2026-11-30T23:59:00Z",
       "days_covered": 1065.0,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-08/dashboard.html",
       "summary_rel_path": "daily/2026-12-08/daily_summary.md"
@@ -1104,7 +1151,7 @@
       "window_start_utc": "2024-01-01T00:00:00Z",
       "window_end_utc": "2026-11-30T23:59:00Z",
       "days_covered": 1065.0,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-07/dashboard.html",
       "summary_rel_path": "daily/2026-12-07/daily_summary.md"
@@ -1183,7 +1230,7 @@
       "window_start_utc": "2024-01-01T00:00:00Z",
       "window_end_utc": "2026-11-30T23:59:00Z",
       "days_covered": 1065.0,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-06/dashboard.html",
       "summary_rel_path": "daily/2026-12-06/daily_summary.md"
@@ -1246,7 +1293,7 @@
       "window_start_utc": "2024-01-01T00:00:00Z",
       "window_end_utc": "2026-11-30T23:59:00Z",
       "days_covered": 1065.0,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-05/dashboard.html",
       "summary_rel_path": "daily/2026-12-05/daily_summary.md"
@@ -1325,7 +1372,7 @@
       "window_start_utc": "2024-01-01T00:00:00Z",
       "window_end_utc": "2026-11-30T23:59:00Z",
       "days_covered": 1065.0,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-04/dashboard.html",
       "summary_rel_path": "daily/2026-12-04/daily_summary.md"
@@ -1391,7 +1438,7 @@
       "window_start_utc": "2024-01-01T00:00:00Z",
       "window_end_utc": "2026-11-30T23:59:00Z",
       "days_covered": 1065.0,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-03/dashboard.html",
       "summary_rel_path": "daily/2026-12-03/daily_summary.md"
@@ -1450,7 +1497,7 @@
       "window_start_utc": "2024-01-01T00:00:00Z",
       "window_end_utc": "2026-11-30T23:59:00Z",
       "days_covered": 1065.0,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-02/dashboard.html",
       "summary_rel_path": "daily/2026-12-02/daily_summary.md"
@@ -1509,7 +1556,7 @@
       "window_start_utc": "2024-01-01T00:00:00Z",
       "window_end_utc": "2026-11-30T23:59:00Z",
       "days_covered": 1065.0,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-01/dashboard.html",
       "summary_rel_path": "daily/2026-12-01/daily_summary.md"
@@ -1548,7 +1595,7 @@
       "window_start_utc": "2024-01-01T00:00:00Z",
       "window_end_utc": "2026-11-30T23:59:00Z",
       "days_covered": 1065.0,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-11-30/dashboard.html",
       "summary_rel_path": "daily/2026-11-30/daily_summary.md"
@@ -1594,7 +1641,7 @@
       "window_start_utc": "2024-01-01T00:00:00Z",
       "window_end_utc": "2026-11-30T23:59:00Z",
       "days_covered": 1065.0,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-11-29/dashboard.html",
       "summary_rel_path": "daily/2026-11-29/daily_summary.md"
@@ -1633,7 +1680,7 @@
       "window_start_utc": "2024-01-01T00:00:00Z",
       "window_end_utc": "2026-11-30T23:59:00Z",
       "days_covered": 1065.0,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-11-28/dashboard.html",
       "summary_rel_path": "daily/2026-11-28/daily_summary.md"
@@ -1672,7 +1719,7 @@
       "window_start_utc": "2024-01-01T00:00:00Z",
       "window_end_utc": "2026-11-30T23:59:00Z",
       "days_covered": 1065.0,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-11-27/dashboard.html",
       "summary_rel_path": "daily/2026-11-27/daily_summary.md"
@@ -1726,7 +1773,7 @@
       "window_start_utc": "2024-01-01T00:00:00Z",
       "window_end_utc": "2026-11-30T23:59:00Z",
       "days_covered": 1065.0,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-11-26/dashboard.html",
       "summary_rel_path": "daily/2026-11-26/daily_summary.md"
@@ -1765,7 +1812,7 @@
       "window_start_utc": "2024-01-01T00:00:00Z",
       "window_end_utc": "2026-11-30T23:59:00Z",
       "days_covered": 1065.0,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-11-25/dashboard.html",
       "summary_rel_path": "daily/2026-11-25/daily_summary.md"
@@ -1794,7 +1841,7 @@
       "window_start_utc": "2024-01-01T00:00:00Z",
       "window_end_utc": "2026-11-30T23:59:00Z",
       "days_covered": 1065.0,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-11-24/dashboard.html",
       "summary_rel_path": "daily/2026-11-24/daily_summary.md"
@@ -1818,7 +1865,7 @@
       "window_start_utc": "2024-01-01T00:00:00Z",
       "window_end_utc": "2026-11-30T23:59:00Z",
       "days_covered": 1065.0,
-      "has_dashboard": true,
+      "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-11-23/dashboard.html",
       "summary_rel_path": "daily/2026-11-23/daily_summary.md"
