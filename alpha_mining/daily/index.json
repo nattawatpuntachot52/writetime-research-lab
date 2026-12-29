@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-29T07:00:53Z",
+  "generated_at_utc": "2026-12-29T08:22:11Z",
   "latest_date": "2026-12-29",
   "total_days": 36,
   "dates": [
@@ -44,8 +44,8 @@
   "days": [
     {
       "batch_date": "2026-12-29",
-      "generated_at_utc": "2026-12-29T07:00:53Z",
-      "model_count": 69,
+      "generated_at_utc": "2026-12-29T08:22:11Z",
+      "model_count": 75,
       "rounds": [
         1,
         2,
@@ -55,7 +55,7 @@
         "XAUUSD": 30,
         "ETHUSDT": 20,
         "NASDAQ": 7,
-        "GSR": 12
+        "GSR": 18
       },
       "model_ids": [
         "alpha_11523_xauusd_30m_gp_ema20_min2_sub_ret_32_vo_0_5_lo_eod0",
@@ -126,14 +126,20 @@
         "alpha_12193_ethusdt_30m_gp_ema20_min2_sub_ret_8_vol_0_35_so_eod2",
         "alpha_12247_nasdaq_15m_overnight_gap_intraday_20_13_21_0_8_4_5_2",
         "alpha_12272_nasdaq_30m_vwap_volume_dislocation_32_2_0_1_45_absor",
-        "alpha_12283_nasdaq_15m_overnight_gap_intraday_20_13_21_0_8_4_5_2"
+        "alpha_12283_nasdaq_15m_overnight_gap_intraday_20_13_21_0_8_4_5_2",
+        "alpha_12326_gsr_4h_gsr_zscore_reversion_ols_36_1_6_0_1_0_0_0_hw4",
+        "alpha_12338_gsr_1h_gsr_ou_halflife_ols_vt_pyr3_240_1_9_0_2_6_0_1",
+        "alpha_12344_gsr_4h_gsr_quantum_potential_well_mv_cvd_80_1_7_0_2",
+        "alpha_12360_gsr_4h_gsr_ou_halflife_kf_48_1_9_0_2_2_0_45_0_hw48_l",
+        "alpha_12376_gsr_1h_gsr_nuclear_decay_cascade_vp_vt_pyr3_240_48_1",
+        "alpha_12388_gsr_4h_damped_oscillator_reversion_vp_36_14_1_0_1_8"
       ],
       "best_sharpe_model_id": "alpha_12116_xauusd_5m_gp_ema20_min2_add_volr_12_4_0_5_lo",
       "best_sharpe": 1.079,
-      "profitable_count": 69,
+      "profitable_count": 75,
       "best_oos_sharpe_model_id": "alpha_12116_xauusd_5m_gp_ema20_min2_add_volr_12_4_0_5_lo",
       "best_oos_sharpe": 1.079,
-      "profitable_oos_count": 69,
+      "profitable_oos_count": 75,
       "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-29/dashboard.html",
