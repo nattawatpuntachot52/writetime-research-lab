@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-29T08:22:11Z",
+  "generated_at_utc": "2026-12-29T13:29:38Z",
   "latest_date": "2026-12-29",
   "total_days": 36,
   "dates": [
@@ -44,17 +44,18 @@
   "days": [
     {
       "batch_date": "2026-12-29",
-      "generated_at_utc": "2026-12-29T08:22:11Z",
-      "model_count": 75,
+      "generated_at_utc": "2026-12-29T13:29:38Z",
+      "model_count": 96,
       "rounds": [
         1,
         2,
-        3
+        3,
+        4
       ],
       "by_symbol": {
-        "XAUUSD": 30,
-        "ETHUSDT": 20,
-        "NASDAQ": 7,
+        "XAUUSD": 39,
+        "ETHUSDT": 30,
+        "NASDAQ": 9,
         "GSR": 18
       },
       "model_ids": [
@@ -132,14 +133,35 @@
         "alpha_12344_gsr_4h_gsr_quantum_potential_well_mv_cvd_80_1_7_0_2",
         "alpha_12360_gsr_4h_gsr_ou_halflife_kf_48_1_9_0_2_2_0_45_0_hw48_l",
         "alpha_12376_gsr_1h_gsr_nuclear_decay_cascade_vp_vt_pyr3_240_48_1",
-        "alpha_12388_gsr_4h_damped_oscillator_reversion_vp_36_14_1_0_1_8"
+        "alpha_12388_gsr_4h_damped_oscillator_reversion_vp_36_14_1_0_1_8",
+        "alpha_12393_xauusd_4h_kalman_efficiency_trend_28_8_0_4_3_30_lo",
+        "alpha_12397_xauusd_1h_kalman_efficiency_trend_18_8_0_55_3_30_lo",
+        "alpha_12430_xauusd_5m_asia_range_breakout_0_6_18_1_8_lo_eod18",
+        "alpha_12431_xauusd_1h_kalman_efficiency_trend_28_3_0_25_3_30_lo",
+        "alpha_12437_xauusd_1h_gp_ema20_max2_add_ret_8_wic_0_5_lo",
+        "alpha_12442_xauusd_15m_prev_day_hl_intraday_7_21_breakout_24_2_l",
+        "alpha_12447_xauusd_4h_kalman_efficiency_trend_28_8_0_55_3_30_lo",
+        "alpha_12448_xauusd_30m_gp_ema20_min2_ret_32_zs24_v_0_5_lo_eod0",
+        "alpha_12461_xauusd_30m_kalman_efficiency_trend_12_8_0_55_3_30_lo",
+        "alpha_12472_ethusdt_30m_gp_ema20_min2_max2_eff_16_v_0_45_so_eod2",
+        "alpha_12480_ethusdt_30m_comp_intraday_c_liquidity_dip_in_so_eod2",
+        "alpha_12484_ethusdt_15m_intraday_orb_7_0_60_20_0_15_1_5_breakout",
+        "alpha_12488_ethusdt_15m_asia_range_breakout_0_7_17_0_8_lo_eod17",
+        "alpha_12510_ethusdt_5m_asia_range_breakout_0_6_18_0_8_lo_eod18",
+        "alpha_12530_ethusdt_15m_overnight_gap_intraday_20_13_21_0_5_4_5",
+        "alpha_12534_ethusdt_5m_intraday_orb_13_30_30_21_0_15_1_5_breakou",
+        "alpha_12538_ethusdt_5m_asia_range_breakout_0_7_17_1_8_ls_eod17",
+        "alpha_12545_ethusdt_1h_gp_sub_ema20_ret_4_min2_gt0_0_3_ls",
+        "alpha_12549_ethusdt_15m_gp_ema20_min2_ltm05_volr_12_0_35_so",
+        "alpha_12552_nasdaq_15m_overnight_gap_intraday_20_13_21_0_3_4_5_0",
+        "alpha_12574_nasdaq_30m_comp_intraday_c_liquidity_dip_in_so_eod21"
       ],
       "best_sharpe_model_id": "alpha_12116_xauusd_5m_gp_ema20_min2_add_volr_12_4_0_5_lo",
       "best_sharpe": 1.079,
-      "profitable_count": 75,
+      "profitable_count": 96,
       "best_oos_sharpe_model_id": "alpha_12116_xauusd_5m_gp_ema20_min2_add_volr_12_4_0_5_lo",
       "best_oos_sharpe": 1.079,
-      "profitable_oos_count": 75,
+      "profitable_oos_count": 96,
       "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-29/dashboard.html",
