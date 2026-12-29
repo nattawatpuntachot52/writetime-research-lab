@@ -143,7 +143,7 @@ jobs:
             alpha-factory-vision-mtf-
             alpha-binance-vision-1m-um-
 
-      - name: Run Alpha Mining Round (10 Passing/Symbol x 5 Rounds/Day, Pass-Only Storage) & Build 9-Panel Dashboard
+      - name: Run Alpha Mining Round (10 Passing/Symbol x 5 Rounds/Day, Pass-Only Storage) & Sync Sharded v2 Registry
         env:
           BATCH_DATE: ${{ steps.params.outputs.batch_date }}
           PER_SYMBOL: ${{ steps.params.outputs.per_symbol }}
@@ -297,7 +297,7 @@ jobs:
                   if line.startswith("## 2."):
                       if skipped > 0:
                           out.append("")
-                          out.append(f"> *(ตัดทอน {skipped} แถวจากตารางรายวันเพื่อไม่ให้เกินเพดาน 65,536 ตัวอักษรของ GitHub PR — ดูครบทุกโมเดลในไฟล์ `{sys.argv[1]}` และ `dashboard.html`)*")
+                          out.append(f"> *(ตัดทอน {skipped} แถวจากตารางรายวันเพื่อไม่ให้เกินเพดาน 65,536 ตัวอักษรของ GitHub PR — ดูครบทุกโมเดลในไฟล์ `{sys.argv[1]}` และ Unified Research Lab v2)*")
                           out.append("")
                       in_sec1_table = False
                   elif line.startswith("| Model ID |"):
@@ -336,12 +336,12 @@ jobs:
             echo "  rust: UNKNOWN / NOT_CONNECTED"
             echo "  git: ${GIT_VER}"
             echo "  gh: ${GH_VER}"
-            echo "mutation_boundary: alpha_mining/ on ${BRANCH} (PR-only; main protected)"
-            echo "verification_summary: scripts/alpha_mining.py run-daily exited 0; ${MODEL_COUNT} models accumulated; dashboard.html and daily_summary.md generated"
+            echo "mutation_boundary: alpha_mining/ and registry/tracks/{xau,eth,nas}/ on ${BRANCH} (PR-only; main protected)"
+            echo "verification_summary: scripts/alpha_mining.py run-daily --skip-html --registry-dir registry exited 0; ${MODEL_COUNT} models accumulated; daily_summary.md and sharded v2 track registries updated"
             echo '```'
           } > "$PR_BODY_FILE"
 
-          PR_TITLE="chore(alpha-mining): daily ${MODEL_COUNT}-model XAUUSD+ETH+NASDAQ batch (${ROUNDS_TAG}) & 9-panel dashboard (${BATCH_DATE})"
+          PR_TITLE="chore(alpha-mining): daily ${MODEL_COUNT}-model XAUUSD+ETH+NASDAQ batch (${ROUNDS_TAG}) & sharded v2 registry (${BATCH_DATE})"
           EXISTING_PR_NUM=$(gh pr list -R "$REPO" --head "$BRANCH" --state open --json number --jq '.[0].number // ""')
           if [[ -n "$EXISTING_PR_NUM" ]]; then
             gh pr edit "$EXISTING_PR_NUM" -R "$REPO" --title "$PR_TITLE" --body-file "$PR_BODY_FILE"

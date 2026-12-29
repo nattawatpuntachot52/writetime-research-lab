@@ -33,9 +33,14 @@ def main(argv: list[str] | None = None) -> int:
         help="Comma-separated tracks to sync (default: gsr,grid,xau,eth,nas).",
     )
     parser.add_argument(
+        "--write-aliases",
+        action="store_true",
+        help="Optionally emit a derived registry/aliases.json snapshot (default: disabled to keep tracks conflict-free).",
+    )
+    parser.add_argument(
         "--no-aliases",
         action="store_true",
-        help="Skip rewriting global registry/aliases.json (use in isolated single-track mining PRs to guarantee zero conflicts).",
+        help="Deprecated no-op (sharded tracks are conflict-free by default without static aliases.json).",
     )
     parser.add_argument(
         "--resolve",
@@ -58,7 +63,7 @@ def main(argv: list[str] | None = None) -> int:
         beta_dir=args.beta_dir,
         registry_dir=args.registry_dir,
         tracks=tracks,
-        write_aliases=not args.no_aliases,
+        write_aliases=bool(args.write_aliases and not args.no_aliases),
     )
     print(json.dumps(summary, indent=2, ensure_ascii=False))
     return 0

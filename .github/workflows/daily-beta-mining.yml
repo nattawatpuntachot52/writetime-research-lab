@@ -1,4 +1,4 @@
-name: Daily Beta Mining Factory (3 Rounds x 10 Passing = 30/Day + 9-Panel Dashboard)
+name: Daily Beta Mining Factory (3 Rounds x 10 Passing = 30/Day + Sharded v2 Registry)
 
 on:
   schedule:
@@ -162,7 +162,7 @@ jobs:
           restore-keys: |
             alpha-binance-vision-1m-um-
 
-      - name: Run Beta Mining Round (5 Models/Round -> 20/Day) & Build 9-Panel Dashboard
+      - name: Run Beta Mining Round (10 Models/Round -> 30/Day) & Sync Sharded Grid Registry
         env:
           BATCH_DATE: ${{ steps.params.outputs.batch_date }}
           DAYS: ${{ steps.params.outputs.days }}
@@ -321,7 +321,7 @@ jobs:
           if len(src) <= limit:
               Path(sys.argv[2]).write_text(src, encoding="utf-8")
           else:
-              compact = src[:limit] + f"\n\n> *(ดูตารางฉบับเต็มใน `{sys.argv[1]}` และ `dashboard.html`)*\n"
+              compact = src[:limit] + f"\n\n> *(ดูตารางฉบับเต็มใน `{sys.argv[1]}` และ Unified Research Lab v2)*\n"
               Path(sys.argv[2]).write_text(compact, encoding="utf-8")
           PYEOF
           {
@@ -346,12 +346,12 @@ jobs:
             echo "  rust: UNKNOWN / NOT_CONNECTED"
             echo "  git: ${GIT_VER}"
             echo "  gh: ${GH_VER}"
-            echo "mutation_boundary: beta_mining/ on ${BRANCH} (PR-only; main protected)"
-            echo "verification_summary: scripts/beta_mining.py run-daily exited 0; ${MODEL_COUNT} models accumulated; dashboard.html and daily_summary.md generated"
+            echo "mutation_boundary: beta_mining/ and registry/tracks/grid/ on ${BRANCH} (PR-only; main protected)"
+            echo "verification_summary: scripts/beta_mining.py run-daily --skip-html --registry-dir registry exited 0; ${MODEL_COUNT} models accumulated; daily_summary.md and sharded grid registry updated"
             echo '```'
           } > "$PR_BODY_FILE"
 
-          PR_TITLE="chore(beta-mining): daily ${MODEL_COUNT}-model batch (${ROUNDS_TAG}) & 9-panel dashboard (${BATCH_DATE})"
+          PR_TITLE="chore(beta-mining): daily ${MODEL_COUNT}-model batch (${ROUNDS_TAG}) & sharded v2 registry (${BATCH_DATE})"
           EXISTING_PR_NUM=$(gh pr list -R "$REPO" --head "$BRANCH" --state open --json number --jq '.[0].number // ""')
           if [[ -n "$EXISTING_PR_NUM" ]]; then
             gh pr edit "$EXISTING_PR_NUM" -R "$REPO" --title "$PR_TITLE" --body-file "$PR_BODY_FILE"

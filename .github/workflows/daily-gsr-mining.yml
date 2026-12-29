@@ -320,7 +320,7 @@ jobs:
                   if line.startswith("## 2."):
                       if skipped > 0:
                           out.append("")
-                          out.append(f"> *(ตัดทอน {skipped} แถวจากตารางรายวันเพื่อไม่ให้เกินเพดาน 65,536 ตัวอักษรของ GitHub PR — ดูครบทุกโมเดลในไฟล์ `{sys.argv[1]}` และ `dashboard.html`)*")
+                          out.append(f"> *(ตัดทอน {skipped} แถวจากตารางรายวันเพื่อไม่ให้เกินเพดาน 65,536 ตัวอักษรของ GitHub PR — ดูครบทุกโมเดลในไฟล์ `{sys.argv[1]}` และ Unified Research Lab v2)*")
                           out.append("")
                       in_sec1_table = False
                   elif line.startswith("| Model ID |"):
@@ -359,12 +359,12 @@ jobs:
             echo "  rust: UNKNOWN / NOT_CONNECTED"
             echo "  git: ${GIT_VER}"
             echo "  gh: ${GH_VER}"
-            echo "mutation_boundary: alpha_mining/ on ${BRANCH} (PR-only; main protected)"
-            echo "verification_summary: scripts/alpha_mining.py run-daily --symbols GSR --store-passed-only exited 0; ${MODEL_COUNT} models accumulated; dashboard.html and daily_summary.md generated"
+            echo "mutation_boundary: alpha_mining/ and registry/tracks/gsr/ on ${BRANCH} (PR-only; main protected)"
+            echo "verification_summary: scripts/alpha_mining.py run-daily --symbols GSR --store-passed-only --skip-html --registry-dir registry exited 0; ${MODEL_COUNT} models accumulated; daily_summary.md and sharded GSR registry updated"
             echo '```'
           } > "$PR_BODY_FILE"
 
-          PR_TITLE="chore(alpha-mining): daily ${MODEL_COUNT}-model Alpha+GSR batch (${GSR_ROUNDS_TAG}) & 9-panel dashboard (${BATCH_DATE})"
+          PR_TITLE="chore(alpha-mining): daily ${MODEL_COUNT}-model Alpha+GSR batch (${GSR_ROUNDS_TAG}) & sharded v2 registry (${BATCH_DATE})"
           EXISTING_PR_NUM=$(gh pr list -R "$REPO" --head "$BRANCH" --state open --json number --jq '.[0].number // ""')
           if [[ -n "$EXISTING_PR_NUM" ]]; then
             gh pr edit "$EXISTING_PR_NUM" -R "$REPO" --title "$PR_TITLE" --body-file "$PR_BODY_FILE"

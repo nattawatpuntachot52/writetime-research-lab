@@ -127,6 +127,7 @@
         minTrades: track === "grid" ? 0 : 30,
         minActive: track === "grid" ? 70 : 0,
         includeFailed: false,
+        posMtmOnly: false,
         failReason: "ALL"
       };
     }
@@ -587,6 +588,9 @@
       var statusPill = m.gate_status === "PASS"
         ? '<span class="chip pass">PASS</span>'
         : '<span class="chip fail">FAIL</span>';
+      var negMtmPill = (track === "grid" && m.gate_status === "PASS" && Number(m.mtm_pnl_usd) < 0)
+        ? ' <span class="chip warn mono" title="Realized Cashflow เป็นบวกแต่ Unrealized Inventory ทำให้ MTM สุทธิติดลบ">NEG_MTM</span>'
+        : "";
       var reasonsHtml = showReasons && m.disqualify_reasons && m.disqualify_reasons.length
         ? '<div class="sid-sub">' + m.disqualify_reasons.map(function (rs) {
             return '<span class="chip fail mono">' + esc(rs) + "</span>";
@@ -642,7 +646,7 @@
         '<td><input type="checkbox" class="cmp-chk" data-cmp-sid="' + esc(m.id) + '" aria-label="Compare ' + esc(m.id) + '"' + checked + "></td>" +
         '<td class="num muted">' + (idx + 1) + "</td>" +
         '<td class="sid-cell">' +
-        '<div class="sid-main" data-open-sid="' + esc(m.id) + '">' + esc(m.id) + " " + statusPill + "</div>" +
+        '<div class="sid-main" data-open-sid="' + esc(m.id) + '">' + esc(m.id) + " " + statusPill + negMtmPill + "</div>" +
         '<div class="sid-sub">' +
         '<span class="chip mono">' + esc(m.alias) + "</span>" +
         '<span class="chip">' + esc(m.family_label) + "</span>" +
@@ -678,6 +682,12 @@
       '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
       '<span class="chip pass">PASS ' + fmtNum(data.passed, 0) + "</span>" +
       '<span class="chip fail">FAIL ' + fmtNum(data.failed, 0) + "</span>" +
+      (track === "grid" && data.neg_mtm_passed > 0
+        ? ('<span class="chip warn" title="โมเดล PASS ที่ Realized CF บวกแต่ MTM สุทธิติดลบ">NEG_MTM ' + fmtNum(data.neg_mtm_passed, 0) + "</span>")
+        : "") +
+      (track !== "grid" && data.dsr_hurdle_ann != null
+        ? ('<span class="chip violet mono" title="Per-Track Robust Multiple-Testing Hurdle (Annualized Sharpe)">DSR H0 ' + fmtNum(data.dsr_hurdle_ann, 2) + "</span>")
+        : "") +
       '<span class="chip mono">' + data.families.length + " ตระกูล</span>" +
       '<span class="chip mono">' + data.dates.length + " วัน</span>" +
       "</div></div>" +
@@ -712,6 +722,7 @@
       if (m.max_drawdown_pct > f.maxDd) return false;
       if (track === "grid") {
         if (m.active_trading_pct < f.minActive) return false;
+        if (f.posMtmOnly && Number(m.mtm_pnl_usd) <= 0) return false;
       } else {
         if (m.trades < f.minTrades) return false;
       }
@@ -767,6 +778,9 @@
       '<input id="fMaxDd" class="ctrl-range" type="range" min="5" max="100" step="5" value="' + f.maxDd + '"></div>' +
       gateCtrl +
       '<div class="ctrl-group"><input id="fSearch" class="ctrl-input" style="width:165px" type="search" value="' + esc(f.search) + '" placeholder="กรอง ID/Alias/Mode..."></div>' +
+      (track === "grid"
+        ? ('<label class="ctrl-group" style="cursor:pointer"><input id="fPosMtm" type="checkbox"' + (f.posMtmOnly ? " checked" : "") + '> <span class="ctrl-lbl">เฉพาะ MTM &gt; $0</span></label>')
+        : "") +
       '<label class="ctrl-group" style="cursor:pointer"><input id="fIncFail" type="checkbox"' + (f.includeFailed ? " checked" : "") + '> <span class="ctrl-lbl">รวมตัวตกเกณฑ์</span></label>' +
       '<span class="chip mono" style="margin-left:auto">แสดง ' + res.rows.length + " / " + fmtNum(res.totalMatched, 0) + " ตัว</span>" +
       "</div>" +
@@ -950,6 +964,11 @@
       var incEl = $("fIncFail");
       if (incEl) incEl.addEventListener("change", function () {
         f.includeFailed = !!incEl.checked;
+        renderTrackExplorer(track, data);
+      });
+      var posMtmEl = $("fPosMtm");
+      if (posMtmEl) posMtmEl.addEventListener("change", function () {
+        f.posMtmOnly = !!posMtmEl.checked;
         renderTrackExplorer(track, data);
       });
       var sEl = $("fSearch");
@@ -1419,6 +1438,9 @@
     var statusChip = m.gate_status === "PASS"
       ? '<span class="chip pass">PASS</span>'
       : '<span class="chip fail">FAIL</span>';
+    if (m.track === "grid" && m.gate_status === "PASS" && Number(m.mtm_pnl_usd) < 0) {
+      statusChip += ' <span class="chip warn mono">NEG_MTM</span>';
+    }
     var failChips = (m.disqualify_reasons || []).map(function (rs) {
       return '<span class="chip fail mono">' + esc(FAIL_LABELS[rs] || rs) + "</span>";
     }).join(" ");
@@ -1431,7 +1453,7 @@
         ["Max DD ($)", m.max_dd_usd != null ? "-" + fmtUsd(Math.abs(m.max_dd_usd), 2) : "—"],
         ["Max DD (%)", "-" + fmtNum(m.max_drawdown_pct, 2) + "%"],
         ["PnL / Max DD", m.pnl_to_dd != null ? fmtNum(m.pnl_to_dd, 2) + "x" : "—"],
-        ["Sharpe (Ann)", fmtNum(m.sharpe, 3)]
+        ["Sharpe / Track DSR", fmtNum(m.sharpe, 3) + (m.dsr_pct != null ? (" · DSR " + fmtNum(m.dsr_pct, 1) + "%") : "")]
       ];
       col2 = [
         ["Trades", fmtNum(m.trades, 0)],
@@ -1476,7 +1498,7 @@
       ];
     } else {
       col1 = [
-        ["Full Sharpe", fmtNum(m.sharpe, 3)],
+        ["Full Sharpe / DSR", fmtNum(m.sharpe, 3) + (m.dsr_pct != null ? (" · DSR " + fmtNum(m.dsr_pct, 1) + "%") : "")],
         ["Total Return", fmtPct(m.return_pct, 2, true)],
         ["CAGR", fmtPct(m.cagr_pct, 2, true)],
         ["Max Drawdown", "-" + fmtNum(m.max_drawdown_pct, 2) + "%"],

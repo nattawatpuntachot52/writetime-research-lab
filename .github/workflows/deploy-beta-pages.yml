@@ -44,12 +44,62 @@ jobs:
           # Never execute the triggering PR head or consume its artifacts.
           ref: main
 
+      - name: Check if private portal already synced current main SHA (anti-spam guard)
+        id: sync_guard
+        env:
+          PORTAL_PUSH_TOKEN: ${{ secrets.RESEARCH_PORTAL_PUSH_TOKEN }}
+          PORTAL_REPO: ${{ vars.RESEARCH_PORTAL_REPO }}
+          PORTAL_BRANCH: ${{ vars.RESEARCH_PORTAL_BRANCH }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          MAIN_SHORT_SHA=$(git rev-parse --short=9 HEAD)
+          echo "main_short_sha=${MAIN_SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "Manual workflow_dispatch requested; forcing full rebuild for ${MAIN_SHORT_SHA}."
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ -z "${PORTAL_PUSH_TOKEN:-}" ]]; then
+            echo "::error::Missing RESEARCH_PORTAL_PUSH_TOKEN secret — refusing to publish portal publicly."
+            exit 1
+          fi
+          TARGET_REPO="${PORTAL_REPO:-nattawatpuntachot52/writetime-research-portal-private}"
+          TARGET_BRANCH="${PORTAL_BRANCH:-main}"
+          if [[ ! "$TARGET_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+            echo "::error::Invalid RESEARCH_PORTAL_REPO format: ${TARGET_REPO}"
+            exit 1
+          fi
+          if [[ ! "$TARGET_BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]] || [[ "$TARGET_BRANCH" == *".."* ]]; then
+            echo "::error::Invalid RESEARCH_PORTAL_BRANCH format: ${TARGET_BRANCH}"
+            exit 1
+          fi
+          AUTH_HEADER=$(printf 'x-access-token:%s' "$PORTAL_PUSH_TOKEN" | base64 -w 0)
+          echo "::add-mask::${AUTH_HEADER}"
+          PROBE_DIR=$(mktemp -d)
+          trap 'rm -rf "$PROBE_DIR"' EXIT
+          LAST_MSG=""
+          if git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_HEADER}" \
+            clone --depth 1 --branch "$TARGET_BRANCH" --filter=blob:none --no-checkout \
+            "https://github.com/${TARGET_REPO}.git" "$PROBE_DIR" >/dev/null 2>&1; then
+            LAST_MSG=$(git -C "$PROBE_DIR" log -1 --format=%s 2>/dev/null || true)
+          fi
+          if [[ "$LAST_MSG" == *"(${MAIN_SHORT_SHA})"* ]]; then
+            echo "Private portal ${TARGET_REPO}@${TARGET_BRANCH} already synced ${MAIN_SHORT_SHA} ('${LAST_MSG}'); skipping redundant rebuild & force-push."
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Portal sync needed: main=${MAIN_SHORT_SHA}, remote='${LAST_MSG}'."
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Setup Python
+        if: steps.sync_guard.outputs.should_build == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
       - name: Build Unified Research Platform v2 (Single App + Sharded Lazy JSON, fail-closed)
+        if: steps.sync_guard.outputs.should_build == 'true'
         run: |
           set -euo pipefail
           test -f beta_mining/daily/index.json
@@ -81,10 +131,12 @@ jobs:
           find pages_site -maxdepth 3 -type f | sort
 
       - name: Sync built portal to private repository (fail-closed)
+        if: steps.sync_guard.outputs.should_build == 'true'
         env:
           PORTAL_PUSH_TOKEN: ${{ secrets.RESEARCH_PORTAL_PUSH_TOKEN }}
           PORTAL_REPO: ${{ vars.RESEARCH_PORTAL_REPO }}
           PORTAL_BRANCH: ${{ vars.RESEARCH_PORTAL_BRANCH }}
+          MAIN_SHORT_SHA: ${{ steps.sync_guard.outputs.main_short_sha }}
         run: |
           set -euo pipefail
           if [[ -z "${PORTAL_PUSH_TOKEN:-}" ]]; then
@@ -108,7 +160,7 @@ jobs:
           git config user.name "writetime-portal-bot"
           git config user.email "writetime-portal-bot@users.noreply.github.com"
           git add -A
-          git commit -q -m "chore(portal): sync Unified Research Lab v2 snapshot (${GITHUB_SHA::9})"
+          git commit -q -m "chore(portal): sync Unified Research Lab v2 snapshot (${MAIN_SHORT_SHA})"
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_HEADER}" \
             push --force "https://github.com/${TARGET_REPO}.git" "HEAD:refs/heads/${TARGET_BRANCH}"
-          echo "Synced Unified Research Lab v2 portal to ${TARGET_REPO}@${TARGET_BRANCH}"
+          echo "Synced Unified Research Lab v2 portal to ${TARGET_REPO}@${TARGET_BRANCH} (${MAIN_SHORT_SHA})"
