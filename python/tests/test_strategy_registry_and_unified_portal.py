@@ -16,8 +16,13 @@ if str(PYTHON_SRC) not in sys.path:
     sys.path.insert(0, str(PYTHON_SRC))
 
 from alpha_mining.control_plane.pr_audit import audit_pull_requests, parse_pr_snapshots  # noqa: E402
+from alpha_mining.research.alpha_store import (  # noqa: E402
+    deflated_sharpe_approx,
+    expected_max_sharpe,
+)
 from alpha_mining.research.strategy_registry import (  # noqa: E402
     TRACK_ORDER,
+    build_aliases_payload,
     family_code_for,
     normalize_beta_family,
     resolve_strategy_alias,
@@ -72,7 +77,9 @@ class StrategyRegistryAndUnifiedPortalTests(unittest.TestCase):
 
     def test_repo_registry_lossless_unique_and_aliases_present(self) -> None:
         reg_dir = REPO_ROOT / "registry"
-        self.assertTrue((reg_dir / "aliases.json").is_file())
+        # Static registry/aliases.json must NOT be committed (derived dynamically from track shards
+        # so isolated daily mining PRs never conflict or deadlock CI).
+        self.assertFalse((reg_dir / "aliases.json").exists())
         alpha_cat = json.loads((REPO_ROOT / "alpha_mining" / "catalog.json").read_text(encoding="utf-8"))
         beta_cat = json.loads((REPO_ROOT / "beta_mining" / "catalog.json").read_text(encoding="utf-8"))
         expected_total = len(alpha_cat.get("models") or {}) + len(beta_cat.get("models") or {})
@@ -96,7 +103,7 @@ class StrategyRegistryAndUnifiedPortalTests(unittest.TestCase):
                 self.assertIn(row["gate_status"], ("PASS", "FAIL"))
 
         self.assertEqual(len(seen_ids), expected_total)
-        aliases = json.loads((reg_dir / "aliases.json").read_text(encoding="utf-8"))
+        aliases = build_aliases_payload(reg_dir)
         self.assertEqual(aliases["total_models"], expected_total)
 
         # Verify key live & flagship aliases resolve deterministically
@@ -388,6 +395,41 @@ class StrategyRegistryAndUnifiedPortalTests(unittest.TestCase):
         self.assertEqual(results[302].verdict, "READY_TO_MERGE")
         self.assertEqual([f.code for f in results[301].findings], ["PARALLEL_DISJOINT_FACTORY_DATA"])
         self.assertEqual([f.code for f in results[302].findings], ["PARALLEL_DISJOINT_FACTORY_DATA"])
+
+    def test_isolated_single_track_sync_resolves_immediately_without_static_aliases(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            alpha_dir = root / "alpha_mining"
+            beta_dir = root / "beta_mining"
+            reg_dir = root / "registry"
+
+            m1 = "alpha_501_gsr_1h_gsr_ou_halflife"
+            _write_json(alpha_dir / "models" / m1 / "spec.json", {"model_id": m1, "trial_number": 501, "symbol": "GSR", "timeframe": "1h", "family": "gsr_ou_halflife"})
+            _write_json(alpha_dir / "models" / m1 / "latest_metrics.json", {"model_id": m1, "trial_number": 501, "symbol": "GSR", "timeframe": "1h", "family": "gsr_ou_halflife", "sharpe_daily_ann": 1.1, "total_return_pct": 12.0, "max_drawdown_pct": 5.0, "trades": 80})
+            _write_json(alpha_dir / "catalog.json", {"models": {m1: {"symbol": "GSR"}}})
+            _write_json(beta_dir / "catalog.json", {"models": {}})
+
+            s = sync_strategy_registry(alpha_dir=alpha_dir, beta_dir=beta_dir, registry_dir=reg_dir, tracks=["gsr"])
+            self.assertEqual(s["newly_minted"], 1)
+            self.assertFalse((reg_dir / "aliases.json").exists())
+            resolved = resolve_strategy_alias("A-501", reg_dir)
+            self.assertIsNotNone(resolved)
+            assert resolved is not None
+            self.assertEqual(resolved["strategy_id"], "GSR-OU-001")
+            self.assertEqual(build_aliases_payload(reg_dir)["total_models"], 1)
+
+    def test_per_track_robust_dsr_resists_extreme_left_tail_outliers(self) -> None:
+        # Realistic track daily Sharpes (~0.00 +/- 0.03) plus pathological -4.5 fee-drag outliers
+        realistic = [(-0.04 + (i % 9) * 0.01) for i in range(90)]
+        polluted = realistic + [-4.5, -4.2, -3.8, -3.5, -3.0]
+        sr0_robust = expected_max_sharpe(polluted, len(polluted), robust=True)
+        sr0_naive = expected_max_sharpe(polluted, len(polluted), robust=False)
+        # Naive unclipped pstdev explodes above 2.0/day; robust stays realistic (<0.15/day)
+        self.assertGreater(sr0_naive, 1.5)
+        self.assertLess(sr0_robust, 0.15)
+        # Strong 4-year model (daily SR = 0.09 -> Ann SR ~ 1.72) gets non-zero DSR under robust benchmark
+        self.assertGreater(deflated_sharpe_approx(0.09, sr0_robust, 1460.0), 0.30)
+        self.assertLess(deflated_sharpe_approx(0.09, sr0_naive, 1460.0), 1e-6)
 
 
 if __name__ == "__main__":

@@ -6,11 +6,11 @@ models and bidirectional legacy aliases (`A-11502`, `B-529`, `B-206`, `B-927`, f
 
 Sharded storage layout under `registry/`:
 - `registry/tracks/<track>/counters.json`  — immutable per-family sequence counters
-- `registry/tracks/<track>/catalog.json`   — conflict-free per-track strategy index
-- `registry/aliases.json`                  — global bidirectional legacy <-> canonical lookup
+- `registry/tracks/<track>/catalog.json`   — conflict-free per-track strategy index (single source of truth)
 
-Daily mining jobs touch only their own `registry/tracks/<track>/` shard so independent
-Core Alpha, GSR Pairs, and Beta Grid runs never collide on shared registry files.
+Global bidirectional aliases are derived dynamically from `registry/tracks/*/catalog.json`
+via `build_aliases_payload()` / `resolve_strategy_alias()` so isolated daily mining PRs
+never collide on or drift against a shared static `aliases.json` file.
 """
 
 from __future__ import annotations
@@ -667,7 +667,7 @@ def sync_strategy_registry(
     beta_dir: Path,
     registry_dir: Path,
     tracks: Sequence[str] | None = None,
-    write_aliases: bool = True,
+    write_aliases: bool = False,
 ) -> dict[str, Any]:
     """Sync canonical `<TRACK>-<FAM>-<SEQ>` shards for the selected tracks (conflict-free)."""
     target_tracks = [t.strip().lower() for t in (tracks or TRACK_ORDER) if t.strip()]
@@ -751,13 +751,15 @@ def load_or_build_registry_map(
 
 
 def resolve_strategy_alias(query: str, registry_dir: Path) -> dict[str, Any] | None:
-    """Resolve a canonical strategy_id (`GSR-OU-042`), short alias (`A-11502`, `B-529`), or legacy_id."""
+    """Resolve a canonical strategy_id (`GSR-OU-042`), short alias (`A-11502`, `B-529`), or legacy_id.
+
+    Always derives the live lookup table from `registry/tracks/*/catalog.json` (single source of truth)
+    so newly minted strategies in isolated track shards are immediately resolvable with zero staleness.
+    """
     q = str(query or "").strip()
     if not q:
         return None
-    aliases = _read_json(registry_dir / "aliases.json")
-    if not aliases:
-        aliases = build_aliases_payload(registry_dir)
+    aliases = build_aliases_payload(registry_dir)
 
     q_up = q.upper()
     sid = ""

@@ -61,11 +61,29 @@ def _atomic_write_json(path: Path, payload: Any) -> None:
     _atomic_write_text(path, json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
 
 
-def expected_max_sharpe(trial_sharpes: Sequence[float], n_trials: int) -> float:
+def _robust_sharpe_std(trial_sharpes: Sequence[float], clip: float = 0.35) -> float:
+    """Robust cross-sectional daily Sharpe dispersion immune to extreme fee-drag left-tail outliers.
+
+    Winsorizes pathological daily Sharpe values beyond ``±clip`` (default ±0.35/day ≈ ±6.7/yr)
+    and uses the tighter of winsorized pstdev vs MAD-based sigma (1.4826 * MAD) when MAD > 0.
+    """
+    if len(trial_sharpes) < 2:
+        return 0.0
+    winsorized = [max(-clip, min(clip, float(x))) for x in trial_sharpes]
+    sd_w = statistics.pstdev(winsorized)
+    med = statistics.median(winsorized)
+    mad = statistics.median([abs(x - med) for x in winsorized])
+    sd_mad = 1.4826 * mad
+    if sd_mad > 1e-6:
+        return min(sd_w, sd_mad)
+    return sd_w
+
+
+def expected_max_sharpe(trial_sharpes: Sequence[float], n_trials: int, *, robust: bool = True) -> float:
     """Expected maximum of ``n_trials`` independent Sharpe estimates under H0 (Bailey & Lopez de Prado)."""
     if n_trials < 2 or len(trial_sharpes) < 2:
         return 0.0
-    sd = statistics.pstdev(trial_sharpes)
+    sd = _robust_sharpe_std(trial_sharpes) if robust else statistics.pstdev(trial_sharpes)
     if sd <= 1e-12:
         return 0.0
     a = _ND.inv_cdf(1.0 - 1.0 / n_trials)
@@ -348,14 +366,36 @@ class AlphaModelStore:
         catalog = self.load_catalog()
         n_trials = max(int(catalog.get("total_trials", len(all_metrics))), len(all_metrics))
         trial_sr = [float(m.get("daily_sharpe_raw", 0.0)) for m in all_metrics]
-        sr0 = expected_max_sharpe(trial_sr, n_trials)
+        sr0 = expected_max_sharpe(trial_sr, n_trials, robust=True)
+
+        # Per-track robust multiple-testing benchmark so unrelated symbols (e.g. NASDAQ 5m fee-drag
+        # outliers) never distort GSR or XAUUSD Deflated Sharpe Ratios.
+        by_sym_raw: dict[str, list[float]] = {}
+        for m in all_metrics:
+            sym_k = str(m.get("symbol") or "UNKNOWN").upper()
+            by_sym_raw.setdefault(sym_k, []).append(float(m.get("daily_sharpe_raw", 0.0) or 0.0))
+        extra_rejected = max(0, n_trials - len(all_metrics))
+        mt_by_symbol: dict[str, dict[str, Any]] = {}
+        for sym_k, raws in sorted(by_sym_raw.items()):
+            sym_n_trials = len(raws) + round(extra_rejected * len(raws) / max(1, len(all_metrics)))
+            sym_sd = _robust_sharpe_std(raws)
+            sym_sr0 = expected_max_sharpe(raws, sym_n_trials, robust=True)
+            mt_by_symbol[sym_k] = {
+                "stored_models": len(raws),
+                "n_trials_est": sym_n_trials,
+                "robust_daily_sharpe_sd": round(sym_sd, 6),
+                "expected_max_daily_sharpe_h0": round(sym_sr0, 6),
+                "expected_max_ann_sharpe_h0": round(sym_sr0 * math.sqrt(365.0), 3),
+            }
 
         qualified: list[dict[str, Any]] = []
         disqualified: list[dict[str, Any]] = []
         for m in all_metrics:
             entry = dict(m)
+            sym_k = str(m.get("symbol") or "UNKNOWN").upper()
+            sym_sr0 = float((mt_by_symbol.get(sym_k) or {}).get("expected_max_daily_sharpe_h0", sr0))
             entry["dsr_approx"] = round(
-                deflated_sharpe_approx(float(m.get("daily_sharpe_raw", 0.0)), sr0, float(m.get("days_covered", 0.0))), 4
+                deflated_sharpe_approx(float(m.get("daily_sharpe_raw", 0.0)), sym_sr0, float(m.get("days_covered", 0.0))), 4
             )
             reasons: list[str] = []
             if bool(m.get("liquidated")):
@@ -420,7 +460,8 @@ class AlphaModelStore:
                 "multiple_testing": {
                     "n_trials": n_trials,
                     "expected_max_daily_sharpe_h0": round(sr0, 6),
-                    "dsr_note": "dsr_approx = P(SR > expected max SR of N_trials) under normal-returns approximation",
+                    "by_symbol": mt_by_symbol,
+                    "dsr_note": "Per-track robust DSR = P(SR > expected max SR of track trials) using winsorized/MAD cross-sectional dispersion",
                 },
             },
             "total_trials": n_trials,

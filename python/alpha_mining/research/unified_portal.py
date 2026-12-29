@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .alpha_store import deflated_sharpe_approx, expected_max_sharpe
 from .model_library import (
     _alpha_series_pack,
     _beta_series_pack,
@@ -403,6 +404,7 @@ def build_unified_portal(
                 "disqualify_reasons": list(reg.get("disqualify_reasons") or []),
                 "liquidated": bool(metrics.get("liquidated", False)),
                 "sharpe": sharpe_v,
+                "_daily_sharpe_raw": _safe_float(metrics.get("daily_sharpe_raw"), 0.0, 6),
                 "sortino": _safe_float(metrics.get("sortino_daily_ann"), 0.0, 2),
                 "calmar": _safe_float(metrics.get("calmar_ratio"), 0.0, 2),
                 "return_pct": ret_v,
@@ -557,7 +559,12 @@ def build_unified_portal(
                 [sid, short_alias, "grid", fcode, tf, 1 if reg["gate_status"] == "PASS" else 0, wk_cf]
             )
 
-    # 5. Write sharded per-track JSON files & assemble Overview Hub payload
+    # 5. Compute Per-Track Robust DSR for Alpha tracks & write sharded per-track JSON files
+    alpha_cat_meta = _read_json(alpha_dir / "catalog.json")
+    alpha_stored_total = sum(len(track_models[t]) for t in TRACK_ORDER if t != "grid")
+    alpha_n_trials_total = max(int(alpha_cat_meta.get("total_trials") or 0), alpha_stored_total)
+    alpha_extra_rej = max(0, alpha_n_trials_total - alpha_stored_total)
+
     ts = _now_utc_iso()
     overview_tracks: list[dict[str, Any]] = []
     total_all = 0
@@ -568,6 +575,20 @@ def build_unified_portal(
     for track in TRACK_ORDER:
         spec_def = TRACK_DEFINITIONS[track]
         rows = track_models[track]
+        track_sr0_daily: float | None = None
+        if track != "grid" and rows:
+            n_tr_track = len(rows) + round(alpha_extra_rej * len(rows) / max(1, alpha_stored_total))
+            raw_list = [float(r.get("_daily_sharpe_raw") or 0.0) for r in rows]
+            track_sr0_daily = expected_max_sharpe(raw_list, n_tr_track, robust=True)
+            for r in rows:
+                raw_sr = float(r.pop("_daily_sharpe_raw", 0.0) or 0.0)
+                r["dsr_pct"] = round(
+                    deflated_sharpe_approx(raw_sr, track_sr0_daily, float(r.get("days_covered") or 0.0)) * 100.0,
+                    1,
+                )
+        else:
+            for r in rows:
+                r.pop("_daily_sharpe_raw", None)
         if track == "grid":
             rows.sort(
                 key=lambda r: (
@@ -590,6 +611,9 @@ def build_unified_portal(
         passed_rows = [r for r in rows if r["gate_status"] == "PASS"]
         failed_rows = [r for r in rows if r["gate_status"] != "PASS"]
         liq_cnt = sum(1 for r in rows if r.get("liquidated"))
+        neg_mtm_pass_cnt = (
+            sum(1 for r in passed_rows if float(r.get("mtm_pnl_usd") or 0.0) < 0.0) if track == "grid" else 0
+        )
 
         fam_stats_map: dict[str, dict[str, Any]] = {}
         for r in rows:
@@ -638,6 +662,8 @@ def build_unified_portal(
             "passed": len(passed_rows),
             "failed": len(failed_rows),
             "liquidated": liq_cnt,
+            "neg_mtm_passed": neg_mtm_pass_cnt,
+            "dsr_hurdle_ann": round(track_sr0_daily * (365.0 ** 0.5), 2) if track_sr0_daily is not None else None,
             "dates": dates_list,
             "timeframes": tfs_list,
             "families": families_list,
