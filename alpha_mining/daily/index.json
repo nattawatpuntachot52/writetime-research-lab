@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-29T18:02:57Z",
+  "generated_at_utc": "2026-12-29T18:49:05Z",
   "latest_date": "2026-12-29",
   "total_days": 36,
   "dates": [
@@ -44,8 +44,8 @@
   "days": [
     {
       "batch_date": "2026-12-29",
-      "generated_at_utc": "2026-12-29T18:02:57Z",
-      "model_count": 119,
+      "generated_at_utc": "2026-12-29T18:49:05Z",
+      "model_count": 125,
       "rounds": [
         1,
         2,
@@ -57,7 +57,7 @@
         "XAUUSD": 49,
         "ETHUSDT": 36,
         "NASDAQ": 10,
-        "GSR": 24
+        "GSR": 30
       },
       "model_ids": [
         "alpha_11523_xauusd_30m_gp_ema20_min2_sub_ret_32_vo_0_5_lo_eod0",
@@ -178,14 +178,20 @@
         "alpha_12886_ethusdt_15m_intraday_orb_7_0_60_20_0_0_1_0_breakout",
         "alpha_12918_ethusdt_5m_intraday_orb_13_30_30_21_0_0_0_0_breakout",
         "alpha_12920_ethusdt_15m_asia_range_breakout_0_7_17_1_2_so_eod17",
-        "alpha_12944_nasdaq_15m_overnight_gap_intraday_20_13_21_0_8_4_5_2"
+        "alpha_12944_nasdaq_15m_overnight_gap_intraday_20_13_21_0_8_4_5_2",
+        "alpha_13021_gsr_4h_gsr_coint_residual_ols_kalman_60_1_8_0_2_0_55",
+        "alpha_13049_gsr_4h_gsr_quantum_potential_well_kf_cvd_80_1_7_0_2",
+        "alpha_13057_gsr_4h_gsr_ou_halflife_tls_48_1_6_0_15_2_0_30_0_hw48",
+        "alpha_13073_gsr_4h_gsr_squeeze_breakout_atr_cvd_20_2_0_1_5_4_12",
+        "alpha_13079_gsr_1h_gsr_nuclear_decay_cascade_ols_vt_pyr3_240_48",
+        "alpha_13085_gsr_4h_gsr_zscore_reversion_tls_36_1_6_0_1_0_0_0_hw4"
       ],
       "best_sharpe_model_id": "alpha_12116_xauusd_5m_gp_ema20_min2_add_volr_12_4_0_5_lo",
       "best_sharpe": 1.079,
-      "profitable_count": 119,
+      "profitable_count": 125,
       "best_oos_sharpe_model_id": "alpha_12116_xauusd_5m_gp_ema20_min2_add_volr_12_4_0_5_lo",
       "best_oos_sharpe": 1.079,
-      "profitable_oos_count": 119,
+      "profitable_oos_count": 125,
       "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-29/dashboard.html",

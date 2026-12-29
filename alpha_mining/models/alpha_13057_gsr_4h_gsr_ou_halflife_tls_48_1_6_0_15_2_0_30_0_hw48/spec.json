@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_13057_gsr_4h_gsr_ou_halflife_tls_48_1_6_0_15_2_0_30_0_hw48",
+  "trial_number": 13057,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"gsr_ou_halflife\",\"params\":{\"hedge_mode\":\"tls_pca\",\"hedge_window\":48,\"max_halflife\":30.0,\"min_halflife\":2.0,\"window\":48,\"z_entry\":1.6,\"z_exit\":0.15},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "4h",
+  "family": "gsr_ou_halflife",
+  "params": {
+    "window": 48,
+    "z_entry": 1.6,
+    "z_exit": 0.15,
+    "min_halflife": 2.0,
+    "max_halflife": 30.0,
+    "hedge_mode": "tls_pca",
+    "hedge_window": 48
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_gsr_ou_tls_pca",
+  "hypothesis": "GSR Ornstein-Uhlenbeck AR(1) stationary reversion (48b, HL<=30.0, z=1.6/0.15) using tls_pca on 4h.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-29",
+  "updated_at_utc": "2026-12-29T18:48:36Z",
+  "spec_sha256": "sha256:4dcbbde5cf326e8bdc12deb2a34a3fb0b26e02682b813c47b51fb01d0bed8353"
+}
