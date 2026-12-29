@@ -2,17 +2,17 @@
   "schema_version": "2.0.0",
   "track": "nas",
   "prefix": "NAS",
-  "updated_at_utc": "2026-12-28T03:19:32Z",
+  "updated_at_utc": "2026-12-29T15:26:43Z",
   "families": {
     "ASEM": 262,
     "ASIA": 21,
     "AVWP": 10,
     "BB": 1,
-    "COMP": 557,
+    "COMP": 559,
     "CVD": 19,
     "DONC": 2,
-    "GAP": 22,
-    "GP": 661,
+    "GAP": 27,
+    "GP": 663,
     "HA": 2,
     "HOOK": 36,
     "HURST": 504,
@@ -32,6 +32,6 @@
     "SWEEP": 380,
     "THERM": 36,
     "TIME": 1,
-    "VWAP": 531
+    "VWAP": 532
   }
 }
