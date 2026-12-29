@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_12480_ethusdt_30m_comp_intraday_c_liquidity_dip_in_so_eod2",
+  "trial_number": 12480,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"eod_flat_hour_utc\":21,\"family\":\"compositional_signal\",\"params\":{\"combine\":\"dip_in_regime\",\"entry_family\":\"liquidity_sweep_reversal\",\"entry_params\":{\"hold_bars\":8,\"lookback\":18,\"min_wick_ratio\":0.28},\"gate_family\":\"intraday_cvd_imbalance\",\"gate_params\":{\"anchor_hour_utc\":0,\"eod_hour_utc\":21,\"hold_bars\":14,\"lookback\":14,\"mode\":\"trend\",\"session_start_hour_utc\":7,\"z_thresh\":1.3}},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "30m",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "intraday_cvd_imbalance",
+    "gate_params": {
+      "anchor_hour_utc": 0,
+      "session_start_hour_utc": 7,
+      "eod_hour_utc": 21,
+      "lookback": 14,
+      "z_thresh": 1.3,
+      "hold_bars": 14,
+      "mode": "trend"
+    },
+    "entry_family": "liquidity_sweep_reversal",
+    "entry_params": {
+      "lookback": 18,
+      "min_wick_ratio": 0.28,
+      "hold_bars": 8
+    },
+    "combine": "dip_in_regime"
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_compositional",
+  "hypothesis": "Intraday EOD-flat Compositional (intraday_cvd_imbalance [dip_in_regime] liquidity_sweep_reversal) on ETHUSDT 30m, flat at 21:00 UTC.",
+  "eod_flat_hour_utc": 21,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-29",
+  "updated_at_utc": "2026-12-29T13:29:08Z",
+  "spec_sha256": "sha256:e979dd56f1c67fbe6936022effcfb4bb20a6a2e3a5ea81876ae7c5482e3f6408"
+}
