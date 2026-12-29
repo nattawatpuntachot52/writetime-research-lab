@@ -35,7 +35,9 @@ use crate::dispatcher::{
     reconcile_with_venue, StopCancelReport,
 };
 use crate::engine::{validate_o12_loss_cap, Z1RuntimeEngine};
-use crate::master_portfolio::{BinancePmHealth, CashflowKind, PortfolioRegistry};
+use crate::master_portfolio::{
+    BinancePmHealth, CashflowKind, PortfolioRegistry, TransferEndpoint,
+};
 
 const WARROOM_HTML_TEMPLATE: &str = include_str!("../assets/warroom_ui.html");
 const CSRF_PLACEHOLDER: &str = "__Z1_CSRF_TOKEN__";
@@ -4046,6 +4048,70 @@ async fn post_portfolio_cashflow(
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct UnifiedTransferReq {
+    from_kind: String,
+    from_id: String,
+    to_kind: String,
+    to_id: String,
+    amount_usd: f64,
+    #[serde(default)]
+    allow_below_inventory: bool,
+    effective_utc: Option<String>,
+    note: Option<String>,
+}
+
+async fn post_portfolio_transfer(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: UnifiedTransferReq = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let from = match TransferEndpoint::parse(&req.from_kind, &req.from_id) {
+        Ok(ep) => ep,
+        Err(msg) => return control_error(StatusCode::BAD_REQUEST, &msg),
+    };
+    let to = match TransferEndpoint::parse(&req.to_kind, &req.to_id) {
+        Ok(ep) => ep,
+        Err(msg) => return control_error(StatusCode::BAD_REQUEST, &msg),
+    };
+    let _session_guard = state.session_lock.lock().await;
+    match state.portfolio.transfer_allocation(
+        &state.engines,
+        from,
+        to,
+        req.amount_usd,
+        req.allow_below_inventory,
+        req.effective_utc.as_deref(),
+        req.note.as_deref(),
+    ) {
+        Ok(transfer) => {
+            let overview = state
+                .portfolio
+                .build_overview(&state.engines, state.binance_pm_health());
+            with_security_headers(
+                (
+                    StatusCode::OK,
+                    Json(json!({
+                        "transfer": transfer,
+                        "overview": overview,
+                    })),
+                )
+                    .into_response(),
+                false,
+            )
+        }
+        Err(msg) => control_error(StatusCode::CONFLICT, &msg),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RecordTransferReq {
     from_master_id: String,
     to_master_id: String,
@@ -4199,6 +4265,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/portfolio/overview", get(get_portfolio_overview))
         .route("/api/portfolio/masters", post(post_portfolio_master))
         .route("/api/portfolio/cashflow", post(post_portfolio_cashflow))
+        .route("/api/portfolio/transfer", post(post_portfolio_transfer))
         .route(
             "/api/portfolio/cashflow/transfer",
             post(post_portfolio_cashflow_transfer),

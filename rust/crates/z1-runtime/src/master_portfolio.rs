@@ -232,6 +232,42 @@ impl CashflowKind {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "id", rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum TransferEndpoint {
+    MasterReserve(String),
+    Sleeve(String),
+}
+
+impl TransferEndpoint {
+    pub fn parse(kind: &str, id: &str) -> Result<Self, String> {
+        let clean_id = id.trim();
+        if clean_id.is_empty() {
+            return Err("กรุณาระบุรหัสพอร์ตหรือ Sub-Account".into());
+        }
+        match kind.trim().to_ascii_uppercase().as_str() {
+            "MASTER" | "MASTER_RESERVE" | "RESERVE" => {
+                Ok(Self::MasterReserve(clean_id.to_string()))
+            }
+            "SLEEVE" | "SUB_ACCOUNT" | "BOT" => Ok(Self::Sleeve(clean_id.to_string())),
+            _ => Err("ประเภทบัญชีต้องเป็น MASTER_RESERVE หรือ SLEEVE".into()),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TransferResult {
+    pub transfer_kind: String,
+    pub cross_master: bool,
+    pub amount_usd: f64,
+    pub from_master_id: String,
+    pub to_master_id: String,
+    pub from_sleeve_id: Option<String>,
+    pub to_sleeve_id: Option<String>,
+    pub transfer_group_id: Option<String>,
+    pub entries: Vec<CashflowEntry>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CashflowEntry {
     pub entry_id: String,
@@ -1163,6 +1199,548 @@ impl PortfolioRegistry {
         Ok((group_id, vec![out_entry, in_entry]))
     }
 
+    /// Unified atomic capital/budget transfer supporting all 4 routes in 1 click:
+    /// - Sub-Account -> Sub-Account (same Master: reallocates sleeve budgets, 0 fake cashflow rows)
+    /// - Sub-Account -> Sub-Account (cross Master: sleeve decrease + paired Cashflow Ledger + sleeve increase)
+    /// - Sub-Account <-> Master Reserve (same or cross Master)
+    /// - Master Reserve -> Master Reserve / Sub-Account
+    ///
+    /// Enforces Safe Transfer Guard (`allocated - max(inventory_cost + pending_buy, $1.00)`) by default,
+    /// allows explicit `allow_below_inventory` override ONLY on PAUSED or DRAIN_ONLY sleeves (down to `$1.00` floor),
+    /// guarantees zero nested locks (`manifest` vs `slot.engine`), and rolls back slot DB/memory mutations on any failure.
+    #[allow(clippy::too_many_arguments)]
+    pub fn transfer_allocation(
+        &self,
+        slots: &[Arc<EngineSlot>],
+        from: TransferEndpoint,
+        to: TransferEndpoint,
+        amount_usd: f64,
+        allow_below_inventory: bool,
+        effective_utc: Option<&str>,
+        note: Option<&str>,
+    ) -> Result<TransferResult, String> {
+        if !amount_usd.is_finite() || !(0.01..=100_000_000.0).contains(&amount_usd) {
+            return Err("จำนวนเงินโอนต้องอยู่ระหว่าง $0.01 ถึง $100,000,000".into());
+        }
+        let clean_amt = round_dp(amount_usd, 2);
+        if clean_amt < 0.01 {
+            return Err("จำนวนเงินโอนต้องอย่างน้อย $0.01".into());
+        }
+
+        // Phase 1: Snapshot manifest & resolve canonical endpoints without holding `self.manifest` lock.
+        let snap_manifest = self.manifest_snapshot();
+        let resolve_endpoint = |ep: &TransferEndpoint,
+                                role_th: &str|
+         -> Result<(String, Option<SleeveRecord>), String> {
+            match ep {
+                TransferEndpoint::MasterReserve(raw_mid) => {
+                    let m = snap_manifest
+                        .masters
+                        .iter()
+                        .find(|m| m.master_id.eq_ignore_ascii_case(raw_mid))
+                        .ok_or_else(|| format!("ไม่พบพอร์ตหลัก{role_th}: {raw_mid}"))?;
+                    Ok((m.master_id.clone(), None))
+                }
+                TransferEndpoint::Sleeve(raw_sid) => {
+                    let sl = snap_manifest
+                        .sleeves
+                        .iter()
+                        .find(|s| {
+                            s.sleeve_id.eq_ignore_ascii_case(raw_sid)
+                                || s.slot_id
+                                    .as_deref()
+                                    .is_some_and(|sl| sl.eq_ignore_ascii_case(raw_sid))
+                        })
+                        .ok_or_else(|| format!("ไม่พบ Sub-Account {role_th}: {raw_sid}"))?;
+                    if sl.status.is_archived() {
+                        return Err(format!(
+                            "ไม่สามารถโอนงบกับ Sub-Account ที่ถูก Archive แล้ว ({})",
+                            sl.label
+                        ));
+                    }
+                    Ok((sl.master_id.clone(), Some(sl.clone())))
+                }
+            }
+        };
+
+        let (from_master_id, from_sleeve_snap) = resolve_endpoint(&from, "ต้นทาง")?;
+        let (to_master_id, to_sleeve_snap) = resolve_endpoint(&to, "ปลายทาง")?;
+
+        // Reject identical source and destination.
+        match (&from_sleeve_snap, &to_sleeve_snap) {
+            (None, None) if from_master_id == to_master_id => {
+                return Err("บัญชีต้นทางและปลายทางต้องไม่ซ้ำกัน".into());
+            }
+            (Some(a), Some(b)) if a.sleeve_id == b.sleeve_id => {
+                return Err("Sub-Account ต้นทางและปลายทางต้องไม่ซ้ำกัน".into());
+            }
+            (Some(a), Some(b)) if a.slot_id.is_some() && a.slot_id == b.slot_id => {
+                return Err("บัญชีต้นทางและปลายทางผูกกับ Engine Slot เดียวกัน".into());
+            }
+            _ => {}
+        }
+
+        let from_slot_opt = match &from_sleeve_snap {
+            Some(sl) => {
+                let slot_id = sl
+                    .slot_id
+                    .as_deref()
+                    .ok_or_else(|| format!("Sub-Account ต้นทาง ({}) ไม่ได้ผูกกับ Engine Slot", sl.label))?;
+                let slot = slots
+                    .iter()
+                    .find(|s| s.engine_id == slot_id)
+                    .cloned()
+                    .ok_or_else(|| format!("ไม่พบ Engine Slot ต้นทาง: {slot_id}"))?;
+                Some(slot)
+            }
+            None => None,
+        };
+        let to_slot_opt = match &to_sleeve_snap {
+            Some(sl) => {
+                let slot_id = sl
+                    .slot_id
+                    .as_deref()
+                    .ok_or_else(|| format!("Sub-Account ปลายทาง ({}) ไม่ได้ผูกกับ Engine Slot", sl.label))?;
+                let slot = slots
+                    .iter()
+                    .find(|s| s.engine_id == slot_id)
+                    .cloned()
+                    .ok_or_else(|| format!("ไม่พบ Engine Slot ปลายทาง: {slot_id}"))?;
+                Some(slot)
+            }
+            None => None,
+        };
+
+        let cross_master = from_master_id != to_master_id;
+
+        // Read live slot stats & P/L snapshots BEFORE locking `self.manifest` (zero nested locks).
+        let from_live_stats = from_slot_opt.as_ref().map(|slot| {
+            let zone_low = snap_manifest
+                .masters
+                .iter()
+                .find(|m| m.master_id == from_master_id)
+                .map_or(0.0, |m| m.zone_low);
+            compute_live_sleeve_stats(slot, zone_low)
+        });
+        let pnl_snapshots = if cross_master {
+            let (from_r, from_u, grand_r, grand_u) =
+                compute_pnl_snapshots(&snap_manifest, slots, &from_master_id);
+            let (to_r, to_u, _, _) = compute_pnl_snapshots(&snap_manifest, slots, &to_master_id);
+            Some((from_r, from_u, to_r, to_u, grand_r, grand_u))
+        } else {
+            None
+        };
+
+        // Phase 2: Validate all business & accounting invariants under `self.manifest` lock, then drop lock.
+        struct ValidatedPlan {
+            from_master_label: String,
+            to_master_label: String,
+            from_display: String,
+            to_display: String,
+            from_sleeve_id: Option<String>,
+            to_sleeve_id: Option<String>,
+            new_from_sleeve_cap: Option<f64>,
+            new_to_sleeve_cap: Option<f64>,
+            eff_utc_pair: Option<(String, bool)>,
+        }
+
+        let plan = {
+            let guard = self.manifest.lock().expect("portfolio manifest mutex");
+            let from_master = guard
+                .masters
+                .iter()
+                .find(|m| m.master_id == from_master_id)
+                .cloned()
+                .ok_or_else(|| format!("ไม่พบพอร์ตต้นทาง: {from_master_id}"))?;
+            let to_master = guard
+                .masters
+                .iter()
+                .find(|m| m.master_id == to_master_id)
+                .cloned()
+                .ok_or_else(|| format!("ไม่พบพอร์ตปลายทาง: {to_master_id}"))?;
+
+            let from_sleeve = match &from_sleeve_snap {
+                Some(snap) => {
+                    let s = guard
+                        .sleeves
+                        .iter()
+                        .find(|x| x.sleeve_id == snap.sleeve_id)
+                        .cloned()
+                        .ok_or_else(|| format!("ไม่พบ Sub-Account ต้นทาง: {}", snap.sleeve_id))?;
+                    if s.status.is_archived() {
+                        return Err(format!(
+                            "ไม่สามารถโอนงบจาก Sub-Account ที่ถูก Archive แล้ว ({})",
+                            s.label
+                        ));
+                    }
+                    Some(s)
+                }
+                None => None,
+            };
+            let to_sleeve = match &to_sleeve_snap {
+                Some(snap) => {
+                    let s = guard
+                        .sleeves
+                        .iter()
+                        .find(|x| x.sleeve_id == snap.sleeve_id)
+                        .cloned()
+                        .ok_or_else(|| format!("ไม่พบ Sub-Account ปลายทาง: {}", snap.sleeve_id))?;
+                    if s.status.is_archived() {
+                        return Err(format!(
+                            "ไม่สามารถโอนงบเข้า Sub-Account ที่ถูก Archive แล้ว ({})",
+                            s.label
+                        ));
+                    }
+                    Some(s)
+                }
+                None => None,
+            };
+
+            let eff_utc_pair = if cross_master {
+                let open_from = opening_timestamp_ms(&guard.cashflow_ledger, &from_master.master_id);
+                let open_to = opening_timestamp_ms(&guard.cashflow_ledger, &to_master.master_id);
+                let min_open = match (open_from, open_to) {
+                    (Some(a), Some(b)) => Some(a.max(b)),
+                    (Some(a), None) => Some(a),
+                    (None, Some(b)) => Some(b),
+                    (None, None) => None,
+                };
+                Some(resolve_effective_utc(effective_utc, min_open)?)
+            } else {
+                None
+            };
+
+            let from_totals =
+                compute_master_cashflow_totals(&guard.cashflow_ledger, &from_master.master_id);
+            let from_principal = if from_totals.active_entries_count > 0 {
+                from_totals.net_principal_usd
+            } else {
+                from_master.capital_usd
+            };
+            let from_allocated: f64 = guard
+                .sleeves
+                .iter()
+                .filter(|s| s.master_id == from_master.master_id && !s.status.is_archived())
+                .map(|s| s.allocated_capital_usd)
+                .sum();
+            let from_reserve = round_dp((from_principal - from_allocated).max(0.0), 2);
+
+            let new_from_sleeve_cap = if let Some(ref fs) = from_sleeve {
+                let stats = from_live_stats.as_ref().expect("from_live_stats present");
+                let (used_buying, safe_max, hard_max) = compute_sleeve_transfer_limits(
+                    fs.allocated_capital_usd,
+                    stats.inventory_cost_usd,
+                    stats.pending_buy_usd,
+                );
+                let next_cap = round_dp(fs.allocated_capital_usd - clean_amt, 2);
+                if next_cap < 1.0 - 1e-6 || clean_amt > hard_max + 1e-6 {
+                    return Err(format!(
+                        "Sub-Account ต้นทาง ({}) ต้องคงงบอย่างน้อย $1.00 (โอนได้สูงสุด ${hard_max:.2} หรือกด Archive หลังปิดไม้ครบ)",
+                        fs.label
+                    ));
+                }
+                if !allow_below_inventory {
+                    if clean_amt > safe_max + 1e-6 {
+                        return Err(format!(
+                            "เกินงบว่างปลอดภัยของ {} (งบปัจจุบัน ${:.2} · ใช้จริง ${used_buying:.2} · โอนปลอดภัยสูงสุด ${safe_max:.2} · หากบอทหยุด/Drain แล้ว สามารถติ๊กอนุญาตลดต่ำกว่าของค้างได้)",
+                            fs.label, fs.allocated_capital_usd
+                        ));
+                    }
+                } else if stats.running && !stats.drain_only {
+                    return Err(format!(
+                        "ไม่อนุญาตให้ลดงบต่ำกว่าต้นทุนของค้างขณะที่ {} กำลังรัน (ACTIVE) กรุณากดหยุดหรือเปิด Drain-Only ก่อน",
+                        fs.label
+                    ));
+                }
+                Decimal::from_f64(next_cap)
+                    .and_then(|d| validate_o12_loss_cap(d).ok())
+                    .ok_or_else(|| "วงเงินคงเหลือของ Sub-Account ต้นทางไม่ถูกต้อง".to_string())?;
+                Some(next_cap)
+            } else {
+                // Source is Master Reserve.
+                if clean_amt > from_reserve + 1e-6 {
+                    return Err(format!(
+                        "Reserve ว่างใน {} ไม่พอโอน (เหลือ ${from_reserve:.2} แต่ขอโอน ${clean_amt:.2}) — เลือกโอนตรงจาก Sub-Account ที่มีงบว่างแทนได้",
+                        from_master.label
+                    ));
+                }
+                None
+            };
+
+            let new_to_sleeve_cap = if let Some(ref ts) = to_sleeve {
+                let next_cap = round_dp(ts.allocated_capital_usd + clean_amt, 2);
+                Decimal::from_f64(next_cap)
+                    .and_then(|d| validate_o12_loss_cap(d).ok())
+                    .ok_or_else(|| {
+                        "วงเงินใหม่ของ Sub-Account ปลายทางเกินขอบเขตที่ระบบรองรับ ($1–$100,000,000)"
+                            .to_string()
+                    })?;
+                Some(next_cap)
+            } else {
+                None
+            };
+
+            // Enforce post-transfer conservation & minimum $1.00 Master Principal.
+            let post_from_principal = if cross_master {
+                round_dp(from_principal - clean_amt, 2)
+            } else {
+                from_principal
+            };
+            if post_from_principal < 1.0 - 1e-6 {
+                return Err(format!(
+                    "ไม่สามารถโอนจน {} เหลือเงินต้นต่ำกว่า $1.00 ได้",
+                    from_master.label
+                ));
+            }
+            let post_from_allocated = round_dp(
+                from_allocated
+                    - if from_sleeve.is_some() { clean_amt } else { 0.0 }
+                    + if !cross_master && to_sleeve.is_some() {
+                        clean_amt
+                    } else {
+                        0.0
+                    },
+                2,
+            );
+            if post_from_allocated > post_from_principal + 1e-6 {
+                return Err(format!(
+                    "ยอดจัดสรรหลังโอนใน {} (${post_from_allocated:.2}) เกินเงินต้นคงเหลือ (${post_from_principal:.2})",
+                    from_master.label
+                ));
+            }
+
+            if cross_master {
+                let to_totals =
+                    compute_master_cashflow_totals(&guard.cashflow_ledger, &to_master.master_id);
+                let to_principal = if to_totals.active_entries_count > 0 {
+                    to_totals.net_principal_usd
+                } else {
+                    to_master.capital_usd
+                };
+                let to_allocated: f64 = guard
+                    .sleeves
+                    .iter()
+                    .filter(|s| s.master_id == to_master.master_id && !s.status.is_archived())
+                    .map(|s| s.allocated_capital_usd)
+                    .sum();
+                let post_to_principal = round_dp(to_principal + clean_amt, 2);
+                let post_to_allocated = round_dp(
+                    to_allocated + if to_sleeve.is_some() { clean_amt } else { 0.0 },
+                    2,
+                );
+                if post_to_allocated > post_to_principal + 1e-6 {
+                    return Err(format!(
+                        "ยอดจัดสรรหลังโอนใน {} (${post_to_allocated:.2}) เกินเงินต้นปลายทาง (${post_to_principal:.2})",
+                        to_master.label
+                    ));
+                }
+            }
+
+            let from_display = match &from_sleeve {
+                Some(s) => s.label.clone(),
+                None => format!("{} (Reserve)", from_master.label),
+            };
+            let to_display = match &to_sleeve {
+                Some(s) => s.label.clone(),
+                None => format!("{} (Reserve)", to_master.label),
+            };
+
+            ValidatedPlan {
+                from_master_label: from_master.label,
+                to_master_label: to_master.label,
+                from_display,
+                to_display,
+                from_sleeve_id: from_sleeve.map(|s| s.sleeve_id),
+                to_sleeve_id: to_sleeve.map(|s| s.sleeve_id),
+                new_from_sleeve_cap,
+                new_to_sleeve_cap,
+                eff_utc_pair,
+            }
+        };
+
+        let _ = (&plan.from_master_label, &plan.to_master_label);
+        let user_note: String = note
+            .map(str::trim)
+            .unwrap_or("")
+            .chars()
+            .take(160)
+            .collect();
+        let audit_route_note = if user_note.is_empty() {
+            format!("โอนงบ: {} → {}", plan.from_display, plan.to_display)
+        } else {
+            user_note.clone()
+        };
+        let slot_cap_note: String = audit_route_note.chars().take(160).collect();
+
+        // Phase 3: Apply slot mutations with strict rollback on any error.
+        let mut from_rollback: Option<(Arc<EngineSlot>, f64, Option<Decimal>)> = None;
+        if let (Some(slot), Some(new_cap)) = (from_slot_opt.as_ref(), plan.new_from_sleeve_cap) {
+            let (prev_cap, prev_o12) = apply_slot_budget_atomic(slot, new_cap, &slot_cap_note)?;
+            from_rollback = Some((Arc::clone(slot), prev_cap, prev_o12));
+        }
+
+        let mut to_rollback: Option<(Arc<EngineSlot>, f64, Option<Decimal>)> = None;
+        if let (Some(slot), Some(new_cap)) = (to_slot_opt.as_ref(), plan.new_to_sleeve_cap) {
+            match apply_slot_budget_atomic(slot, new_cap, &slot_cap_note) {
+                Ok((prev_cap, prev_o12)) => {
+                    to_rollback = Some((Arc::clone(slot), prev_cap, prev_o12));
+                }
+                Err(err) => {
+                    if let Some((f_slot, prev_cap, prev_o12)) = from_rollback {
+                        rollback_slot_budget(&f_slot, prev_cap, prev_o12);
+                    }
+                    return Err(err);
+                }
+            }
+        }
+
+        // Phase 4: Commit manifest + (if cross-master) Cashflow Ledger atomically; roll back slots on persist error.
+        let commit_res: Result<(Option<String>, Vec<CashflowEntry>, Vec<MasterPortfolioRecord>), String> = {
+            let mut guard = self.manifest.lock().expect("portfolio manifest mutex");
+            let pre_manifest = guard.clone();
+
+            if let (Some(ref sid), Some(new_cap)) = (&plan.from_sleeve_id, plan.new_from_sleeve_cap) {
+                if let Some(s) = guard.sleeves.iter_mut().find(|s| s.sleeve_id == *sid) {
+                    s.allocated_capital_usd = new_cap;
+                    s.historical_capital_usd = new_cap;
+                    s.o12_cap_usd = new_cap;
+                }
+            }
+            if let (Some(ref sid), Some(new_cap)) = (&plan.to_sleeve_id, plan.new_to_sleeve_cap) {
+                if let Some(s) = guard.sleeves.iter_mut().find(|s| s.sleeve_id == *sid) {
+                    s.allocated_capital_usd = new_cap;
+                    s.historical_capital_usd = new_cap;
+                    s.o12_cap_usd = new_cap;
+                }
+            }
+
+            let mut transfer_group_id = None;
+            let mut entries = Vec::new();
+            if cross_master {
+                let (eff_str, is_live_now) = plan
+                    .eff_utc_pair
+                    .clone()
+                    .unwrap_or_else(|| (utc_now_str(), true));
+                let (from_r, from_u, to_r, to_u, grand_r, grand_u) =
+                    pnl_snapshots.unwrap_or((0.0, 0.0, 0.0, 0.0, 0.0, 0.0));
+                let group_id = next_transfer_group_id(&guard.cashflow_ledger);
+                let rec_utc = utc_now_str();
+                let cf_note: String = audit_route_note.chars().take(160).collect();
+
+                let out_id = next_cashflow_entry_id(&guard.cashflow_ledger);
+                let out_entry = CashflowEntry {
+                    entry_id: out_id,
+                    master_id: from_master_id.clone(),
+                    kind: CashflowKind::TransferOut,
+                    amount_usd: clean_amt,
+                    effective_utc: eff_str.clone(),
+                    recorded_utc: rec_utc.clone(),
+                    note: cf_note.clone(),
+                    transfer_group_id: Some(group_id.clone()),
+                    counterparty_master_id: Some(to_master_id.clone()),
+                    master_pnl_at_effective_usd: if is_live_now {
+                        Some(round_dp(from_r + from_u, 4))
+                    } else {
+                        None
+                    },
+                    grand_pnl_at_effective_usd: if is_live_now {
+                        Some(round_dp(grand_r + grand_u, 4))
+                    } else {
+                        None
+                    },
+                    voided: false,
+                    voided_utc: None,
+                    void_reason: None,
+                };
+                guard.cashflow_ledger.push(out_entry.clone());
+
+                let in_id = next_cashflow_entry_id(&guard.cashflow_ledger);
+                let in_entry = CashflowEntry {
+                    entry_id: in_id,
+                    master_id: to_master_id.clone(),
+                    kind: CashflowKind::TransferIn,
+                    amount_usd: clean_amt,
+                    effective_utc: eff_str,
+                    recorded_utc: rec_utc,
+                    note: cf_note,
+                    transfer_group_id: Some(group_id.clone()),
+                    counterparty_master_id: Some(from_master_id.clone()),
+                    master_pnl_at_effective_usd: if is_live_now {
+                        Some(round_dp(to_r + to_u, 4))
+                    } else {
+                        None
+                    },
+                    grand_pnl_at_effective_usd: if is_live_now {
+                        Some(round_dp(grand_r + grand_u, 4))
+                    } else {
+                        None
+                    },
+                    voided: false,
+                    voided_utc: None,
+                    void_reason: None,
+                };
+                guard.cashflow_ledger.push(in_entry.clone());
+                sync_master_capitals_from_ledger(&mut guard);
+                transfer_group_id = Some(group_id);
+                entries.push(out_entry);
+                entries.push(in_entry);
+            }
+
+            if let Err(err) = Self::persist_locked(self.manifest_path.as_deref(), &guard) {
+                *guard = pre_manifest;
+                Err(err)
+            } else {
+                let masters_snap = guard.masters.clone();
+                Ok((transfer_group_id, entries, masters_snap))
+            }
+        };
+
+        let (transfer_group_id, entries, masters_snap) = match commit_res {
+            Ok(v) => v,
+            Err(err) => {
+                if let Some((t_slot, prev_cap, prev_o12)) = to_rollback {
+                    rollback_slot_budget(&t_slot, prev_cap, prev_o12);
+                }
+                if let Some((f_slot, prev_cap, prev_o12)) = from_rollback {
+                    rollback_slot_budget(&f_slot, prev_cap, prev_o12);
+                }
+                return Err(err);
+            }
+        };
+
+        if cross_master {
+            propagate_master_budgets_to_slots(&masters_snap, slots);
+        }
+
+        let transfer_kind = match (
+            cross_master,
+            plan.from_sleeve_id.is_some(),
+            plan.to_sleeve_id.is_some(),
+        ) {
+            (false, true, true) => "SAME_MASTER_SLEEVE_TO_SLEEVE",
+            (false, true, false) => "SAME_MASTER_SLEEVE_TO_RESERVE",
+            (false, false, true) => "SAME_MASTER_RESERVE_TO_SLEEVE",
+            (false, false, false) => "SAME_MASTER_RESERVE_TO_RESERVE",
+            (true, true, true) => "CROSS_MASTER_SLEEVE_TO_SLEEVE",
+            (true, true, false) => "CROSS_MASTER_SLEEVE_TO_RESERVE",
+            (true, false, true) => "CROSS_MASTER_RESERVE_TO_SLEEVE",
+            (true, false, false) => "CROSS_MASTER_RESERVE_TO_RESERVE",
+        }
+        .to_string();
+
+        Ok(TransferResult {
+            transfer_kind,
+            cross_master,
+            amount_usd: clean_amt,
+            from_master_id,
+            to_master_id,
+            from_sleeve_id: plan.from_sleeve_id,
+            to_sleeve_id: plan.to_sleeve_id,
+            transfer_group_id,
+            entries,
+        })
+    }
+
     /// Audit-safe VOID of a Cashflow Ledger entry (atomically voids both legs for Transfers,
     /// enforcing post-void principal & profit conservation across all affected Masters).
     /// Zero nested locks: computes P/L snapshots before acquiring `self.manifest`.
@@ -1791,6 +2369,16 @@ impl PortfolioRegistry {
                     0.0
                 };
                 let o12_rem = (sleeve.o12_cap_usd - stats.o12_used_usd).max(0.0);
+                let (used_buying_usd, safe_transferable_usd, hard_transferable_usd) =
+                    if live_status.is_archived() {
+                        (0.0, 0.0, 0.0)
+                    } else {
+                        compute_sleeve_transfer_limits(
+                            sleeve.allocated_capital_usd,
+                            stats.inventory_cost_usd,
+                            stats.pending_buy_usd,
+                        )
+                    };
 
                 let model_resumable = master.product_type == "COIN_M"
                     || StrategyModel::parse(&sleeve.model_id).is_some();
@@ -1877,7 +2465,11 @@ impl PortfolioRegistry {
                     "open_buy_lots": stats.open_buy_lots,
                     "open_qty": round_dp(stats.open_qty, 6),
                     "pending_buy_qty": round_dp(stats.pending_buy_qty, 6),
+                    "pending_buy_usd": round_dp(stats.pending_buy_usd, 2),
                     "inventory_cost_usd": round_dp(stats.inventory_cost_usd, 2),
+                    "used_buying_usd": used_buying_usd,
+                    "safe_transferable_usd": safe_transferable_usd,
+                    "hard_transferable_usd": hard_transferable_usd,
                     "open_notional_usd": round_dp(stats.open_notional_usd, 2),
                     "max_drawdown_usd": stats.max_drawdown_usd,
                     "max_drawdown_pct": stats.max_drawdown_pct,
@@ -2387,6 +2979,60 @@ fn reconcile_manifest_with_slots(manifest: &mut PortfolioManifest, slots: &[Arc<
         }
     }
     propagate_master_budgets_to_slots(&manifest.masters, slots);
+}
+
+fn compute_sleeve_transfer_limits(
+    allocated_capital_usd: f64,
+    inventory_cost_usd: f64,
+    pending_buy_usd: f64,
+) -> (f64, f64, f64) {
+    let used_raw = (inventory_cost_usd.max(0.0) + pending_buy_usd.max(0.0)).max(0.0);
+    let safe_floor = used_raw.max(1.0);
+    let safe_raw = (allocated_capital_usd - safe_floor).max(0.0);
+    let hard_raw = (allocated_capital_usd - 1.0).max(0.0);
+    let floor_cents = |v: f64| -> f64 { ((v * 100.0 + 1e-9).floor() / 100.0).max(0.0) };
+    (
+        round_dp(used_raw, 2),
+        floor_cents(safe_raw),
+        floor_cents(hard_raw),
+    )
+}
+
+fn apply_slot_budget_atomic(
+    slot: &Arc<EngineSlot>,
+    new_cap: f64,
+    note: &str,
+) -> Result<(f64, Option<Decimal>), String> {
+    let mut eng = slot.engine.lock().expect("engine mutex");
+    let prev_cap = eng
+        .ledger
+        .get_capital_base_usdc()
+        .unwrap_or(eng.config.initial_capital_usdc);
+    let prev_o12 = eng.config.sleeve_o12_loss_cap_usd;
+    let o12_dec =
+        Decimal::from_f64(new_cap).ok_or_else(|| "เพดานวงเงินซื้อ 1x ไม่ถูกต้อง".to_string())?;
+    let _ = eng
+        .ledger
+        .adjust_capital(new_cap, "set", note, None)
+        .map_err(|e| e.to_string())?;
+    eng.config.initial_capital_usdc = new_cap;
+    if let Err(err) = eng.set_sleeve_o12_cap(Some(o12_dec)) {
+        let _ = eng
+            .ledger
+            .adjust_capital(prev_cap, "set", "Rollback failed portfolio transfer", None);
+        eng.config.initial_capital_usdc = prev_cap;
+        return Err(err);
+    }
+    Ok((prev_cap, prev_o12))
+}
+
+fn rollback_slot_budget(slot: &Arc<EngineSlot>, prev_cap: f64, prev_o12: Option<Decimal>) {
+    let mut eng = slot.engine.lock().expect("engine mutex");
+    let _ = eng
+        .ledger
+        .adjust_capital(prev_cap, "set", "Rollback failed portfolio transfer", None);
+    eng.config.initial_capital_usdc = prev_cap;
+    let _ = eng.set_sleeve_o12_cap(prev_o12);
 }
 
 fn propagate_master_budgets_to_slots(masters: &[MasterPortfolioRecord], slots: &[Arc<EngineSlot>]) {

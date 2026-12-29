@@ -1273,3 +1273,755 @@ async fn b560_sub_account_create_size_scale_warmup_and_retired_models_pruned() {
         other => panic!("expected B-560 PlaceOrder after 30d warmup, got {other:?}"),
     }
 }
+
+#[tokio::test]
+async fn unified_transfer_all_four_routes_and_accounting_conservation() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = build_four_slot_fleet(dir.path(), ExecutionMode::Shadow);
+
+    // Inspect initial sleeves & re-base to exact $0-Reserve live scenario:
+    // Master ETH = $2,000 (eth_z1 = $800, eth_02 = $1,200, Reserve = $0)
+    // Master SOL = $600  (sol_b428 = $600, Reserve = $0)
+    let (st0, ov0) = get_json(&state, "/api/portfolio/overview").await;
+    assert_eq!(st0, StatusCode::OK);
+    let find_sleeve = |ov: &Value, slot_id: &str| -> Value {
+        ov["masters"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|m| m["sleeves"].as_array().unwrap().iter())
+            .find(|s| s["slot_id"].as_str() == Some(slot_id))
+            .unwrap()
+            .clone()
+    };
+    let find_master = |ov: &Value, mid: &str| -> Value {
+        ov["masters"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["master_id"].as_str() == Some(mid))
+            .unwrap()
+            .clone()
+    };
+
+    let slv_eth1 = find_sleeve(&ov0, "eth_z1")["sleeve_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let slv_eth2 = find_sleeve(&ov0, "eth_02")["sleeve_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let slv_sol = find_sleeve(&ov0, "sol_b428")["sleeve_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    // Set eth_z1 -> $800, eth_02 -> $1,200, Master ETH opening -> $2,000, sol_b428 -> $600, Master SOL opening -> $600
+    assert_eq!(
+        post_json(
+            &state,
+            "/api/portfolio/sleeves/budget",
+            json!({ "sleeve_id": slv_eth1, "allocated_capital_usd": 800.0 })
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        post_json(
+            &state,
+            "/api/portfolio/sleeves/budget",
+            json!({ "sleeve_id": slv_eth2, "allocated_capital_usd": 1200.0 })
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        post_json(
+            &state,
+            "/api/portfolio/cashflow/opening",
+            json!({ "master_id": "master_eth", "amount_usd": 2000.0 })
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        post_json(
+            &state,
+            "/api/portfolio/sleeves/budget",
+            json!({ "sleeve_id": slv_sol, "allocated_capital_usd": 600.0 })
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let (st_setup, ov_setup) = post_json(
+        &state,
+        "/api/portfolio/cashflow/opening",
+        json!({ "master_id": "master_sol", "amount_usd": 600.0 }),
+    )
+    .await;
+    assert_eq!(st_setup, StatusCode::OK, "setup failed: {ov_setup}");
+    assert_eq!(
+        find_master(&ov_setup["overview"], "master_eth")["unallocated_reserve_usd"]
+            .as_f64()
+            .unwrap(),
+        0.0
+    );
+    assert_eq!(
+        find_master(&ov_setup["overview"], "master_sol")["unallocated_reserve_usd"]
+            .as_f64()
+            .unwrap(),
+        0.0
+    );
+    let ledger_len_0 = ov_setup["overview"]["cashflow_ledger"]
+        .as_array()
+        .unwrap()
+        .len();
+
+    // ROUTE A: Same-Master Sub-Account -> Sub-Account (eth_z1 -> eth_02, $350) even when Reserve = $0!
+    let (st_a, res_a) = post_json(
+        &state,
+        "/api/portfolio/transfer",
+        json!({
+            "from_kind": "SLEEVE",
+            "from_id": slv_eth1,
+            "to_kind": "SLEEVE",
+            "to_id": slv_eth2,
+            "amount_usd": 350.0,
+            "note": "ย้ายงบ B-206 -> B-560"
+        }),
+    )
+    .await;
+    assert_eq!(st_a, StatusCode::OK, "Route A failed: {res_a}");
+    assert_eq!(
+        res_a["transfer"]["transfer_kind"],
+        "SAME_MASTER_SLEEVE_TO_SLEEVE"
+    );
+    assert_eq!(res_a["transfer"]["cross_master"], false);
+    assert!(res_a["transfer"]["entries"].as_array().unwrap().is_empty());
+    assert_eq!(
+        res_a["overview"]["cashflow_ledger"].as_array().unwrap().len(),
+        ledger_len_0,
+        "Same-master sleeve transfer must not create fake cashflow entries"
+    );
+    assert_eq!(
+        find_sleeve(&res_a["overview"], "eth_z1")["allocated_capital_usd"]
+            .as_f64()
+            .unwrap(),
+        450.0
+    );
+    assert_eq!(
+        find_sleeve(&res_a["overview"], "eth_02")["allocated_capital_usd"]
+            .as_f64()
+            .unwrap(),
+        1550.0
+    );
+    assert_eq!(
+        find_master(&res_a["overview"], "master_eth")["capital_usd"]
+            .as_f64()
+            .unwrap(),
+        2000.0
+    );
+    // Verify live EngineSlot & SQLite capital_base + sleeve_o12_cap updated immediately.
+    {
+        let s1 = state.slot("eth_z1").unwrap();
+        let e1 = s1.engine.lock().unwrap();
+        assert_eq!(e1.config.initial_capital_usdc, 450.0);
+        assert_eq!(e1.ledger.get_capital_base_usdc().unwrap(), 450.0);
+        assert_eq!(e1.config.sleeve_o12_loss_cap_usd, Some(Decimal::from(450)));
+    }
+    {
+        let s2 = state.slot("eth_02").unwrap();
+        let e2 = s2.engine.lock().unwrap();
+        assert_eq!(e2.config.initial_capital_usdc, 1550.0);
+        assert_eq!(e2.ledger.get_capital_base_usdc().unwrap(), 1550.0);
+        assert_eq!(e2.config.sleeve_o12_loss_cap_usd, Some(Decimal::from(1550)));
+    }
+
+    // ROUTE B: Cross-Master Sub-Account -> Sub-Account (sol_b428 -> eth_02, $300) when BOTH Reserves = $0!
+    let (st_b, res_b) = post_json(
+        &state,
+        "/api/portfolio/transfer",
+        json!({
+            "from_kind": "SLEEVE",
+            "from_id": slv_sol,
+            "to_kind": "SLEEVE",
+            "to_id": slv_eth2,
+            "amount_usd": 300.0
+        }),
+    )
+    .await;
+    assert_eq!(st_b, StatusCode::OK, "Route B failed: {res_b}");
+    assert_eq!(
+        res_b["transfer"]["transfer_kind"],
+        "CROSS_MASTER_SLEEVE_TO_SLEEVE"
+    );
+    assert_eq!(res_b["transfer"]["cross_master"], true);
+    assert!(res_b["transfer"]["transfer_group_id"].is_string());
+    assert_eq!(res_b["transfer"]["entries"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        res_b["overview"]["cashflow_ledger"].as_array().unwrap().len(),
+        ledger_len_0 + 2
+    );
+    assert_eq!(
+        find_sleeve(&res_b["overview"], "sol_b428")["allocated_capital_usd"]
+            .as_f64()
+            .unwrap(),
+        300.0
+    );
+    assert_eq!(
+        find_sleeve(&res_b["overview"], "eth_02")["allocated_capital_usd"]
+            .as_f64()
+            .unwrap(),
+        1850.0
+    );
+    assert_eq!(
+        find_master(&res_b["overview"], "master_sol")["capital_usd"]
+            .as_f64()
+            .unwrap(),
+        300.0
+    );
+    assert_eq!(
+        find_master(&res_b["overview"], "master_eth")["capital_usd"]
+            .as_f64()
+            .unwrap(),
+        2300.0
+    );
+    assert_eq!(
+        res_b["overview"]["grand_total"]["total_capital_usd"]
+            .as_f64()
+            .unwrap(),
+        2600.0
+    );
+    // Verify Master buying budget propagated to live RiskGate on both ETH & SOL slots.
+    {
+        let s2 = state.slot("eth_02").unwrap();
+        let e2 = s2.engine.lock().unwrap();
+        assert_eq!(e2.config.max_portfolio_loss_usd, Decimal::from(2300));
+        assert_eq!(e2.config.sleeve_o12_loss_cap_usd, Some(Decimal::from(1850)));
+    }
+    {
+        let ss = state.slot("sol_b428").unwrap();
+        let es = ss.engine.lock().unwrap();
+        assert_eq!(es.config.max_portfolio_loss_usd, Decimal::from(300));
+        assert_eq!(es.config.sleeve_o12_loss_cap_usd, Some(Decimal::from(300)));
+        assert_eq!(es.ledger.get_capital_base_usdc().unwrap(), 300.0);
+    }
+
+    // ROUTE C1: Same-Master Sleeve -> Master Reserve (eth_z1 -> master_eth Reserve, $50)
+    let (st_c1, res_c1) = post_json(
+        &state,
+        "/api/portfolio/transfer",
+        json!({
+            "from_kind": "SLEEVE",
+            "from_id": slv_eth1,
+            "to_kind": "MASTER_RESERVE",
+            "to_id": "master_eth",
+            "amount_usd": 50.0
+        }),
+    )
+    .await;
+    assert_eq!(st_c1, StatusCode::OK, "Route C1 failed: {res_c1}");
+    assert_eq!(
+        res_c1["transfer"]["transfer_kind"],
+        "SAME_MASTER_SLEEVE_TO_RESERVE"
+    );
+    assert_eq!(
+        find_sleeve(&res_c1["overview"], "eth_z1")["allocated_capital_usd"]
+            .as_f64()
+            .unwrap(),
+        400.0
+    );
+    assert_eq!(
+        find_master(&res_c1["overview"], "master_eth")["unallocated_reserve_usd"]
+            .as_f64()
+            .unwrap(),
+        50.0
+    );
+
+    // ROUTE C2: Cross-Master Sleeve -> Master Reserve (sol_b428 -> master_eth Reserve, $100)
+    let (st_c2, res_c2) = post_json(
+        &state,
+        "/api/portfolio/transfer",
+        json!({
+            "from_kind": "SLEEVE",
+            "from_id": slv_sol,
+            "to_kind": "MASTER_RESERVE",
+            "to_id": "master_eth",
+            "amount_usd": 100.0
+        }),
+    )
+    .await;
+    assert_eq!(st_c2, StatusCode::OK, "Route C2 failed: {res_c2}");
+    assert_eq!(
+        res_c2["transfer"]["transfer_kind"],
+        "CROSS_MASTER_SLEEVE_TO_RESERVE"
+    );
+    assert_eq!(
+        find_sleeve(&res_c2["overview"], "sol_b428")["allocated_capital_usd"]
+            .as_f64()
+            .unwrap(),
+        200.0
+    );
+    assert_eq!(
+        find_master(&res_c2["overview"], "master_eth")["capital_usd"]
+            .as_f64()
+            .unwrap(),
+        2400.0
+    );
+    assert_eq!(
+        find_master(&res_c2["overview"], "master_eth")["unallocated_reserve_usd"]
+            .as_f64()
+            .unwrap(),
+        150.0
+    );
+
+    // ROUTE D1: Same-Master Reserve -> Sleeve (master_eth Reserve -> eth_02, $50)
+    let (st_d1, res_d1) = post_json(
+        &state,
+        "/api/portfolio/transfer",
+        json!({
+            "from_kind": "MASTER_RESERVE",
+            "from_id": "master_eth",
+            "to_kind": "SLEEVE",
+            "to_id": slv_eth2,
+            "amount_usd": 50.0
+        }),
+    )
+    .await;
+    assert_eq!(st_d1, StatusCode::OK, "Route D1 failed: {res_d1}");
+    assert_eq!(
+        res_d1["transfer"]["transfer_kind"],
+        "SAME_MASTER_RESERVE_TO_SLEEVE"
+    );
+    assert_eq!(
+        find_sleeve(&res_d1["overview"], "eth_02")["allocated_capital_usd"]
+            .as_f64()
+            .unwrap(),
+        1900.0
+    );
+    assert_eq!(
+        find_master(&res_d1["overview"], "master_eth")["unallocated_reserve_usd"]
+            .as_f64()
+            .unwrap(),
+        100.0
+    );
+
+    // ROUTE D2: Cross-Master Reserve -> Sleeve (master_eth Reserve -> sol_b428, $60)
+    let (st_d2, res_d2) = post_json(
+        &state,
+        "/api/portfolio/transfer",
+        json!({
+            "from_kind": "MASTER_RESERVE",
+            "from_id": "master_eth",
+            "to_kind": "SLEEVE",
+            "to_id": slv_sol,
+            "amount_usd": 60.0
+        }),
+    )
+    .await;
+    assert_eq!(st_d2, StatusCode::OK, "Route D2 failed: {res_d2}");
+    assert_eq!(
+        res_d2["transfer"]["transfer_kind"],
+        "CROSS_MASTER_RESERVE_TO_SLEEVE"
+    );
+    assert_eq!(
+        find_sleeve(&res_d2["overview"], "sol_b428")["allocated_capital_usd"]
+            .as_f64()
+            .unwrap(),
+        260.0
+    );
+    assert_eq!(
+        find_master(&res_d2["overview"], "master_eth")["unallocated_reserve_usd"]
+            .as_f64()
+            .unwrap(),
+        40.0
+    );
+
+    // ROUTE D3: Cross-Master Reserve -> Reserve (master_eth Reserve -> master_sol Reserve, $40)
+    let (st_d3, res_d3) = post_json(
+        &state,
+        "/api/portfolio/transfer",
+        json!({
+            "from_kind": "MASTER_RESERVE",
+            "from_id": "master_eth",
+            "to_kind": "MASTER_RESERVE",
+            "to_id": "master_sol",
+            "amount_usd": 40.0
+        }),
+    )
+    .await;
+    assert_eq!(st_d3, StatusCode::OK, "Route D3 failed: {res_d3}");
+    assert_eq!(
+        res_d3["transfer"]["transfer_kind"],
+        "CROSS_MASTER_RESERVE_TO_RESERVE"
+    );
+    assert_eq!(
+        find_master(&res_d3["overview"], "master_eth")["unallocated_reserve_usd"]
+            .as_f64()
+            .unwrap(),
+        0.0
+    );
+    assert_eq!(
+        find_master(&res_d3["overview"], "master_sol")["unallocated_reserve_usd"]
+            .as_f64()
+            .unwrap(),
+        40.0
+    );
+    assert_eq!(
+        res_d3["overview"]["grand_total"]["total_capital_usd"]
+            .as_f64()
+            .unwrap(),
+        2600.0
+    );
+
+    // Backward compatibility: legacy POST /api/portfolio/cashflow/transfer still works!
+    let (st_leg, res_leg) = post_json(
+        &state,
+        "/api/portfolio/cashflow/transfer",
+        json!({
+            "from_master_id": "master_sol",
+            "to_master_id": "master_eth",
+            "amount_usd": 40.0,
+            "note": "legacy route check"
+        }),
+    )
+    .await;
+    assert_eq!(st_leg, StatusCode::OK, "Legacy route failed: {res_leg}");
+    assert_eq!(
+        find_master(&res_leg["overview"], "master_eth")["capital_usd"]
+            .as_f64()
+            .unwrap(),
+        2340.0
+    );
+    assert_eq!(
+        find_master(&res_leg["overview"], "master_sol")["capital_usd"]
+            .as_f64()
+            .unwrap(),
+        260.0
+    );
+
+    // Persistence across restart check.
+    let reloaded = z1_runtime::PortfolioRegistry::load_or_bootstrap(&state.engines);
+    let ov_rel = reloaded.build_overview(&state.engines, state.binance_pm_health());
+    assert_eq!(
+        ov_rel["grand_total"]["total_capital_usd"].as_f64().unwrap(),
+        2600.0
+    );
+    assert_eq!(
+        find_sleeve(&ov_rel, "eth_z1")["allocated_capital_usd"]
+            .as_f64()
+            .unwrap(),
+        400.0
+    );
+    assert_eq!(
+        find_sleeve(&ov_rel, "eth_02")["allocated_capital_usd"]
+            .as_f64()
+            .unwrap(),
+        1900.0
+    );
+    assert_eq!(
+        find_sleeve(&ov_rel, "sol_b428")["allocated_capital_usd"]
+            .as_f64()
+            .unwrap(),
+        260.0
+    );
+}
+
+#[tokio::test]
+async fn unified_transfer_safe_guard_override_and_error_cases() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = build_four_slot_fleet(dir.path(), ExecutionMode::Shadow);
+
+    // Add a pending OPEN_BUY of 0.10 ETH @ $2,000 ($200) on eth_z1 alongside its existing $100 OPEN_TP.
+    // Total used_buying_usd = $300; allocated = $2,600 -> safe_transferable = $2,300, hard = $2,599.
+    {
+        let s1 = state.slot("eth_z1").unwrap();
+        let eng = s1.engine.lock().unwrap();
+        eng.ledger
+            .create_open_buy("Z1B218_B206_PEND_BUY", "OP99", 2000.0, 0.10, "B206")
+            .unwrap();
+    }
+
+    let (st0, ov0) = get_json(&state, "/api/portfolio/overview").await;
+    assert_eq!(st0, StatusCode::OK);
+    let eth1 = ov0["masters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|m| m["sleeves"].as_array().unwrap().iter())
+        .find(|s| s["slot_id"].as_str() == Some("eth_z1"))
+        .unwrap()
+        .clone();
+    let eth2_id = ov0["masters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|m| m["sleeves"].as_array().unwrap().iter())
+        .find(|s| s["slot_id"].as_str() == Some("eth_02"))
+        .unwrap()["sleeve_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let eth3_arch_id = ov0["masters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|m| m["sleeves"].as_array().unwrap().iter())
+        .find(|s| s["status"].as_str() == Some("ARCHIVED"))
+        .unwrap()["sleeve_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let eth1_id = eth1["sleeve_id"].as_str().unwrap().to_string();
+
+    assert_eq!(eth1["inventory_cost_usd"].as_f64().unwrap(), 100.0);
+    assert_eq!(eth1["pending_buy_usd"].as_f64().unwrap(), 200.0);
+    assert_eq!(eth1["used_buying_usd"].as_f64().unwrap(), 300.0);
+    assert_eq!(eth1["safe_transferable_usd"].as_f64().unwrap(), 2300.0);
+    assert_eq!(eth1["hard_transferable_usd"].as_f64().unwrap(), 2599.0);
+
+    // 1. Default Safe Guard blocks over-transferring ($2,301 > $2,300 safe max).
+    let (st_block, err_block) = post_json(
+        &state,
+        "/api/portfolio/transfer",
+        json!({
+            "from_kind": "SLEEVE",
+            "from_id": eth1_id,
+            "to_kind": "SLEEVE",
+            "to_id": eth2_id,
+            "amount_usd": 2301.0
+        }),
+    )
+    .await;
+    assert_eq!(st_block, StatusCode::CONFLICT, "expected safe guard block: {err_block}");
+
+    // 2. ACTIVE running bot blocks override even when allow_below_inventory = true.
+    {
+        let s1 = state.slot("eth_z1").unwrap();
+        let mut eng = s1.engine.lock().unwrap();
+        eng.telemetry.running = true;
+        eng.config.drain_only = false;
+    }
+    let (st_act, err_act) = post_json(
+        &state,
+        "/api/portfolio/transfer",
+        json!({
+            "from_kind": "SLEEVE",
+            "from_id": eth1_id,
+            "to_kind": "SLEEVE",
+            "to_id": eth2_id,
+            "amount_usd": 2350.0,
+            "allow_below_inventory": true
+        }),
+    )
+    .await;
+    assert_eq!(st_act, StatusCode::CONFLICT, "ACTIVE bot must block override: {err_act}");
+
+    // 3. DRAIN_ONLY allows explicit override down to >= $1.00 floor!
+    {
+        let s1 = state.slot("eth_z1").unwrap();
+        let mut eng = s1.engine.lock().unwrap();
+        eng.config.drain_only = true;
+    }
+    let (st_drain_ok, res_drain) = post_json(
+        &state,
+        "/api/portfolio/transfer",
+        json!({
+            "from_kind": "SLEEVE",
+            "from_id": eth1_id,
+            "to_kind": "SLEEVE",
+            "to_id": eth2_id,
+            "amount_usd": 2350.0,
+            "allow_below_inventory": true
+        }),
+    )
+    .await;
+    assert_eq!(st_drain_ok, StatusCode::OK, "DRAIN_ONLY override should succeed: {res_drain}");
+    // eth_z1 now has $250.00 left; cannot drop below $1.00 floor ($249.50 must fail).
+    let (st_floor, _) = post_json(
+        &state,
+        "/api/portfolio/transfer",
+        json!({
+            "from_kind": "SLEEVE",
+            "from_id": eth1_id,
+            "to_kind": "SLEEVE",
+            "to_id": eth2_id,
+            "amount_usd": 249.50,
+            "allow_below_inventory": true
+        }),
+    )
+    .await;
+    assert_eq!(st_floor, StatusCode::CONFLICT);
+
+    // 4. Reject identical endpoints, archived sleeves, and invalid endpoint kind.
+    assert_eq!(
+        post_json(
+            &state,
+            "/api/portfolio/transfer",
+            json!({
+                "from_kind": "SLEEVE",
+                "from_id": eth1_id,
+                "to_kind": "SLEEVE",
+                "to_id": eth1_id,
+                "amount_usd": 10.0
+            })
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        post_json(
+            &state,
+            "/api/portfolio/transfer",
+            json!({
+                "from_kind": "MASTER_RESERVE",
+                "from_id": "master_eth",
+                "to_kind": "MASTER_RESERVE",
+                "to_id": "master_eth",
+                "amount_usd": 10.0
+            })
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        post_json(
+            &state,
+            "/api/portfolio/transfer",
+            json!({
+                "from_kind": "SLEEVE",
+                "from_id": eth3_arch_id,
+                "to_kind": "SLEEVE",
+                "to_id": eth2_id,
+                "amount_usd": 10.0
+            })
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        post_json(
+            &state,
+            "/api/portfolio/transfer",
+            json!({
+                "from_kind": "UNKNOWN",
+                "from_id": eth1_id,
+                "to_kind": "SLEEVE",
+                "to_id": eth2_id,
+                "amount_usd": 10.0
+            })
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_state_polling_and_unified_transfers_never_deadlock() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = build_four_slot_fleet(dir.path(), ExecutionMode::Shadow);
+
+    let (st0, ov0) = get_json(&state, "/api/portfolio/overview").await;
+    assert_eq!(st0, StatusCode::OK);
+    let get_slv = |slot: &str| -> String {
+        ov0["masters"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|m| m["sleeves"].as_array().unwrap().iter())
+            .find(|s| s["slot_id"].as_str() == Some(slot))
+            .unwrap()["sleeve_id"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let eth1 = get_slv("eth_z1");
+    let eth2 = get_slv("eth_02");
+    let sol = get_slv("sol_b428");
+
+    let result = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        let s_poll1 = Arc::clone(&state);
+        let s_poll2 = Arc::clone(&state);
+        let s_mut = Arc::clone(&state);
+
+        let poller_state = tokio::spawn(async move {
+            for _ in 0..80 {
+                let (st1, _) = get_json(&s_poll1, "/api/state?engine=eth_z1").await;
+                assert_eq!(st1, StatusCode::OK);
+                let (st2, _) = get_json(&s_poll1, "/api/state?engine=sol_b428").await;
+                assert_eq!(st2, StatusCode::OK);
+            }
+        });
+        let poller_ov = tokio::spawn(async move {
+            for _ in 0..40 {
+                let (st, _) = get_json(&s_poll2, "/api/portfolio/overview").await;
+                assert_eq!(st, StatusCode::OK);
+            }
+        });
+        let mutator = tokio::spawn(async move {
+            for i in 0..8 {
+                let (s1, r1) = post_json(
+                    &s_mut,
+                    "/api/portfolio/transfer",
+                    json!({
+                        "from_kind": "SLEEVE",
+                        "from_id": eth1,
+                        "to_kind": "SLEEVE",
+                        "to_id": eth2,
+                        "amount_usd": 25.0,
+                        "note": format!("stress-same-{i}")
+                    }),
+                )
+                .await;
+                assert_eq!(s1, StatusCode::OK, "same-master transfer failed: {r1}");
+                let (s2, r2) = post_json(
+                    &s_mut,
+                    "/api/portfolio/transfer",
+                    json!({
+                        "from_kind": "SLEEVE",
+                        "from_id": eth2,
+                        "to_kind": "SLEEVE",
+                        "to_id": sol,
+                        "amount_usd": 20.0,
+                        "note": format!("stress-cross-out-{i}")
+                    }),
+                )
+                .await;
+                assert_eq!(s2, StatusCode::OK, "cross-master out failed: {r2}");
+                let (s3, r3) = post_json(
+                    &s_mut,
+                    "/api/portfolio/transfer",
+                    json!({
+                        "from_kind": "SLEEVE",
+                        "from_id": sol,
+                        "to_kind": "SLEEVE",
+                        "to_id": eth1,
+                        "amount_usd": 20.0,
+                        "note": format!("stress-cross-back-{i}")
+                    }),
+                )
+                .await;
+                assert_eq!(s3, StatusCode::OK, "cross-master back failed: {r3}");
+            }
+        });
+
+        poller_state.await.unwrap();
+        poller_ov.await.unwrap();
+        mutator.await.unwrap();
+    })
+    .await;
+
+    assert!(
+        result.is_ok(),
+        "Deadlock detected between /api/state polling and unified transfers!"
+    );
+}

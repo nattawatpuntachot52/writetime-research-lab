@@ -58,9 +58,13 @@ const requiredIds = [
   "cfModeTabs",
   "cfMasterSelect",
   "cfToMasterWrap",
+  "cfToMasterLbl",
   "cfToMasterSelect",
   "cfAmount",
   "cfQuickBtns",
+  "cfOverrideWrap",
+  "cfAllowBelowInv",
+  "cfOverrideLbl",
   "cfEffectiveLocal",
   "cfNote",
   "cfPreviewBox",
@@ -82,7 +86,7 @@ assert.match(script, /isPortfolioRoute\s*=\s*String\(path\s*\|\|\s*""\)\.indexOf
 assert.match(script, /\/api\/portfolio\/overview/);
 assert.match(script, /\/api\/portfolio\/masters/);
 assert.match(script, /\/api\/portfolio\/cashflow/);
-assert.match(script, /\/api\/portfolio\/cashflow\/transfer/);
+assert.match(script, /\/api\/portfolio\/transfer/);
 assert.match(script, /\/api\/portfolio\/cashflow\/void/);
 assert.match(script, /\/api\/portfolio\/cashflow\/opening/);
 assert.match(script, /\/api\/portfolio\/sleeves/);
