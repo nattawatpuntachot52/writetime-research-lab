@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-30T01:21:01Z",
+  "generated_at_utc": "2026-12-30T01:53:51Z",
   "latest_date": "2026-12-30",
   "total_days": 37,
   "dates": [
@@ -45,8 +45,8 @@
   "days": [
     {
       "batch_date": "2026-12-30",
-      "generated_at_utc": "2026-12-30T01:21:00Z",
-      "model_count": 37,
+      "generated_at_utc": "2026-12-30T01:53:51Z",
+      "model_count": 44,
       "rounds": [
         1,
         2
@@ -54,7 +54,8 @@
       "by_symbol": {
         "XAUUSD": 20,
         "ETHUSDT": 16,
-        "NASDAQ": 1
+        "NASDAQ": 1,
+        "GSR": 7
       },
       "model_ids": [
         "alpha_12816_xauusd_4h_kalman_efficiency_trend_40_3_0_25_3_30_lo",
@@ -93,14 +94,21 @@
         "alpha_13114_ethusdt_15m_prev_day_hl_intraday_13_21_breakout_24_2",
         "alpha_13122_ethusdt_5m_asia_range_breakout_1_8_21_0_0_ls_eod21",
         "alpha_13132_ethusdt_15m_gp_ema20_min2_mul_eff_8_vol_0_35_so_eod2",
-        "alpha_13138_ethusdt_15m_overnight_gap_intraday_20_13_21_0_8_4_5"
+        "alpha_13138_ethusdt_15m_overnight_gap_intraday_20_13_21_0_8_4_5",
+        "alpha_13226_gsr_1h_gsr_nuclear_decay_cascade_mv_cvd_pyr3_240_48",
+        "alpha_13244_gsr_1h_gsr_ou_halflife_ols_vt_pyr3_240_1_7_0_15_6_0",
+        "alpha_13254_gsr_4h_gsr_quantum_potential_well_ols_cvd_80_1_7_0_2",
+        "alpha_13255_gsr_30m_gp_ema20_min2_mul_ret_8_vol_0_45_vp_ls_eod21",
+        "alpha_13264_gsr_4h_gsr_coint_residual_kf_kalman_80_2_0_0_15_0_55",
+        "alpha_13272_gsr_1h_gsr_nuclear_decay_cascade_mv_vt_pyr3_240_48_1",
+        "alpha_13276_gsr_4h_gsr_squeeze_breakout_atr_cvd_20_2_0_1_5_4_12"
       ],
       "best_sharpe_model_id": "alpha_13122_ethusdt_5m_asia_range_breakout_1_8_21_0_0_ls_eod21",
       "best_sharpe": 1.024,
-      "profitable_count": 37,
+      "profitable_count": 44,
       "best_oos_sharpe_model_id": "alpha_13122_ethusdt_5m_asia_range_breakout_1_8_21_0_0_ls_eod21",
       "best_oos_sharpe": 1.024,
-      "profitable_oos_count": 37,
+      "profitable_oos_count": 44,
       "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-30/dashboard.html",
