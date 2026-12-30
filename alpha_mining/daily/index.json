@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-30T06:10:46Z",
+  "generated_at_utc": "2026-12-30T07:56:48Z",
   "latest_date": "2026-12-30",
   "total_days": 37,
   "dates": [
@@ -45,8 +45,8 @@
   "days": [
     {
       "batch_date": "2026-12-30",
-      "generated_at_utc": "2026-12-30T06:10:45Z",
-      "model_count": 65,
+      "generated_at_utc": "2026-12-30T07:56:47Z",
+      "model_count": 70,
       "rounds": [
         1,
         2,
@@ -56,7 +56,7 @@
         "XAUUSD": 30,
         "ETHUSDT": 25,
         "NASDAQ": 3,
-        "GSR": 7
+        "GSR": 12
       },
       "model_ids": [
         "alpha_12816_xauusd_4h_kalman_efficiency_trend_40_3_0_25_3_30_lo",
@@ -123,14 +123,19 @@
         "alpha_13418_ethusdt_5m_intraday_orb_7_0_30_19_0_0_1_0_breakout_1",
         "alpha_13436_ethusdt_15m_intraday_orb_7_0_60_20_0_0_0_0_breakout",
         "alpha_13448_nasdaq_15m_overnight_gap_intraday_6_13_21_0_3_4_5_0",
-        "alpha_13486_nasdaq_30m_overnight_gap_intraday_20_7_20_0_3_4_5_0"
+        "alpha_13486_nasdaq_30m_overnight_gap_intraday_20_7_20_0_3_4_5_0",
+        "alpha_13539_gsr_1h_gsr_nuclear_decay_cascade_vp_vt_pyr3_240_48_1",
+        "alpha_13547_gsr_4h_damped_oscillator_reversion_mv_36_14_1_0_1_8",
+        "alpha_13551_gsr_4h_gsr_quantum_potential_well_kf_cvd_80_1_7_0_2",
+        "alpha_13575_gsr_4h_gsr_ou_halflife_tls_48_1_6_0_15_2_0_30_0_hw48",
+        "alpha_13589_gsr_4h_gsr_zscore_reversion_tls_36_1_6_0_1_0_0_0_hw4"
       ],
       "best_sharpe_model_id": "alpha_13448_nasdaq_15m_overnight_gap_intraday_6_13_21_0_3_4_5_0",
       "best_sharpe": 1.155,
-      "profitable_count": 65,
+      "profitable_count": 70,
       "best_oos_sharpe_model_id": "alpha_13448_nasdaq_15m_overnight_gap_intraday_6_13_21_0_3_4_5_0",
       "best_oos_sharpe": 1.155,
-      "profitable_oos_count": 65,
+      "profitable_oos_count": 70,
       "has_dashboard": false,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-30/dashboard.html",

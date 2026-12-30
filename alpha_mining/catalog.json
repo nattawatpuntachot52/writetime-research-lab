@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "updated_at_utc": "2026-12-30T06:10:33Z",
-  "total_trials": 13519,
+  "updated_at_utc": "2026-12-30T07:56:31Z",
+  "total_trials": 13599,
   "models": {
     "alpha_001_xauusd_1h_momentum_roc_14_lo": {
       "model_id": "alpha_001_xauusd_1h_momentum_roc_14_lo",
@@ -157842,6 +157842,86 @@
       "evidence_status": "exploratory",
       "spec_sha256": "sha256:caa5d6c8be31294ab514249f2949fc37601d8fc0012ecaeae8dc0d64a7e6bab5",
       "updated_at_utc": "2026-12-30T06:10:30Z"
+    },
+    "alpha_13539_gsr_1h_gsr_nuclear_decay_cascade_vp_vt_pyr3_240_48_1": {
+      "model_id": "alpha_13539_gsr_1h_gsr_nuclear_decay_cascade_vp_vt_pyr3_240_48_1",
+      "trial_number": 13539,
+      "folder": "models/alpha_13539_gsr_1h_gsr_nuclear_decay_cascade_vp_vt_pyr3_240_48_1",
+      "spec_key": "{\"direction\":\"long_short\",\"family\":\"gsr_nuclear_decay_cascade\",\"params\":{\"fast_vol_win\":48,\"hedge_mode\":\"vol_parity\",\"hedge_window\":240,\"k_crit\":2.0,\"max_halflife\":140.0,\"min_halflife\":6.0,\"min_size\":0.25,\"mode\":\"subcritical_scram\",\"size_mode\":\"vol_target\",\"size_window\":240,\"split_mode\":\"pyramid_3x\",\"split_step_z\":0.5,\"target_vol_ann\":10.0,\"window\":240,\"z_entry\":1.9,\"z_exit\":0.2},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"1h\",\"tp_pct\":0.0}",
+      "symbol": "GSR",
+      "timeframe": "1h",
+      "family": "gsr_nuclear_decay_cascade",
+      "direction": "long_short",
+      "created_batch_date": "2026-12-30",
+      "latest_batch_date": "2026-12-30",
+      "latest_run_id": "2026-12-30_run01",
+      "evidence_status": "exploratory",
+      "spec_sha256": "sha256:42d654434a723474526629f8683ccfcab74b78d196287701a359df16b7fe8581",
+      "updated_at_utc": "2026-12-30T07:56:13Z"
+    },
+    "alpha_13547_gsr_4h_damped_oscillator_reversion_mv_36_14_1_0_1_8": {
+      "model_id": "alpha_13547_gsr_4h_damped_oscillator_reversion_mv_36_14_1_0_1_8",
+      "trial_number": 13547,
+      "folder": "models/alpha_13547_gsr_4h_damped_oscillator_reversion_mv_36_14_1_0_1_8",
+      "spec_key": "{\"direction\":\"long_short\",\"family\":\"damped_oscillator_reversion\",\"params\":{\"atr_period\":14,\"damping\":1.8,\"eq_period\":36,\"hedge_mode\":\"min_var\",\"hedge_window\":60,\"k\":1.0,\"z_entry\":1.9},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+      "symbol": "GSR",
+      "timeframe": "4h",
+      "family": "damped_oscillator_reversion",
+      "direction": "long_short",
+      "created_batch_date": "2026-12-30",
+      "latest_batch_date": "2026-12-30",
+      "latest_run_id": "2026-12-30_run01",
+      "evidence_status": "exploratory",
+      "spec_sha256": "sha256:77fbc6467e60cc0a6aba892ca192012981f7bfa5801dc5dca68214e40478be77",
+      "updated_at_utc": "2026-12-30T07:56:15Z"
+    },
+    "alpha_13551_gsr_4h_gsr_quantum_potential_well_kf_cvd_80_1_7_0_2": {
+      "model_id": "alpha_13551_gsr_4h_gsr_quantum_potential_well_kf_cvd_80_1_7_0_2",
+      "trial_number": 13551,
+      "folder": "models/alpha_13551_gsr_4h_gsr_quantum_potential_well_kf_cvd_80_1_7_0_2",
+      "spec_key": "{\"direction\":\"long_only\",\"family\":\"gsr_quantum_potential_well\",\"params\":{\"anharmonic_alpha\":0.15,\"hedge_mode\":\"kalman_beta\",\"hedge_window\":60,\"min_size\":0.25,\"mode\":\"bound_well\",\"size_mode\":\"corr_vol_damp\",\"target_vol_ann\":10.0,\"tunnel_max\":0.45,\"window\":80,\"z_entry\":1.7,\"z_exit\":0.2},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+      "symbol": "GSR",
+      "timeframe": "4h",
+      "family": "gsr_quantum_potential_well",
+      "direction": "long_only",
+      "created_batch_date": "2026-12-30",
+      "latest_batch_date": "2026-12-30",
+      "latest_run_id": "2026-12-30_run01",
+      "evidence_status": "exploratory",
+      "spec_sha256": "sha256:d88f724a03051b8f266122c897f175a204b2d079f44dcd9f97df4e4fcb2ba1ae",
+      "updated_at_utc": "2026-12-30T07:56:17Z"
+    },
+    "alpha_13575_gsr_4h_gsr_ou_halflife_tls_48_1_6_0_15_2_0_30_0_hw48": {
+      "model_id": "alpha_13575_gsr_4h_gsr_ou_halflife_tls_48_1_6_0_15_2_0_30_0_hw48",
+      "trial_number": 13575,
+      "folder": "models/alpha_13575_gsr_4h_gsr_ou_halflife_tls_48_1_6_0_15_2_0_30_0_hw48",
+      "spec_key": "{\"direction\":\"long_short\",\"family\":\"gsr_ou_halflife\",\"params\":{\"hedge_mode\":\"tls_pca\",\"hedge_window\":48,\"max_halflife\":30.0,\"min_halflife\":2.0,\"window\":48,\"z_entry\":1.6,\"z_exit\":0.15},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+      "symbol": "GSR",
+      "timeframe": "4h",
+      "family": "gsr_ou_halflife",
+      "direction": "long_short",
+      "created_batch_date": "2026-12-30",
+      "latest_batch_date": "2026-12-30",
+      "latest_run_id": "2026-12-30_run01",
+      "evidence_status": "exploratory",
+      "spec_sha256": "sha256:1a8dee64f2414fa92171fe7d266861cdd59584a73daae0e58e81c1ffe300a495",
+      "updated_at_utc": "2026-12-30T07:56:23Z"
+    },
+    "alpha_13589_gsr_4h_gsr_zscore_reversion_tls_36_1_6_0_1_0_0_0_hw4": {
+      "model_id": "alpha_13589_gsr_4h_gsr_zscore_reversion_tls_36_1_6_0_1_0_0_0_hw4",
+      "trial_number": 13589,
+      "folder": "models/alpha_13589_gsr_4h_gsr_zscore_reversion_tls_36_1_6_0_1_0_0_0_hw4",
+      "spec_key": "{\"direction\":\"long_only\",\"family\":\"gsr_zscore_reversion\",\"params\":{\"hedge_mode\":\"tls_pca\",\"hedge_window\":40,\"trend_window\":0,\"window\":36,\"z_entry\":1.6,\"z_exit\":0.1,\"z_stop\":0.0},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+      "symbol": "GSR",
+      "timeframe": "4h",
+      "family": "gsr_zscore_reversion",
+      "direction": "long_only",
+      "created_batch_date": "2026-12-30",
+      "latest_batch_date": "2026-12-30",
+      "latest_run_id": "2026-12-30_run01",
+      "evidence_status": "exploratory",
+      "spec_sha256": "sha256:ac0a19c3969360dadcfee26af6afc0694f88f5b9a50e860a23bdcf09c7451965",
+      "updated_at_utc": "2026-12-30T07:56:27Z"
     }
   }
 }
