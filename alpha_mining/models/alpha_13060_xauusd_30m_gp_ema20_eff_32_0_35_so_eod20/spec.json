@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_13060_xauusd_30m_gp_ema20_eff_32_0_35_so_eod20",
+  "trial_number": 13060,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"eod_flat_hour_utc\":20,\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"ema20-eff_32\",\"entry_th\":0.35,\"exit_th\":0.1,\"max_hold\":0},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "30m",
+  "family": "symbolic_gp",
+  "params": {
+    "dna": "ema20-eff_32",
+    "entry_th": 0.35,
+    "exit_th": 0.1,
+    "max_hold": 0
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_symbolic_gp",
+  "hypothesis": "Intraday EOD-flat Downside Hedge Signal Timing (-1 downside / 0 flat) on XAUUSD 30m: score=EMA20(body_eff(32)) (entry_th=0.35, exit_th=0.1, max_hold=0; nodes=2, depth=1).",
+  "eod_flat_hour_utc": 20,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-30",
+  "updated_at_utc": "2026-12-30T01:20:03Z",
+  "spec_sha256": "sha256:e92d3c0fde538ce3d1c35e2f6938f6590948b5a4d63e60ae4dfd1c60075547f9"
+}
