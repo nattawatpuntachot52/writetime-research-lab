@@ -593,6 +593,137 @@ class TestPassOnlyStorageAndGsrCLI(unittest.TestCase):
             self.assertEqual(rc_skip, 0)
             self.assertIn("nothing to mine", out_buf.getvalue())
 
+    def test_z_prog_4x_and_corr_freeze_floor_spec_causality_and_backcompat(self) -> None:
+        from alpha_mining.research.alpha_signals import AlphaSpecError
+        from alpha_mining.research.alpha_spec import parse_spec
+        from alpha_mining.research.gsr_pairs import (
+            SPLIT_MODE_CONFIGS,
+            SPLIT_MODES,
+            build_gsr_ladder_context,
+            build_gsr_positions,
+            run_gsr_pairs_backtest,
+        )
+
+        self.assertIn("z_prog_4x", SPLIT_MODES)
+        fracs, step_z, ptp = SPLIT_MODE_CONFIGS["z_prog_4x"]
+        self.assertEqual(len(fracs), 4)
+        self.assertAlmostEqual(sum(fracs), 1.0, places=4)
+        self.assertTrue(fracs[0] < fracs[1] < fracs[2] < fracs[3])
+        self.assertEqual(step_z, 0.5)
+        self.assertFalse(ptp)
+
+        # Spec validation accepts z_prog_4x + corr_freeze_floor and rejects invalid values
+        sp = parse_spec(
+            {
+                "symbol": "GSR",
+                "timeframe": "4h",
+                "family": "gsr_ou_halflife",
+                "params": {
+                    "window": 48,
+                    "z_entry": 1.6,
+                    "z_exit": 0.15,
+                    "min_halflife": 2.0,
+                    "max_halflife": 30.0,
+                    "hedge_mode": "ols_beta",
+                    "hedge_window": 48,
+                    "size_mode": "corr_vol_damp",
+                    "size_window": 60,
+                    "split_mode": "z_prog_4x",
+                    "corr_freeze_floor": 0.72,
+                },
+                "direction": "long_only",
+            }
+        )
+        self.assertIn("zp4", sp.slug())
+        self.assertIn("cf0_72", sp.slug())
+        with self.assertRaises(AlphaSpecError):
+            parse_spec({**sp.to_dict(), "params": {**sp.params, "corr_freeze_floor": 1.0}})
+        with self.assertRaises(AlphaSpecError):
+            parse_spec(
+                {
+                    "symbol": "XAUUSD",
+                    "timeframe": "4h",
+                    "family": "rsi_reversion",
+                    "params": {"corr_freeze_floor": 0.72},
+                    "direction": "long_only",
+                }
+            )
+
+        # Causality & backwards compatibility on synthetic GSR series
+        pair = _make_synthetic_pair(n=420, tf="4h")
+        ratio = pair.as_ratio_series()
+        params = {
+            "window": 40,
+            "z_entry": 1.4,
+            "z_exit": 0.15,
+            "min_halflife": 1.0,
+            "max_halflife": 80.0,
+            "hedge_mode": "ols_beta",
+            "hedge_window": 40,
+            "size_mode": "corr_vol_damp",
+            "size_window": 40,
+        }
+        desired = build_gsr_positions(pair, "gsr_ou_halflife", params, "long_short", ratio_series=ratio)
+        ctx = build_gsr_ladder_context(pair, "gsr_ou_halflife", params, "long_short", ratio_series=ratio)
+        opt = AlphaBacktestOptions(oos_fraction=0.0, initial_capital=8000.0)
+
+        # Default corr_freeze_floor == 0.0 is identical to explicit 0.0
+        r_def = run_gsr_pairs_backtest(
+            pair, desired, opt, hedge_mode="ols_beta", hedge_window=40,
+            size_mode="corr_vol_damp", size_window=40, split_mode="z_prog_4x",
+            ladder_context=ctx, timeframe="4h", direction="long_short",
+        )
+        r_zero = run_gsr_pairs_backtest(
+            pair, desired, opt, hedge_mode="ols_beta", hedge_window=40,
+            size_mode="corr_vol_damp", size_window=40, split_mode="z_prog_4x",
+            corr_freeze_floor=0.0, ladder_context=ctx, timeframe="4h", direction="long_short",
+        )
+        self.assertEqual(r_def.metrics, r_zero.metrics)
+        self.assertEqual(r_def.metrics["split_mode"], "z_prog_4x")
+        self.assertEqual(r_def.metrics["corr_freeze_floor"], 0.0)
+
+        # High corr_freeze_floor (0.999) genuinely blocks entries on synthetic oscillating pair
+        r_strict = run_gsr_pairs_backtest(
+            pair, desired, opt, hedge_mode="ols_beta", hedge_window=40,
+            size_mode="corr_vol_damp", size_window=40, split_mode="single_1x",
+            corr_freeze_floor=0.999, ladder_context=None, timeframe="4h", direction="long_short",
+        )
+        self.assertEqual(r_strict.metrics["trades"], 0)
+        self.assertEqual(r_strict.metrics["corr_freeze_floor"], 0.999)
+
+        # Humanized tag surfaces ZP4 for z_prog_4x
+        lbl_zp4 = humanize_alpha_model(
+            {
+                "model_id": "alpha_999_gsr_4h_gsr_ou_halflife_ols_cvd_zp4",
+                "trial_number": 999,
+                "symbol": "GSR",
+                "timeframe": "4h",
+                "family": "gsr_ou_halflife",
+                "direction": "long_only",
+                "params": {"hedge_mode": "ols_beta", "size_mode": "corr_vol_damp", "split_mode": "z_prog_4x"},
+            }
+        )
+        self.assertIn("[OLS/CVD/ZP4]", lbl_zp4)
+
+        # Strict causality: truncating future tail leaves prefix daily_series bit-identical
+        r_full = run_gsr_pairs_backtest(
+            pair, desired, opt, hedge_mode="ols_beta", hedge_window=40,
+            size_mode="corr_vol_damp", size_window=40, split_mode="z_prog_4x",
+            corr_freeze_floor=0.72, ladder_context=ctx, timeframe="4h", direction="long_short",
+        )
+        pair_cut = pair.truncate(300)
+        ratio_cut = pair_cut.as_ratio_series()
+        des_cut = build_gsr_positions(pair_cut, "gsr_ou_halflife", params, "long_short", ratio_series=ratio_cut)
+        ctx_cut = build_gsr_ladder_context(pair_cut, "gsr_ou_halflife", params, "long_short", ratio_series=ratio_cut)
+        r_cut = run_gsr_pairs_backtest(
+            pair_cut, des_cut, opt, hedge_mode="ols_beta", hedge_window=40,
+            size_mode="corr_vol_damp", size_window=40, split_mode="z_prog_4x",
+            corr_freeze_floor=0.72, ladder_context=ctx_cut, timeframe="4h", direction="long_short",
+        )
+        # Every full calendar day strictly before the truncation bar matches bit-for-bit
+        n_check = max(1, len(r_cut.daily_series["strategy_bp"]) - 2)
+        self.assertEqual(r_full.daily_series["strategy_bp"][:n_check], r_cut.daily_series["strategy_bp"][:n_check])
+
 
 if __name__ == "__main__":
     unittest.main()

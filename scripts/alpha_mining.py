@@ -318,6 +318,7 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
             split_mode = str(spec.params.get("split_mode", DEFAULT_GSR_SPLIT_MODE))
             split_step_z = float(spec.params["split_step_z"]) if "split_step_z" in spec.params else None
             grid_tp_z = float(spec.params.get("grid_tp_z", 0.6))
+            corr_freeze_floor = float(spec.params.get("corr_freeze_floor", 0.0))
             ladder_ctx = (
                 build_gsr_ladder_context(
                     pair_ser,
@@ -342,6 +343,7 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
                 split_mode=split_mode,
                 split_step_z=split_step_z,
                 grid_tp_z=grid_tp_z,
+                corr_freeze_floor=corr_freeze_floor,
                 ladder_context=ladder_ctx,
                 max_oz_xau=float(getattr(args, "max_oz_xau", DEFAULT_GSR_MAX_OZ_XAU)),
                 max_oz_xag=float(getattr(args, "max_oz_xag", DEFAULT_GSR_MAX_OZ_XAG)),
@@ -728,6 +730,7 @@ def _cmd_rebacktest_gsr(args: argparse.Namespace) -> int:
         split_mode = str(spec.params.get("split_mode", DEFAULT_GSR_SPLIT_MODE))
         split_step_z = float(spec.params["split_step_z"]) if "split_step_z" in spec.params else None
         grid_tp_z = float(spec.params.get("grid_tp_z", 0.6))
+        corr_freeze_floor = float(spec.params.get("corr_freeze_floor", 0.0))
         ladder_ctx = (
             build_gsr_ladder_context(pair_ser, spec.family, spec.params, spec.direction, ratio_series=ratio_ser)
             if split_mode != "single_1x"
@@ -746,6 +749,7 @@ def _cmd_rebacktest_gsr(args: argparse.Namespace) -> int:
             split_mode=split_mode,
             split_step_z=split_step_z,
             grid_tp_z=grid_tp_z,
+            corr_freeze_floor=corr_freeze_floor,
             ladder_context=ladder_ctx,
             full_cash_1x=True,
             max_oz_xau=float(args.max_oz_xau),

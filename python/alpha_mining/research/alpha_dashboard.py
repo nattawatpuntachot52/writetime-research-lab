@@ -520,7 +520,7 @@ function drawRankPanels(){
 }
 const COLS=[["rank","#"],["label","โมเดล & กลยุทธ์","l"],["symbol","สินทรัพย์ · TF"],["sharpe_daily_ann","Sharpe (Full)"],["total_return_pct","กำไรรวม % / $"],["max_drawdown_pct","Max DD"],["equity_r2","R² · Vol/ปี"],["trades","เทรด · Win/PF"],["model_id","เจาะลึก"]];
 let RK={};const DSR={};[...(P.ranking.top_ranked||[]),...(P.ranking.disqualified||[])].forEach(r=>DSR[r.model_id]=r.dsr_approx);
-const SPLIT_LBL={single_1x:"1-Shot",equal_3x:"Equal 3x",pyramid_3x:"Pyramid 3x",grid_4x_tp:"Grid 4x TP"};
+const SPLIT_LBL={single_1x:"1-Shot",equal_3x:"Equal 3x",pyramid_3x:"Pyramid 3x",z_prog_4x:"Z-Prog 4x",grid_4x_tp:"Grid 4x TP"};
 function usdFmt(v,d=0){if(v==null||Number.isNaN(Number(v)))return "–";const n=Number(v);return `<span class="${n>=0?"pos":"neg"}">${n>=0?"+$":"-$"}${Math.abs(n).toFixed(d)}</span>`;}
 function gsrChips(m){
   if(!m.hedge_mode&&!m.size_mode&&!m.split_mode)return `<span class="sub-line" title="${esc(m.model_id)}">${esc(m.model_id)}</span>`;
