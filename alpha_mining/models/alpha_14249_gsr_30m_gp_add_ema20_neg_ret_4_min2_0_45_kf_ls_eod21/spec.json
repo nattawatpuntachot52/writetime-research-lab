@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_14249_gsr_30m_gp_add_ema20_neg_ret_4_min2_0_45_kf_ls_eod21",
+  "trial_number": 14249,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":21,\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"add-ema20-neg-ret_4-min2-gt05-vsurge_12-tanh-wick_4\",\"entry_th\":0.45,\"exit_th\":0.12,\"hedge_mode\":\"kalman_beta\",\"hedge_window\":72,\"max_hold\":18},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "30m",
+  "family": "symbolic_gp",
+  "params": {
+    "dna": "add-ema20-neg-ret_4-min2-gt05-vsurge_12-tanh-wick_4",
+    "entry_th": 0.45,
+    "exit_th": 0.12,
+    "max_hold": 18,
+    "hedge_mode": "kalman_beta",
+    "hedge_window": 72
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_symbolic_gp",
+  "hypothesis": "Intraday EOD-flat Bidirectional Symbolic GP Signal Timing on GSR 30m: score=0.5·(EMA20(-ret_z(4)) + min(I(vol_surge(12)>0.5), tanh(wick_imb(4)))) (entry_th=0.45, exit_th=0.12, max_hold=18, hedge=kalman_beta; nodes=9, depth=3).",
+  "eod_flat_hour_utc": 21,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-30",
+  "updated_at_utc": "2026-12-30T18:26:15Z",
+  "spec_sha256": "sha256:1bea2f7efca571ab3af3fc401a2d80d8dc2daf86f9a6d6d764253aaa8b80850b"
+}
