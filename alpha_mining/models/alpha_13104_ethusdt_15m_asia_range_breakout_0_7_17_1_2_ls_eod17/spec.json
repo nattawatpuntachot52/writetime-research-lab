@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_13104_ethusdt_15m_asia_range_breakout_0_7_17_1_2_ls_eod17",
+  "trial_number": 13104,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":17,\"family\":\"asia_range_breakout\",\"params\":{\"eod_hour_utc\":17,\"max_range_pct\":1.2,\"range_end_hour_utc\":7,\"range_start_hour_utc\":0},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "15m",
+  "family": "asia_range_breakout",
+  "params": {
+    "range_start_hour_utc": 0,
+    "range_end_hour_utc": 7,
+    "eod_hour_utc": 17,
+    "max_range_pct": 1.2
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_asia_box",
+  "hypothesis": "Asia Box (00-07 UTC, max_rng=1.2%) breakout on ETHUSDT 15m, flat at 17:00 UTC.",
+  "eod_flat_hour_utc": 17,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-30",
+  "updated_at_utc": "2026-12-30T01:20:20Z",
+  "spec_sha256": "sha256:5446778a8cd2bac83a781963c44815b4a6a0887bec98a1e037c03d872cd737af"
+}
