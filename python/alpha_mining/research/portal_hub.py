@@ -170,7 +170,7 @@ def humanize_alpha_model(row: dict[str, Any]) -> str:
         sm = str(row.get("size_mode") or params.get("size_mode") or "").lower()
         sm_tag = {"vol_target": "VT", "corr_vol_damp": "CVD", "dd_throttle": "DDT"}.get(sm, "")
         spm = str(row.get("split_mode") or params.get("split_mode") or "").lower()
-        spm_tag = {"equal_3x": "EQ3", "pyramid_3x": "PYR3", "grid_4x_tp": "G4TP"}.get(spm, "")
+        spm_tag = {"equal_3x": "EQ3", "pyramid_3x": "PYR3", "z_prog_4x": "ZP4", "grid_4x_tp": "G4TP"}.get(spm, "")
         tag_parts = [t for t in (hm_tag, sm_tag, spm_tag) if t]
         if tag_parts:
             strat = f"{strat} [{'/'.join(tag_parts)}]"
