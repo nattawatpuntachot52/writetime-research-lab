@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_13996_xauusd_15m_prev_day_hl_intraday_13_21_breakout_10_1",
+  "trial_number": 13996,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":21,\"family\":\"prev_day_hl_intraday\",\"params\":{\"eod_hour_utc\":21,\"hold_bars\":10,\"max_trades_per_day\":1,\"mode\":\"breakout\",\"session_start_hour_utc\":13},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "15m",
+  "family": "prev_day_hl_intraday",
+  "params": {
+    "session_start_hour_utc": 13,
+    "eod_hour_utc": 21,
+    "mode": "breakout",
+    "hold_bars": 10,
+    "max_trades_per_day": 1
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_pdhl_break",
+  "hypothesis": "Previous-Day High/Low breakout (13-21 UTC, hold=10) on XAUUSD 15m, flat at 21:00 UTC.",
+  "eod_flat_hour_utc": 21,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-30",
+  "updated_at_utc": "2026-12-30T17:42:34Z",
+  "spec_sha256": "sha256:50323bd660ef9e991af281cf6bf62130e3747808a74564274ad3d2d622f7eabb"
+}
