@@ -1404,7 +1404,10 @@ async fn unified_transfer_all_four_routes_and_accounting_conservation() {
     assert_eq!(res_a["transfer"]["cross_master"], false);
     assert!(res_a["transfer"]["entries"].as_array().unwrap().is_empty());
     assert_eq!(
-        res_a["overview"]["cashflow_ledger"].as_array().unwrap().len(),
+        res_a["overview"]["cashflow_ledger"]
+            .as_array()
+            .unwrap()
+            .len(),
         ledger_len_0,
         "Same-master sleeve transfer must not create fake cashflow entries"
     );
@@ -1464,7 +1467,10 @@ async fn unified_transfer_all_four_routes_and_accounting_conservation() {
     assert!(res_b["transfer"]["transfer_group_id"].is_string());
     assert_eq!(res_b["transfer"]["entries"].as_array().unwrap().len(), 2);
     assert_eq!(
-        res_b["overview"]["cashflow_ledger"].as_array().unwrap().len(),
+        res_b["overview"]["cashflow_ledger"]
+            .as_array()
+            .unwrap()
+            .len(),
         ledger_len_0 + 2
     );
     assert_eq!(
@@ -1798,7 +1804,11 @@ async fn unified_transfer_safe_guard_override_and_error_cases() {
         }),
     )
     .await;
-    assert_eq!(st_block, StatusCode::CONFLICT, "expected safe guard block: {err_block}");
+    assert_eq!(
+        st_block,
+        StatusCode::CONFLICT,
+        "expected safe guard block: {err_block}"
+    );
 
     // 2. ACTIVE running bot blocks override even when allow_below_inventory = true.
     {
@@ -1820,7 +1830,11 @@ async fn unified_transfer_safe_guard_override_and_error_cases() {
         }),
     )
     .await;
-    assert_eq!(st_act, StatusCode::CONFLICT, "ACTIVE bot must block override: {err_act}");
+    assert_eq!(
+        st_act,
+        StatusCode::CONFLICT,
+        "ACTIVE bot must block override: {err_act}"
+    );
 
     // 3. DRAIN_ONLY allows explicit override down to >= $1.00 floor!
     {
@@ -1841,7 +1855,11 @@ async fn unified_transfer_safe_guard_override_and_error_cases() {
         }),
     )
     .await;
-    assert_eq!(st_drain_ok, StatusCode::OK, "DRAIN_ONLY override should succeed: {res_drain}");
+    assert_eq!(
+        st_drain_ok,
+        StatusCode::OK,
+        "DRAIN_ONLY override should succeed: {res_drain}"
+    );
     // eth_z1 now has $250.00 left; cannot drop below $1.00 floor ($249.50 must fail).
     let (st_floor, _) = post_json(
         &state,

@@ -1282,10 +1282,9 @@ impl PortfolioRegistry {
 
         let from_slot_opt = match &from_sleeve_snap {
             Some(sl) => {
-                let slot_id = sl
-                    .slot_id
-                    .as_deref()
-                    .ok_or_else(|| format!("Sub-Account ต้นทาง ({}) ไม่ได้ผูกกับ Engine Slot", sl.label))?;
+                let slot_id = sl.slot_id.as_deref().ok_or_else(|| {
+                    format!("Sub-Account ต้นทาง ({}) ไม่ได้ผูกกับ Engine Slot", sl.label)
+                })?;
                 let slot = slots
                     .iter()
                     .find(|s| s.engine_id == slot_id)
@@ -1297,10 +1296,9 @@ impl PortfolioRegistry {
         };
         let to_slot_opt = match &to_sleeve_snap {
             Some(sl) => {
-                let slot_id = sl
-                    .slot_id
-                    .as_deref()
-                    .ok_or_else(|| format!("Sub-Account ปลายทาง ({}) ไม่ได้ผูกกับ Engine Slot", sl.label))?;
+                let slot_id = sl.slot_id.as_deref().ok_or_else(|| {
+                    format!("Sub-Account ปลายทาง ({}) ไม่ได้ผูกกับ Engine Slot", sl.label)
+                })?;
                 let slot = slots
                     .iter()
                     .find(|s| s.engine_id == slot_id)
@@ -1397,7 +1395,8 @@ impl PortfolioRegistry {
             };
 
             let eff_utc_pair = if cross_master {
-                let open_from = opening_timestamp_ms(&guard.cashflow_ledger, &from_master.master_id);
+                let open_from =
+                    opening_timestamp_ms(&guard.cashflow_ledger, &from_master.master_id);
                 let open_to = opening_timestamp_ms(&guard.cashflow_ledger, &to_master.master_id);
                 let min_open = match (open_from, open_to) {
                     (Some(a), Some(b)) => Some(a.max(b)),
@@ -1494,7 +1493,11 @@ impl PortfolioRegistry {
             }
             let post_from_allocated = round_dp(
                 from_allocated
-                    - if from_sleeve.is_some() { clean_amt } else { 0.0 }
+                    - if from_sleeve.is_some() {
+                        clean_amt
+                    } else {
+                        0.0
+                    }
                     + if !cross_master && to_sleeve.is_some() {
                         clean_amt
                     } else {
@@ -1595,11 +1598,17 @@ impl PortfolioRegistry {
         }
 
         // Phase 4: Commit manifest + (if cross-master) Cashflow Ledger atomically; roll back slots on persist error.
-        let commit_res: Result<(Option<String>, Vec<CashflowEntry>, Vec<MasterPortfolioRecord>), String> = {
+        type TransferCommitOutput = (
+            Option<String>,
+            Vec<CashflowEntry>,
+            Vec<MasterPortfolioRecord>,
+        );
+        let commit_res: Result<TransferCommitOutput, String> = {
             let mut guard = self.manifest.lock().expect("portfolio manifest mutex");
             let pre_manifest = guard.clone();
 
-            if let (Some(ref sid), Some(new_cap)) = (&plan.from_sleeve_id, plan.new_from_sleeve_cap) {
+            if let (Some(ref sid), Some(new_cap)) = (&plan.from_sleeve_id, plan.new_from_sleeve_cap)
+            {
                 if let Some(s) = guard.sleeves.iter_mut().find(|s| s.sleeve_id == *sid) {
                     s.allocated_capital_usd = new_cap;
                     s.historical_capital_usd = new_cap;
@@ -3017,9 +3026,9 @@ fn apply_slot_budget_atomic(
         .map_err(|e| e.to_string())?;
     eng.config.initial_capital_usdc = new_cap;
     if let Err(err) = eng.set_sleeve_o12_cap(Some(o12_dec)) {
-        let _ = eng
-            .ledger
-            .adjust_capital(prev_cap, "set", "Rollback failed portfolio transfer", None);
+        let _ =
+            eng.ledger
+                .adjust_capital(prev_cap, "set", "Rollback failed portfolio transfer", None);
         eng.config.initial_capital_usdc = prev_cap;
         return Err(err);
     }

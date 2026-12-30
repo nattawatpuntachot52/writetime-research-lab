@@ -35,9 +35,7 @@ use crate::dispatcher::{
     reconcile_with_venue, StopCancelReport,
 };
 use crate::engine::{validate_o12_loss_cap, Z1RuntimeEngine};
-use crate::master_portfolio::{
-    BinancePmHealth, CashflowKind, PortfolioRegistry, TransferEndpoint,
-};
+use crate::master_portfolio::{BinancePmHealth, CashflowKind, PortfolioRegistry, TransferEndpoint};
 
 const WARROOM_HTML_TEMPLATE: &str = include_str!("../assets/warroom_ui.html");
 const CSRF_PLACEHOLDER: &str = "__Z1_CSRF_TOKEN__";
