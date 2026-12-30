@@ -34,6 +34,7 @@ GSR_SPLIT_MODES = (
     "single_1x",
     "equal_3x",
     "pyramid_3x",
+    "z_prog_4x",
     "grid_4x_tp",
 )
 GSR_LADDER_FAMILIES = (
@@ -79,6 +80,7 @@ _SPLIT_CODE = {
     "single_1x": "s1",
     "equal_3x": "eq3",
     "pyramid_3x": "pyr3",
+    "z_prog_4x": "zp4",
     "grid_4x_tp": "g4tp",
 }
 _DIR_CODE = {"long_only": "lo", "short_only": "so", "long_short": "ls"}
@@ -157,6 +159,8 @@ class AlphaSpec:
                     bits.append(f"sz{v}")
                 elif k == "grid_tp_z":
                     bits.append(f"gtp{v}")
+                elif k == "corr_freeze_floor":
+                    bits.append(f"cf{v}")
                 elif isinstance(v, (list, tuple, dict)):
                     bits.append("x")
                 else:
@@ -274,6 +278,12 @@ def parse_spec(entry: Mapping[str, Any]) -> AlphaSpec:
         gtz = params["grid_tp_z"]
         if isinstance(gtz, bool) or not isinstance(gtz, (int, float)) or not math.isfinite(float(gtz)) or not (0.1 <= float(gtz) <= 4.0):
             raise AlphaSpecError(f"grid_tp_z must be a finite number in [0.1, 4.0], got {gtz!r}")
+    if "corr_freeze_floor" in params:
+        cff = params["corr_freeze_floor"]
+        if isinstance(cff, bool) or not isinstance(cff, (int, float)) or not math.isfinite(float(cff)) or not (0.0 <= float(cff) < 1.0):
+            raise AlphaSpecError(f"corr_freeze_floor must be a finite number in [0.0, 1.0), got {cff!r}")
+        if float(cff) > 0.0 and symbol != "GSR":
+            raise AlphaSpecError(f"corr_freeze_floor requires symbol='GSR', got {symbol!r}")
     sl = _num(entry, "sl_pct", 0.0)
     if sl >= 100.0:
         raise AlphaSpecError("sl_pct must be < 100")
