@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "updated_at_utc": "2026-12-30T14:24:39Z",
-  "total_trials": 13938,
+  "updated_at_utc": "2026-12-30T16:17:29Z",
+  "total_trials": 13941,
   "models": {
     "alpha_001_xauusd_1h_momentum_roc_14_lo": {
       "model_id": "alpha_001_xauusd_1h_momentum_roc_14_lo",
@@ -158402,6 +158402,54 @@
       "evidence_status": "exploratory",
       "spec_sha256": "sha256:eb613be5301e100acf4f67557883c76afc11b915aee98e76f840da3371d3b7d4",
       "updated_at_utc": "2026-12-29T18:48:44Z"
+    },
+    "alpha_13939_gsr_4h_gsr_ou_halflife_ols_cvd_zp4_48_1_6_0_15_2_0_3": {
+      "model_id": "alpha_13939_gsr_4h_gsr_ou_halflife_ols_cvd_zp4_48_1_6_0_15_2_0_3",
+      "trial_number": 13939,
+      "folder": "models/alpha_13939_gsr_4h_gsr_ou_halflife_ols_cvd_zp4_48_1_6_0_15_2_0_3",
+      "spec_key": "{\"direction\":\"long_only\",\"family\":\"gsr_ou_halflife\",\"params\":{\"corr_freeze_floor\":0.72,\"hedge_mode\":\"ols_beta\",\"hedge_window\":48,\"max_halflife\":30.0,\"min_halflife\":2.0,\"min_size\":0.25,\"size_mode\":\"corr_vol_damp\",\"size_window\":60,\"split_mode\":\"z_prog_4x\",\"split_step_z\":0.5,\"target_vol_ann\":10.0,\"window\":48,\"z_entry\":1.6,\"z_exit\":0.15},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+      "symbol": "GSR",
+      "timeframe": "4h",
+      "family": "gsr_ou_halflife",
+      "direction": "long_only",
+      "created_batch_date": "2026-12-30",
+      "latest_batch_date": "2026-12-30",
+      "latest_run_id": "2026-12-30_run01",
+      "evidence_status": "exploratory",
+      "spec_sha256": "sha256:a4e2b4f3bfd81b143f48f957aaf875a74e5504985fa73106d3e7156638577f33",
+      "updated_at_utc": "2026-12-30T16:17:28Z"
+    },
+    "alpha_13940_gsr_4h_gsr_ou_halflife_ols_cvd_48_1_6_0_15_2_0_30_0": {
+      "model_id": "alpha_13940_gsr_4h_gsr_ou_halflife_ols_cvd_48_1_6_0_15_2_0_30_0",
+      "trial_number": 13940,
+      "folder": "models/alpha_13940_gsr_4h_gsr_ou_halflife_ols_cvd_48_1_6_0_15_2_0_30_0",
+      "spec_key": "{\"direction\":\"long_only\",\"family\":\"gsr_ou_halflife\",\"params\":{\"corr_freeze_floor\":0.72,\"hedge_mode\":\"ols_beta\",\"hedge_window\":48,\"max_halflife\":30.0,\"min_halflife\":2.0,\"min_size\":0.25,\"size_mode\":\"corr_vol_damp\",\"size_window\":60,\"split_mode\":\"single_1x\",\"target_vol_ann\":10.0,\"window\":48,\"z_entry\":1.6,\"z_exit\":0.15},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+      "symbol": "GSR",
+      "timeframe": "4h",
+      "family": "gsr_ou_halflife",
+      "direction": "long_only",
+      "created_batch_date": "2026-12-30",
+      "latest_batch_date": "2026-12-30",
+      "latest_run_id": "2026-12-30_run01",
+      "evidence_status": "exploratory",
+      "spec_sha256": "sha256:1d6375b8d212a3ce5acee7053f34f50424af2661624a01e8798debc6eae82ce3",
+      "updated_at_utc": "2026-12-30T16:17:28Z"
+    },
+    "alpha_13941_gsr_4h_gsr_nuclear_decay_cascade_ols_cvd_zp4_60_14_1": {
+      "model_id": "alpha_13941_gsr_4h_gsr_nuclear_decay_cascade_ols_cvd_zp4_60_14_1",
+      "trial_number": 13941,
+      "folder": "models/alpha_13941_gsr_4h_gsr_nuclear_decay_cascade_ols_cvd_zp4_60_14_1",
+      "spec_key": "{\"direction\":\"long_short\",\"family\":\"gsr_nuclear_decay_cascade\",\"params\":{\"corr_freeze_floor\":0.72,\"fast_vol_win\":14,\"hedge_mode\":\"ols_beta\",\"hedge_window\":60,\"k_crit\":1.8,\"max_halflife\":35.0,\"min_halflife\":2.0,\"min_size\":0.25,\"mode\":\"subcritical_scram\",\"size_mode\":\"corr_vol_damp\",\"size_window\":60,\"split_mode\":\"z_prog_4x\",\"split_step_z\":0.5,\"target_vol_ann\":10.0,\"window\":60,\"z_entry\":1.8,\"z_exit\":0.2},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+      "symbol": "GSR",
+      "timeframe": "4h",
+      "family": "gsr_nuclear_decay_cascade",
+      "direction": "long_short",
+      "created_batch_date": "2026-12-30",
+      "latest_batch_date": "2026-12-30",
+      "latest_run_id": "2026-12-30_run01",
+      "evidence_status": "exploratory",
+      "spec_sha256": "sha256:2eb39809b5c8706af329c3b052f487811b5f35aa66a8bde42eadcf8eba584634",
+      "updated_at_utc": "2026-12-30T16:17:29Z"
     }
   }
 }
