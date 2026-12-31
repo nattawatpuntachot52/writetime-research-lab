@@ -2,7 +2,7 @@
   "schema_version": "2.0.0",
   "track": "nas",
   "prefix": "NAS",
-  "updated_at_utc": "2026-12-31T00:37:35Z",
+  "updated_at_utc": "2026-12-31T01:01:28Z",
   "families": {
     "ASEM": 262,
     "ASIA": 21,
@@ -11,7 +11,7 @@
     "COMP": 559,
     "CVD": 19,
     "DONC": 2,
-    "GAP": 34,
+    "GAP": 36,
     "GP": 664,
     "HA": 2,
     "HOOK": 36,
