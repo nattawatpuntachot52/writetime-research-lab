@@ -2,18 +2,18 @@
   "schema_version": "2.0.0",
   "track": "eth",
   "prefix": "ETH",
-  "updated_at_utc": "2026-12-31T13:02:12Z",
+  "updated_at_utc": "2026-12-31T17:55:58Z",
   "families": {
     "ASEM": 274,
-    "ASIA": 51,
+    "ASIA": 54,
     "AVWP": 9,
     "BB": 4,
     "CAL": 4,
     "COMP": 563,
     "CVD": 22,
     "DONC": 10,
-    "GAP": 30,
-    "GP": 738,
+    "GAP": 31,
+    "GP": 742,
     "HA": 5,
     "HOOK": 36,
     "HURST": 499,
@@ -22,7 +22,7 @@
     "JERK": 36,
     "KLM": 574,
     "MAC": 9,
-    "ORB": 33,
+    "ORB": 34,
     "PDHL": 21,
     "REYN": 36,
     "ROC": 8,
@@ -34,6 +34,6 @@
     "THERM": 36,
     "TIME": 5,
     "VOLB": 3,
-    "VWAP": 546
+    "VWAP": 547
   }
 }
