@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-31T18:40:56Z",
+  "generated_at_utc": "2026-12-31T21:52:32Z",
   "ranking_rule": {
     "primary": "sharpe_daily_ann DESC",
     "secondary": "max_drawdown_pct ASC",
@@ -13,54 +13,54 @@
       "require_oos_profit": false
     },
     "multiple_testing": {
-      "n_trials": 15340,
-      "expected_max_daily_sharpe_h0": 0.232251,
+      "n_trials": 15420,
+      "expected_max_daily_sharpe_h0": 0.23242,
       "by_symbol": {
         "ETHUSDT": {
           "stored_models": 3987,
-          "n_trials_est": 6097,
+          "n_trials_est": 6126,
           "robust_daily_sharpe_sd": 0.046463,
-          "expected_max_daily_sharpe_h0": 0.173676,
-          "expected_max_ann_sharpe_h0": 3.318
+          "expected_max_daily_sharpe_h0": 0.173732,
+          "expected_max_ann_sharpe_h0": 3.319
         },
         "GSR": {
-          "stored_models": 220,
-          "n_trials_est": 336,
-          "robust_daily_sharpe_sd": 0.021955,
-          "expected_max_daily_sharpe_h0": 0.064349,
-          "expected_max_ann_sharpe_h0": 1.229
+          "stored_models": 225,
+          "n_trials_est": 346,
+          "robust_daily_sharpe_sd": 0.022063,
+          "expected_max_daily_sharpe_h0": 0.064866,
+          "expected_max_ann_sharpe_h0": 1.239
         },
         "NASDAQ": {
           "stored_models": 3752,
-          "n_trials_est": 5738,
+          "n_trials_est": 5765,
           "robust_daily_sharpe_sd": 0.098739,
-          "expected_max_daily_sharpe_h0": 0.367568,
-          "expected_max_ann_sharpe_h0": 7.022
+          "expected_max_daily_sharpe_h0": 0.367685,
+          "expected_max_ann_sharpe_h0": 7.025
         },
         "XAUUSD": {
           "stored_models": 2072,
-          "n_trials_est": 3169,
+          "n_trials_est": 3184,
           "robust_daily_sharpe_sd": 0.034835,
-          "expected_max_daily_sharpe_h0": 0.124356,
-          "expected_max_ann_sharpe_h0": 2.376
+          "expected_max_daily_sharpe_h0": 0.124399,
+          "expected_max_ann_sharpe_h0": 2.377
         }
       },
       "dsr_note": "Per-track robust DSR = P(SR > expected max SR of track trials) using winsorized/MAD cross-sectional dispersion"
     }
   },
-  "total_trials": 15340,
-  "total_models": 10031,
-  "qualified_count": 1412,
+  "total_trials": 15420,
+  "total_models": 10036,
+  "qualified_count": 1417,
   "disqualified_count": 8619,
   "total_by_symbol": {
     "ETHUSDT": 3987,
-    "GSR": 220,
+    "GSR": 225,
     "NASDAQ": 3752,
     "XAUUSD": 2072
   },
   "qualified_by_symbol": {
     "ETHUSDT": 548,
-    "GSR": 171,
+    "GSR": 176,
     "NASDAQ": 138,
     "XAUUSD": 555
   },
@@ -129,7 +129,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.4681,
+      "dsr_approx": 0.4677,
       "gate_passed": true,
       "disqualify_reasons": [],
       "rank": 1
@@ -275,7 +275,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.248,
+      "dsr_approx": 0.2477,
       "gate_passed": true,
       "disqualify_reasons": [],
       "rank": 3
@@ -647,7 +647,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.0615,
+      "dsr_approx": 0.0613,
       "gate_passed": true,
       "disqualify_reasons": [],
       "rank": 8
@@ -1493,7 +1493,7 @@
         "broker_name": "ValetaxIntl-Live5",
         "data_source": "mt5_vault:ValetaxIntl-Live5",
         "data_is_proxy": false,
-        "dsr_approx": 0.5269,
+        "dsr_approx": 0.519,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 1
@@ -1616,7 +1616,7 @@
         "broker_name": "ValetaxIntl-Live5",
         "data_source": "mt5_vault:ValetaxIntl-Live5",
         "data_is_proxy": false,
-        "dsr_approx": 0.5051,
+        "dsr_approx": 0.4972,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 2
@@ -1737,7 +1737,7 @@
         "broker_name": "ValetaxIntl-Live5",
         "data_source": "mt5_vault:ValetaxIntl-Live5",
         "data_is_proxy": false,
-        "dsr_approx": 0.4472,
+        "dsr_approx": 0.4394,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 3
@@ -1861,7 +1861,7 @@
         "broker_name": "ValetaxIntl-Live5",
         "data_source": "mt5_vault:ValetaxIntl-Live5",
         "data_is_proxy": false,
-        "dsr_approx": 0.3698,
+        "dsr_approx": 0.3624,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 4
@@ -1982,7 +1982,7 @@
         "broker_name": "ValetaxIntl-Live5",
         "data_source": "mt5_vault:ValetaxIntl-Live5",
         "data_is_proxy": false,
-        "dsr_approx": 0.3532,
+        "dsr_approx": 0.3458,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 5
@@ -2108,7 +2108,7 @@
         "broker_name": "ValetaxIntl-Live5",
         "data_source": "mt5_vault:ValetaxIntl-Live5",
         "data_is_proxy": false,
-        "dsr_approx": 0.3276,
+        "dsr_approx": 0.3205,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 6
@@ -2227,7 +2227,7 @@
         "broker_name": "ValetaxIntl-Live5",
         "data_source": "mt5_vault:ValetaxIntl-Live5",
         "data_is_proxy": false,
-        "dsr_approx": 0.3195,
+        "dsr_approx": 0.3125,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 7
@@ -2348,7 +2348,7 @@
         "broker_name": "ValetaxIntl-Live5",
         "data_source": "mt5_vault:ValetaxIntl-Live5",
         "data_is_proxy": false,
-        "dsr_approx": 0.318,
+        "dsr_approx": 0.311,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 8
@@ -2472,7 +2472,7 @@
         "broker_name": "ValetaxIntl-Live5",
         "data_source": "mt5_vault:ValetaxIntl-Live5",
         "data_is_proxy": false,
-        "dsr_approx": 0.3048,
+        "dsr_approx": 0.2979,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 9
@@ -3222,7 +3222,7 @@
         "liquidated": false,
         "data_source": "binance_vision:spot:PAXGUSDT",
         "data_is_proxy": true,
-        "dsr_approx": 0.4681,
+        "dsr_approx": 0.4677,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 1
@@ -3298,7 +3298,7 @@
         "liquidated": false,
         "data_source": "binance_vision:spot:PAXGUSDT",
         "data_is_proxy": true,
-        "dsr_approx": 0.248,
+        "dsr_approx": 0.2477,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 2
@@ -3367,7 +3367,7 @@
         "liquidated": false,
         "data_source": "binance_vision:spot:PAXGUSDT",
         "data_is_proxy": true,
-        "dsr_approx": 0.0615,
+        "dsr_approx": 0.0613,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 3
@@ -3439,7 +3439,7 @@
         "liquidated": false,
         "data_source": "binance_vision:spot:PAXGUSDT",
         "data_is_proxy": true,
-        "dsr_approx": 0.1203,
+        "dsr_approx": 0.1201,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 4
@@ -3519,7 +3519,7 @@
         "liquidated": false,
         "data_source": "binance_vision:spot:PAXGUSDT",
         "data_is_proxy": true,
-        "dsr_approx": 0.046,
+        "dsr_approx": 0.0459,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 5
@@ -3588,7 +3588,7 @@
         "liquidated": false,
         "data_source": "binance_vision:spot:PAXGUSDT",
         "data_is_proxy": true,
-        "dsr_approx": 0.0976,
+        "dsr_approx": 0.0974,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 6
@@ -3663,7 +3663,7 @@
         "liquidated": false,
         "data_source": "binance_vision:spot:PAXGUSDT",
         "data_is_proxy": true,
-        "dsr_approx": 0.0885,
+        "dsr_approx": 0.0883,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 7
@@ -3731,7 +3731,7 @@
         "liquidated": false,
         "data_source": "binance_vision:spot:PAXGUSDT",
         "data_is_proxy": true,
-        "dsr_approx": 0.0351,
+        "dsr_approx": 0.035,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 8
@@ -3800,7 +3800,7 @@
         "liquidated": false,
         "data_source": "binance_vision:spot:PAXGUSDT",
         "data_is_proxy": true,
-        "dsr_approx": 0.08,
+        "dsr_approx": 0.0799,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 9
@@ -11209,7 +11209,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.071,
+      "dsr_approx": 0.0708,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30"
@@ -24980,7 +24980,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.0023,
+      "dsr_approx": 0.0022,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30"
@@ -34633,7 +34633,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.0154,
+      "dsr_approx": 0.0153,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30"
@@ -43850,7 +43850,7 @@
       "broker_name": "ValetaxIntl-Live5",
       "data_source": "mt5_vault:ValetaxIntl-Live5",
       "data_is_proxy": false,
-      "dsr_approx": 0.0717,
+      "dsr_approx": 0.069,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30"
@@ -56201,7 +56201,7 @@
       "broker_name": "ValetaxIntl-Live5",
       "data_source": "mt5_vault:ValetaxIntl-Live5",
       "data_is_proxy": false,
-      "dsr_approx": 0.0477,
+      "dsr_approx": 0.0458,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30"
@@ -61247,7 +61247,7 @@
       "broker_name": "ValetaxIntl-Live5",
       "data_source": "mt5_vault:ValetaxIntl-Live5",
       "data_is_proxy": false,
-      "dsr_approx": 0.0397,
+      "dsr_approx": 0.038,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30"
@@ -107789,7 +107789,7 @@
       "broker_name": "ValetaxIntl-Live5",
       "data_source": "mt5_vault:ValetaxIntl-Live5",
       "data_is_proxy": false,
-      "dsr_approx": 0.0076,
+      "dsr_approx": 0.0072,
       "gate_passed": false,
       "disqualify_reasons": [
         "RETURN_NOT_PROFITABLE"
@@ -151847,7 +151847,7 @@
       "broker_name": "ValetaxIntl-Live5",
       "data_source": "mt5_vault:ValetaxIntl-Live5",
       "data_is_proxy": false,
-      "dsr_approx": 0.0068,
+      "dsr_approx": 0.0064,
       "gate_passed": false,
       "disqualify_reasons": [
         "RETURN_NOT_PROFITABLE",
@@ -169280,7 +169280,7 @@
       "broker_name": "ValetaxIntl-Live5",
       "data_source": "mt5_vault:ValetaxIntl-Live5",
       "data_is_proxy": false,
-      "dsr_approx": 0.0048,
+      "dsr_approx": 0.0045,
       "gate_passed": false,
       "disqualify_reasons": [
         "RETURN_NOT_PROFITABLE",
@@ -170288,7 +170288,7 @@
       "broker_name": "ValetaxIntl-Live5",
       "data_source": "mt5_vault:ValetaxIntl-Live5",
       "data_is_proxy": false,
-      "dsr_approx": 0.0047,
+      "dsr_approx": 0.0045,
       "gate_passed": false,
       "disqualify_reasons": [
         "RETURN_NOT_PROFITABLE",
@@ -186653,7 +186653,7 @@
       "broker_name": "ValetaxIntl-Live5",
       "data_source": "mt5_vault:ValetaxIntl-Live5",
       "data_is_proxy": false,
-      "dsr_approx": 0.0033,
+      "dsr_approx": 0.0031,
       "gate_passed": false,
       "disqualify_reasons": [
         "RETURN_NOT_PROFITABLE",
@@ -193223,7 +193223,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.0011,
+      "dsr_approx": 0.001,
       "gate_passed": false,
       "disqualify_reasons": [
         "RETURN_NOT_PROFITABLE",
@@ -194642,7 +194642,7 @@
       "broker_name": "ValetaxIntl-Live5",
       "data_source": "mt5_vault:ValetaxIntl-Live5",
       "data_is_proxy": false,
-      "dsr_approx": 0.0027,
+      "dsr_approx": 0.0026,
       "gate_passed": false,
       "disqualify_reasons": [
         "RETURN_NOT_PROFITABLE",
@@ -195937,7 +195937,7 @@
       "broker_name": "ValetaxIntl-Live5",
       "data_source": "mt5_vault:ValetaxIntl-Live5",
       "data_is_proxy": false,
-      "dsr_approx": 0.0027,
+      "dsr_approx": 0.0025,
       "gate_passed": false,
       "disqualify_reasons": [
         "RETURN_NOT_PROFITABLE",
@@ -203065,7 +203065,7 @@
       "broker_name": "ValetaxIntl-Live5",
       "data_source": "mt5_vault:ValetaxIntl-Live5",
       "data_is_proxy": false,
-      "dsr_approx": 0.0022,
+      "dsr_approx": 0.0021,
       "gate_passed": false,
       "disqualify_reasons": [
         "RETURN_NOT_PROFITABLE",
@@ -206584,7 +206584,7 @@
       "broker_name": "ValetaxIntl-Live5",
       "data_source": "mt5_vault:ValetaxIntl-Live5",
       "data_is_proxy": false,
-      "dsr_approx": 0.0021,
+      "dsr_approx": 0.0019,
       "gate_passed": false,
       "disqualify_reasons": [
         "RETURN_NOT_PROFITABLE",
@@ -208800,7 +208800,7 @@
       "broker_name": "ValetaxIntl-Live5",
       "data_source": "mt5_vault:ValetaxIntl-Live5",
       "data_is_proxy": false,
-      "dsr_approx": 0.002,
+      "dsr_approx": 0.0018,
       "gate_passed": false,
       "disqualify_reasons": [
         "RETURN_NOT_PROFITABLE",
@@ -231628,7 +231628,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.0006,
+      "dsr_approx": 0.0005,
       "gate_passed": false,
       "disqualify_reasons": [
         "RETURN_NOT_PROFITABLE",
@@ -280246,7 +280246,7 @@
       "broker_name": "ValetaxIntl-Live5",
       "data_source": "mt5_vault:ValetaxIntl-Live5",
       "data_is_proxy": false,
-      "dsr_approx": 0.0003,
+      "dsr_approx": 0.0002,
       "gate_passed": false,
       "disqualify_reasons": [
         "RETURN_NOT_PROFITABLE",

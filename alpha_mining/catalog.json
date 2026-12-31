@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "updated_at_utc": "2026-12-31T18:40:55Z",
-  "total_trials": 15340,
+  "updated_at_utc": "2026-12-31T21:52:31Z",
+  "total_trials": 15420,
   "models": {
     "alpha_001_xauusd_1h_momentum_roc_14_lo": {
       "model_id": "alpha_001_xauusd_1h_momentum_roc_14_lo",
@@ -160498,6 +160498,86 @@
       "evidence_status": "exploratory",
       "spec_sha256": "sha256:ac3dd6b73d30357cd631ced28ae30064a009a01267be49fb08a0eb5c23693da5",
       "updated_at_utc": "2026-12-31T18:40:53Z"
+    },
+    "alpha_15346_gsr_4h_gsr_quantum_potential_well_ols_80_1_7_0_2_0_1": {
+      "model_id": "alpha_15346_gsr_4h_gsr_quantum_potential_well_ols_80_1_7_0_2_0_1",
+      "trial_number": 15346,
+      "folder": "models/alpha_15346_gsr_4h_gsr_quantum_potential_well_ols_80_1_7_0_2_0_1",
+      "spec_key": "{\"direction\":\"short_only\",\"family\":\"gsr_quantum_potential_well\",\"params\":{\"anharmonic_alpha\":0.15,\"hedge_mode\":\"ols_beta\",\"hedge_window\":60,\"min_size\":0.25,\"mode\":\"bound_well\",\"size_mode\":\"fixed_1x\",\"target_vol_ann\":10.0,\"tunnel_max\":0.45,\"window\":80,\"z_entry\":1.7,\"z_exit\":0.2},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+      "symbol": "GSR",
+      "timeframe": "4h",
+      "family": "gsr_quantum_potential_well",
+      "direction": "short_only",
+      "created_batch_date": "2026-12-31",
+      "latest_batch_date": "2026-12-31",
+      "latest_run_id": "2026-12-31_run01",
+      "evidence_status": "exploratory",
+      "spec_sha256": "sha256:5cf91f88c0709d4037840919bbbe0a1d93fbd5ba8992540bb13bf5da149d3b70",
+      "updated_at_utc": "2026-12-31T21:52:15Z"
+    },
+    "alpha_15364_gsr_1h_gsr_nuclear_decay_cascade_atr_vt_pyr3_240_48": {
+      "model_id": "alpha_15364_gsr_1h_gsr_nuclear_decay_cascade_atr_vt_pyr3_240_48",
+      "trial_number": 15364,
+      "folder": "models/alpha_15364_gsr_1h_gsr_nuclear_decay_cascade_atr_vt_pyr3_240_48",
+      "spec_key": "{\"direction\":\"short_only\",\"family\":\"gsr_nuclear_decay_cascade\",\"params\":{\"fast_vol_win\":48,\"hedge_mode\":\"atr_parity\",\"hedge_window\":240,\"k_crit\":2.0,\"max_halflife\":140.0,\"min_halflife\":6.0,\"min_size\":0.25,\"mode\":\"subcritical_scram\",\"size_mode\":\"vol_target\",\"size_window\":240,\"split_mode\":\"pyramid_3x\",\"split_step_z\":0.5,\"target_vol_ann\":10.0,\"window\":240,\"z_entry\":1.7,\"z_exit\":0.15},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"1h\",\"tp_pct\":0.0}",
+      "symbol": "GSR",
+      "timeframe": "1h",
+      "family": "gsr_nuclear_decay_cascade",
+      "direction": "short_only",
+      "created_batch_date": "2026-12-31",
+      "latest_batch_date": "2026-12-31",
+      "latest_run_id": "2026-12-31_run01",
+      "evidence_status": "exploratory",
+      "spec_sha256": "sha256:4a371d6c6e642879cc4b36889e3f381211ce5884c2db2433acca4ccfb7bb9cfa",
+      "updated_at_utc": "2026-12-31T21:52:19Z"
+    },
+    "alpha_15370_gsr_4h_gsr_squeeze_breakout_vp_cvd_20_2_0_1_5_4_12_2": {
+      "model_id": "alpha_15370_gsr_4h_gsr_squeeze_breakout_vp_cvd_20_2_0_1_5_4_12_2",
+      "trial_number": 15370,
+      "folder": "models/alpha_15370_gsr_4h_gsr_squeeze_breakout_vp_cvd_20_2_0_1_5_4_12_2",
+      "spec_key": "{\"direction\":\"long_only\",\"family\":\"gsr_squeeze_breakout\",\"params\":{\"bb_mult\":2.0,\"exit_bars\":24,\"hedge_mode\":\"vol_parity\",\"hedge_window\":60,\"kc_mult\":1.5,\"min_size\":0.25,\"min_squeeze\":4,\"mom_window\":12,\"size_mode\":\"corr_vol_damp\",\"target_vol_ann\":10.0,\"window\":20},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+      "symbol": "GSR",
+      "timeframe": "4h",
+      "family": "gsr_squeeze_breakout",
+      "direction": "long_only",
+      "created_batch_date": "2026-12-31",
+      "latest_batch_date": "2026-12-31",
+      "latest_run_id": "2026-12-31_run01",
+      "evidence_status": "exploratory",
+      "spec_sha256": "sha256:5db669930539038a4cdb3fb35d9d2afd2ff5d1a5f385195f58f02ec1932c3a4f",
+      "updated_at_utc": "2026-12-31T21:52:20Z"
+    },
+    "alpha_15402_gsr_1h_gsr_nuclear_decay_cascade_kf_vt_pyr3_240_48_1": {
+      "model_id": "alpha_15402_gsr_1h_gsr_nuclear_decay_cascade_kf_vt_pyr3_240_48_1",
+      "trial_number": 15402,
+      "folder": "models/alpha_15402_gsr_1h_gsr_nuclear_decay_cascade_kf_vt_pyr3_240_48_1",
+      "spec_key": "{\"direction\":\"long_short\",\"family\":\"gsr_nuclear_decay_cascade\",\"params\":{\"fast_vol_win\":48,\"hedge_mode\":\"kalman_beta\",\"hedge_window\":240,\"k_crit\":2.0,\"max_halflife\":140.0,\"min_halflife\":6.0,\"min_size\":0.25,\"mode\":\"subcritical_scram\",\"size_mode\":\"vol_target\",\"size_window\":240,\"split_mode\":\"pyramid_3x\",\"split_step_z\":0.5,\"target_vol_ann\":10.0,\"window\":240,\"z_entry\":1.9,\"z_exit\":0.2},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"1h\",\"tp_pct\":0.0}",
+      "symbol": "GSR",
+      "timeframe": "1h",
+      "family": "gsr_nuclear_decay_cascade",
+      "direction": "long_short",
+      "created_batch_date": "2026-12-31",
+      "latest_batch_date": "2026-12-31",
+      "latest_run_id": "2026-12-31_run01",
+      "evidence_status": "exploratory",
+      "spec_sha256": "sha256:e83f10043cdbd19e4883bd12c2328b04a91ed6c45b1b9baabedea98fa01c94fd",
+      "updated_at_utc": "2026-12-31T21:52:26Z"
+    },
+    "alpha_15418_gsr_1h_gsr_ou_halflife_tls_vt_pyr3_240_1_7_0_15_6_0": {
+      "model_id": "alpha_15418_gsr_1h_gsr_ou_halflife_tls_vt_pyr3_240_1_7_0_15_6_0",
+      "trial_number": 15418,
+      "folder": "models/alpha_15418_gsr_1h_gsr_ou_halflife_tls_vt_pyr3_240_1_7_0_15_6_0",
+      "spec_key": "{\"direction\":\"short_only\",\"family\":\"gsr_ou_halflife\",\"params\":{\"hedge_mode\":\"tls_pca\",\"hedge_window\":240,\"max_halflife\":140.0,\"min_halflife\":6.0,\"min_size\":0.25,\"size_mode\":\"vol_target\",\"size_window\":240,\"split_mode\":\"pyramid_3x\",\"split_step_z\":0.5,\"target_vol_ann\":10.0,\"window\":240,\"z_entry\":1.7,\"z_exit\":0.15},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"1h\",\"tp_pct\":0.0}",
+      "symbol": "GSR",
+      "timeframe": "1h",
+      "family": "gsr_ou_halflife",
+      "direction": "short_only",
+      "created_batch_date": "2026-12-31",
+      "latest_batch_date": "2026-12-31",
+      "latest_run_id": "2026-12-31_run01",
+      "evidence_status": "exploratory",
+      "spec_sha256": "sha256:be9eb6d49ce58a05ae18b6e9116737e229e739dbbc51f3eafe6e0c7f474a085d",
+      "updated_at_utc": "2026-12-31T21:52:30Z"
     }
   }
 }
