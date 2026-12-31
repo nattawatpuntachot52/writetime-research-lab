@@ -252,8 +252,10 @@ impl BinanceClient {
             ));
         }
         let http = Client::builder()
+            .connect_timeout(Duration::from_secs(5))
             .timeout(Duration::from_secs(12))
-            .pool_idle_timeout(Duration::from_secs(20))
+            .pool_idle_timeout(Duration::from_secs(10))
+            .tcp_keepalive(Duration::from_secs(15))
             .tcp_nodelay(true)
             .build()?;
         Ok(Self {
@@ -388,11 +390,38 @@ impl BinanceClient {
         Ok(out)
     }
 
+    fn is_retryable_transport_error(err: &reqwest::Error) -> bool {
+        err.is_connect() || err.is_request() || err.is_timeout() || err.is_body()
+    }
+
     async fn get_public_json(&self, path: &str, query: &[(&str, String)]) -> ExchangeResult<Value> {
         let url = format!("{}{path}", self.endpoints.market_rest_base);
-        let resp = self.http.get(&url).query(query).send().await?;
-        let status = resp.status().as_u16();
-        let text = resp.text().await?;
+        let mut transport_retries = 0u8;
+        let (status, text) = loop {
+            let resp = match self.http.get(&url).query(query).send().await {
+                Ok(r) => r,
+                Err(err) => {
+                    if Self::is_retryable_transport_error(&err) && transport_retries < 1 {
+                        transport_retries += 1;
+                        tokio::time::sleep(Duration::from_millis(150)).await;
+                        continue;
+                    }
+                    return Err(err.into());
+                }
+            };
+            let status = resp.status().as_u16();
+            match resp.text().await {
+                Ok(text) => break (status, text),
+                Err(err) => {
+                    if Self::is_retryable_transport_error(&err) && transport_retries < 1 {
+                        transport_retries += 1;
+                        tokio::time::sleep(Duration::from_millis(150)).await;
+                        continue;
+                    }
+                    return Err(err.into());
+                }
+            }
+        };
         if status >= 400 {
             let parsed: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
             return Err(ExchangeError::Api {
@@ -443,7 +472,12 @@ impl BinanceClient {
         let creds = self.credentials.as_ref().ok_or_else(|| {
             ExchangeError::InvalidConfig("signed endpoint requires RAM credentials".into())
         })?;
-        for attempt in 0..3u8 {
+        // Only idempotent signed requests (GET / DELETE) may retry once on transient
+        // transport/stale-socket resets. POST order submission NEVER retries here.
+        let idempotent = matches!(method, reqwest::Method::GET | reqwest::Method::DELETE);
+        let mut time_sync_attempts = 0u8;
+        let mut transport_retries = 0u8;
+        loop {
             let mut req_params = params.clone();
             let offset = self.time_offset_ms.load(Ordering::Relaxed);
             let ts = Utc::now().timestamp_millis().saturating_add(offset);
@@ -461,19 +495,49 @@ impl BinanceClient {
                 self.endpoints.trade_rest_base
             );
 
-            let resp = self
+            let resp = match self
                 .http
                 .request(method.clone(), &url)
                 .header("X-MBX-APIKEY", creds.api_key())
                 .send()
-                .await?;
+                .await
+            {
+                Ok(r) => r,
+                Err(err) => {
+                    if idempotent
+                        && Self::is_retryable_transport_error(&err)
+                        && transport_retries < 1
+                    {
+                        transport_retries += 1;
+                        tokio::time::sleep(Duration::from_millis(150)).await;
+                        continue;
+                    }
+                    return Err(err.into());
+                }
+            };
             let status = resp.status().as_u16();
-            let text = resp.text().await?;
+            let text = match resp.text().await {
+                Ok(t) => t,
+                Err(err) => {
+                    if idempotent
+                        && Self::is_retryable_transport_error(&err)
+                        && transport_retries < 1
+                    {
+                        transport_retries += 1;
+                        tokio::time::sleep(Duration::from_millis(150)).await;
+                        continue;
+                    }
+                    return Err(err.into());
+                }
+            };
             let parsed: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
             let err_code = parsed.get("code").and_then(Value::as_i64);
             if status >= 400 || err_code.is_some_and(|c| c < 0) {
-                if err_code == Some(-1021) && attempt < 2 {
-                    let _ = self.sync_server_time(500 * i64::from(attempt + 1)).await;
+                if err_code == Some(-1021) && time_sync_attempts < 2 {
+                    time_sync_attempts += 1;
+                    let _ = self
+                        .sync_server_time(500 * i64::from(time_sync_attempts))
+                        .await;
                     continue;
                 }
                 return Err(ExchangeError::Api {
@@ -489,9 +553,6 @@ impl BinanceClient {
             }
             return Ok(parsed);
         }
-        Err(ExchangeError::InvalidConfig(
-            "signed request exhausted retries".into(),
-        ))
     }
 
     fn listen_key_path(&self) -> &'static str {

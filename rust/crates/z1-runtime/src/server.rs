@@ -2140,6 +2140,7 @@ async fn post_login(
                 {
                     let mut eng = slot.engine.lock().expect("engine mutex");
                     eng.telemetry.last_error.clear();
+                    eng.buy_cancel_errors.clear();
                     let _ = eng.ledger.log_event(
                         "INFO",
                         "LOGIN_OK",
@@ -2564,6 +2565,18 @@ async fn post_start(
             );
         }
         eng.telemetry.running = true;
+        eng.clear_resolved_tp_errors();
+        eng.clear_resolved_buy_errors();
+        if eng.telemetry.last_error.starts_with("Failed to cancel ")
+            || eng.telemetry.last_error.starts_with("BUY cancel failed")
+            || eng
+                .telemetry
+                .last_error
+                .starts_with("fetch_owned_open_orders failed")
+            || eng.telemetry.last_error.starts_with("Partial BUY ")
+        {
+            eng.telemetry.last_error.clear();
+        }
     }
     let drain_now = slot.engine.lock().expect("engine mutex").config.drain_only;
     state
@@ -2645,6 +2658,19 @@ async fn post_stop(
                 });
                 let mut eng = slot.engine.lock().expect("engine mutex");
                 eng.telemetry.last_error = msg;
+            } else {
+                let mut eng = slot.engine.lock().expect("engine mutex");
+                eng.clear_resolved_buy_errors();
+                if eng.telemetry.last_error.starts_with("Failed to cancel ")
+                    || eng.telemetry.last_error.starts_with("BUY cancel failed")
+                    || eng
+                        .telemetry
+                        .last_error
+                        .starts_with("fetch_owned_open_orders failed")
+                    || eng.telemetry.last_error.starts_with("Partial BUY ")
+                {
+                    eng.telemetry.last_error.clear();
+                }
             }
             report
         } else {

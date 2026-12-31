@@ -2785,8 +2785,8 @@
   function showErr(id, msg) {
     var el = $(id);
     if (!el) return;
-    if (msg) { el.textContent = msg; el.classList.remove("hidden"); }
-    else { el.textContent = ""; el.classList.add("hidden"); }
+    el.textContent = msg || "";
+    el.classList.toggle("hidden", !msg);
   }
   var toastTimer = null;
   function showToast(msg) {
@@ -4117,9 +4117,44 @@
     var stale=age!==null && age>f.timeout_ms;
     return {fresh:fresh,age:age,stale:stale,lost:lost};
   }
+  // Build active top red-banner alert: live connectivity/feed outages always surface first
+  // and clear automatically once healthy, while unresolved backend/UI errors remain visible.
+  function activeDashAlert(s, health) {
+    var f = s.feed || {}, t = s.telemetry || {}, rr = s.rust_runtime || {};
+    var h = health || quoteHealth(s);
+    var parts = [];
+    var isLive = String(rr.mode || "LIVE").toUpperCase() !== "PAPER";
+    if (h.lost) {
+      parts.push("ขาดการเชื่อมต่อกับเซิร์ฟเวอร์บอท (127.0.0.1) — กำลังเชื่อมต่อใหม่");
+    } else if (isLive && (!f.connected || h.stale)) {
+      var ageText = h.age === null ? "ยังไม่มีราคา"
+        : h.age < 1000 ? Math.floor(h.age) + " ms"
+        : h.age < 60000 ? fmt(h.age / 1000, 1) + " วินาที"
+        : Math.floor(h.age / 60000) + " นาที";
+      var lastTs = f.last_event_ms ? (" · ล่าสุด " + new Date(f.last_event_ms).toLocaleTimeString("th-TH")) : "";
+      var wsPart = f.connected ? "ราคาค้าง " + ageText : "WS Binance ขาดการเชื่อมต่อ · " + ageText;
+      parts.push("ฟีดราคา Binance ขัดข้อง (" + wsPart + lastTs + ") — บอทระงับการซื้อชั่วคราว กรุณาตรวจอินเทอร์เน็ต IPv4 / เราเตอร์");
+    } else if (isLive && s.logged_in && rr.user_ws_connected === false) {
+      parts.push("User Data Stream ของ Binance ขาดการเชื่อมต่อ — กำลังต่อใหม่และรอ Reconcile ออเดอร์");
+    }
+    if (s.logged_in && s.portfolio_guard && s.portfolio_guard.snapshot_error) {
+      parts.push("Portfolio Margin snapshot ล้มเหลว: " + s.portfolio_guard.snapshot_error);
+    }
+    var backendErr = String(t.last_error || "").trim();
+    if (backendErr) parts.push(backendErr);
+    var uiErr = (typeof uiActionErr === "string" ? uiActionErr.trim() : "");
+    if (uiErr && parts.indexOf(uiErr) === -1) parts.push(uiErr);
+    return parts.join(" · ");
+  }
   function monitorState(s) {
     var f=s.feed || {}, t=s.telemetry || {}, b=s.risk_budget, u=engineUnits(s);
     var health=quoteHealth(s), fresh=health.fresh, age=health.age, lost=health.lost, stale=health.stale;
+    var dashBanner = activeDashAlert(s, health);
+    var dashErrEl = $("dashErr");
+    if (dashErrEl) {
+      dashErrEl.textContent = dashBanner;
+      dashErrEl.classList.toggle("hidden", !dashBanner);
+    }
     $("riskMonitor").hidden=false;
     $("quoteStatus").className="pill "+(fresh?"green":lost||stale?"red":"amber");
     $("quoteStatus").textContent=lost?"ขาดการอัปเดต":fresh?"ราคาสด":stale?"ราคาค้าง":f.connected?"รอราคา":"กำลังเชื่อมต่อ";
@@ -4321,7 +4356,7 @@
     $("btnStart").disabled = running || modelRequests.has(activeEngineId) || (!isShadowReadOnly && !s.logged_in);
     $("btnStop").disabled = !running;
     $("btnLogout").disabled = !s.logged_in;
-    showErr("dashErr", tel.last_error || uiActionErr || "");
+    showErr("dashErr", activeDashAlert(s));
 
     var markPx = Number(tel.mark_price || tel.last_price || 0);
     var barStamp = tel.last_bar_open_utc || (rr && rr.last_bar_open_utc) || "";

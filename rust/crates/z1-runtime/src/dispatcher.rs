@@ -664,6 +664,7 @@ pub async fn reconcile_with_venue<V: ExchangeVenue>(
     }
 
     eng.clear_resolved_tp_errors();
+    eng.clear_resolved_buy_errors();
     if report.recovered_fills > 0 && eng.telemetry.mark_price > 0.0 {
         let _ = eng.ledger.record_equity_snapshot(
             now_ms,
@@ -1028,6 +1029,7 @@ async fn finalize_canceled_buy_lot<V: ExchangeVenue>(
                 .is_ok()
             {
                 eng.unacked_buy_missing.remove(&lot_id);
+                eng.buy_cancel_errors.remove(&lot_id);
                 if eng
                     .buy_submit_error
                     .as_deref()
@@ -1056,6 +1058,7 @@ async fn finalize_canceled_buy_lot<V: ExchangeVenue>(
     if eng.ledger.mark_buy_canceled(lot_id).is_ok() {
         eng.portfolio_book.release(symbol, client_order_id);
         eng.unacked_buy_missing.remove(&lot_id);
+        eng.buy_cancel_errors.remove(&lot_id);
         if eng
             .buy_submit_error
             .as_deref()
@@ -1073,6 +1076,163 @@ async fn finalize_canceled_buy_lot<V: ExchangeVenue>(
         &format!("Canceled BUY {client_order_id} ({reason}, {cancel_ms:.1}ms)"),
     );
     false
+}
+
+enum Cancel2011Outcome {
+    FilledOrHolding,
+    Canceled,
+    AlreadySettled,
+}
+
+struct Cancel2011Context<'a> {
+    symbol: &'a str,
+    prefix: &'a str,
+    lot_id: i64,
+    client_order_id: &'a str,
+    reason: &'a str,
+    action_label: &'a str,
+    now_ms: i64,
+}
+
+/// Resolve Binance `-2011 Unknown order sent` on live BUY cancel/replace by inspecting
+/// exact signed exchange status instead of leaving a permanent red error banner.
+async fn resolve_buy_cancel_2011<V: ExchangeVenue>(
+    engine: &Mutex<Z1RuntimeEngine>,
+    venue: &V,
+    ctx: Cancel2011Context<'_>,
+) -> Result<Cancel2011Outcome, String> {
+    let Cancel2011Context {
+        symbol,
+        prefix,
+        lot_id,
+        client_order_id,
+        reason,
+        action_label,
+        now_ms,
+    } = ctx;
+
+    let buy_order_id = {
+        let mut eng = engine.lock().expect("engine mutex");
+        match eng.ledger.get_lot(lot_id).map_err(|e| e.to_string())? {
+            Some(lot) if lot.status == "OPEN_BUY" && lot.client_buy_id == client_order_id => {
+                (!lot.buy_order_id.is_empty()).then_some(lot.buy_order_id)
+            }
+            _ => {
+                eng.buy_cancel_errors.remove(&lot_id);
+                if eng
+                    .buy_submit_error
+                    .as_deref()
+                    .is_some_and(|e| e.contains(client_order_id))
+                {
+                    eng.buy_submit_error = None;
+                }
+                let _ = eng.ledger.log_event(
+                    "INFO",
+                    "BUY_CANCEL_2011_SETTLED",
+                    &format!(
+                        "Lot #{lot_id} BUY {client_order_id} already settled before cancel (-2011)"
+                    ),
+                );
+                return Ok(Cancel2011Outcome::AlreadySettled);
+            }
+        }
+    };
+
+    match venue
+        .fetch_order_by_client_id(symbol, client_order_id, buy_order_id.as_deref())
+        .await
+    {
+        Ok(Some(ord))
+            if scoped_order(&ord, symbol, prefix)
+                && ord.side.eq_ignore_ascii_case("BUY")
+                && matches!(ord.status.as_str(), "CANCELED" | "EXPIRED" | "FILLED") =>
+        {
+            let synth_receipt = OrderReceipt {
+                order_id: ord.order_id.clone(),
+                client_order_id: ord.client_order_id.clone(),
+                status: ord.status.clone(),
+                price: if ord.avg_price > Decimal::ZERO {
+                    ord.avg_price
+                } else {
+                    ord.price
+                },
+                orig_qty: ord.orig_qty,
+                executed_qty: ord.executed_qty,
+            };
+            let _ = finalize_canceled_buy_lot(
+                engine,
+                venue,
+                CanceledBuyContext {
+                    symbol,
+                    lot_id,
+                    client_order_id,
+                    receipt: &synth_receipt,
+                    reason: &format!("{reason}_2011"),
+                    cancel_ms: 0.0,
+                    now_ms,
+                },
+            )
+            .await;
+            let mut eng = engine.lock().expect("engine mutex");
+            eng.buy_cancel_errors.remove(&lot_id);
+            eng.clear_resolved_buy_errors();
+            let _ = eng.ledger.log_event(
+                "INFO",
+                "BUY_CANCEL_2011_RECONCILED",
+                &format!(
+                    "Lot #{lot_id} BUY {client_order_id} returned -2011 on cancel; signed lookup confirmed status={} exec={}",
+                    ord.status, ord.executed_qty
+                ),
+            );
+            if ord.executed_qty > Decimal::ZERO {
+                Ok(Cancel2011Outcome::FilledOrHolding)
+            } else {
+                Ok(Cancel2011Outcome::Canceled)
+            }
+        }
+        Ok(Some(ord)) => {
+            let mut eng = engine.lock().expect("engine mutex");
+            if !matches!(
+                eng.ledger.get_lot(lot_id).ok().flatten(),
+                Some(lot) if lot.status == "OPEN_BUY"
+            ) {
+                eng.buy_cancel_errors.remove(&lot_id);
+                return Ok(Cancel2011Outcome::AlreadySettled);
+            }
+            let msg = format!(
+                "{action_label} ({client_order_id}): -2011 lookup returned status {}; awaiting reconcile",
+                ord.status
+            );
+            eng.buy_cancel_errors.insert(lot_id, msg.clone());
+            let _ = eng.ledger.log_event("WARN", "BUY_CANCEL_ERR", &msg);
+            Err(msg)
+        }
+        Ok(None) => {
+            let mut eng = engine.lock().expect("engine mutex");
+            if !matches!(
+                eng.ledger.get_lot(lot_id).ok().flatten(),
+                Some(lot) if lot.status == "OPEN_BUY"
+            ) {
+                eng.buy_cancel_errors.remove(&lot_id);
+                return Ok(Cancel2011Outcome::AlreadySettled);
+            }
+            let msg = format!(
+                "{action_label} ({client_order_id}): order unknown (-2011), awaiting signed reconcile"
+            );
+            eng.buy_cancel_errors.insert(lot_id, msg.clone());
+            let _ = eng.ledger.log_event("WARN", "BUY_CANCEL_ERR", &msg);
+            Err(msg)
+        }
+        Err(lookup_err) => {
+            let mut eng = engine.lock().expect("engine mutex");
+            let msg = format!(
+                "{action_label} ({client_order_id}): -2011 status lookup failed: {lookup_err}"
+            );
+            eng.buy_cancel_errors.insert(lot_id, msg.clone());
+            let _ = eng.ledger.log_event("WARN", "BUY_CANCEL_ERR", &msg);
+            Err(msg)
+        }
+    }
 }
 
 /// Execute one live Canary/Live decision cycle (TP sync + BUY place/cancel/replace) via `ExchangeVenue`.
@@ -1151,7 +1311,18 @@ pub async fn execute_live_buy_tick<V: ExchangeVenue>(
     };
 
     match action {
-        LiveBuyAction::NoOp(reason) => Ok(reason),
+        LiveBuyAction::NoOp(reason) => {
+            if reason.starts_with("RESTING_BUY") {
+                let mut eng = engine.lock().expect("engine mutex");
+                if !eng.buy_cancel_errors.is_empty()
+                    && eng.telemetry.ws_connected
+                    && eng.last_account_ms > 0
+                {
+                    eng.buy_cancel_errors.clear();
+                }
+            }
+            Ok(reason)
+        }
         LiveBuyAction::CancelOrder {
             lot_id,
             client_order_id,
@@ -1189,9 +1360,36 @@ pub async fn execute_live_buy_tick<V: ExchangeVenue>(
                         Ok(format!("CANCELED:{client_order_id}"))
                     }
                 }
+                Err(ExchangeError::Api {
+                    code: Some(-2011), ..
+                }) => match resolve_buy_cancel_2011(
+                    engine,
+                    venue,
+                    Cancel2011Context {
+                        symbol: &symbol,
+                        prefix: &prefix,
+                        lot_id,
+                        client_order_id: &client_order_id,
+                        reason: &reason,
+                        action_label: "Cancel failed",
+                        now_ms,
+                    },
+                )
+                .await?
+                {
+                    Cancel2011Outcome::FilledOrHolding => {
+                        Ok(format!("FILLED_ON_CANCEL_2011:{client_order_id}"))
+                    }
+                    Cancel2011Outcome::Canceled => Ok(format!("CANCELED_2011:{client_order_id}")),
+                    Cancel2011Outcome::AlreadySettled => {
+                        Ok(format!("ALREADY_SETTLED_2011:{client_order_id}"))
+                    }
+                },
                 Err(err) => {
+                    let msg = format!("Cancel failed ({client_order_id}): {err}");
                     let mut eng = engine.lock().expect("engine mutex");
-                    eng.telemetry.last_error = format!("Cancel failed ({client_order_id}): {err}");
+                    eng.buy_cancel_errors.insert(lot_id, msg.clone());
+                    let _ = eng.ledger.log_event("WARN", "BUY_CANCEL_ERR", &msg);
                     Err(err.to_string())
                 }
             }
@@ -1239,10 +1437,38 @@ pub async fn execute_live_buy_tick<V: ExchangeVenue>(
                         ));
                     }
                 }
+                Err(ExchangeError::Api {
+                    code: Some(-2011), ..
+                }) => match resolve_buy_cancel_2011(
+                    engine,
+                    venue,
+                    Cancel2011Context {
+                        symbol: &symbol,
+                        prefix: &prefix,
+                        lot_id: cancel_lot_id,
+                        client_order_id: &cancel_client_order_id,
+                        reason: "REPLACE",
+                        action_label: "Replace cancel failed",
+                        now_ms,
+                    },
+                )
+                .await?
+                {
+                    Cancel2011Outcome::FilledOrHolding => {
+                        return Ok(format!("FILLED_ON_REPLACE_2011:{cancel_client_order_id}"));
+                    }
+                    Cancel2011Outcome::AlreadySettled => {
+                        return Ok(format!(
+                            "ALREADY_SETTLED_ON_REPLACE_2011:{cancel_client_order_id}"
+                        ));
+                    }
+                    Cancel2011Outcome::Canceled => {}
+                },
                 Err(err) => {
+                    let msg = format!("Replace cancel failed ({cancel_client_order_id}): {err}");
                     let mut eng = engine.lock().expect("engine mutex");
-                    eng.telemetry.last_error =
-                        format!("Replace cancel failed ({cancel_client_order_id}): {err}");
+                    eng.buy_cancel_errors.insert(cancel_lot_id, msg.clone());
+                    let _ = eng.ledger.log_event("WARN", "BUY_REPLACE_CANCEL_ERR", &msg);
                     return Err(err.to_string());
                 }
             }
@@ -1340,6 +1566,7 @@ async fn submit_new_buy_intent<V: ExchangeVenue>(
                 partial_buy::observe(&mut eng, &cid, &receipt.order_id, receipt.executed_qty)?;
             }
             eng.buy_submit_error = None;
+            eng.clear_resolved_buy_errors();
             let _ = eng.ledger.append_audit_event(
                 eng.config.mode.as_str(),
                 "LIVE_BUY_PLACED",
@@ -1511,6 +1738,7 @@ pub async fn handle_live_user_ws_event<V: ExchangeVenue>(
                 }
                 let _ = eng.on_user_trade_update(&upd, now_ms);
                 eng.clear_resolved_tp_errors();
+                eng.clear_resolved_buy_errors();
                 eng.config.mode.sends_live_orders()
                     && upd.side.eq_ignore_ascii_case("BUY")
                     && matches!(upd.order_status.as_str(), "FILLED" | "CANCELED" | "EXPIRED")
