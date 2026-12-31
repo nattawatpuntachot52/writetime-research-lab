@@ -645,8 +645,28 @@
 
   function saveCompareIds() { lsSet("wt_v2_compare_ids", state.compareIds); }
   function loadCompareIds() {
-    var parsed = lsGet("wt_v2_compare_ids", []);
+    var parsed = lsGet("wt_v2_compare_ids", null);
+    if (!Array.isArray(parsed) || !parsed.length) {
+      var legacyV1 = lsGet("wt_lab_compare_v1", []);
+      if (Array.isArray(legacyV1) && legacyV1.length) parsed = legacyV1;
+    }
     if (Array.isArray(parsed)) state.compareIds = parsed.slice(0, MAX_COMPARE);
+  }
+  function canonicalizeCompareIds() {
+    if (!state.overview || !state.overview.search_index || !state.compareIds.length) return;
+    var norm = [], changed = false;
+    state.compareIds.forEach(function (raw) {
+      var hit = resolveSearchEntry(raw);
+      var cid = hit ? hit[0] : String(raw || "").trim();
+      if (!cid) { changed = true; return; }
+      if (cid !== raw) changed = true;
+      if (norm.indexOf(cid) < 0 && norm.length < MAX_COMPARE) norm.push(cid);
+      else changed = true;
+    });
+    if (changed) {
+      state.compareIds = norm;
+      saveCompareIds();
+    }
   }
 
   /* =====================================================================
@@ -736,12 +756,19 @@
     });
   }
 
+  function syncOpenCompareButtons() {
+    document.querySelectorAll("[data-open-cmp-btn]").forEach(function (btn) {
+      btn.textContent = "เปิด Compare 9-Panel (" + state.compareIds.length + ")";
+    });
+  }
+
   function toggleCompare(sid) {
     var idx = state.compareIds.indexOf(sid);
     if (idx >= 0) {
       state.compareIds.splice(idx, 1);
       saveCompareIds();
       renderNav();
+      syncOpenCompareButtons();
       notifyHostState();
       return true;
     }
@@ -752,6 +779,7 @@
     state.compareIds.push(sid);
     saveCompareIds();
     renderNav();
+    syncOpenCompareButtons();
     notifyHostState();
     return true;
   }
@@ -759,6 +787,21 @@
   /* =====================================================================
      HASH ROUTER & BI-DIRECTIONAL PARENT SYNC
      ===================================================================== */
+  function ingestCompareParam(rawVal, replaceExisting) {
+    if (!rawVal) return;
+    var toks = String(rawVal).split(/[\s,;]+/).filter(Boolean);
+    if (!toks.length) return;
+    if (replaceExisting) state.compareIds = [];
+    toks.forEach(function (tok) {
+      var hit = resolveSearchEntry(tok);
+      var cid = hit ? hit[0] : tok;
+      if (state.compareIds.indexOf(cid) < 0 && state.compareIds.length < MAX_COMPARE) {
+        state.compareIds.push(cid);
+      }
+    });
+    saveCompareIds();
+  }
+
   function parseHash() {
     var h = (location.hash || "").replace(/^#/, "").trim();
     if (!h) return { view: "overview", track: "gsr", tab: "ranking", date: "", model: "" };
@@ -768,12 +811,7 @@
         var qs = h.slice(qIdx + 1);
         qs.split("&").forEach(function (kv) {
           var p = kv.split("=");
-          if (p[0] === "compare" && p[1]) {
-            decodeURIComponent(p[1]).split(",").filter(Boolean).forEach(function (tok) {
-              if (state.compareIds.indexOf(tok) < 0 && state.compareIds.length < MAX_COMPARE) state.compareIds.push(tok);
-            });
-            saveCompareIds();
-          }
+          if (p[0] === "compare" && p[1]) ingestCompareParam(decodeURIComponent(p[1]), false);
         });
       }
       return { view: "compare", track: "gsr", tab: "ranking", date: "", model: "" };
@@ -786,11 +824,9 @@
       if (eq > 0) params[decodeURIComponent(part.slice(0, eq))] = decodeURIComponent(part.slice(eq + 1));
       else if (part) params[decodeURIComponent(part)] = "1";
     });
-    if (params.compare && params.view === "compare") {
-      params.compare.split(",").filter(Boolean).forEach(function (tok) {
-        if (state.compareIds.indexOf(tok) < 0 && state.compareIds.length < MAX_COMPARE) state.compareIds.push(tok);
-      });
-      saveCompareIds();
+    if (params.compare && (!params.view || params.view === "compare")) {
+      ingestCompareParam(params.compare, h.indexOf("compare=") === 0);
+      return { view: "compare", track: "", tab: "", date: "", model: "" };
     }
     if (params.model) return { view: "model", track: "", tab: "", date: "", model: params.model };
     if (params.view === "compare") return { view: "compare", track: "", tab: "", date: "", model: "" };
@@ -2758,7 +2794,7 @@
         '<div><h1 class="section-title">All-Tracks Model Library — ห้องสมุดรวมทุกสาย</h1>' +
         '<p class="section-sub">ค้นหา กรอง และสแกนเทียบโมเดลข้ามทุกสายในตารางเดียว · คลิกแถวแล้วกดลูกศร <code>↑ / ↓</code> เพื่อไล่ดูกราฟและเงื่อนไขด้านขวาได้ทันที</p></div>' +
         '<div style="display:flex;gap:6px"><button type="button" class="btn sm" id="libResetBtn">รีเซ็ตตัวกรอง</button>' +
-        '<button type="button" class="btn sm primary" data-nav="#view=compare">เปิด Compare 9-Panel (' + state.compareIds.length + ")</button></div></div>" +
+        '<button type="button" class="btn sm primary" data-open-cmp-btn="1" data-nav="#view=compare">เปิด Compare 9-Panel (' + state.compareIds.length + ")</button></div></div>" +
         '<div class="controls-bar">' +
         '<div class="ctrl-group"><div class="seg-pills">' + trkPills + "</div></div>" +
         '<div class="ctrl-group"><select id="libTf" class="ctrl-select"><option value="ALL">ทุก TF</option>' +
@@ -3082,36 +3118,311 @@
   }
 
   /* =====================================================================
-     VIEW 4: FULL 9-PANEL COMPARE & PORTFOLIO LAB (WITH SHOW/HIDE/SOLO & ALL METRICS)
+     VIEW 4: FULL 9-PANEL COMPARE & PORTFOLIO LAB (DASHBOARD METRICS + H2H MATRIX + 9-PANEL)
      ===================================================================== */
-  var cmpSortState = { col: "sharpe", dir: -1 };
+  var cmpSortState = { col: "sharpe", dir: -1, viewMode: "auto" }; // viewMode: "auto" | "matrix" | "table"
+
+  function buildCompareWinnerKpisHtml(visibleModels, effTrack, colorMap) {
+    if (!visibleModels.length) return "";
+    var single = visibleModels.length === 1;
+    var pickBest = function (valFn, lowerBetter) {
+      var bestM = null, bestV = lowerBetter ? Infinity : -Infinity;
+      visibleModels.forEach(function (m) {
+        var v = valFn(m);
+        if (!isFin(v)) return;
+        var n = Number(v);
+        if ((lowerBetter && n < bestV) || (!lowerBetter && n > bestV)) {
+          bestV = n;
+          bestM = m;
+        }
+      });
+      return bestM ? { m: bestM, v: bestV } : { m: visibleModels[0], v: null };
+    };
+
+    var card = function (lbl, valTxt, valCls, winModel, noteTxt) {
+      var dot = winModel && colorMap[winModel.id]
+        ? '<span class="leg-sw" style="display:inline-block;background:' + colorMap[winModel.id] + '"></span>'
+        : "";
+      var who = winModel
+        ? ('<div class="cmp-win-sub">' + dot + "<span>" + esc(winModel.alias || winModel.id) + '</span> <span class="muted" style="font-weight:400">' + esc(winModel.id) + "</span></div>")
+        : "";
+      return (
+        '<div class="kpi-card">' +
+        '<div class="kpi-lbl">' + esc(lbl) + "</div>" +
+        '<div class="kpi-val ' + (valCls || "") + '">' + esc(valTxt) + "</div>" +
+        who +
+        (noteTxt ? '<div class="kpi-note">' + esc(noteTxt) + "</div>" : "") +
+        "</div>"
+      );
+    };
+
+    var cards = [];
+    if (effTrack === "grid") {
+      var bWk = pickBest(function (m) { return m.avg_weekly_cf_usd; }, false);
+      var bCf = pickBest(function (m) { return m.cashflow_net_usd; }, false);
+      var bMtm = pickBest(function (m) { return m.mtm_pnl_usd; }, false);
+      var bDd = pickBest(function (m) { return m.max_drawdown_pct; }, true);
+      var bCfDd = pickBest(function (m) { return m.cashflow_to_dd; }, false);
+      var bR2 = pickBest(function (m) { return m.equity_r2; }, false);
+      cards.push(card(single ? "★ CF / Week" : "★ CF / Week สูงสุด", isFin(bWk.v) ? fmtUsd(bWk.v, 2) + "/wk" : "—", "pos", bWk.m, bWk.m && isFin(bWk.m.cashflow_per_30d_usd) ? ("~" + fmtUsd(bWk.m.cashflow_per_30d_usd, 0) + "/เดือน") : ""));
+      cards.push(card(single ? "Realized CF ($)" : "Realized CF สูงสุด", isFin(bCf.v) ? fmtUsd(bCf.v, 0, true) : "—", (bCf.v || 0) >= 0 ? "pos" : "neg", bCf.m, bCf.m ? ("+" + fmtNum(bCf.m.cashflow_pct, 1) + "% ของทุน") : ""));
+      cards.push(card(single ? "MTM Net PnL ($)" : "MTM Net สูงสุด", isFin(bMtm.v) ? fmtUsd(bMtm.v, 0, true) : "—", (bMtm.v || 0) >= 0 ? "pos" : "neg", bMtm.m, bMtm.m ? ("Unrealized " + fmtUsd(bMtm.m.unrealized_end_usd, 0, true)) : ""));
+      cards.push(card(single ? "Max Drawdown" : "Max DD ต่ำสุด", isFin(bDd.v) ? ("-" + fmtNum(bDd.v, 2) + "%") : "—", "warn", bDd.m, bDd.m && isFin(bDd.m.crash_dd_pct) ? ("Crash DD -" + fmtNum(bDd.m.crash_dd_pct, 1) + "%") : ""));
+      cards.push(card(single ? "CF / DD Ratio" : "CF / DD สูงสุด", isFin(bCfDd.v) ? (fmtNum(bCfDd.v, 2) + "x") : "—", "accent", bCfDd.m, bCfDd.m ? ("End " + fmtNum(bCfDd.m.ending_open_qty, 3) + " ETH · Util " + fmtNum(bCfDd.m.max_utilization_pct, 1) + "%") : ""));
+      cards.push(card(single ? "ความนิ่ง Equity R²" : "Equity R² สูงสุด", isFin(bR2.v) ? fmtNum(bR2.v, 3) : "—", "pos", bR2.m, bR2.m ? ("Active " + fmtNum(bR2.m.active_trading_pct, 1) + "% · Vol " + fmtNum(bR2.m.ann_vol_pct, 1) + "%") : ""));
+    } else if (effTrack === "gsr") {
+      var gSr = pickBest(function (m) { return m.sharpe; }, false);
+      var gPnl = pickBest(function (m) { return isFin(m.net_pnl_usd) ? m.net_pnl_usd : m.return_pct; }, false);
+      var gPdd = pickBest(function (m) { return isFin(m.pnl_to_dd) ? m.pnl_to_dd : m.calmar; }, false);
+      var gDd = pickBest(function (m) { return m.max_drawdown_pct; }, true);
+      var gR2 = pickBest(function (m) { return m.equity_r2; }, false);
+      var gCash = pickBest(function (m) { return m.safe_cash_100x_usd; }, true);
+      cards.push(card(single ? "★ Full Sharpe" : "★ Full Sharpe สูงสุด", isFin(gSr.v) ? fmtNum(gSr.v, 2) : "—", "pos", gSr.m, gSr.m && isFin(gSr.m.dsr_pct) ? ("DSR " + fmtNum(gSr.m.dsr_pct, 1) + "%") : ""));
+      cards.push(card(single ? "Net PnL ($)" : "Net PnL ($) สูงสุด", gPnl.m && isFin(gPnl.m.net_pnl_usd) ? fmtUsd(gPnl.m.net_pnl_usd, 0, true) : fmtPct(gPnl.v, 1, true), (gPnl.v || 0) >= 0 ? "pos" : "neg", gPnl.m, gPnl.m ? ("Return " + fmtPct(gPnl.m.return_pct, 1, true)) : ""));
+      cards.push(card(single ? "PnL / Max DD" : "PnL / DD สูงสุด", isFin(gPdd.v) ? (fmtNum(gPdd.v, 2) + "x") : "—", "accent", gPdd.m, gPdd.m ? ("PF " + fmtNum(gPdd.m.profit_factor, 2) + " · WR " + fmtNum(gPdd.m.win_rate_pct, 1) + "%") : ""));
+      cards.push(card(single ? "Max Drawdown" : "Max DD ต่ำสุด", isFin(gDd.v) ? ("-" + fmtNum(gDd.v, 2) + "%") : "—", "warn", gDd.m, gDd.m && isFin(gDd.m.max_dd_usd) ? ("-" + fmtUsd(Math.abs(gDd.m.max_dd_usd), 0)) : ""));
+      cards.push(card(single ? "ความนิ่ง Equity R²" : "Equity R² สูงสุด", isFin(gR2.v) ? fmtNum(gR2.v, 3) : "—", "pos", gR2.m, gR2.m ? ("Corr Au " + fmtNum(gR2.m.corr_xau, 2) + " / Ag " + fmtNum(gR2.m.corr_xag, 2)) : ""));
+      cards.push(card(single ? "Safe Cash 100x" : "Safe Cash 100x ต่ำสุด", isFin(gCash.v) ? fmtUsd(gCash.v, 0) : "—", "accent", gCash.m, gCash.m ? ([gCash.m.split_mode, gCash.m.hedge_mode].filter(Boolean).join(" · ")) : ""));
+    } else {
+      var aSr = pickBest(function (m) { return m.sharpe; }, false);
+      var aRet = pickBest(function (m) { return m.return_pct; }, false);
+      var aCagr = pickBest(function (m) { return m.cagr_pct; }, false);
+      var aDd = pickBest(function (m) { return m.max_drawdown_pct; }, true);
+      var aR2 = pickBest(function (m) { return m.equity_r2; }, false);
+      var aCal = pickBest(function (m) { return m.calmar; }, false);
+      cards.push(card(single ? "★ Full Sharpe" : "★ Full Sharpe สูงสุด", isFin(aSr.v) ? fmtNum(aSr.v, 2) : "—", "pos", aSr.m, aSr.m && isFin(aSr.m.dsr_pct) ? ("DSR " + fmtNum(aSr.m.dsr_pct, 1) + "%") : (aSr.m ? aSr.m.track.toUpperCase() : "")));
+      cards.push(card(single ? "Total Return %" : "Total Return สูงสุด", isFin(aRet.v) ? fmtPct(aRet.v, 1, true) : "—", (aRet.v || 0) >= 0 ? "pos" : "neg", aRet.m, aRet.m && isFin(aRet.m.excess_pct) ? ("Excess " + fmtPct(aRet.m.excess_pct, 1, true)) : ""));
+      cards.push(card(single ? "CAGR % / ปี" : "CAGR % สูงสุด", isFin(aCagr.v) ? fmtPct(aCagr.v, 1, true) : "—", (aCagr.v || 0) >= 0 ? "pos" : "neg", aCagr.m, aCagr.m ? (fmtNum(aCagr.m.trades, 0) + " ไม้ · WR " + fmtNum(aCagr.m.win_rate_pct, 1) + "%") : ""));
+      cards.push(card(single ? "Max Drawdown" : "Max DD ต่ำสุด", isFin(aDd.v) ? ("-" + fmtNum(aDd.v, 2) + "%") : "—", "warn", aDd.m, aDd.m ? ("Ulcer " + fmtNum(aDd.m.ulcer_index_pct, 2) + "%") : ""));
+      cards.push(card(single ? "ความนิ่ง Equity R²" : "Equity R² สูงสุด", isFin(aR2.v) ? fmtNum(aR2.v, 3) : "—", "pos", aR2.m, aR2.m ? ("Ann Vol " + fmtNum(aR2.m.ann_vol_pct, 1) + "%") : ""));
+      cards.push(card(single ? "Calmar Ratio" : "Calmar สูงสุด", isFin(aCal.v) ? fmtNum(aCal.v, 2) : "—", "accent", aCal.m, aCal.m ? ("Sortino " + fmtNum(aCal.m.sortino, 2) + " · PF " + fmtNum(aCal.m.profit_factor, 2)) : ""));
+    }
+    return '<div class="kpi-strip">' + cards.join("") + "</div>";
+  }
+
+  function buildHeadToHeadMatrixHtml(visibleModels, effTrack, colorMap) {
+    if (!visibleModels.length) {
+      return '<div class="empty-state">ซ่อนโมเดลไว้ทั้งหมด — คลิกเปิดโมเดลด้านบนหรือกด "แสดงทั้งหมด" เพื่อดูตาราง Dashboard Metrics ค่ะ</div>';
+    }
+
+    var sections = [];
+    if (effTrack === "grid") {
+      sections = [
+        {
+          title: "1. กระแสเงินสด & กำไรสุทธิ (Cashflow & MTM Return)",
+          rows: [
+            { label: "★ CF / Week ($/สัปดาห์)", num: function (m) { return m.avg_weekly_cf_usd; }, low: false, fmt: function (m) { return '<b class="pos">' + fmtUsd(m.avg_weekly_cf_usd, 2) + "/wk</b>"; } },
+            { label: "CF / 30D ($/เดือน)", num: function (m) { return m.cashflow_per_30d_usd; }, low: false, fmt: function (m) { return fmtUsd(m.cashflow_per_30d_usd, 0) + "/mo"; } },
+            { label: "Realized CF สุทธิ ($ / %)", num: function (m) { return m.cashflow_net_usd; }, low: false, fmt: function (m) { return '<span class="' + (m.cashflow_net_usd >= 0 ? "pos" : "neg") + '">' + fmtUsd(m.cashflow_net_usd, 0, true) + " (" + fmtPct(m.cashflow_pct, 1, true) + ")</span>"; } },
+            { label: "Unrealized ของค้างสิ้นงวด ($)", num: function (m) { return m.unrealized_end_usd; }, low: false, fmt: function (m) { return '<span class="' + (m.unrealized_end_usd >= 0 ? "pos" : "neg") + '">' + fmtUsd(m.unrealized_end_usd, 0, true) + "</span>"; } },
+            { label: "Worst Unrealized ระหว่างทาง ($)", num: function (m) { return m.worst_unrealized_usd; }, low: false, fmt: function (m) { return isFin(m.worst_unrealized_usd) ? '<span class="neg">' + fmtUsd(m.worst_unrealized_usd, 0, true) + "</span>" : "—"; } },
+            { label: "MTM Net PnL สุทธิ ($ / %)", num: function (m) { return m.mtm_pnl_usd; }, low: false, fmt: function (m) { return '<b class="' + (m.mtm_pnl_usd >= 0 ? "pos" : "neg") + '">' + fmtUsd(m.mtm_pnl_usd, 0, true) + " (" + fmtPct(m.return_pct, 1, true) + ")</b>"; } },
+            { label: "Weekly Positive % / Median ($)", num: function (m) { return m.weekly_positive_cf_pct; }, low: false, fmt: function (m) { return fmtNum(m.weekly_positive_cf_pct, 1) + "% · Med " + fmtUsd(m.weekly_median_cf_usd, 1); } }
+          ]
+        },
+        {
+          title: "2. ความเสี่ยง & ความนิ่งของพอร์ต (Drawdown, Stability & Risk Ratios)",
+          rows: [
+            { label: "Max Drawdown (% / $)", num: function (m) { return m.max_drawdown_pct; }, low: true, fmt: function (m) { return '<span class="warn">-' + fmtNum(m.max_drawdown_pct, 2) + "% (-" + fmtUsd(Math.abs(m.max_drawdown_abs || 0), 0) + ")</span>"; } },
+            { label: "Crash Stress DD (%)", num: function (m) { return m.crash_dd_pct; }, low: true, fmt: function (m) { return isFin(m.crash_dd_pct) ? '<span class="warn">-' + fmtNum(m.crash_dd_pct, 2) + "%</span>" : "—"; } },
+            { label: "CF / DD Ratio", num: function (m) { return m.cashflow_to_dd; }, low: false, fmt: function (m) { return "<b>" + fmtNum(m.cashflow_to_dd, 2) + "x</b>"; } },
+            { label: "ความนิ่งพอร์ต (Equity R²)", num: function (m) { return m.equity_r2; }, low: false, fmt: function (m) { return fmtNum(m.equity_r2, 3); } },
+            { label: "Ulcer Index (%) / Ann Vol (%)", num: function (m) { return m.ulcer_index_pct; }, low: true, fmt: function (m) { return fmtNum(m.ulcer_index_pct, 2) + "% / " + fmtNum(m.ann_vol_pct, 1) + "%"; } },
+            { label: "Sharpe / Sortino / Calmar", num: function (m) { return m.sharpe; }, low: false, fmt: function (m) { return fmtNum(m.sharpe, 2) + " / " + fmtNum(m.sortino, 2) + " / " + fmtNum(m.calmar, 2); } },
+            { label: "Beta / Correlation vs ETH", num: function (m) { return Math.abs(m.beta || 0); }, low: true, fmt: function (m) { return fmtNum(m.beta, 2) + " / " + fmtNum(m.corr, 2); } }
+          ]
+        },
+        {
+          title: "3. ของค้าง เงินจม & ปริมาณเทรดจริง (Inventory, Capital & Execution)",
+          rows: [
+            { label: "Ending Open Inventory (ETH)", num: function (m) { return m.ending_open_qty; }, low: true, fmt: function (m) { return fmtNum(m.ending_open_qty, 4) + " ETH"; } },
+            { label: "Max Open Inventory (ETH)", num: function (m) { return m.max_open_qty; }, low: true, fmt: function (m) { return fmtNum(m.max_open_qty, 3) + " ETH"; } },
+            { label: "Max Capital Util (%) / Notional", num: function (m) { return m.max_utilization_pct; }, low: true, fmt: function (m) { return fmtNum(m.max_utilization_pct, 1) + "% (" + fmtUsd(m.max_open_notional, 0) + ")"; } },
+            { label: "Active Trading (%)", num: function (m) { return m.active_trading_pct; }, low: false, fmt: function (m) { return fmtNum(m.active_trading_pct, 1) + "%"; } },
+            { label: "Closed Trades / Win Rate (%)", num: function (m) { return m.trades; }, low: false, fmt: function (m) { return fmtNum(m.trades, 0) + " · WR " + fmtNum(m.win_rate_pct, 1) + "%"; } },
+            { label: "Buy / Sell Fills", num: function (m) { return (m.buy_fills || 0) + (m.sell_fills || 0); }, low: false, fmt: function (m) { return fmtNum(m.buy_fills, 0) + "B / " + fmtNum(m.sell_fills, 0) + "S"; } },
+            { label: "Buy / Sell Volume (ETH)", num: function (m) { return m.total_volume_eth; }, low: false, fmt: function (m) { return fmtNum(m.buy_volume_eth, 2) + " / " + fmtNum(m.sell_volume_eth, 2) + " ETH"; } },
+            { label: "Total Turnover ($)", num: function (m) { return m.turnover_usd; }, low: false, fmt: function (m) { return fmtUsd(m.turnover_usd, 0); } },
+            { label: "Total Fees / Funding ($)", num: function (m) { return (m.total_funding_pnl || 0) - Math.abs(m.total_fees_paid || 0); }, low: false, fmt: function (m) { return "-" + fmtUsd(Math.abs(m.total_fees_paid || 0), 0) + " / " + fmtUsd(m.total_funding_pnl || 0, 0, true); } }
+          ]
+        },
+        {
+          title: "4. โครงสร้างกลยุทธ์ & ช่วงเวลาทดสอบ (Grid Specs & Window)",
+          rows: [
+            { label: "Timeframe / Family", num: null, fmt: function (m) { return esc(m.tf + " · " + m.family_label); } },
+            { label: "Spacing / TP / Size", num: null, fmt: function (m) { return '<span style="white-space:normal;display:inline-block;max-width:230px">' + esc([m.spacing_spec, m.tp_mode_label, m.size_spec].filter(Boolean).join(" | ") || "—") + "</span>"; } },
+            { label: "Zone High → Low", num: null, fmt: function (m) { return (isFin(m.zone_high) ? fmtNum(m.zone_high, 0) : "—") + " → " + (isFin(m.zone_low) ? fmtNum(m.zone_low, 0) : "—"); } },
+            { label: "ช่วงทดสอบ (Days)", num: null, fmt: function (m) { return esc((m.window_start || "—") + " → " + (m.window_end || "—") + " (" + fmtNum(m.days_covered, 0) + "d)"); } }
+          ]
+        }
+      ];
+    } else if (effTrack === "gsr") {
+      sections = [
+        {
+          title: "1. ผลตอบแทน & ประสิทธิภาพ (Return & Risk-Adjusted Performance)",
+          rows: [
+            { label: "★ Full Sharpe / DSR / PSR", num: function (m) { return m.sharpe; }, low: false, fmt: function (m) { return '<b class="pos">' + fmtNum(m.sharpe, 3) + "</b>" + (isFin(m.dsr_pct) ? " · DSR " + fmtNum(m.dsr_pct, 1) + "%" : "") + (isFin(m.psr_pct) ? " · PSR " + fmtNum(m.psr_pct, 0) + "%" : ""); } },
+            { label: "Net PnL ($)", num: function (m) { return m.net_pnl_usd; }, low: false, fmt: function (m) { return isFin(m.net_pnl_usd) ? '<b class="' + (m.net_pnl_usd >= 0 ? "pos" : "neg") + '">' + fmtUsd(m.net_pnl_usd, 2, true) + "</b>" : "—"; } },
+            { label: "Total Return / CAGR (%)", num: function (m) { return m.return_pct; }, low: false, fmt: function (m) { return '<span class="' + (m.return_pct >= 0 ? "pos" : "neg") + '">' + fmtPct(m.return_pct, 2, true) + "</span> / " + fmtPct(m.cagr_pct, 2, true); } },
+            { label: "PnL / Max DD Ratio", num: function (m) { return m.pnl_to_dd; }, low: false, fmt: function (m) { return isFin(m.pnl_to_dd) ? "<b>" + fmtNum(m.pnl_to_dd, 2) + "x</b>" : "—"; } },
+            { label: "Sortino / Calmar", num: function (m) { return m.sortino; }, low: false, fmt: function (m) { return fmtNum(m.sortino, 2) + " / " + fmtNum(m.calmar, 2); } }
+          ]
+        },
+        {
+          title: "2. ความเสี่ยง ความนิ่ง & ความเป็นกลางต่อตลาด (Drawdown, Stability & Neutrality)",
+          rows: [
+            { label: "Max Drawdown ($ / %)", num: function (m) { return m.max_drawdown_pct; }, low: true, fmt: function (m) { return '<span class="warn">' + (isFin(m.max_dd_usd) ? "-" + fmtUsd(Math.abs(m.max_dd_usd), 0) + " / " : "") + "-" + fmtNum(m.max_drawdown_pct, 2) + "%</span>"; } },
+            { label: "Worst Trade ($)", num: function (m) { return m.worst_trade_usd; }, low: false, fmt: function (m) { return isFin(m.worst_trade_usd) ? fmtUsd(m.worst_trade_usd, 2, true) : "—"; } },
+            { label: "ความนิ่งพอร์ต (Equity R²)", num: function (m) { return m.equity_r2; }, low: false, fmt: function (m) { return fmtNum(m.equity_r2, 3); } },
+            { label: "Ulcer Index / Ann Vol (%)", num: function (m) { return m.ulcer_index_pct; }, low: true, fmt: function (m) { return fmtNum(m.ulcer_index_pct, 2) + "% / " + fmtNum(m.ann_vol_pct, 2) + "%"; } },
+            { label: "Beta · Corr (XAU / XAG)", num: function (m) { return Math.abs(m.corr_xau || 0) + Math.abs(m.corr_xag || 0); }, low: true, fmt: function (m) { return "Au " + fmtNum(m.beta_xau, 2) + "/" + fmtNum(m.corr_xau, 2) + " · Ag " + fmtNum(m.beta_xag, 2) + "/" + fmtNum(m.corr_xag, 2); } }
+          ]
+        },
+        {
+          title: "3. หลักประกัน ขนาดสัญญา & ต้นทุนจริง (Margin, Inventory & Execution)",
+          rows: [
+            { label: "Collateral / Safe Cash 100x ($)", num: function (m) { return m.safe_cash_100x_usd; }, low: true, fmt: function (m) { return fmtUsd(m.initial_capital, 0) + (isFin(m.safe_cash_100x_usd) ? " / Safe " + fmtUsd(m.safe_cash_100x_usd, 0) : ""); } },
+            { label: "Peak oz (XAU / XAG)", num: function (m) { return m.peak_notional_usd; }, low: true, fmt: function (m) { return (isFin(m.peak_oz_xau) ? fmtNum(m.peak_oz_xau, 2) : "—") + " / " + (isFin(m.peak_oz_xag) ? fmtNum(m.peak_oz_xag, 1) : "—"); } },
+            { label: "Peak Notional ($) / Leverage", num: function (m) { return m.peak_entry_leverage; }, low: true, fmt: function (m) { return (isFin(m.peak_notional_usd) ? fmtUsd(m.peak_notional_usd, 0) : "—") + " (" + (isFin(m.peak_entry_leverage) ? fmtNum(m.peak_entry_leverage, 2) + "x" : "1x") + ")"; } },
+            { label: "Trades (Long / Short / ON)", num: function (m) { return m.trades; }, low: false, fmt: function (m) { return fmtNum(m.trades, 0) + " (" + (m.long_trades || 0) + "L/" + (m.short_trades || 0) + "S · ON " + (m.overnight_trades || 0) + ")"; } },
+            { label: "Win Rate (%) / Profit Factor", num: function (m) { return m.profit_factor; }, low: false, fmt: function (m) { return fmtNum(m.win_rate_pct, 1) + "% · PF " + fmtNum(m.profit_factor, 2); } },
+            { label: "Exposure (%) / Avg Hold", num: function (m) { return m.exposure_pct; }, low: false, fmt: function (m) { return fmtNum(m.exposure_pct, 1) + "% · " + (isFin(m.avg_hold_hours) ? fmtNum(m.avg_hold_hours, 1) + "h" : fmtNum(m.avg_hold_bars, 1) + "b"); } },
+            { label: "Total Spread / Swap ($)", num: function (m) { return (m.total_swap_usd || 0) - Math.abs(m.total_spread_usd || 0); }, low: false, fmt: function (m) { return (isFin(m.total_spread_usd) ? "-" + fmtUsd(Math.abs(m.total_spread_usd), 0) : "—") + " / " + (isFin(m.total_swap_usd) ? fmtUsd(m.total_swap_usd, 0, true) : "—"); } },
+            { label: "Split / Hedge / Size · TF", num: null, fmt: function (m) { return esc(m.tf + " · " + ([m.split_mode, m.hedge_mode, m.size_mode].filter(Boolean).join(" · ") || m.family_label)); } },
+            { label: "ช่วงทดสอบ (Days)", num: null, fmt: function (m) { return esc((m.window_start || "—") + " → " + (m.window_end || "—") + " (" + fmtNum(m.days_covered, 0) + "d)"); } }
+          ]
+        }
+      ];
+    } else {
+      sections = [
+        {
+          title: "1. ผลตอบแทน & ประสิทธิภาพหลัก (Return, Cashflow & Sharpe)",
+          rows: [
+            { label: "Track / Timeframe", num: null, fmt: function (m) { return '<span class="chip mono">' + esc(m.track.toUpperCase()) + "</span> <span class='chip mono'>" + esc(m.tf) + "</span>"; } },
+            { label: "★ Full Sharpe / DSR / PSR", num: function (m) { return m.sharpe; }, low: false, fmt: function (m) { return '<b class="' + (m.sharpe >= 0 ? "pos" : "neg") + '">' + fmtNum(m.sharpe, 3) + "</b>" + (isFin(m.dsr_pct) ? " · DSR " + fmtNum(m.dsr_pct, 1) + "%" : ""); } },
+            { label: "Primary KPI (Return / CF/wk / PnL)", num: function (m) { return m.track === "grid" ? m.cashflow_pct : m.return_pct; }, low: false, fmt: function (m) { return COL_DEFS.primary_kpi.render(m); } },
+            { label: "Total Return / MTM (%)", num: function (m) { return m.return_pct; }, low: false, fmt: function (m) { return '<span class="' + (m.return_pct >= 0 ? "pos" : "neg") + '">' + fmtPct(m.return_pct, 2, true) + "</span>"; } },
+            { label: "CAGR (% / ปี)", num: function (m) { return m.cagr_pct; }, low: false, fmt: function (m) { return isFin(m.cagr_pct) && m.track !== "grid" ? fmtPct(m.cagr_pct, 2, true) : "—"; } },
+            { label: "Buy & Hold / Excess (%)", num: function (m) { return m.excess_pct; }, low: false, fmt: function (m) { return isFin(m.buy_hold_pct) ? (fmtPct(m.buy_hold_pct, 1, true) + " / Exc " + fmtPct(m.excess_pct, 1, true)) : "—"; } },
+            { label: "Grid CF/wk · Realized / Unrealized", num: function (m) { return m.track === "grid" ? m.avg_weekly_cf_usd : null; }, low: false, fmt: function (m) { return m.track === "grid" ? (fmtUsd(m.avg_weekly_cf_usd, 1) + "/wk · " + fmtUsd(m.cashflow_net_usd, 0) + " / " + fmtUsd(m.unrealized_end_usd, 0, true)) : (isFin(m.net_pnl_usd) ? fmtUsd(m.net_pnl_usd, 0, true) : "—"); } }
+          ]
+        },
+        {
+          title: "2. ความเสี่ยง & ความนิ่งของพอร์ต (Drawdown & Stability)",
+          rows: [
+            { label: "Max Drawdown (%)", num: function (m) { return m.max_drawdown_pct; }, low: true, fmt: function (m) { return '<span class="warn">-' + fmtNum(m.max_drawdown_pct, 2) + "%</span>"; } },
+            { label: "ความนิ่งพอร์ต (Equity R²)", num: function (m) { return m.equity_r2; }, low: false, fmt: function (m) { return fmtNum(m.equity_r2, 3); } },
+            { label: "Ulcer Index (%) / Ann Vol (%)", num: function (m) { return m.ulcer_index_pct; }, low: true, fmt: function (m) { return fmtNum(m.ulcer_index_pct, 2) + "% / " + fmtNum(m.ann_vol_pct, 1) + "%"; } },
+            { label: "Sortino / Calmar", num: function (m) { return m.calmar; }, low: false, fmt: function (m) { return fmtNum(m.sortino, 2) + " / " + fmtNum(m.calmar, 2); } },
+            { label: "Beta / Correlation", num: function (m) { return Math.abs(m.beta || 0); }, low: true, fmt: function (m) { return m.track === "gsr" ? ("Au " + fmtNum(m.corr_xau, 2) + " / Ag " + fmtNum(m.corr_xag, 2)) : (fmtNum(m.beta, 2) + " / " + fmtNum(m.corr, 2)); } }
+          ]
+        },
+        {
+          title: "3. สถิติการเทรด & ช่วงเวลาทดสอบ (Trading Activity & Window)",
+          rows: [
+            { label: "Trades (Long / Short)", num: function (m) { return m.trades; }, low: false, fmt: function (m) { return fmtNum(m.trades, 0) + (m.long_trades || m.short_trades ? (" (" + (m.long_trades || 0) + "L/" + (m.short_trades || 0) + "S)") : ""); } },
+            { label: "Win Rate (%) / Profit Factor", num: function (m) { return m.profit_factor; }, low: false, fmt: function (m) { return fmtNum(m.win_rate_pct, 1) + "% · PF " + fmtNum(m.profit_factor, 2); } },
+            { label: "Exposure / Util (%) · End ETH", num: function (m) { return m.track === "grid" ? m.active_trading_pct : m.exposure_pct; }, low: false, fmt: function (m) { return m.track === "grid" ? ("Util " + fmtNum(m.max_utilization_pct, 1) + "% · End " + fmtNum(m.ending_open_qty, 3) + " ETH") : (fmtNum(m.exposure_pct, 1) + "% · Avg " + fmtPct(m.avg_trade_pct, 2, true)); } },
+            { label: "Family / Strategy", num: null, fmt: function (m) { return esc(m.family_label); } },
+            { label: "ช่วงทดสอบ (Days)", num: null, fmt: function (m) { return esc((m.window_start || "—") + " → " + (m.window_end || "—") + " (" + fmtNum(m.days_covered, 0) + "d)"); } }
+          ]
+        }
+      ];
+    }
+
+    var colCount = visibleModels.length + 1;
+    var theadCols = visibleModels.map(function (m) {
+      var col = colorMap[m.id] || "#38bdf8";
+      var st = m.gate_status === "PASS" ? '<span class="chip pass">PASS</span>' : '<span class="chip fail">FAIL</span>';
+      return (
+        "<th>" +
+        '<div style="display:flex;align-items:center;justify-content:flex-end;gap:5px;flex-wrap:wrap">' +
+        '<span class="leg-sw" style="display:inline-block;background:' + col + '"></span>' +
+        '<span class="sid-main" data-full-sid="' + esc(m.id) + '">' + esc(m.id) + "</span> " + st +
+        "</div>" +
+        '<div style="display:flex;align-items:center;justify-content:flex-end;gap:4px;margin-top:4px;flex-wrap:wrap">' +
+        '<span class="chip mono">' + esc(m.alias) + "</span>" +
+        '<button type="button" class="btn xs" data-full-sid="' + esc(m.id) + '" title="เปิด Tearsheet Dashboard รายตัว">Dashboard &rarr;</button>' +
+        "</div></th>"
+      );
+    }).join("");
+
+    var tbodyHtml = sections.map(function (sec) {
+      var secRow = '<tr class="h2h-sec-row"><th colspan="' + colCount + '">' + esc(sec.title) + "</th></tr>";
+      var rHtml = sec.rows.map(function (rw) {
+        var bestId = "";
+        if (rw.num && visibleModels.length >= 2) {
+          var bestVal = rw.low ? Infinity : -Infinity;
+          visibleModels.forEach(function (m) {
+            var v = rw.num(m);
+            if (!isFin(v)) return;
+            var n = Number(v);
+            if ((rw.low && n < bestVal) || (!rw.low && n > bestVal)) {
+              bestVal = n;
+              bestId = m.id;
+            }
+          });
+        }
+        var tds = visibleModels.map(function (m) {
+          var isWin = bestId && bestId === m.id;
+          return '<td class="' + (isWin ? "h2h-best" : "") + '">' +
+            (isWin ? '<span class="h2h-win-star" title="อันดับ 1 ในแถวนี้">&#9733;</span>' : "") +
+            rw.fmt(m) + "</td>";
+        }).join("");
+        return '<tr><th class="h2h-metric-col">' + esc(rw.label) + "</th>" + tds + "</tr>";
+      }).join("");
+      return secRow + rHtml;
+    }).join("");
+
+    return (
+      '<div class="table-scroll"><table class="h2h-table">' +
+      '<thead><tr><th class="h2h-metric-col">Dashboard Metric (' + visibleModels.length + " โมเดลที่เปิดแสดง)</th>" + theadCols + "</tr></thead>" +
+      "<tbody>" + tbodyHtml + "</tbody></table></div>"
+    );
+  }
 
   function renderCompareLab() {
     var root = $("appRoot");
+    canonicalizeCompareIds();
     var ids = state.compareIds.slice(0, MAX_COMPARE);
 
     var topHead =
       '<div class="section-head">' +
-      '<div><h1 class="section-title">9-Panel Compare &amp; Portfolio Lab</h1>' +
-      '<p class="section-sub">เปรียบเทียบสูงสุด 30 โมเดล · <b>คลิกปุ่มชื่อโมเดลเพื่อ ซ่อน/แสดง เส้นชั่วคราว</b> หรือกด <b>Solo</b> ดูเดี่ยวได้ทันทีโดยไม่ต้องลบออก</p></div>' +
+      '<div><h1 class="section-title">Compare Dashboard Metrics &amp; 9-Panel Portfolio Lab</h1>' +
+      '<p class="section-sub">เปรียบเทียบสูงสุด 30 โมเดลครบทุก Dashboard Metrics + กราฟ 9-Panel · <b>คลิกชื่อโมเดลเพื่อ ซ่อน/แสดง ชั่วคราว</b> หรือกด <b>Solo</b> (อัปเดตทั้งตาราง Metrics และกราฟพร้อมกัน)</p></div>' +
       '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
       '<button type="button" class="btn sm" id="cmpPresetGsr">Top 5 GSR</button>' +
       '<button type="button" class="btn sm" id="cmpPresetGrid">Top 5 ETH Grid</button>' +
-      '<button type="button" class="btn sm" id="cmpPresetZ1">B-560 · B-529 · B-206</button>' +
+      '<button type="button" class="btn sm" id="cmpPresetZ1">B-560 · B-529 · B-206 · B-280 · B-528</button>' +
       '<button type="button" class="btn sm primary" id="cmpPresetCross">#1 ข้าม 5 สาย</button>' +
-      '<button type="button" class="btn sm danger" id="cmpClear">ล้างทั้งหมด</button></div></div>' +
+      '<button type="button" class="btn sm" id="cmpCopyLink">คัดลอกลิงก์</button>' +
+      (ids.length ? '<button type="button" class="btn sm danger" id="cmpClear">ล้างทั้งหมด</button>' : "") +
+      "</div></div>" +
       '<div class="controls-bar">' +
-      '<div class="ctrl-group" style="flex:1 1 260px"><span class="ctrl-lbl">เพิ่มโมเดลเข้า Compare:</span>' +
-      '<input id="cmpAddInput" class="ctrl-input" style="flex:1;min-width:190px" placeholder="พิมพ์ ID หรือ Alias (คั่นด้วยช่องว่าง/ลูกน้ำ เช่น B-560, B-529, GSR-OU-036) แล้วกด Enter">' +
+      '<div class="ctrl-group" style="flex:1 1 300px"><span class="ctrl-lbl">เพิ่มโมเดลเทียบ:</span>' +
+      '<div class="cmp-search-wrap">' +
+      '<input id="cmpAddInput" class="ctrl-input" style="width:100%" autocomplete="off" placeholder="คลิกเลือกหรือพิมพ์ ID / Alias (เช่น B-560, B-280, GSR-OU-057) แล้วกด Enter">' +
+      '<div id="cmpSuggestDrop" class="cmp-suggest-drop" role="listbox"></div>' +
+      "</div>" +
       '<button type="button" class="btn sm primary" id="cmpAddBtn">+ เพิ่ม</button></div></div>';
 
     if (!ids.length) {
-      root.innerHTML = topHead + '<div class="empty-state">ยังไม่ได้เลือกโมเดลเข้า Compare Lab — กดปุ่ม Preset ด้านบน หรือติ๊กเลือกจากตารางได้สูงสุด 30 ตัวค่ะ</div>';
+      root.innerHTML =
+        topHead +
+        '<div class="empty-state" style="padding:36px 20px">' +
+        '<h3 style="margin:0 0 6px;color:var(--text);font-size:16px">ยังไม่ได้เลือกโมเดลเข้า Compare Dashboard</h3>' +
+        '<p style="margin:0 0 14px;font-size:12.5px">พิมพ์ค้นหาในช่องด้านบน ติ๊กเลือกจากตารางในแต่ละสาย หรือกดเลือกชุดตัวอย่างด้านล่างเพื่อเปิด Dashboard Metrics + กราฟ 9-Panel ทันทีค่ะ</p>' +
+        '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">' +
+        '<button type="button" class="btn primary" id="cmpQuickGrid">เปิดเทียบ Top 5 ETH Grid ทันที</button>' +
+        '<button type="button" class="btn primary" id="cmpQuickGsr">เปิดเทียบ Top 5 GSR Pairs ทันที</button>' +
+        '<button type="button" class="btn" id="cmpQuickCross">เทียบแชมป์ #1 ข้าม 5 สาย</button>' +
+        '<button type="button" class="btn" data-nav="#view=library">ไปเลือกจาก All Library &rarr;</button>' +
+        "</div></div>";
       bindCompareActions();
       return;
     }
 
-    root.innerHTML = topHead + '<div id="cmpBodyWrap"><div class="empty-state">กำลังเตรียมข้อมูล ' + ids.length + " โมเดล...</div></div>";
+    root.innerHTML = topHead + '<div id="cmpBodyWrap"><div class="empty-state">กำลังเตรียม Dashboard Metrics ของ ' + ids.length + " โมเดล...</div></div>";
     bindCompareActions();
 
     Promise.all(ids.map(ensureModel)).then(function (models) {
@@ -3123,27 +3434,104 @@
         return;
       }
 
+      var dk = getDeckState("cmp_main");
+      var colorMap = {};
+      validModels.forEach(function (m, i) { colorMap[m.id] = PALETTE[i % PALETTE.length]; });
+
+      var visibleModels = validModels.filter(function (m) {
+        return dk.soloId ? (dk.soloId === m.id) : !dk.hidden[m.id];
+      });
+      var metricBasis = visibleModels.length ? visibleModels : validModels;
+
       var tracksSet = {};
-      validModels.forEach(function (m) { tracksSet[m.track] = 1; });
+      metricBasis.forEach(function (m) { tracksSet[m.track] = 1; });
       var uniqueTracks = Object.keys(tracksSet);
       var effTrack = uniqueTracks.length === 1 ? uniqueTracks[0] : "all";
       if (effTrack === "grid" && cmpSortState.col === "sharpe") cmpSortState.col = "avg_weekly_cf_usd";
       else if (effTrack !== "grid" && cmpSortState.col === "avg_weekly_cf_usd") cmpSortState.col = "sharpe";
 
-      var colorMap = {};
-      validModels.forEach(function (m, i) { colorMap[m.id] = PALETTE[i % PALETTE.length]; });
-      var sortedTableRows = sortRowsByColumn(validModels, cmpSortState.col, cmpSortState.dir);
+      var effMode = cmpSortState.viewMode === "auto"
+        ? (metricBasis.length <= 10 ? "matrix" : "table")
+        : cmpSortState.viewMode;
+
+      var sortedTableRows = sortRowsByColumn(metricBasis, cmpSortState.col, cmpSortState.dir);
+
+      var topPillsHtml = validModels.map(function (m, idx) {
+        var col = PALETTE[idx % PALETTE.length];
+        var isOff = dk.soloId ? (dk.soloId !== m.id) : !!dk.hidden[m.id];
+        var soloCls = dk.soloId === m.id ? " solo-on" : "";
+        return (
+          '<span class="mpill-wrap' + (isOff ? " off" : "") + '">' +
+          '<button type="button" class="mpill-main" data-deck-toggle="cmp_main:' + esc(m.id) + '" title="คลิกเพื่อ ซ่อน / แสดง ' + esc(m.id) + '">' +
+          '<span class="mpill-dot" style="background:' + col + '"></span>' +
+          '<span class="mpill-lbl">' + esc(m.alias || m.id) + '</span> <span class="muted" style="font-weight:400">' + esc(m.id) + "</span></button>" +
+          '<button type="button" class="mpill-sub' + soloCls + '" data-deck-solo="cmp_main:' + esc(m.id) + '" title="ดูเฉพาะตัวนี้ (Solo)">Solo</button>' +
+          '<button type="button" class="mpill-sub rm" data-rm-cmp="' + esc(m.id) + '" title="นำออกจาก Compare">×</button>' +
+          "</span>"
+        );
+      }).join("");
+
+      var metricsSectionBody = effMode === "matrix"
+        ? ('<div class="panel" style="margin-bottom:14px">' +
+           '<div class="panel-head">' +
+           '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+           '<h2 class="panel-title">Dashboard Metrics Comparison (เทียบหมัดต่อหมัดครบทุกตัวเลข)</h2>' +
+           '<span class="chip mono">แสดง ' + visibleModels.length + " / " + validModels.length + " โมเดล</span>" +
+           '<span class="chip gold">&#9733; = ดีที่สุดในแต่ละแถว</span></div>' +
+           '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
+           '<div class="seg-pills">' +
+           '<button type="button" class="seg-pill active" data-cmp-vmode="matrix">▤ เทียบหมัดต่อหมัด (ครบทุก Metrics)</button>' +
+           '<button type="button" class="seg-pill" data-cmp-vmode="table">☰ ตารางจัดอันดับ + พรีวิว (↑/↓)</button>' +
+           "</div>" +
+           '<button type="button" class="btn xs" id="btnJumpCmpCharts">&darr; ดูกราฟ 9-Panel</button>' +
+           "</div></div>" +
+           buildHeadToHeadMatrixHtml(visibleModels, effTrack, colorMap) +
+           "</div>")
+        : ('<div style="margin-bottom:14px">' +
+           '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px">' +
+           '<div style="display:flex;align-items:center;gap:7px"><h2 class="panel-title" style="font-size:14px">ตารางจัดอันดับ &amp; Dashboard Metrics (เฉพาะโมเดลที่เปิดแสดง)</h2>' +
+           '<span class="chip mono">' + visibleModels.length + " / " + validModels.length + " โมเดล</span></div>" +
+           '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
+           '<div class="seg-pills">' +
+           '<button type="button" class="seg-pill" data-cmp-vmode="matrix">▤ เทียบหมัดต่อหมัด (ครบทุก Metrics)</button>' +
+           '<button type="button" class="seg-pill active" data-cmp-vmode="table">☰ ตารางจัดอันดับ + พรีวิว (↑/↓)</button>' +
+           "</div>" +
+           '<button type="button" class="btn xs" id="btnJumpCmpCharts">&darr; ดูกราฟ 9-Panel</button>' +
+           "</div></div>" +
+           renderRichModelTable("cmp_" + effTrack, effTrack, sortedTableRows, cmpSortState.col, cmpSortState.dir, {
+             totalMatched: sortedTableRows.length,
+             colorMap: colorMap
+           }) +
+           "</div>");
 
       wrap.innerHTML =
+        '<div class="panel" style="margin-bottom:12px"><div class="model-pills-bar" style="border-bottom:none">' +
+        '<span class="ctrl-lbl" style="margin-right:2px">คลิกเปิด-ปิดโมเดล (' + visibleModels.length + "/" + validModels.length + "):</span>" +
+        topPillsHtml +
+        '<div style="margin-left:auto;display:flex;gap:4px">' +
+        '<button type="button" class="btn xs" data-deck-all="cmp_main:show">แสดงทั้งหมด</button>' +
+        (validModels.length > 3 ? '<button type="button" class="btn xs" data-deck-all="cmp_main:top3">เฉพาะ Top 3</button>' : "") +
+        "</div></div></div>" +
+        buildCompareWinnerKpisHtml(metricBasis, effTrack, colorMap) +
         '<div class="kpi-strip" id="cmpPortKpis"></div>' +
-        buildDeckShellHtml("cmp_main", "Compare 9-Panel Interactive Dashboard", validModels, {
+        metricsSectionBody +
+        buildDeckShellHtml("cmp_main", "Compare 9-Panel Interactive Charts", validModels, {
           removable: true,
           allowPortfolio: true
-        }) +
-        renderRichModelTable("cmp_" + effTrack, effTrack, sortedTableRows, cmpSortState.col, cmpSortState.dir, {
-          totalMatched: sortedTableRows.length,
-          colorMap: colorMap
         });
+
+      document.querySelectorAll("[data-cmp-vmode]").forEach(function (b) {
+        b.onclick = function () {
+          cmpSortState.viewMode = b.getAttribute("data-cmp-vmode");
+          renderCompareLab();
+        };
+      });
+      if ($("btnJumpCmpCharts")) {
+        $("btnJumpCmpCharts").onclick = function () {
+          var dEl = $("deck_cmp_main");
+          if (dEl && dEl.scrollIntoView) dEl.scrollIntoView({ behavior: "smooth", block: "start" });
+        };
+      }
 
       hydrateNinePanelDeck("cmp_main", effTrack === "all" ? "alpha" : effTrack, validModels, {
         allowPortfolio: true,
@@ -3151,19 +3539,82 @@
           var kp = $("cmpPortKpis");
           if (!kp || st.count < 2) { if (kp) kp.innerHTML = ""; return; }
           kp.innerHTML =
-            '<div class="kpi-card"><div class="kpi-lbl">EW Portfolio Return</div><div class="kpi-val ' + (st.ret >= 0 ? "pos" : "neg") + '">' + fmtPct(st.ret, 1, true) + '</div><div class="kpi-note">รวม ' + st.count + " โมเดลที่เปิดแสดง</div></div>" +
-            '<div class="kpi-card"><div class="kpi-lbl">EW Portfolio Max DD</div><div class="kpi-val warn">-' + fmtNum(st.dd, 2) + '%</div><div class="kpi-note">ผลจากการกระจายความเสี่ยง</div></div>' +
+            '<div class="kpi-card"><div class="kpi-lbl">พอร์ตรวมเท่ากัน (EW Return)</div><div class="kpi-val ' + (st.ret >= 0 ? "pos" : "neg") + '">' + fmtPct(st.ret, 1, true) + '</div><div class="kpi-note">กระจายทุนเท่ากัน ' + st.count + " โมเดลที่เปิดแสดง</div></div>" +
+            '<div class="kpi-card"><div class="kpi-lbl">EW Portfolio Max DD</div><div class="kpi-val warn">-' + fmtNum(st.dd, 2) + '%</div><div class="kpi-note">Drawdown หลังถัวความเสี่ยง</div></div>' +
             '<div class="kpi-card"><div class="kpi-lbl">EW Portfolio Sharpe</div><div class="kpi-val pos">' + fmtNum(st.sharpe, 2) + '</div><div class="kpi-note">Annualized 252d</div></div>' +
-            '<div class="kpi-card"><div class="kpi-lbl">Avg Pairwise Corr</div><div class="kpi-val ' + (st.avgCorr < 0.3 ? "pos" : "warn") + '">' + fmtNum(st.avgCorr, 2) + '</div><div class="kpi-note">คำนวณเฉพาะเส้นที่เปิดแสดงอยู่</div></div>';
+            '<div class="kpi-card"><div class="kpi-lbl">Avg Pairwise Corr</div><div class="kpi-val ' + (st.avgCorr < 0.3 ? "pos" : "warn") + '">' + fmtNum(st.avgCorr, 2) + '</div><div class="kpi-note">ยิ่งต่ำยิ่งกระจายความเสี่ยงดี</div></div>';
         }
       });
-      renderSplitPreview();
+      if (effMode === "table") renderSplitPreview();
     });
   }
 
   function bindCompareActions() {
+    var inp = $("cmpAddInput");
+    var drop = $("cmpSuggestDrop");
+
+    var updateCmpSuggest = function () {
+      if (!inp || !drop || !state.overview || !state.overview.search_index) return;
+      var q = inp.value.trim().toLowerCase();
+      var idx = state.overview.search_index;
+      var matches = [];
+      for (var i = 0; i < idx.length; i++) {
+        var r = idx[i];
+        if (state.compareIds.indexOf(r[0]) >= 0) continue;
+        if (!q) {
+          if (r[5]) matches.push({ row: r, score: Number(r[6]) || 0 });
+          continue;
+        }
+        var hay = (r[0] + " " + r[1] + " " + r[2] + " " + r[3] + " " + r[4]).toLowerCase();
+        if (hay.indexOf(q) >= 0) {
+          var ex = r[0].toLowerCase() === q || r[1].toLowerCase() === q;
+          matches.push({ row: r, score: (ex ? 1000 : 0) + (r[5] ? 100 : 0) + (Number(r[6]) || 0) });
+        }
+      }
+      matches.sort(function (a, b) { return b.score - a.score; });
+      matches = matches.slice(0, 12);
+      if (!matches.length) {
+        drop.innerHTML = '<div class="search-item"><div class="search-item-meta">ไม่พบโมเดลเพิ่มเติมที่ตรงกับ "' + esc(inp.value.trim()) + '"</div></div>';
+        drop.classList.add("open");
+        return;
+      }
+      drop.innerHTML = matches.map(function (m) {
+        var rw = m.row;
+        var kpi = rw[2] === "grid" ? (fmtUsd(rw[6], 1) + "/wk") : ("SR " + fmtNum(rw[6], 2));
+        return (
+          '<div class="search-item" data-cmp-pick="' + esc(rw[0]) + '">' +
+          '<div class="search-item-main">' +
+          '<div class="search-item-id">+ ' + esc(rw[0]) + ' <span class="chip mono">' + esc(rw[1]) + "</span></div>" +
+          '<div class="search-item-meta">' + esc(rw[2].toUpperCase()) + " · " + esc(rw[3]) + " · " + esc(rw[4]) + "</div>" +
+          "</div>" +
+          '<div style="display:flex;gap:5px;align-items:center;flex-shrink:0">' +
+          '<span class="chip ' + (rw[5] ? "pass" : "fail") + '">' + (rw[5] ? "PASS" : "FAIL") + "</span>" +
+          '<span class="chip mono">' + esc(kpi) + "</span></div></div>"
+        );
+      }).join("");
+      drop.classList.add("open");
+    };
+
+    if (inp && drop) {
+      inp.onfocus = updateCmpSuggest;
+      inp.oninput = updateCmpSuggest;
+      drop.onclick = function (ev) {
+        var item = ev.target.closest("[data-cmp-pick]");
+        if (!item) return;
+        var sid = item.getAttribute("data-cmp-pick");
+        if (state.compareIds.indexOf(sid) < 0 && state.compareIds.length < MAX_COMPARE) {
+          state.compareIds.push(sid);
+          saveCompareIds();
+          getDeckState("cmp_main").hidden = {};
+          getDeckState("cmp_main").soloId = "";
+          renderNav();
+          notifyHostState();
+          renderCompareLab();
+        }
+      };
+    }
+
     var addTokens = function () {
-      var inp = $("cmpAddInput");
       if (!inp || !inp.value.trim()) return;
       var toks = inp.value.trim().split(/[\s,;]+/).filter(Boolean);
       var added = 0, missed = [];
@@ -3187,13 +3638,24 @@
       }
     };
     if ($("cmpAddBtn")) $("cmpAddBtn").onclick = addTokens;
-    if ($("cmpAddInput")) $("cmpAddInput").onkeydown = function (ev) { if (ev.key === "Enter") addTokens(); };
+    if (inp) {
+      inp.onkeydown = function (ev) {
+        if (ev.key === "Enter") { ev.preventDefault(); addTokens(); }
+        else if (ev.key === "Escape" && drop) drop.classList.remove("open");
+      };
+    }
     if ($("cmpClear")) $("cmpClear").onclick = function () {
       state.compareIds = [];
       saveCompareIds();
       renderNav();
       notifyHostState();
       renderCompareLab();
+    };
+    if ($("cmpCopyLink")) $("cmpCopyLink").onclick = function () {
+      var h = "#view=compare" + (state.compareIds.length ? ("&compare=" + state.compareIds.join(",")) : "");
+      var fullUrl = location.origin + location.pathname + h;
+      if (navigator.clipboard) navigator.clipboard.writeText(fullUrl).catch(function () {});
+      showToast("คัดลอกลิงก์ Compare แล้ว");
     };
     var loadPreset = function (ids) {
       state.compareIds = ids;
@@ -3204,19 +3666,25 @@
       notifyHostState();
       renderCompareLab();
     };
-    if ($("cmpPresetCross")) $("cmpPresetCross").onclick = function () {
+    var runCross = function () {
       loadPreset((state.overview.tracks || []).map(function (t) { return t.leader && t.leader.id; }).filter(Boolean));
     };
-    if ($("cmpPresetGsr")) $("cmpPresetGsr").onclick = function () {
+    var runGsr = function () {
       loadTrack("gsr").then(function (d) {
         loadPreset((d.models || []).filter(function (m) { return m.gate_status === "PASS"; }).slice(0, 5).map(function (m) { return m.id; }));
       });
     };
-    if ($("cmpPresetGrid")) $("cmpPresetGrid").onclick = function () {
+    var runGrid = function () {
       loadTrack("grid").then(function (d) {
         loadPreset((d.models || []).filter(function (m) { return m.gate_status === "PASS"; }).slice(0, 5).map(function (m) { return m.id; }));
       });
     };
+    if ($("cmpPresetCross")) $("cmpPresetCross").onclick = runCross;
+    if ($("cmpQuickCross")) $("cmpQuickCross").onclick = runCross;
+    if ($("cmpPresetGsr")) $("cmpPresetGsr").onclick = runGsr;
+    if ($("cmpQuickGsr")) $("cmpQuickGsr").onclick = runGsr;
+    if ($("cmpPresetGrid")) $("cmpPresetGrid").onclick = runGrid;
+    if ($("cmpQuickGrid")) $("cmpQuickGrid").onclick = runGrid;
     if ($("cmpPresetZ1")) $("cmpPresetZ1").onclick = function () {
       var picks = ["B-560", "B-529", "B-206", "B-280", "B-528"].map(resolveSearchEntry).filter(Boolean).map(function (h) { return h[0]; });
       if (picks.length) loadPreset(picks);
@@ -3228,10 +3696,11 @@
      ===================================================================== */
   function handleRoute() {
     var seq = ++state.renderSeq;
-    state.route = parseHash();
     hideChartTooltip();
     loadOverview().then(function () {
       if (seq !== state.renderSeq) return;
+      canonicalizeCompareIds();
+      state.route = parseHash();
       renderNav();
       notifyHostState();
       if (state.route.view === "overview") {
@@ -3346,6 +3815,9 @@
     });
 
     document.addEventListener("click", function (ev) {
+      if ($("cmpSuggestDrop") && !ev.target.closest(".cmp-search-wrap")) {
+        $("cmpSuggestDrop").classList.remove("open");
+      }
       if ($("colPickerPop") && !$("colPickerPop").hidden && !ev.target.closest("#colPickerPop, [data-col-picker]")) {
         closeColPicker();
       }
@@ -3430,12 +3902,13 @@
         dSt3.soloId = "";
         dSt3.hidden = {};
         if (da[1] === "top3") {
-          var pills = document.querySelectorAll('[data-deck-toggle^="' + da[0] + ':"]');
-          pills.forEach(function (btn, idx) {
-            if (idx >= 3) {
-              var idPart = btn.getAttribute("data-deck-toggle").slice(da[0].length + 1);
-              dSt3.hidden[idPart] = true;
-            }
+          var seenIds = [];
+          document.querySelectorAll('[data-deck-toggle^="' + da[0] + ':"]').forEach(function (btn) {
+            var idPart = btn.getAttribute("data-deck-toggle").slice(da[0].length + 1);
+            if (seenIds.indexOf(idPart) < 0) seenIds.push(idPart);
+          });
+          seenIds.forEach(function (idPart, idx) {
+            if (idx >= 3) dSt3.hidden[idPart] = true;
           });
         }
         handleRoute();

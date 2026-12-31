@@ -350,6 +350,12 @@ class StrategyRegistryAndUnifiedPortalTests(unittest.TestCase):
             lib_stub = (site_dir / "library.html").read_text(encoding="utf-8")
             self.assertIn("#view=library", lib_stub)
             self.assertIn("#view=compare", lib_stub)
+            self.assertIn("&compare=", lib_stub)
+
+            app_js = (site_dir / "assets" / "unified_app.js").read_text(encoding="utf-8")
+            self.assertIn("buildCompareWinnerKpisHtml", app_js)
+            self.assertIn("buildHeadToHeadMatrixHtml", app_js)
+            self.assertIn("wt_lab_compare_v1", app_js)
 
             # Verify 100% Zero-CDN across ALL generated HTML, CSS, JS
             for ext in ("*.html", "*.css", "*.js"):

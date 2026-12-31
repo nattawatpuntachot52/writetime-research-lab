@@ -159,7 +159,7 @@ def _render_index_shell_html() -> str:
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>WRITE TIME · Unified Research Lab v2</title>
   <link rel="icon" type="image/png" href="./writetime_logo.png">
-  <link rel="stylesheet" href="./assets/unified_app.css">
+  <link rel="stylesheet" href="./assets/unified_app.css?_r=2026123103">
 </head>
 <body>
   <header class="topbar" id="topbar">
@@ -196,7 +196,7 @@ def _render_index_shell_html() -> str:
   <div class="chart-tooltip" id="chartTooltip" role="tooltip" hidden></div>
   <div class="toast" id="toastBox" role="status" aria-live="polite"></div>
 
-  <script src="./assets/unified_app.js"></script>
+  <script src="./assets/unified_app.js?_r=2026123103"></script>
 </body>
 </html>
 """
@@ -218,9 +218,13 @@ def _render_redirect_stub(
         script = (
             "(function(){var h=location.hash||'';"
             "if(/^#compare/i.test(h)){"
-            "var q=h.indexOf('?')>=0?'&'+h.slice(h.indexOf('?')+1):'';"
+            "var rest=h.slice(8);"
+            "var q='';"
+            "if(rest.charAt(0)==='='&&rest.length>1){q='&compare='+rest.slice(1);}"
+            "else if(rest.charAt(0)==='?'&&rest.length>1){q='&'+rest.slice(1);}"
+            "else if(rest.charAt(0)==='&'&&rest.length>1){q=rest;}"
             "location.replace('./index.html#view=compare'+q);"
-            "}else if(h&&h.indexOf('view=')>=0||h.indexOf('track=')>=0||h.indexOf('model=')>=0){"
+            "}else if(h&&(h.indexOf('view=')>=0||h.indexOf('track=')>=0||h.indexOf('model=')>=0)){"
             "location.replace('./index.html'+h);"
             "}else{"
             f"location.replace('{target_rel}');"
