@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_16466_ethusdt_15m_intraday_orb_7_0_30_19_0_0_1_0_retest_1",
+  "trial_number": 16466,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":19,\"family\":\"intraday_orb\",\"params\":{\"buffer_frac\":0.0,\"eod_hour_utc\":19,\"max_range_pct\":1.0,\"max_trades_per_day\":1,\"mode\":\"retest\",\"orb_minutes\":30,\"orb_start_hour_utc\":7,\"orb_start_min_utc\":0},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "15m",
+  "family": "intraday_orb",
+  "params": {
+    "orb_start_hour_utc": 7,
+    "orb_start_min_utc": 0,
+    "orb_minutes": 30,
+    "eod_hour_utc": 19,
+    "buffer_frac": 0.0,
+    "max_range_pct": 1.0,
+    "mode": "retest",
+    "max_trades_per_day": 1
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_orb_london_30m",
+  "hypothesis": "Intraday LONDON_30M ORB (retest, buf=0.0, max_rng=1.0%) on ETHUSDT 15m, flat at 19:00 UTC.",
+  "eod_flat_hour_utc": 19,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2027-01-01",
+  "updated_at_utc": "2027-01-01T18:13:52Z",
+  "spec_sha256": "sha256:aac2aba4d8b4927bb30282478ce1617a2d87a935dcb70f6123cbf0f9cac9a12a"
+}
