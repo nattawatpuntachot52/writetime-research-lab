@@ -32,9 +32,12 @@ const requiredIds = [
   "optEmSub",
   "optReportTableBody",
   "optFootnoteBox",
-  "optHeldWrap",
-  "optHeldSummaryPill",
-  "optHeldBody",
+  "optSkewSubtitle",
+  "optSkewExpiryTabs",
+  "optSkewKpis",
+  "optSkewLegendSwatches",
+  "optSkewHoverInfo",
+  "chartOptOiSkew",
   "optBoardMetaLine",
   "optDatedFutPill",
   "optBoardBody",
@@ -60,8 +63,10 @@ for (const id of requiredIds) {
   assert.equal(count, 1, `Expected unique id="${id}", found ${count}`);
 }
 
-// 2. Verify removed CF Ledger elements are completely absent and symmetric ±1.5 EM T-board headers exist.
+// 2. Verify removed CF Ledger & raw held-list elements are completely absent, OI Skew chart exists, and symmetric ±1.5 EM T-board headers exist.
 assert.equal(html.includes('id="optCfForm"'), false, "CF ledger form must be removed");
+assert.equal(html.includes('id="optHeldBody"'), false, "Raw held-options list table must be replaced by OI Skew chart");
+assert.equal(html.includes('id="chartOptOiSkew"'), true, "OI Skew canvas must exist");
 assert.equal(html.includes("ระยะ EM (Call)"), true, "Call-side EM column header must exist");
 assert.equal(html.includes("ระยะ EM (Put)"), true, "Put-side EM column header must exist");
 assert.match(script, /r\.em_distance\s*\|\|\s*0\)\s*<=\s*1\.55/);

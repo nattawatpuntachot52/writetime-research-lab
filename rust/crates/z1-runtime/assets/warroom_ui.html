@@ -1695,6 +1695,80 @@
     color: var(--accent-hover);
     text-decoration: underline;
   }
+  .opt-skew-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .opt-seg-group {
+    display: inline-flex;
+    gap: 4px;
+    flex-wrap: wrap;
+    background: var(--bg-inset);
+    padding: 3px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-subtle);
+  }
+  .opt-seg-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font: 600 11.5px var(--font-sans);
+    padding: 4px 10px;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+  .opt-seg-btn:hover { color: var(--text-primary); }
+  .opt-seg-btn.active {
+    background: var(--bg-elevated);
+    color: var(--accent-text);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  }
+  .opt-skew-legend {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin: 6px 0 6px;
+    font-size: 11.5px;
+    color: var(--text-secondary);
+  }
+  .opt-swatch-row {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .opt-sw {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .opt-sw i {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+  }
+  .opt-skew-canvas-wrap {
+    width: 100%;
+    height: 248px;
+    position: relative;
+    background: var(--bg-inset);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    padding: 4px;
+    box-sizing: border-box;
+  }
+  .opt-skew-canvas-wrap canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
   .tq-badge {
     display: inline-block;
     padding: 2px 7px;
@@ -2821,31 +2895,38 @@
         </div>
 
         <div id="optFootnoteBox" class="opt-footnote hidden"></div>
+      </div>
 
-        <div id="optHeldWrap" class="hidden" style="margin-top:12px;">
-          <div class="pane-head" style="margin-bottom:6px;">
-            <span class="pane-title" style="font-size:13px;">สัญญา Option ที่ถือจริงในบัญชี Binance ตอนนี้</span>
-            <span id="optHeldSummaryPill" class="pill green">SYNCED</span>
+      <!-- SECTION 2: PORTFOLIO OI SKEW BY STRIKE (100% FROM HELD OPTIONS IN HAND) -->
+      <div class="card" style="margin-bottom:12px;">
+        <div class="opt-skew-toolbar">
+          <div>
+            <h2 class="pane-title" style="font-size:14px;">กราฟ OI Skew ของ Option ในมือพี่ตาม Strike</h2>
+            <div id="optSkewSubtitle" class="pane-sub">วัดสัดส่วนและการกระจายตัวจากสัญญา Option ที่ถือจริงในพอร์ตพี่ 100%</div>
           </div>
-          <div class="tbl-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>สัญญา</th>
-                  <th>ฝั่ง</th>
-                  <th class="num">จำนวน (ETH)</th>
-                  <th class="num">ต้นทุนเฉลี่ย</th>
-                  <th class="num">Mark</th>
-                  <th class="num">Unrealized P/L</th>
-                </tr>
-              </thead>
-              <tbody id="optHeldBody"></tbody>
-            </table>
+          <div id="optSkewExpiryTabs" class="opt-seg-group hidden" role="group" aria-label="กรองตามวันหมดอายุในมือ"></div>
+        </div>
+
+        <div id="optSkewKpis" class="opt-kpi-row" style="margin:8px 0 8px;"></div>
+
+        <div class="opt-skew-legend">
+          <div id="optSkewLegendSwatches" class="opt-swatch-row">
+            <span class="opt-sw"><i style="background:#34d399;"></i>Long Put (+)</span>
+            <span class="opt-sw"><i style="background:#60a5fa;"></i>Long Call (+)</span>
+            <span class="opt-sw"><i style="background:#fbbf24;"></i>Short Put (-)</span>
+            <span class="opt-sw"><i style="background:#fb7185;"></i>Short Call (-)</span>
+            <span class="opt-sw"><i style="background:#34d399;height:2px;width:14px;"></i>Put สะสมในมือ</span>
+            <span class="opt-sw"><i style="background:#60a5fa;height:2px;width:14px;"></i>Call สะสมในมือ</span>
           </div>
+          <div id="optSkewHoverInfo" class="mono dim" style="font-size:11.5px;">ชี้เมาส์บนแท่ง Strike เพื่อดูยอดสัญญาในมือ</div>
+        </div>
+
+        <div class="opt-skew-canvas-wrap">
+          <canvas id="chartOptOiSkew"></canvas>
         </div>
       </div>
 
-      <!-- SECTION 2: SYMMETRIC ±1.5 EM T-QUOTE OPTION BOARD -->
+      <!-- SECTION 3: SYMMETRIC ±1.5 EM T-QUOTE OPTION BOARD -->
       <div class="card">
         <div class="pane-head" style="flex-wrap:wrap;gap:8px;margin-bottom:8px;">
           <div>
@@ -5155,6 +5236,8 @@
       loginFormDirty = false;
       applyControlState(res, reqEpoch, targetId);
       fetchCandles(); fetchOrderBook();
+      if (activeView === "options") fetchOptionsAdvisor(false);
+      else if (activeView === "tqhistory") fetchTqHistory();
       showToast(formatLoginResultsToast(res, "เชื่อมต่อ API สำเร็จ (RAM-only)"));
     } catch (e) { showErr("loginErr", e.message); }
   };
@@ -5185,6 +5268,8 @@
       $("mApiKey").value = ""; $("mApiSecret").value = "";
       $("connectModal").classList.add("hidden");
       applyControlState(res, reqEpoch, targetId);
+      if (activeView === "options") fetchOptionsAdvisor(false);
+      else if (activeView === "tqhistory") fetchTqHistory();
       showToast(formatLoginResultsToast(res, "เชื่อมต่อ API สำเร็จ"));
     } catch (e) { showErr("modalErr", e.message); }
   };
@@ -7204,34 +7289,8 @@
       footBox.classList.toggle("hidden", notes.length === 0);
     }
 
-    // 4. Held Binance Options (only shown when positions actually exist — zero empty-table clutter)
-    var held = data.held_options || {};
-    var hPos = held.positions || [];
-    var hWrap = $("optHeldWrap");
-    var hBody = $("optHeldBody");
-    if (hWrap && hBody) {
-      if (!hPos.length) {
-        hWrap.classList.add("hidden");
-        hBody.innerHTML = "";
-      } else {
-        hWrap.classList.remove("hidden");
-        if ($("optHeldSummaryPill")) {
-          $("optHeldSummaryPill").textContent = "ถือจริง Put " + fmt(held.total_long_put_qty, 2) + " · Call " + fmt(held.total_long_call_qty, 2) + " ETH";
-        }
-        hBody.innerHTML = hPos.map(function (p) {
-          var sCls = p.side === "LONG" ? "pos" : "neg";
-          var uCls = p.unrealized_pnl_usd >= 0 ? "pos" : "neg";
-          return "<tr>"
-            + '<td class="mono"><b>' + esc(p.symbol) + "</b></td>"
-            + '<td class="' + sCls + '">' + esc(p.side + " " + p.option_type) + "</td>"
-            + '<td class="num">' + fmt(p.quantity, 3) + "</td>"
-            + '<td class="num">$' + fmtComma(p.entry_price, 2) + "</td>"
-            + '<td class="num">$' + fmtComma(p.mark_price, 2) + "</td>"
-            + '<td class="num ' + uCls + '">' + (p.unrealized_pnl_usd >= 0 ? "+$" : "-$") + fmtComma(Math.abs(p.unrealized_pnl_usd), 2) + "</td>"
-            + "</tr>";
-        }).join("");
-      }
-    }
+    // 4. OI & Position Skew Chart (Replaces raw 25-row held list)
+    renderOptionOiSkewSection(data);
 
     // 5. Symmetric ±1.5 EM T-Quote Option Board (Both Call EM and Put EM columns up to 1.5 EM)
     var bBody = $("optBoardBody");
@@ -7334,6 +7393,420 @@
       }
     }
   }
+
+  var optSkewExpiryFilter = "ALL";
+  var optSkewHitBuckets = [];
+  var optSkewHoverIdx = -1;
+
+  function renderOptionOiSkewSection(data) {
+    if (!data) return;
+    var held = data.held_options || {};
+    var hPos = held.positions || [];
+    var board = data.board;
+
+    // Build dynamic expiry filter tabs strictly from Options held in hand
+    var expTabs = $("optSkewExpiryTabs");
+    if (expTabs) {
+      if (hPos.length === 0) {
+        expTabs.classList.add("hidden");
+      } else {
+        expTabs.classList.remove("hidden");
+        var expCounts = {};
+        hPos.forEach(function (p) {
+          var k = p.expiry_code || "OTHER";
+          expCounts[k] = (expCounts[k] || 0) + 1;
+        });
+        var expKeys = Object.keys(expCounts).sort();
+        if (optSkewExpiryFilter !== "ALL" && !expCounts[optSkewExpiryFilter]) {
+          optSkewExpiryFilter = "ALL";
+        }
+        var pillsHtml = '<button type="button" class="opt-seg-btn' + (optSkewExpiryFilter === "ALL" ? " active" : "") + '" data-skew-exp="ALL">รวมทุกชุด (' + hPos.length + ")</button>";
+        expKeys.forEach(function (ek) {
+          var shortLbl = ek.length === 10 ? ek.slice(5) : ek;
+          pillsHtml += '<button type="button" class="opt-seg-btn' + (optSkewExpiryFilter === ek ? " active" : "") + '" data-skew-exp="' + esc(ek) + '">' + esc(shortLbl) + " (" + expCounts[ek] + ")</button>";
+        });
+        expTabs.innerHTML = pillsHtml;
+      }
+    }
+
+    var spot = Number((board && board.spot_index_price) || (data.advice && data.advice.inventory && data.advice.inventory.current_spot_usd) || 0);
+    var emUsd = Number((board && board.expected_move_usd) || 0);
+    var kpiEl = $("optSkewKpis");
+    var subEl = $("optSkewSubtitle");
+
+    var filtered = optSkewExpiryFilter === "ALL"
+      ? hPos
+      : hPos.filter(function (p) { return p.expiry_code === optSkewExpiryFilter; });
+
+    var byK = {};
+    var lp = 0, sp = 0, lc = 0, sc = 0, upnl = 0;
+    var putStrikeWeightSum = 0, putWeightQty = 0;
+    var callStrikeWeightSum = 0, callWeightQty = 0;
+
+    filtered.forEach(function (p) {
+      var key = String(Math.round(p.strike * 100));
+      if (!byK[key]) {
+        byK[key] = { strike: p.strike, longPut: 0, shortPut: 0, longCall: 0, shortCall: 0, upnl: 0, legs: [], cumPutActive: 0, cumCallActive: 0 };
+      }
+      var b = byK[key];
+      var q = Number(p.quantity || 0);
+      if (p.option_type === "PUT") {
+        if (p.side === "SHORT") { b.shortPut += q; sp += q; }
+        else { b.longPut += q; lp += q; putStrikeWeightSum += p.strike * q; putWeightQty += q; }
+      } else {
+        if (p.side === "SHORT") { b.shortCall += q; sc += q; }
+        else { b.longCall += q; lc += q; callStrikeWeightSum += p.strike * q; callWeightQty += q; }
+      }
+      var u = Number(p.unrealized_pnl_usd || 0);
+      b.upnl += u;
+      upnl += u;
+      b.legs.push(p);
+    });
+
+    var buckets = Object.keys(byK).map(function (k) { return byK[k]; }).sort(function (a, b) { return a.strike - b.strike; });
+
+    // Compute cumulative active Net Put (right-to-left as price drops) and cumulative active Net Call (left-to-right as price rises) strictly from held options
+    var runCall = 0;
+    for (var i = 0; i < buckets.length; i++) {
+      runCall += (buckets[i].longCall - buckets[i].shortCall);
+      buckets[i].cumCallActive = runCall;
+    }
+    var runPut = 0;
+    for (var j = buckets.length - 1; j >= 0; j--) {
+      runPut += (buckets[j].longPut - buckets[j].shortPut);
+      buckets[j].cumPutActive = runPut;
+    }
+
+    var netP = lp - sp;
+    var netC = lc - sc;
+    var grossNet = Math.max(1e-6, Math.max(0, netP) + Math.max(0, netC));
+    var pShare = Math.round((Math.max(0, netP) / grossNet) * 100);
+    var cShare = filtered.length > 0 ? Math.max(0, 100 - pShare) : 0;
+    var pcRatio = netC > 0.01 ? (netP / netC) : (netP > 0 ? 9.99 : 0);
+    var netDiff = netP - netC;
+    var tiltTxt = !held.logged_in
+      ? "เชื่อมต่อ Binance API เพื่อแสดง OI Skew จากสัญญาในมือพี่"
+      : (filtered.length === 0 ? "ไม่มีสัญญา Option ในมือ"
+        : (netDiff > 0.15 ? ("เอียงฝั่ง Put +" + fmt(netDiff, 2) + " ETH")
+          : (netDiff < -0.15 ? ("เอียงฝั่ง Call +" + fmt(Math.abs(netDiff), 2) + " ETH") : "สมดุล Put ≈ Call")));
+
+    var avgPutK = putWeightQty > 0 ? (putStrikeWeightSum / putWeightQty) : 0;
+    var avgCallK = callWeightQty > 0 ? (callStrikeWeightSum / callWeightQty) : 0;
+    var avgPutDistPct = (avgPutK > 0 && spot > 0) ? (((avgPutK / spot) - 1) * 100) : 0;
+    var avgCallDistPct = (avgCallK > 0 && spot > 0) ? (((avgCallK / spot) - 1) * 100) : 0;
+
+    if (subEl) {
+      subEl.textContent = held.logged_in
+        ? ("วัดจาก Option ที่ถือจริงในพอร์ตพี่ (" + (optSkewExpiryFilter === "ALL" ? ("รวมทุกชุด " + filtered.length + " สัญญา") : ("ชุด " + optSkewExpiryFilter + " · " + filtered.length + " สัญญา")) + ") · " + tiltTxt)
+        : "เชื่อมต่อ Binance API ด้านบนเพื่อดึงสัญญา Option ในมือพี่มาพล็อต OI Skew อัตโนมัติ";
+    }
+
+    if (kpiEl) {
+      var uCls = upnl >= 0 ? "pos" : "neg";
+      kpiEl.innerHTML =
+        '<div class="metric-box"><div class="metric-lbl">สัดส่วนสุทธิในมือ (Net Put : Call)</div>'
+        + '<div class="metric-val">' + (netP >= 0 ? "+" : "") + fmt(netP, 2) + "P : " + (netC >= 0 ? "+" : "") + fmt(netC, 2) + "C</div>"
+        + '<div class="metric-sub">Put ' + (filtered.length ? pShare : 0) + "% : Call " + cShare + "%</div></div>"
+        + '<div class="metric-box"><div class="metric-lbl">Put / Call Skew ในมือ</div>'
+        + '<div class="metric-val accent">' + (netC > 0.01 ? (fmt(pcRatio, 2) + "x") : (netP > 0 ? "Put ล้วน" : "-")) + "</div>"
+        + '<div class="metric-sub">' + esc(tiltTxt) + "</div></div>"
+        + '<div class="metric-box"><div class="metric-lbl">จุดถ่วงน้ำหนัก Strike เฉลี่ยในมือ</div>'
+        + '<div class="metric-val" style="font-size:15px;">P ' + (avgPutK > 0 ? ("$" + fmtComma(avgPutK, 0)) : "-") + " · C " + (avgCallK > 0 ? ("$" + fmtComma(avgCallK, 0)) : "-") + "</div>"
+        + '<div class="metric-sub">ห่าง Spot: Put ' + (avgPutK > 0 ? (fmt(avgPutDistPct, 1) + "%") : "-") + " · Call " + (avgCallK > 0 ? ("+" + fmt(avgCallDistPct, 1) + "%") : "-") + "</div></div>"
+        + '<div class="metric-box"><div class="metric-lbl">แยกฝั่ง Long / Short &amp; uPnL</div>'
+        + '<div class="metric-val ' + uCls + '">' + (upnl >= 0 ? "+$" : "-$") + fmtComma(Math.abs(upnl), 2) + "</div>"
+        + '<div class="metric-sub">LP ' + fmt(lp, 2) + " / SP -" + fmt(sp, 2) + " · LC " + fmt(lc, 2) + " / SC -" + fmt(sc, 2) + "</div></div>";
+    }
+
+    optSkewHitBuckets = buckets;
+    if (optSkewHoverIdx >= buckets.length) optSkewHoverIdx = -1;
+    drawOptionOiSkewCanvas(buckets, spot, emUsd, held.logged_in);
+  }
+
+  function drawOptionOiSkewCanvas(buckets, spot, emUsd, loggedIn) {
+    var box = prepCanvas("chartOptOiSkew");
+    if (!box) return;
+    var ctx = box.ctx, w = box.w, h = box.h;
+    ctx.clearRect(0, 0, w, h);
+
+    if (!buckets || !buckets.length) {
+      ctx.fillStyle = PALETTE.axisText;
+      ctx.font = "12.5px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      var msg = !loggedIn
+        ? "เชื่อมต่อ Binance API เพื่อแสดงกราฟ OI Skew จากสัญญา Option ในมือพี่อัตโนมัติ"
+        : "ไม่มีสัญญา Option ในมือสำหรับตัวกรองนี้";
+      ctx.fillText(msg, w / 2, h / 2);
+      return;
+    }
+
+    var maxBarPos = 0, maxNeg = 0, maxCum = 0;
+    buckets.forEach(function (b) {
+      maxBarPos = Math.max(maxBarPos, b.longPut, b.longCall);
+      maxNeg = Math.max(maxNeg, b.shortPut, b.shortCall);
+      maxCum = Math.max(maxCum, b.cumPutActive, b.cumCallActive);
+    });
+    if (maxBarPos <= 0) maxBarPos = 1;
+    var maxPos = maxBarPos * 1.22;
+    var hasShort = maxNeg > 1e-6;
+    if (hasShort) maxNeg = Math.max(maxNeg * 1.25, maxPos * 0.22);
+
+    var padL = 46, padR = maxCum > 0 ? 48 : 18, padT = 22, padB = 28;
+    var plotW = Math.max(40, w - padL - padR);
+    var plotH = Math.max(40, h - padT - padB);
+    var totalRange = maxPos + (hasShort ? maxNeg : 0);
+    var yZero = padT + (maxPos / totalRange) * plotH;
+
+    function yForQty(q) {
+      return yZero - (q / totalRange) * plotH;
+    }
+
+    var n = buckets.length;
+    var slotW = plotW / n;
+
+    function xCenterForIdx(i) {
+      return padL + (i + 0.5) * slotW;
+    }
+
+    function xForPriceInterp(px) {
+      if (px <= buckets[0].strike) return padL + 0.2 * slotW;
+      if (px >= buckets[n - 1].strike) return padL + plotW - 0.2 * slotW;
+      for (var i = 0; i < n - 1; i++) {
+        var k0 = buckets[i].strike, k1 = buckets[i + 1].strike;
+        if (px >= k0 && px <= k1) {
+          var frac = k1 > k0 ? (px - k0) / (k1 - k0) : 0;
+          return xCenterForIdx(i) + frac * slotW;
+        }
+      }
+      return padL + plotW * 0.5;
+    }
+
+    // Subtle ±1.0 EM shaded band around Spot
+    if (spot > 0 && emUsd > 0) {
+      var xEmL = Math.max(padL, xForPriceInterp(spot - emUsd));
+      var xEmR = Math.min(padL + plotW, xForPriceInterp(spot + emUsd));
+      if (xEmR > xEmL + 4) {
+        ctx.fillStyle = "rgba(85, 216, 196, 0.04)";
+        ctx.fillRect(xEmL, padT, xEmR - xEmL, plotH);
+      }
+    }
+
+    // Horizontal gridlines + left Qty (ETH) axis
+    ctx.strokeStyle = PALETTE.grid;
+    ctx.lineWidth = 1;
+    ctx.font = "10.5px Consolas, monospace";
+    var steps = 3;
+    for (var s = 1; s <= steps; s++) {
+      var qVal = maxBarPos * (s / steps);
+      var gy = Math.round(yForQty(qVal)) + 0.5;
+      ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(padL + plotW, gy); ctx.stroke();
+      ctx.fillStyle = PALETTE.axisText;
+      ctx.textAlign = "right";
+      ctx.fillText(fmt(qVal, 1), padL - 6, gy + 3.5);
+    }
+    if (hasShort) {
+      var qNeg = maxNeg / 1.25;
+      var gyNeg = Math.round(yForQty(-qNeg)) + 0.5;
+      ctx.beginPath(); ctx.moveTo(padL, gyNeg); ctx.lineTo(padL + plotW, gyNeg); ctx.stroke();
+      ctx.fillStyle = PALETTE.axisText;
+      ctx.textAlign = "right";
+      ctx.fillText("-" + fmt(qNeg, 1), padL - 6, gyNeg + 3.5);
+    }
+
+    // Zero baseline
+    ctx.strokeStyle = "rgba(226, 232, 240, 0.28)";
+    ctx.beginPath();
+    ctx.moveTo(padL, Math.round(yZero) + 0.5);
+    ctx.lineTo(padL + plotW, Math.round(yZero) + 0.5);
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.axisText;
+    ctx.textAlign = "right";
+    ctx.fillText("0", padL - 6, yZero + 3.5);
+
+    // Hover highlight column
+    if (optSkewHoverIdx >= 0 && optSkewHoverIdx < n) {
+      ctx.fillStyle = "rgba(255, 255, 255, 0.045)";
+      ctx.fillRect(padL + optSkewHoverIdx * slotW, padT, slotW, plotH);
+    }
+
+    // Draw Held Put & Call OI bars per Strike
+    var barW = Math.max(4, Math.min(20, slotW * 0.34));
+    var gap = Math.max(1.5, Math.min(4, slotW * 0.04));
+
+    for (var i = 0; i < n; i++) {
+      var b = buckets[i];
+      var cx = xCenterForIdx(i);
+      var xPut = cx - gap * 0.5 - barW;
+      var xCall = cx + gap * 0.5;
+
+      if (b.longPut > 0) {
+        var yP = yForQty(b.longPut);
+        ctx.fillStyle = "#34d399";
+        ctx.fillRect(xPut, yP, barW, Math.max(1.5, yZero - yP));
+        if (slotW >= 26) {
+          ctx.font = "10px Consolas, monospace";
+          ctx.textAlign = "center";
+          ctx.fillText(fmt(b.longPut, b.longPut < 1 ? 2 : 1), xPut + barW * 0.5, yP - 3);
+        }
+      }
+      if (b.longCall > 0) {
+        var yC = yForQty(b.longCall);
+        ctx.fillStyle = "#60a5fa";
+        ctx.fillRect(xCall, yC, barW, Math.max(1.5, yZero - yC));
+        if (slotW >= 26) {
+          ctx.font = "10px Consolas, monospace";
+          ctx.textAlign = "center";
+          ctx.fillText(fmt(b.longCall, b.longCall < 1 ? 2 : 1), xCall + barW * 0.5, yC - 3);
+        }
+      }
+      if (b.shortPut > 0) {
+        var ySP = yForQty(-b.shortPut);
+        ctx.fillStyle = "#fbbf24";
+        ctx.fillRect(xPut, yZero, barW, Math.max(1.5, ySP - yZero));
+        if (slotW >= 26) {
+          ctx.font = "10px Consolas, monospace";
+          ctx.textAlign = "center";
+          ctx.fillText("-" + fmt(b.shortPut, 2), xPut + barW * 0.5, ySP + 10);
+        }
+      }
+      if (b.shortCall > 0) {
+        var ySC = yForQty(-b.shortCall);
+        ctx.fillStyle = "#fb7185";
+        ctx.fillRect(xCall, yZero, barW, Math.max(1.5, ySC - yZero));
+        if (slotW >= 26) {
+          ctx.font = "10px Consolas, monospace";
+          ctx.textAlign = "center";
+          ctx.fillText("-" + fmt(b.shortCall, 2), xCall + barW * 0.5, ySC + 10);
+        }
+      }
+
+      var labelStep = n > 18 ? 2 : 1;
+      if (i % labelStep === 0 || i === n - 1 || i === optSkewHoverIdx) {
+        ctx.fillStyle = i === optSkewHoverIdx ? "#f8fafc" : PALETTE.axisText;
+        ctx.font = "10.5px Consolas, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("$" + fmtComma(b.strike, 0), cx, h - 8);
+      }
+    }
+
+    // Overlay Cumulative Active Put & Call Skew Wing Curves (right Y-axis, measured 100% from held options)
+    if (maxCum > 0.01) {
+      var cumCeil = maxCum * 1.15;
+      var yForCum = function (v) {
+        return yZero - (Math.max(0, v) / cumCeil) * (yZero - padT);
+      };
+
+      // Left Wing: Cumulative Net Put active at or below Spot
+      ctx.save();
+      ctx.strokeStyle = "rgba(52, 211, 153, 0.85)";
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      var pStarted = false;
+      for (var pi = 0; pi < n; pi++) {
+        if (spot <= 0 || buckets[pi].strike <= spot * 1.06) {
+          var px1 = xCenterForIdx(pi), py1 = yForCum(buckets[pi].cumPutActive);
+          if (!pStarted) { ctx.moveTo(px1, py1); pStarted = true; }
+          else ctx.lineTo(px1, py1);
+        }
+      }
+      ctx.stroke();
+
+      // Right Wing: Cumulative Net Call active at or above Spot
+      ctx.strokeStyle = "rgba(96, 165, 250, 0.85)";
+      ctx.beginPath();
+      var cStarted = false;
+      for (var ci = 0; ci < n; ci++) {
+        if (spot <= 0 || buckets[ci].strike >= spot * 0.94) {
+          var px2 = xCenterForIdx(ci), py2 = yForCum(buckets[ci].cumCallActive);
+          if (!cStarted) { ctx.moveTo(px2, py2); cStarted = true; }
+          else ctx.lineTo(px2, py2);
+        }
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = PALETTE.axisText;
+      ctx.font = "10px Consolas, monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("สะสม " + fmt(maxCum, 1), padL + plotW + 5, padT + 8);
+      ctx.restore();
+    }
+
+    // Vertical Spot Price Marker
+    if (spot > 0) {
+      var xSpot = Math.round(xForPriceInterp(spot)) + 0.5;
+      ctx.save();
+      ctx.strokeStyle = "rgba(248, 250, 252, 0.72)";
+      ctx.lineWidth = 1.25;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(xSpot, padT - 4);
+      ctx.lineTo(xSpot, padT + plotH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "600 10.5px Consolas, monospace";
+      ctx.textAlign = xSpot > padL + plotW - 70 ? "right" : (xSpot < padL + 70 ? "left" : "center");
+      ctx.fillText("SPOT $" + fmtComma(spot, 0), xSpot, 13);
+      ctx.restore();
+    }
+  }
+
+  if ($("optSkewExpiryTabs")) $("optSkewExpiryTabs").addEventListener("click", function (ev) {
+    var b = ev.target.closest("[data-skew-exp]");
+    if (!b) return;
+    optSkewExpiryFilter = b.getAttribute("data-skew-exp");
+    optSkewHoverIdx = -1;
+    if (lastOptionsAdvisorData) renderOptionOiSkewSection(lastOptionsAdvisorData);
+  });
+
+  (function bindOptSkewCanvasHover() {
+    var c = $("chartOptOiSkew");
+    if (!c) return;
+    c.addEventListener("mousemove", function (ev) {
+      if (!optSkewHitBuckets.length || !lastOptionsAdvisorData) return;
+      var rect = c.getBoundingClientRect();
+      var mx = ev.clientX - rect.left;
+      var hasCum = optSkewHitBuckets.some(function (b) { return b.cumPutActive > 0.01 || b.cumCallActive > 0.01; });
+      var padL = 46, padR = hasCum ? 48 : 18;
+      var plotW = Math.max(40, rect.width - padL - padR);
+      var idx = Math.floor(((mx - padL) / plotW) * optSkewHitBuckets.length);
+      if (idx < 0 || idx >= optSkewHitBuckets.length) idx = -1;
+      if (idx !== optSkewHoverIdx) {
+        optSkewHoverIdx = idx;
+        renderOptionOiSkewSection(lastOptionsAdvisorData);
+        var info = $("optSkewHoverInfo");
+        if (info) {
+          if (idx < 0) {
+            info.textContent = "ชี้เมาส์บนแท่ง Strike เพื่อดูยอดสัญญาในมือ";
+          } else {
+            var bk = optSkewHitBuckets[idx];
+            var legSummary = bk.legs.map(function (l) {
+              var sgn = l.side === "SHORT" ? "-" : "+";
+              var expShort = (l.expiry_code || "").slice(5) || l.expiry_code;
+              return sgn + fmt(l.quantity, 2) + (l.option_type === "PUT" ? "P" : "C") + "[" + expShort + "]";
+            }).join(" · ");
+            info.textContent = "Strike $" + fmtComma(bk.strike, 0) + ": " + legSummary
+              + " · สะสม Put " + fmt(bk.cumPutActive, 2) + " / Call " + fmt(bk.cumCallActive, 2) + " ETH"
+              + " · uPnL " + (bk.upnl >= 0 ? "+$" : "-$") + fmtComma(Math.abs(bk.upnl), 2);
+          }
+        }
+      }
+    });
+    c.addEventListener("mouseleave", function () {
+      if (optSkewHoverIdx !== -1 && lastOptionsAdvisorData) {
+        optSkewHoverIdx = -1;
+        renderOptionOiSkewSection(lastOptionsAdvisorData);
+        if ($("optSkewHoverInfo")) $("optSkewHoverInfo").textContent = "ชี้เมาส์บนแท่ง Strike เพื่อดูยอดสัญญาในมือ";
+      }
+    });
+    window.addEventListener("resize", function () {
+      if (lastOptionsAdvisorData && $("viewOptions") && !$("viewOptions").classList.contains("hidden")) {
+        renderOptionOiSkewSection(lastOptionsAdvisorData);
+      }
+    });
+  })();
 
   if ($("btnOptRefreshBoard")) $("btnOptRefreshBoard").onclick = function () { fetchOptionsAdvisor(true); };
   if ($("optUnderlyingSel")) $("optUnderlyingSel").onchange = function () {
