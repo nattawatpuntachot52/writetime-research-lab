@@ -15,6 +15,7 @@ pub mod config;
 pub mod dispatcher;
 pub mod engine;
 pub mod master_portfolio;
+pub mod options_advisor;
 pub mod options_gate;
 pub mod portfolio;
 pub mod server;

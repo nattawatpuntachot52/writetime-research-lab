@@ -314,6 +314,147 @@ impl BinanceClient {
         &self.client_prefix
     }
 
+    #[must_use]
+    pub const fn has_credentials(&self) -> bool {
+        self.credentials.is_some()
+    }
+
+    /// Execute a strictly READ-ONLY (`GET`) public JSON request against an explicit Binance base URL
+    /// (e.g., `https://eapi.binance.com` for Binance Options or `https://fapi.binance.com` for Dated Futures).
+    pub async fn public_get_external_base(
+        &self,
+        base_url: &str,
+        path: &str,
+        query: &[(&str, String)],
+    ) -> ExchangeResult<Value> {
+        let base = base_url.trim_end_matches('/');
+        let url = format!("{base}{path}");
+        let mut transport_retries = 0u8;
+        let (status, text) = loop {
+            let resp = match self.http.get(&url).query(query).send().await {
+                Ok(r) => r,
+                Err(err) => {
+                    if Self::is_retryable_transport_error(&err) && transport_retries < 1 {
+                        transport_retries += 1;
+                        tokio::time::sleep(Duration::from_millis(150)).await;
+                        continue;
+                    }
+                    return Err(err.into());
+                }
+            };
+            let status = resp.status().as_u16();
+            match resp.text().await {
+                Ok(text) => break (status, text),
+                Err(err) => {
+                    if Self::is_retryable_transport_error(&err) && transport_retries < 1 {
+                        transport_retries += 1;
+                        tokio::time::sleep(Duration::from_millis(150)).await;
+                        continue;
+                    }
+                    return Err(err.into());
+                }
+            }
+        };
+        if status >= 400 {
+            let parsed: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+            return Err(ExchangeError::Api {
+                status,
+                code: parsed.get("code").and_then(Value::as_i64),
+                msg: parsed
+                    .get("msg")
+                    .and_then(Value::as_str)
+                    .unwrap_or(&text)
+                    .to_string(),
+                path: path.to_string(),
+            });
+        }
+        Ok(serde_json::from_str(&text)?)
+    }
+
+    /// Execute a strictly READ-ONLY (`GET`) signed request against an explicit Binance base URL
+    /// (`eapi`, `api`, `fapi`, `dapi`, or `papi`). Physically hardcoded to `Method::GET` so
+    /// advisory/history modules can NEVER place, modify, or cancel exchange orders.
+    pub async fn signed_get_external_base(
+        &self,
+        base_url: &str,
+        path: &str,
+        params: Vec<(&str, String)>,
+    ) -> ExchangeResult<Value> {
+        let creds = self.credentials.as_ref().ok_or_else(|| {
+            ExchangeError::InvalidConfig("signed read requires RAM credentials".into())
+        })?;
+        let base = base_url.trim_end_matches('/');
+        let mut time_sync_attempts = 0u8;
+        let mut transport_retries = 0u8;
+        loop {
+            let mut req_params = params.clone();
+            let offset = self.time_offset_ms.load(Ordering::Relaxed);
+            let ts = Utc::now().timestamp_millis().saturating_add(offset);
+            req_params.push(("recvWindow", self.recv_window_ms.to_string()));
+            req_params.push(("timestamp", ts.to_string()));
+
+            let query = req_params
+                .iter()
+                .map(|(k, v)| format!("{k}={v}"))
+                .collect::<Vec<_>>()
+                .join("&");
+            let sig = creds.sign(&query);
+            let url = format!("{base}{path}?{query}&signature={sig}");
+
+            let resp = match self
+                .http
+                .get(&url)
+                .header("X-MBX-APIKEY", creds.api_key())
+                .send()
+                .await
+            {
+                Ok(r) => r,
+                Err(err) => {
+                    if Self::is_retryable_transport_error(&err) && transport_retries < 1 {
+                        transport_retries += 1;
+                        tokio::time::sleep(Duration::from_millis(150)).await;
+                        continue;
+                    }
+                    return Err(err.into());
+                }
+            };
+            let status = resp.status().as_u16();
+            let text = match resp.text().await {
+                Ok(t) => t,
+                Err(err) => {
+                    if Self::is_retryable_transport_error(&err) && transport_retries < 1 {
+                        transport_retries += 1;
+                        tokio::time::sleep(Duration::from_millis(150)).await;
+                        continue;
+                    }
+                    return Err(err.into());
+                }
+            };
+            let parsed: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+            let err_code = parsed.get("code").and_then(Value::as_i64);
+            if status >= 400 || err_code.is_some_and(|c| c < 0) {
+                if err_code == Some(-1021) && time_sync_attempts < 2 {
+                    time_sync_attempts += 1;
+                    let _ = self
+                        .sync_server_time(500 * i64::from(time_sync_attempts))
+                        .await;
+                    continue;
+                }
+                return Err(ExchangeError::Api {
+                    status,
+                    code: err_code,
+                    msg: parsed
+                        .get("msg")
+                        .and_then(Value::as_str)
+                        .unwrap_or(&text)
+                        .to_string(),
+                    path: path.to_string(),
+                });
+            }
+            return Ok(parsed);
+        }
+    }
+
     /// Shared unbiased `exchange_ms - local_ms` clock offset handle for WS freshness checks.
     #[must_use]
     pub fn clock_offset_handle(&self) -> Arc<AtomicI64> {
