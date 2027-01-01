@@ -1,12 +1,12 @@
 # Alpha_mining — Alpha Mining Daily Summary (2027-01-01)
 
-- **Generated (UTC):** `2027-01-01T04:16:40Z`
-- **Models Tested Today:** `26` (`ETHUSDT`: 10, `GSR`: 2, `NASDAQ`: 2, `XAUUSD`: 12) | **Rounds:** `[1, 2]` | **Cumulative Trials (`N_trials`):** `15763`
+- **Generated (UTC):** `2027-01-01T06:44:21Z`
+- **Models Tested Today:** `44` (`ETHUSDT`: 20, `GSR`: 2, `NASDAQ`: 4, `XAUUSD`: 18) | **Rounds:** `[1, 2, 3]` | **Cumulative Trials (`N_trials`):** `15998`
 - **Top-9 Rule:** `Full Sharpe DESC -> Max DD ASC` (Full Backtest — No IS/OOS) | **Hard Gates:** `no liquidation`, `trades >= 30`, `Total Return > 0`, `Sharpe > 0`, `Max DD <= 50%`
-- **Multiple-testing:** expected max daily Sharpe under H0 for `N=15763` trials = `0.232522`; `DSR≈` is the probability a model beats that haircut.
+- **Multiple-testing:** expected max daily Sharpe under H0 for `N=15998` trials = `0.232938`; `DSR≈` is the probability a model beats that haircut.
 - **Asset feeds:** XAUUSD uses `PAXGUSDT` spot proxy (2 bps/side); ETHUSDT uses Binance USD-M perp (5 bps/side); NASDAQ uses Binance USD-M `QQQUSDT` perp proxy (5 bps/side); GSR uses real Valetax MT5 `XAUUSD.vxc` + `XAGUSD.vxc` 2-leg pairs (4-year lookback, 1x Full-Cash $8,000 Gross Collateral + Box Cap Max 1 oz XAU / 100 oz XAG, Zero Leverage, per-bar spread + asymmetric overnight swap).
 
-## 1. โมเดลที่ Mine วันนี้ (2027-01-01 — 26 โมเดล)
+## 1. โมเดลที่ Mine วันนี้ (2027-01-01 — 44 โมเดล)
 
 | Model ID | Sym | TF | Dir | Return | PnL ($) | CAGR | Max DD | Sharpe | Sortino | Trades | Win% | PF | B&H |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -36,6 +36,24 @@
 | `alpha_15653_ethusdt_1h_gp_ema20_min2_gt10_ret_16_r_0_3_ls` | ETHUSDT | 1h | long_short | +29.0% | $+2,901 | +6.6% | 46.3% | 0.36 | 0.54 | 375 | 41.1% | 1.12 | +33.2% |
 | `alpha_15659_ethusdt_4h_gp_ema20_min2_max2_ret_8_wi_0_45_so` | ETHUSDT | 4h | short_only | +1.4% | $+143 | +0.3% | 49.1% | 0.13 | 0.19 | 62 | 41.9% | 1.10 | -57.5% |
 | `alpha_15700_nasdaq_5m_overnight_gap_intraday_6_13_21_0_5_4_5_16` | NASDAQ | 5m | long_short | +0.3% | $+34 | +0.5% | 9.8% | 0.10 | 0.13 | 127 | 51.2% | 1.02 | +13.9% |
+| `alpha_15765_xauusd_1h_kalman_efficiency_trend_40_8_0_25_3_30_lo` | XAUUSD | 1h | long_only | +40.7% | $+4,071 | +8.9% | 21.7% | 0.67 | 0.92 | 176 | 44.9% | 1.42 | +95.4% |
+| `alpha_15777_xauusd_30m_kalman_efficiency_trend_28_5_0_55_3_30_lo` | XAUUSD | 30m | long_only | +11.5% | $+1,155 | +3.7% | 21.6% | 0.33 | 0.45 | 222 | 39.6% | 1.16 | +73.1% |
+| `alpha_15798_xauusd_30m_overnight_gap_intraday_20_7_20_0_5_4_5_16` | XAUUSD | 30m | long_short | +14.0% | $+1,397 | +4.4% | 12.9% | 0.51 | 0.73 | 290 | 54.1% | 1.16 | +73.1% |
+| `alpha_15805_xauusd_15m_kalman_efficiency_trend_18_5_0_55_3_30_lo` | XAUUSD | 15m | long_only | +0.7% | $+70 | +0.3% | 22.7% | 0.08 | 0.14 | 577 | 30.7% | 1.02 | +49.2% |
+| `alpha_15823_xauusd_1h_kalman_efficiency_trend_40_8_0_4_3_30_lo` | XAUUSD | 1h | long_only | +24.5% | $+2,455 | +5.6% | 21.4% | 0.47 | 0.62 | 159 | 43.4% | 1.29 | +95.4% |
+| `alpha_15843_xauusd_30m_kalman_efficiency_trend_28_8_0_25_3_30_lo` | XAUUSD | 30m | long_only | +5.2% | $+524 | +1.7% | 24.9% | 0.19 | 0.26 | 344 | 34.9% | 1.06 | +73.1% |
+| `alpha_15850_ethusdt_30m_asia_range_breakout_0_6_18_1_8_ls_eod18` | ETHUSDT | 30m | long_short | +39.1% | $+3,910 | +11.6% | 30.5% | 0.56 | 0.98 | 475 | 44.4% | 1.14 | -33.5% |
+| `alpha_15857_ethusdt_1h_gp_ema20_min2_max2_ret_32_v_0_3_ls` | ETHUSDT | 1h | long_short | +80.8% | $+8,083 | +16.0% | 23.6% | 0.96 | 1.83 | 122 | 45.9% | 1.70 | +33.2% |
+| `alpha_15864_ethusdt_30m_session_gated_reversal_7_13_8_22_0_78_0` | ETHUSDT | 30m | long_short | +1.8% | $+176 | +0.6% | 11.7% | 0.11 | 0.15 | 230 | 56.1% | 1.04 | -33.5% |
+| `alpha_15879_ethusdt_1h_gp_ema20_min2_ema20_ret_32_0_3_ls` | ETHUSDT | 1h | long_short | +11.7% | $+1,173 | +2.8% | 37.1% | 0.25 | 0.40 | 214 | 38.3% | 1.10 | +33.2% |
+| `alpha_15896_ethusdt_30m_intraday_cvd_imbalance_7_7_20_24_1_8_18` | ETHUSDT | 30m | short_only | +184.9% | $+18,486 | +41.6% | 25.6% | 1.47 | 2.79 | 656 | 45.1% | 1.34 | -33.5% |
+| `alpha_15899_ethusdt_1h_gp_ema20_min2_max2_ret_32_r_0_3_ls` | ETHUSDT | 1h | long_short | +56.2% | $+5,619 | +11.8% | 42.5% | 0.47 | 0.73 | 525 | 37.9% | 1.14 | +33.2% |
+| `alpha_15902_ethusdt_30m_session_gated_reversal_7_13_8_22_0_78_0` | ETHUSDT | 30m | short_only | +4.4% | $+437 | +1.4% | 9.3% | 0.25 | 0.33 | 120 | 55.0% | 1.12 | -33.5% |
+| `alpha_15904_ethusdt_15m_intraday_orb_7_0_30_19_0_0_1_0_breakout` | ETHUSDT | 15m | long_short | +18.8% | $+1,879 | +7.2% | 28.6% | 0.37 | 0.81 | 804 | 31.2% | 1.06 | -50.7% |
+| `alpha_15917_ethusdt_30m_gp_ema20_sub_mul_ret_8_vsur_0_45_so` | ETHUSDT | 30m | short_only | +3.5% | $+353 | +1.2% | 36.8% | 0.16 | 0.26 | 159 | 43.4% | 1.07 | -33.5% |
+| `alpha_15918_ethusdt_15m_gp_ema20_add_min2_ret_32_vs_0_45_so_eod2` | ETHUSDT | 15m | short_only | +14.6% | $+1,460 | +5.7% | 17.5% | 0.38 | 0.77 | 227 | 41.0% | 1.14 | -50.7% |
+| `alpha_15937_nasdaq_30m_overnight_gap_intraday_20_13_21_0_3_4_5_0` | NASDAQ | 30m | long_short | +13.6% | $+1,361 | +18.9% | 7.6% | 1.21 | 2.11 | 146 | 45.2% | 1.29 | +13.8% |
+| `alpha_15955_nasdaq_15m_overnight_gap_intraday_6_13_21_0_3_4_5_0` | NASDAQ | 15m | long_short | +2.1% | $+207 | +2.8% | 11.3% | 0.26 | 0.38 | 160 | 44.4% | 1.05 | +14.0% |
 
 ## 2. Cumulative Top-9 Ranking Board (Full Sharpe สูงสุด → DD ต่ำสุด)
 
@@ -49,4 +67,4 @@
 | **#6** | `alpha_335_nasdaq_30m_comp_kalman_eff_liquidity_dip_in_lo` | NASDAQ | 30m | 1.64 | +7.0% | 5.2% | 47 | 0.00 | `2026-11-28` |
 | **#7** | `alpha_14101_nasdaq_15m_overnight_gap_intraday_6_13_21_0_5_4_5_16` | NASDAQ | 15m | 1.59 | +7.4% | 4.0% | 52 | 0.00 | `2026-12-30` |
 | **#8** | `alpha_7400_xauusd_30m_gp_ema20_min2_add_ret_32_vo_0_5_lo` | XAUUSD | 30m | 1.49 | +17.7% | 2.7% | 38 | 0.06 | `2026-12-20` |
-| **#9** | `alpha_13956_xauusd_5m_asia_range_breakout_0_6_18_1_8_so_eod18` | XAUUSD | 5m | 1.44 | +25.6% | 10.2% | 255 | 0.13 | `2026-12-30` |
+| **#9** | `alpha_15896_ethusdt_30m_intraday_cvd_imbalance_7_7_20_24_1_8_18` | ETHUSDT | 30m | 1.47 | +184.9% | 25.6% | 656 | 0.00 | `2027-01-01` |
