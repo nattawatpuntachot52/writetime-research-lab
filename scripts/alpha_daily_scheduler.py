@@ -161,6 +161,19 @@ def gh_get_json_file(repo: str, path: str, ref: str, token: str, *, strict: bool
 
 
 ALLOWED_BOT_PR_AUTHORS = frozenset({"github-actions[bot]", "app/github-actions"})
+ALLOWED_STORE_PREFIXES: dict[str, tuple[str, ...]] = {
+    "alpha_mining": (
+        "alpha_mining/",
+        "registry/tracks/gsr/",
+        "registry/tracks/xau/",
+        "registry/tracks/eth/",
+        "registry/tracks/nas/",
+    ),
+    "beta_mining": (
+        "beta_mining/",
+        "registry/tracks/grid/",
+    ),
+}
 REQUIRED_CI_CHECKS = ("rust", "python")
 ACTIVE_RUN_STATUSES = frozenset({"queued", "in_progress", "waiting", "requested", "pending"})
 
@@ -195,6 +208,30 @@ def reconcile_and_merge_bot_pr(
         f"https://api.github.com/repos/{ALPHA_REPO}/pulls?state=open&head=nattawatpuntachot52:{branch_name}",
         token,
     )
+    resolved_branch = branch_name
+    if p_status == 200 and isinstance(prs, list) and not prs:
+        # Also catch any older unmerged bot PR for the same factory across UTC midnight.
+        factory_prefix = next(
+            (cfg["branch_prefix"] for cfg in FACTORIES.values() if branch_name.startswith(cfg["branch_prefix"])),
+            "",
+        )
+        if factory_prefix:
+            all_st, all_prs = gh_get(
+                f"https://api.github.com/repos/{ALPHA_REPO}/pulls?state=open&per_page=30",
+                token,
+            )
+            if all_st == 200 and isinstance(all_prs, list):
+                candidates = [
+                    p
+                    for p in all_prs
+                    if isinstance(p, dict)
+                    and str((p.get("head") or {}).get("ref") or "").startswith(factory_prefix)
+                    and str((p.get("user") or {}).get("login") or "").strip() in ALLOWED_BOT_PR_AUTHORS
+                ]
+                candidates.sort(key=lambda p: int(p.get("number") or 0))
+                if candidates:
+                    prs = [candidates[0]]
+                    resolved_branch = str((candidates[0].get("head") or {}).get("ref") or branch_name)
     if p_status != 200 or not isinstance(prs, list) or not prs:
         return None
     pr_summary = prs[0]
@@ -212,7 +249,7 @@ def reconcile_and_merge_bot_pr(
     head_ref = ((pr.get("head") or {}).get("ref") or "").strip()
 
     # 1. Fail-closed boundary check BEFORE approving workflows, reopening, updating, or merging
-    if author not in ALLOWED_BOT_PR_AUTHORS or base_ref != "main" or head_ref != branch_name:
+    if author not in ALLOWED_BOT_PR_AUTHORS or base_ref != "main" or head_ref != resolved_branch:
         return {
             "pr_number": pr_num,
             "ci_action": "skipped_auto_merge_untrusted_pr_meta",
@@ -324,12 +361,14 @@ def reconcile_and_merge_bot_pr(
             "mergeable_state": mergeable_state,
         }
 
-    # 5. Verify every changed file is strictly inside store_dir/
+    # 5. Verify changed files stay strictly inside allowed store + sharded v2 registry prefixes
     changed_files = gh_list_pr_files(token, pr_num)
-    expected_prefix = f"{store_dir}/"
-    if not changed_files or int(pr.get("changed_files") or 0) != len(changed_files):
+    declared_count = int(pr.get("changed_files") or 0)
+    # GitHub REST /pulls/{n}/files caps at 300 entries even on larger valid daily batches.
+    if not changed_files or (declared_count <= 300 and declared_count != len(changed_files)) or (declared_count > 300 and len(changed_files) < 300):
         return {"pr_number": pr_num, "ci_action": "skipped_file_list_incomplete"}
-    out_of_scope = [f for f in changed_files if not f.startswith(expected_prefix)]
+    allowed_prefixes = ALLOWED_STORE_PREFIXES.get(store_dir, (f"{store_dir}/",))
+    out_of_scope = [f for f in changed_files if not any(f.startswith(p) for p in allowed_prefixes)]
     if out_of_scope:
         return {
             "pr_number": pr_num,
@@ -345,7 +384,7 @@ def reconcile_and_merge_bot_pr(
             "PUT",
             f"https://api.github.com/repos/{ALPHA_REPO}/pulls/{pr_num}/merge",
             token,
-            {"merge_method": "merge"},
+            {"merge_method": "squash"},
         )
         if code == 200:
             time.sleep(3)

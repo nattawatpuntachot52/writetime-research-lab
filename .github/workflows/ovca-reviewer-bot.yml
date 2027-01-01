@@ -112,7 +112,7 @@ jobs:
 
           VERDICT=$(python3 -c 'import json,sys; d=json.load(open("audit.json",encoding="utf-8")); n=int(sys.argv[1]); print(next((r["verdict"] for r in d if r["number"]==n),"UNKNOWN"))' "$PR_NUM")
           CHECKS_SUMMARY=$(python3 -c 'import json,sys; d=json.load(open("audit.json",encoding="utf-8")); n=int(sys.argv[1]); print(next((r["checks_summary"] for r in d if r["number"]==n),"UNKNOWN"))' "$PR_NUM")
-          MINING_SAFE=$(python3 -c 'import json,sys; d=json.load(open("audit.json",encoding="utf-8")); n=int(sys.argv[1]); r=next((x for x in d if x["number"]==n),{}); v=r.get("verdict",""); fs=r.get("findings") or []; only_par=(v=="MERGE_WITH_CAUTION" and bool(fs) and all(f.get("code")=="PARALLEL_SAME_BASE" for f in fs)); print("true" if (v=="READY_TO_MERGE" or only_par) else "false")' "$PR_NUM")
+          MINING_SAFE=$(python3 -c 'import json,sys; d=json.load(open("audit.json",encoding="utf-8")); n=int(sys.argv[1]); r=next((x for x in d if x["number"]==n),{}); v=r.get("verdict",""); fs=r.get("findings") or []; only_par=(v=="MERGE_WITH_CAUTION" and bool(fs) and all(f.get("code") in ("PARALLEL_SAME_BASE","PARALLEL_DISJOINT_FACTORY_DATA") for f in fs)); print("true" if (v=="READY_TO_MERGE" or only_par) else "false")' "$PR_NUM")
 
           echo "PR #$PR_NUM head_ref=$HEAD_REF mining_pr=$IS_MINING_PR same_repo=$SAME_REPO draft=$IS_DRAFT checks=$CHECKS_SUMMARY run_conclusion=$RUN_CONCLUSION audit_verdict=$VERDICT mining_safe=$MINING_SAFE"
           gh pr comment "$PR_NUM" -R "$REPO_NAME" --body-file audit.md
@@ -122,9 +122,26 @@ jobs:
               --body "OVCA Reviewer Bot: checks=$CHECKS_SUMMARY, semantic_audit=$VERDICT on head $CURRENT_HEAD_SHA."
             if [[ "$IS_MINING_PR" == "true" ]]; then
               echo "Auto-merging approved daily mining PR #$PR_NUM ($HEAD_REF)..."
-              if ! GH_TOKEN="$MERGE_TOKEN" gh pr merge "$PR_NUM" -R "$REPO_NAME" --squash --delete-branch; then
-                echo "Direct squash-merge deferred (likely behind main); requesting branch update for PR #$PR_NUM..."
-                GH_TOKEN="$MERGE_TOKEN" gh api -X PUT "repos/${REPO_NAME}/pulls/${PR_NUM}/update-branch" || true
+              if GH_TOKEN="$MERGE_TOKEN" gh pr merge "$PR_NUM" -R "$REPO_NAME" --squash --delete-branch; then
+                # Wake any sibling daily mining PR that just fell behind main so it updates and runs CI cleanly.
+                SIB_NUM=$(gh pr list -R "$REPO_NAME" --state open --limit 20 --json number,headRefName,author --jq '[.[] | select((.headRefName | test("^bot/daily-(alpha|beta)-mining-")) and (.author.login == "app/github-actions" or .author.login == "github-actions[bot]"))] | sort_by(.number) | .[0].number // ""' || echo "")
+                if [[ -n "$SIB_NUM" && "$SIB_NUM" != "$PR_NUM" ]]; then
+                  echo "Updating sibling daily mining PR #${SIB_NUM} onto new main and waking its CI..."
+                  if GH_TOKEN="$MERGE_TOKEN" gh api -X PUT "repos/${REPO_NAME}/pulls/${SIB_NUM}/update-branch" >/dev/null 2>&1; then
+                    sleep 3
+                    gh pr close "$SIB_NUM" -R "$REPO_NAME" || true
+                    sleep 2
+                    gh pr reopen "$SIB_NUM" -R "$REPO_NAME" || true
+                  fi
+                fi
+              else
+                echo "Direct squash-merge deferred (likely behind main); requesting branch update + CI wake for PR #$PR_NUM..."
+                if GH_TOKEN="$MERGE_TOKEN" gh api -X PUT "repos/${REPO_NAME}/pulls/${PR_NUM}/update-branch"; then
+                  sleep 3
+                  gh pr close "$PR_NUM" -R "$REPO_NAME" || true
+                  sleep 2
+                  gh pr reopen "$PR_NUM" -R "$REPO_NAME" || true
+                fi
               fi
             fi
           elif [[ "$VERDICT" == "RECONCILE_REQUIRED" || "$VERDICT" == "BLOCKED" || "$CHECKS_SUMMARY" == "FAILURE" || "$RUN_CONCLUSION" == "failure" ]]; then

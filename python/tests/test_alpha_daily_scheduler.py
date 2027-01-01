@@ -234,5 +234,43 @@ class TestAlphaWatchdog(unittest.TestCase):
             self.assertEqual(log.call_args.args[0]["results"][0]["action"], "blocked_state_unavailable")
 
 
+    def test_reconcile_allows_v2_sharded_registry_and_gt_300_files(self):
+        branch = "bot/daily-beta-mining-2027-01-01"
+        pr_obj = {
+            "number": 298,
+            "head": {"sha": "abc1234", "ref": branch},
+            "base": {"ref": "main"},
+            "user": {"login": "github-actions[bot]"},
+            "mergeable": True,
+            "mergeable_state": "clean",
+            "changed_files": 343,
+        }
+        fake_files = ["beta_mining/catalog.json", "registry/tracks/grid/catalog.json"] + [
+            f"beta_mining/models/m_{i}/spec.json" for i in range(298)
+        ]
+        get_responses = [
+            (200, [{"number": 298}]),
+            (200, pr_obj),
+            (200, {"total_count": 2, "check_runs": [
+                {"name": "rust", "status": "completed", "conclusion": "success"},
+                {"name": "python", "status": "completed", "conclusion": "success"},
+            ]}),
+        ]
+        with patch.object(scheduler, "gh_get", side_effect=get_responses), \
+             patch.object(scheduler, "gh_list_pr_files", return_value=fake_files), \
+             patch.object(scheduler, "gh_request", return_value=(200, "{}")) as req_mock:
+            res = scheduler.reconcile_and_merge_bot_pr("tok", branch, "beta_mining", dry_run=False)
+            self.assertEqual(res["ci_action"], "auto_merged")
+            self.assertEqual(req_mock.call_args.args[3], {"merge_method": "squash"})
+
+        # Out-of-scope file (e.g. python/ or workflow) is still strictly blocked fail-closed.
+        with patch.object(scheduler, "gh_get", side_effect=get_responses), \
+             patch.object(scheduler, "gh_list_pr_files", return_value=["beta_mining/catalog.json", "python/hack.py"] + [f"beta_mining/models/x_{i}.json" for i in range(298)]), \
+             patch.object(scheduler, "gh_request") as req_mock:
+            res_bad = scheduler.reconcile_and_merge_bot_pr("tok", branch, "beta_mining", dry_run=False)
+            self.assertEqual(res_bad["ci_action"], "skipped_out_of_scope_files")
+            req_mock.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

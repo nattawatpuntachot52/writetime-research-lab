@@ -976,5 +976,26 @@ jobs:
         self.assertEqual(missing, [], "\n".join(missing))
 
 
+    def test_daily_workflows_wake_ci_via_app_token_and_prevent_cross_day_pileup(self) -> None:
+        for wf_name, prefix in (
+            ("daily-alpha-mining.yml", "bot/daily-alpha-mining-"),
+            ("daily-gsr-mining.yml", "bot/daily-alpha-mining-"),
+            ("daily-beta-mining.yml", "bot/daily-beta-mining-"),
+        ):
+            text = (WORKFLOWS_DIR / wf_name).read_text(encoding="utf-8")
+            self.assertIn(f'startswith("{prefix}")', text, wf_name)
+            self.assertIn("actions/create-github-app-token@v1", text, wf_name)
+            self.assertIn("gh pr close \"$PR_NUM\" -R \"$REPO\"", text, wf_name)
+            self.assertIn("gh pr reopen \"$PR_NUM\" -R \"$REPO\"", text, wf_name)
+            self.assertNotIn("if: ${{ secrets.", text, wf_name)
+
+        bot_text = (WORKFLOWS_DIR / "ovca-reviewer-bot.yml").read_text(encoding="utf-8")
+        self.assertIn("PARALLEL_DISJOINT_FACTORY_DATA", bot_text)
+        self.assertIn("gh pr close \"$SIB_NUM\" -R \"$REPO_NAME\"", bot_text)
+        self.assertIn("gh pr reopen \"$SIB_NUM\" -R \"$REPO_NAME\"", bot_text)
+        self.assertIn("gh pr close \"$PR_NUM\" -R \"$REPO_NAME\"", bot_text)
+        self.assertIn("gh pr reopen \"$PR_NUM\" -R \"$REPO_NAME\"", bot_text)
+
+
 if __name__ == "__main__":
     unittest.main()
