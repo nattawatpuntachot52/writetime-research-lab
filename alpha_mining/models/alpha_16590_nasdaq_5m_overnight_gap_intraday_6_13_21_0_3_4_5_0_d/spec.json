@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_16590_nasdaq_5m_overnight_gap_intraday_6_13_21_0_3_4_5_0_d",
+  "trial_number": 16590,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":21,\"family\":\"overnight_gap_intraday\",\"params\":{\"eod_hour_utc\":21,\"max_drift_pct\":4.5,\"max_hold\":0,\"min_drift_pct\":0.3,\"mode\":\"drive\",\"open_hour_utc\":13,\"ref_hour_utc\":6},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"5m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "5m",
+  "family": "overnight_gap_intraday",
+  "params": {
+    "ref_hour_utc": 6,
+    "open_hour_utc": 13,
+    "eod_hour_utc": 21,
+    "min_drift_pct": 0.3,
+    "max_drift_pct": 4.5,
+    "max_hold": 0,
+    "mode": "drive"
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_gap_preny_drive",
+  "hypothesis": "Overnight drift drive (6->13 UTC, >=0.3%) on NASDAQ 5m, flat at 21:00 UTC.",
+  "eod_flat_hour_utc": 21,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2027-01-01",
+  "updated_at_utc": "2027-01-01T18:14:21Z",
+  "spec_sha256": "sha256:e463b274d2e8a72220d7828c1176850505c308434723f18ae2be2b556da471b2"
+}
