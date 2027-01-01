@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_15330_gsr_4h_gsr_zscore_reversion_mv_36_1_6_0_1_0_0_0_hw40",
+  "trial_number": 15330,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"gsr_zscore_reversion\",\"params\":{\"hedge_mode\":\"min_var\",\"hedge_window\":40,\"trend_window\":0,\"window\":36,\"z_entry\":1.6,\"z_exit\":0.1,\"z_stop\":0.0},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "4h",
+  "family": "gsr_zscore_reversion",
+  "params": {
+    "window": 36,
+    "z_entry": 1.6,
+    "z_exit": 0.1,
+    "z_stop": 0.0,
+    "trend_window": 0,
+    "hedge_mode": "min_var",
+    "hedge_window": 40
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_gsr_zscore_min_var",
+  "hypothesis": "GSR log-ratio Z-score reversion (36b, z=1.6/0.1, z_stop=0.0, tw=0) using min_var 1.0x gross exposure on 4h.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-31",
+  "updated_at_utc": "2026-12-31T18:40:53Z",
+  "spec_sha256": "sha256:ac3dd6b73d30357cd631ced28ae30064a009a01267be49fb08a0eb5c23693da5"
+}
