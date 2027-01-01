@@ -3,46 +3,64 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Z1 Portfolio · ตลาดและบอท</title>
+<title>CONVEX OS · Cashflow &amp; Convexity Desk</title>
 <style>
   :root {
     color-scheme: dark;
     --desk-gutter: clamp(12px, 1.45vw, 28px);
     --desk-gap: 12px;
-    --bg-canvas: #090f17;
-    --bg-panel: #111a25;
-    --bg-elevated: #192534;
-    --bg-inset: #0d151f;
-    --bg-hover: #213043;
-    --border-subtle: #202e3e;
-    --border-default: #2a3b4e;
-    --border-strong: #40566d;
-    --text-primary: #edf2f7;
-    --text-secondary: #b8c7d7;
-    --text-muted: #92a4ba;
-    --accent: #55d8c4;
-    --accent-hover: #8aeadc;
-    --accent-text: #69e1cd;
-    --accent-soft: rgba(85, 216, 196, 0.095);
-    --bull: #3cd4a7;
-    --bull-text: #54d9b3;
-    --bull-soft: rgba(60, 212, 167, 0.105);
-    --bull-bar: rgba(60, 212, 167, 0.155);
-    --bear: #ff7082;
-    --bear-text: #ff828b;
-    --bear-soft: rgba(255, 112, 130, 0.105);
-    --bear-bar: rgba(255, 112, 130, 0.155);
-    --amber: #f6b955;
-    --amber-text: #ffcc79;
-    --amber-soft: rgba(246, 185, 85, 0.105);
-    --amber-bar: rgba(246, 185, 85, 0.17);
+
+    /* CONVEX OS · Institutional Desk Primitives & Surfaces (Deep Pitch-Obsidian) */
+    --convex-void: #040609;
+    --convex-panel: #090d13;
+    --convex-elevated: #101722;
+    --convex-well: #020406;
+    --convex-hover: #162030;
+
+    --bg-canvas: var(--convex-void);
+    --bg-panel: var(--convex-panel);
+    --bg-elevated: var(--convex-elevated);
+    --bg-inset: var(--convex-well);
+    --bg-hover: var(--convex-hover);
+
+    --border-subtle: #182334;
+    --border-default: #24344c;
+    --border-strong: #395173;
+
+    /* High-Contrast Desk Ink Hierarchy (WCAG AA/AAA on Obsidian) */
+    --text-primary: #f6f9fd;
+    --text-secondary: #c2d1e5;
+    --text-muted: #889cb7;
+
+    /* 4 Institutional Chromas: ฟ้า (Sky-Cyan) · เขียว (Emerald) · แดง (Crimson) · เหลือง (Signal Gold) */
+    --accent: #38bdf8;
+    --accent-hover: #7dd3fc;
+    --accent-text: #5ccbff;
+    --accent-soft: rgba(56, 189, 248, 0.13);
+
+    --bull: #22c55e;
+    --bull-text: #4ade80;
+    --bull-soft: rgba(34, 197, 94, 0.13);
+    --bull-bar: rgba(34, 197, 94, 0.21);
+
+    --bear: #f43f5e;
+    --bear-text: #fb7185;
+    --bear-soft: rgba(244, 63, 94, 0.14);
+    --bear-bar: rgba(244, 63, 94, 0.22);
+
+    --amber: #facc15;
+    --amber-text: #fde047;
+    --amber-soft: rgba(250, 204, 21, 0.13);
+    --amber-bar: rgba(250, 204, 21, 0.21);
+
     --font-ui: "Segoe UI Variable", "Segoe UI", "Leelawadee UI", "Noto Sans Thai", system-ui, sans-serif;
     --font-mono: "Cascadia Mono", "Consolas", "Leelawadee UI", "Noto Sans Thai", ui-monospace, monospace;
 
-    --radius-xs: 4px;
-    --radius-sm: 7px;
-    --radius-md: 8px;
-    --radius-lg: 10px;
+    /* Crisp Institutional Geometry */
+    --radius-xs: 3px;
+    --radius-sm: 5px;
+    --radius-md: 6px;
+    --radius-lg: 8px;
 
     /* Semantic Z-Index Scale */
     --z-base: 1;
@@ -71,22 +89,26 @@
   .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
   .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
   .hidden { display: none !important; }
-  .pos { color: var(--bull-text); }
-  .neg { color: var(--bear-text); }
-  .amber { color: var(--amber-text); }
-  .accent { color: var(--accent-text); }
+  .pos { color: var(--bull-text) !important; }
+  .neg { color: var(--bear-text) !important; }
+  .amber { color: var(--amber-text) !important; }
+  .accent, .cyan { color: var(--accent-text) !important; }
+  .ink { color: var(--text-primary) !important; }
   .muted { color: var(--text-secondary); }
   .dim { color: var(--text-muted); }
 
   /* ==================== FOCUS & ACCESSIBILITY ==================== */
-  button:focus-visible, input:focus-visible, select:focus-visible {
+  button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
   }
 
   /* ==================== TOP WORKSTATION BAR ==================== */
   .topbar {
-    background: var(--bg-panel);
+    position: sticky;
+    top: 0;
+    z-index: var(--z-sticky);
+    background: #06090e;
     border-bottom: 1px solid var(--border-default);
   }
   .topbar-inner, .engine-strip, .shell {
@@ -101,59 +123,82 @@
     align-items: center;
     gap: 16px;
   }
-  .topbar-inner { min-height: 58px; justify-content: space-between; }
+  .topbar-inner { min-height: 56px; justify-content: space-between; }
   .topbar-right { gap: 12px; }
   .brand {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     padding: 4px 0;
     min-width: 0;
   }
   .brand-mark {
-    width: 33px;
-    height: 33px;
+    width: 34px;
+    height: 34px;
     display: grid;
     place-items: center;
     flex: none;
-    background: var(--accent);
-    color: #061f21;
-    border-radius: 9px;
-    font-size: 17px;
-    font-weight: 800;
-    letter-spacing: -0.06em;
+    background: var(--amber);
+    color: #040609;
+    border-radius: 6px;
+    font-family: var(--font-mono);
+    font-size: 14px;
+    font-weight: 900;
+    letter-spacing: -0.04em;
   }
-  .portfolio-name { font-size: 18px; font-weight: 650; letter-spacing: -0.04em; }
+  .brand-stack {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.08;
+    min-width: 0;
+  }
+  .portfolio-name {
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    color: var(--text-primary);
+    white-space: nowrap;
+  }
+  .os-accent { color: var(--accent-text); }
+  .os-kicker {
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    color: var(--amber-text);
+    white-space: nowrap;
+    margin-top: 2px;
+  }
   .brand-text { display: flex; flex-direction: column; min-width: 0; }
   .brand-title {
     margin: 0;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--text-primary);
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--accent-text);
     line-height: 1.18;
     letter-spacing: -0.01em;
     white-space: nowrap;
   }
   .brand-sub {
     font-family: var(--font-mono);
-    font-size: 10px;
-    color: var(--text-muted);
+    font-size: 10.5px;
+    color: var(--amber-text);
     white-space: nowrap;
   }
 
   .v-sep {
     width: 1px;
     height: 20px;
-    background: var(--border-subtle);
+    background: var(--border-default);
     flex-shrink: 0;
   }
 
-  /* Clean Underline Navigation Tabs */
+  /* Institutional Desk Navigation Tabs */
   .nav-bar {
     display: flex;
     align-items: stretch;
-    gap: 1px;
-    height: 58px;
+    gap: 2px;
+    height: 56px;
     flex-shrink: 0;
   }
   .nav-btn {
@@ -163,38 +208,46 @@
     color: var(--text-secondary);
     padding: 0 13px;
     font-family: var(--font-ui);
-    font-size: 14px;
-    font-weight: 500;
+    font-size: 13.5px;
+    font-weight: 600;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
     gap: 5px;
     white-space: nowrap;
-    transition: color 150ms ease, background-color 150ms ease;
+    transition: color 140ms ease, background-color 140ms ease;
   }
-  .nav-btn:hover { color: var(--text-primary); background: rgba(255, 255, 255, 0.03); }
+  .nav-btn:hover { color: var(--text-primary); background: rgba(56, 189, 248, 0.06); }
   .nav-btn.active {
     color: var(--accent-text);
-    font-weight: 600;
+    background: rgba(56, 189, 248, 0.08);
+    font-weight: 700;
   }
   .nav-btn.active::after {
     content: "";
     position: absolute;
-    left: 10px;
-    right: 10px;
+    left: 8px;
+    right: 8px;
     bottom: 0;
     height: 2px;
     background: var(--accent);
     border-radius: 2px 2px 0 0;
   }
+  #navOptions.active, #navTqhistory.active {
+    color: var(--amber-text);
+    background: rgba(250, 204, 21, 0.08);
+  }
+  #navOptions.active::after, #navTqhistory.active::after {
+    background: var(--amber);
+  }
   .nav-count {
     font-family: var(--font-mono);
     font-size: 10.5px;
-    padding: 1px 5px;
+    padding: 1px 6px;
     border-radius: 999px;
-    background: var(--bg-elevated);
-    border: 1px solid var(--border-default);
-    color: var(--text-secondary);
+    background: var(--amber-soft);
+    border: 1px solid rgba(250, 204, 21, 0.35);
+    color: var(--amber-text);
   }
 
   /* Controls always refer to the selected bot. Account actions stay in the header. */
@@ -255,12 +308,12 @@
     color: var(--text-primary);
   }
   .engine-pill.active {
-    border-color: rgba(85, 216, 196, 0.55);
+    border-color: rgba(56, 189, 248, 0.60);
     background: var(--bg-elevated);
     color: var(--text-primary);
   }
   .engine-pill.coinm.active {
-    border-color: rgba(246, 185, 85, 0.58);
+    border-color: rgba(250, 204, 21, 0.62);
     background: var(--bg-elevated);
     color: var(--text-primary);
   }
@@ -281,9 +334,9 @@
     letter-spacing: 0.03em;
     border: 1px solid transparent;
   }
-  .eng-state-tag.run { color: var(--bull-text); background: var(--bull-soft); border-color: rgba(60, 212, 167, 0.34); }
-  .eng-state-tag.idle { color: var(--amber-text); background: var(--amber-soft); border-color: rgba(246, 185, 85, 0.34); }
-  .eng-state-tag.kill { color: var(--bear-text); background: var(--bear-soft); border-color: rgba(255, 112, 130, 0.38); }
+  .eng-state-tag.run { color: var(--bull-text); background: var(--bull-soft); border-color: rgba(34, 197, 94, 0.40); }
+  .eng-state-tag.idle { color: var(--amber-text); background: var(--amber-soft); border-color: rgba(250, 204, 21, 0.40); }
+  .eng-state-tag.kill { color: var(--bear-text); background: var(--bear-soft); border-color: rgba(244, 63, 94, 0.45); }
   .eng-meta { color: var(--text-muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
   .engine-pill.active .eng-meta { color: var(--text-secondary); }
   .target-engine-chip {
@@ -317,10 +370,10 @@
     line-height: 1.3;
     white-space: nowrap;
   }
-  .pill.accent { border-color: rgba(85, 216, 196, 0.40); background: var(--accent-soft); color: var(--accent-text); }
-  .pill.green { border-color: rgba(60, 212, 167, 0.38); background: var(--bull-soft); color: var(--bull-text); }
-  .pill.amber { border-color: rgba(246, 185, 85, 0.38); background: var(--amber-soft); color: var(--amber-text); }
-  .pill.red { border-color: rgba(255, 112, 130, 0.42); background: var(--bear-soft); color: var(--bear-text); }
+  .pill.accent { border-color: rgba(56, 189, 248, 0.45); background: var(--accent-soft); color: var(--accent-text); }
+  .pill.green { border-color: rgba(34, 197, 94, 0.45); background: var(--bull-soft); color: var(--bull-text); }
+  .pill.amber { border-color: rgba(250, 204, 21, 0.45); background: var(--amber-soft); color: var(--amber-text); }
+  .pill.red { border-color: rgba(244, 63, 94, 0.50); background: var(--bear-soft); color: var(--bear-text); }
 
   .dot {
     width: 6px;
@@ -386,29 +439,31 @@
   .btn-primary {
     background: var(--accent);
     border-color: var(--accent);
-    color: #052327;
-    font-weight: 600;
+    color: #031521;
+    font-weight: 700;
   }
   .btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
   .btn-bull {
     background: var(--bull);
     border-color: var(--bull);
-    color: #052016;
-    font-weight: 600;
+    color: #031c0b;
+    font-weight: 700;
   }
-  .btn-bull:hover:not(:disabled) { background: #62e3bd; border-color: #62e3bd; }
+  .btn-bull:hover:not(:disabled) { background: #4ade80; border-color: #4ade80; }
   .btn-amber {
     background: var(--amber-soft);
-    border-color: rgba(246, 185, 85, 0.38);
+    border-color: rgba(250, 204, 21, 0.48);
     color: var(--amber-text);
+    font-weight: 600;
   }
-  .btn-amber:hover:not(:disabled) { background: rgba(246, 185, 85, 0.22); border-color: rgba(246, 185, 85, 0.55); }
+  .btn-amber:hover:not(:disabled) { background: rgba(250, 204, 21, 0.22); border-color: rgba(250, 204, 21, 0.68); }
   .btn-danger {
     background: var(--bear-soft);
-    border-color: rgba(255, 112, 130, 0.38);
+    border-color: rgba(244, 63, 94, 0.48);
     color: var(--bear-text);
+    font-weight: 600;
   }
-  .btn-danger:hover:not(:disabled) { background: rgba(255, 112, 130, 0.22); border-color: rgba(255, 112, 130, 0.55); }
+  .btn-danger:hover:not(:disabled) { background: rgba(244, 63, 94, 0.24); border-color: rgba(244, 63, 94, 0.68); }
   .btn-ghost {
     background: transparent;
     border-color: var(--border-subtle);
@@ -493,11 +548,16 @@
     overflow: hidden;
   }
   .risk-strip .risk-cell { padding: 11px 14px; gap: 3px; }
-  .risk-strip .risk-val { font-size: clamp(15px, 1.1vw, 18px); font-weight: 600; }
-  .risk-strip .risk-val-hero { font-size: clamp(19px, 1.55vw, 24px); }
+  .risk-strip .risk-val { font-size: clamp(15px, 1.1vw, 18px); font-weight: 700; }
+  .risk-strip .risk-val-hero { font-size: clamp(19px, 1.55vw, 24px); color: var(--accent-text); }
+  .risk-strip #botQty { color: var(--amber-text); }
+  .risk-strip #accEquity { color: var(--accent-text); }
+  .risk-strip #accAvail { color: var(--amber-text); }
   .risk-strip .risk-val.pos { color: var(--bull-text); }
   .risk-strip .risk-val.neg { color: var(--bear-text); }
-  .risk-strip .risk-lbl { font-size: 13px; color: var(--text-secondary); font-weight: 500; }
+  .risk-strip .risk-lbl { font-size: 12px; color: var(--amber-text); font-weight: 600; letter-spacing: 0.01em; }
+  .risk-strip .risk-cell:nth-child(3) .risk-lbl { color: var(--bull-text); }
+  .risk-strip .risk-cell:nth-child(5) .risk-lbl { color: var(--accent-text); }
   .risk-strip .risk-sub { font-size: 11px; line-height: 1.35; }
   .risk-strip .risk-cell:first-child .risk-cell-top { flex-wrap: wrap; gap: 3px 6px; }
   .risk-strip #signalStateChip { font-size: 10px; }
@@ -589,15 +649,16 @@
   }
   .pane-title {
     margin: 0;
-    font-size: 12.5px;
-    font-weight: 600;
-    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--amber-text);
     letter-spacing: -0.01em;
   }
+  .pane-title span { color: var(--accent-text); }
   .pane-sub {
     font-family: var(--font-mono);
     font-size: 11px;
-    color: var(--text-muted);
+    color: var(--text-secondary);
   }
 
   /* Segmented Controls */
@@ -732,10 +793,13 @@
     padding: 7px 9px;
   }
   .metric-lbl {
-    font-size: 10.5px;
-    font-weight: 500;
-    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--accent-text);
     line-height: 1.25;
+  }
+  .metric-box:nth-child(2n) .metric-lbl {
+    color: var(--amber-text);
   }
   .metric-val {
     font-family: var(--font-mono);
@@ -827,17 +891,16 @@
     z-index: 0;
     pointer-events: none;
     border-radius: 2px;
-    transition: width 140ms ease-out;
   }
   .ob-row.ask .ob-bar { background: var(--bear-bar); }
   .ob-row.ask-mine .ob-bar { background: var(--amber-bar); }
   .ob-row.bid .ob-bar { background: var(--bull-bar); }
-  .ob-row.bid-mine .ob-bar { background: rgba(60, 212, 167, 0.24); }
-  .ob-row.mine-highlight { background: rgba(246, 185, 85, 0.06); }
-  .ob-row.mine-buy-highlight { background: rgba(60, 212, 167, 0.07); }
+  .ob-row.bid-mine .ob-bar { background: rgba(34, 197, 94, 0.28); }
+  .ob-row.mine-highlight { background: rgba(250, 204, 21, 0.08); }
+  .ob-row.mine-buy-highlight { background: rgba(34, 197, 94, 0.09); }
   .ob-row.projected-row {
-    border: 1px dashed rgba(60, 212, 167, 0.45);
-    background: rgba(60, 212, 167, 0.05);
+    border: 1px dashed rgba(34, 197, 94, 0.50);
+    background: rgba(34, 197, 94, 0.06);
   }
   .ob-row.ob-row-empty {
     opacity: 0.58;
@@ -857,9 +920,9 @@
     font-size: 9.5px;
     font-weight: 600;
   }
-  .ob-tag.tp { background: var(--amber-soft); color: var(--amber-text); border: 1px solid rgba(246, 185, 85, 0.30); }
-  .ob-tag.buy { background: var(--bull-soft); color: var(--bull-text); border: 1px solid rgba(60, 212, 167, 0.30); }
-  .ob-tag.star { background: var(--accent-soft); color: var(--accent-text); border: 1px solid rgba(85, 216, 196, 0.32); }
+  .ob-tag.tp { background: var(--amber-soft); color: var(--amber-text); border: 1px solid rgba(250, 204, 21, 0.38); }
+  .ob-tag.buy { background: var(--bull-soft); color: var(--bull-text); border: 1px solid rgba(34, 197, 94, 0.38); }
+  .ob-tag.star { background: var(--accent-soft); color: var(--accent-text); border: 1px solid rgba(56, 189, 248, 0.40); }
 
   .ob-arrow {
     display: inline-flex;
@@ -869,9 +932,9 @@
     font-size: 9.5px;
     font-weight: 700;
   }
-  .ob-arrow.tp-arr { background: var(--amber); color: #1c1303; }
-  .ob-arrow.buy-arr { background: var(--bull); color: #052016; }
-  .ob-arrow.wait-arr { background: var(--accent-soft); color: var(--accent-text); border: 1px dashed rgba(85, 216, 196, 0.45); }
+  .ob-arrow.tp-arr { background: var(--amber); color: #05070a; }
+  .ob-arrow.buy-arr { background: var(--bull); color: #031c0b; }
+  .ob-arrow.wait-arr { background: var(--accent-soft); color: var(--accent-text); border: 1px dashed rgba(56, 189, 248, 0.50); }
 
   .ob-spread {
     display: flex;
@@ -886,9 +949,9 @@
     font-family: var(--font-mono);
   }
   .ob-spread-px {
-    font-size: 15px;
-    font-weight: 700;
-    color: var(--text-primary);
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--accent-text);
     font-variant-numeric: tabular-nums;
   }
   .ob-banner-link {
@@ -915,8 +978,8 @@
     background: var(--bg-inset);
     overflow: hidden;
   }
-  .ob-ratio-bid { background: var(--bull); height: 100%; transition: width 180ms ease; }
-  .ob-ratio-ask { background: var(--bear); height: 100%; transition: width 180ms ease; }
+  .ob-ratio-bid { background: var(--bull); height: 100%; }
+  .ob-ratio-ask { background: var(--bear); height: 100%; }
   .ob-summary {
     display: flex;
     justify-content: space-between;
@@ -964,7 +1027,7 @@
     width: 0%;
     border-radius: 999px;
     background: var(--accent);
-    transition: width 220ms ease, background-color 220ms ease;
+    transition: background-color 200ms ease;
   }
 
   /* ==================== FORMS & INPUTS ==================== */
@@ -1015,16 +1078,17 @@
     position: sticky;
     top: 0;
     z-index: 2;
-    background: var(--bg-elevated);
-    color: var(--text-secondary);
+    background: #0d1420;
+    color: var(--accent-text);
     font-family: var(--font-ui);
-    font-weight: 600;
-    font-size: 11px;
+    font-weight: 700;
+    font-size: 11.5px;
     text-align: left;
-    padding: 6px 9px;
+    padding: 7px 9px;
     border-bottom: 1px solid var(--border-default);
     white-space: nowrap;
   }
+  thead th.num { color: var(--amber-text); }
   tbody td {
     padding: 5.5px 9px;
     border-bottom: 1px solid var(--border-subtle);
@@ -1294,18 +1358,19 @@
   #fleetCount { font:12px var(--font-mono); color:var(--text-secondary); margin-left:4px }
   .fleet-metrics { gap:16px; color:var(--text-muted); font-size:12px; flex-wrap:wrap }
   .fleet-metrics strong { font:600 13px var(--font-mono); color:var(--text-primary); margin-left:4px }
-  #btnAddEth { display:inline-flex; gap:6px; align-items:center; margin-left:auto; color:var(--accent-text); border-color:#32665f; background:#12312e; padding:7px 14px }
-  #btnAddEth:hover { background:#1e443f }
+  #btnAddEth { display:inline-flex; gap:6px; align-items:center; margin-left:auto; color:var(--accent-text); border-color:rgba(56,189,248,0.48); background:var(--accent-soft); padding:7px 14px }
+  #btnAddEth:hover { background:rgba(56,189,248,0.22) }
   #btnAddEth[hidden],#ethOverview[hidden],#fleetMount[hidden] { display:none }
   #botCards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(282px,100%),1fr)); gap:10px }
-  .bot-card { color:var(--text-primary); background:var(--bg-panel); font:inherit; text-align:left; cursor:pointer; border:1px solid var(--border-default); border-radius:10px; padding:13px 16px 12px; display:grid; gap:9px; transition:background .14s, border-color .14s; min-width:0; }
-  .bot-card:hover { border-color:var(--border-strong); background:#162330 }
-  .bot-card[aria-pressed=true] { border-color:#4bbbaa; background:linear-gradient(105deg,#143131,#12232b) }
+  .bot-card { color:var(--text-primary); background:var(--bg-panel); font:inherit; text-align:left; cursor:pointer; border:1px solid var(--border-default); border-radius:var(--radius-lg); padding:13px 16px 12px; display:grid; gap:9px; transition:background .14s, border-color .14s; min-width:0; }
+  .bot-card:hover { border-color:var(--border-strong); background:var(--bg-hover) }
+  .bot-card[aria-pressed=true] { border-color:var(--accent); background:#0d1726 }
   .bot-card:focus-visible,#strategyChoices label:focus-within {outline:2px solid var(--accent);outline-offset:2px}
-  .fc-asset {gap:8px;font-weight:650;font-size:15px;letter-spacing:.1px}
+  .fc-asset {gap:8px;font-weight:700;font-size:15px;letter-spacing:.1px;color:var(--accent-text)}
+  .fc-asset.sol-asset {color:var(--amber-text)}
   .fc-asset svg {width:24px;height:24px;flex:none}
-  .fc-model {font:600 12px var(--font-mono);color:var(--text-secondary);padding:2px 7px;background:#263549;border-radius:4px;}
-  [aria-pressed=true] .fc-model {background:#19473f;color:#a0f3de}
+  .fc-model {font:700 11.5px var(--font-mono);color:var(--amber-text);padding:2px 7px;background:var(--amber-soft);border:1px solid rgba(250,204,21,0.32);border-radius:4px;}
+  [aria-pressed=true] .fc-model {background:var(--accent-soft);border-color:rgba(56,189,248,0.45);color:var(--accent-text)}
   .fc-state {font-size:12px;gap:6px;color:var(--text-secondary);margin-left:auto}
   .fc-state:before { content:'';width:6px;height:6px;border-radius:100%;background:currentColor }
   .fc-state.on {color:var(--bull-text)} .fc-state.warn {color:var(--amber-text)}
@@ -1395,17 +1460,17 @@
   }
   .pf-scope-btn:hover { border-color: var(--border-strong); color: var(--text-primary); background: var(--bg-elevated); }
   .pf-scope-btn.active {
-    border-color: var(--accent); background: linear-gradient(120deg, rgba(85,216,196,0.17), rgba(85,216,196,0.06));
+    border-color: var(--accent); background: rgba(56, 189, 248, 0.14);
     color: var(--accent-text);
   }
-  .pf-scope-pill { font: 600 11px var(--font-mono); padding: 1px 6px; border-radius: 99px; background: rgba(255,255,255,0.07); color: var(--text-secondary); }
-  .pf-scope-btn.active .pf-scope-pill { background: rgba(85,216,196,0.18); color: var(--accent-text); }
+  .pf-scope-pill { font: 700 11px var(--font-mono); padding: 1px 6px; border-radius: 99px; background: rgba(255,255,255,0.08); color: var(--amber-text); }
+  .pf-scope-btn.active .pf-scope-pill { background: rgba(56, 189, 248, 0.22); color: var(--text-primary); }
 
   .pf-pm-strip {
-    display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--text-muted);
-    background: var(--bg-inset); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 6px 11px;
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--amber-text);
+    background: var(--bg-inset); border: 1px solid rgba(250, 204, 21, 0.28); border-radius: var(--radius-sm); padding: 6px 11px;
   }
-  .pf-pm-strip strong { color: var(--text-primary); font-family: var(--font-mono); font-weight: 600; }
+  .pf-pm-strip strong { color: var(--bull-text); font-family: var(--font-mono); font-weight: 700; }
 
   .pf-kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
   @media(max-width:1040px){ .pf-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
@@ -1414,41 +1479,54 @@
     background: var(--bg-panel); border: 1px solid var(--border-default); border-radius: var(--radius-lg);
     padding: 13px 15px; display: flex; flex-direction: column; gap: 5px; min-width: 0;
   }
-  .pf-kpi-lbl { font-size: 11.5px; color: var(--text-muted); font-weight: 500; display: flex; justify-content: space-between; gap: 6px; }
-  .pf-kpi-val { font: 700 20px var(--font-mono); color: var(--text-primary); letter-spacing: -0.02em; line-height: 1.15; }
+  .pf-kpi[data-tone="cyan"] { border-color: rgba(56, 189, 248, 0.36); background: #08101a; }
+  .pf-kpi[data-tone="amber"] { border-color: rgba(250, 204, 21, 0.34); background: #0d0f12; }
+  .pf-kpi[data-tone="bull"] { border-color: rgba(34, 197, 94, 0.36); background: #07110d; }
+  .pf-kpi[data-tone="bear"] { border-color: rgba(244, 63, 94, 0.36); background: #12090e; }
+  .pf-kpi-lbl { font-size: 11.5px; color: var(--accent-text); font-weight: 700; display: flex; justify-content: space-between; gap: 6px; letter-spacing: 0.01em; }
+  .pf-kpi[data-tone="amber"] .pf-kpi-lbl { color: var(--amber-text); }
+  .pf-kpi[data-tone="bull"] .pf-kpi-lbl { color: var(--bull-text); }
+  .pf-kpi[data-tone="bear"] .pf-kpi-lbl { color: var(--bear-text); }
+  .pf-kpi-val { font: 800 20px var(--font-mono); color: var(--text-primary); letter-spacing: -0.02em; line-height: 1.15; }
   .pf-kpi-sub { font-size: 11.5px; color: var(--text-secondary); font-family: var(--font-mono); }
   .pf-bar { height: 5px; background: var(--bg-inset); border: 1px solid var(--border-subtle); border-radius: 99px; overflow: hidden; margin-top: 2px; }
-  .pf-bar > i { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width 220ms ease; }
+  .pf-bar > i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
   .pf-bar > i.warn { background: var(--amber); }
   .pf-bar > i.danger { background: var(--bear); }
 
   .pf-master-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: 12px; }
   .pf-master-card {
-    background: var(--bg-panel); border: 1px solid var(--border-default); border-radius: var(--radius-lg);
-    padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; transition: border-color 140ms ease;
+    background: #080d15; border: 1px solid var(--border-default); border-radius: var(--radius-lg);
+    padding: 15px 17px; display: flex; flex-direction: column; gap: 11px; transition: border-color 140ms ease;
   }
+  .pf-master-card.is-sol { border-color: rgba(250, 204, 21, 0.34); }
+  .pf-master-card.is-eth { border-color: rgba(56, 189, 248, 0.34); }
   .pf-master-card:hover { border-color: var(--border-strong); }
   .pf-mc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-  .pf-mc-title { font-size: 16px; font-weight: 700; color: var(--text-primary); margin: 0; display: flex; align-items: center; gap: 8px; }
-  .pf-mc-sub { font: 11.5px var(--font-mono); color: var(--text-muted); margin-top: 2px; }
+  .pf-mc-title { font-size: 16px; font-weight: 800; color: var(--accent-text); margin: 0; display: flex; align-items: center; gap: 8px; }
+  .pf-master-card.is-sol .pf-mc-title { color: var(--amber-text); }
+  .pf-mc-sub { font: 11.5px var(--font-mono); color: var(--text-secondary); margin-top: 2px; }
   .pf-mc-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
   @media(max-width:640px){ .pf-mc-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .pf-mc-stat { background: var(--bg-inset); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 8px 10px; }
-  .pf-mc-stat span { display: block; font-size: 11px; color: var(--text-muted); }
-  .pf-mc-stat b { display: block; margin-top: 2px; font: 600 13.5px var(--font-mono); color: var(--text-primary); }
+  .pf-mc-stat span { display: block; font-size: 11px; font-weight: 600; color: var(--text-muted); }
+  .pf-mc-stat:nth-child(1) span, .pf-mc-stat:nth-child(3) span { color: var(--amber-text); }
+  .pf-mc-stat:nth-child(2) span { color: var(--accent-text); }
+  .pf-mc-stat:nth-child(4) span { color: var(--bull-text); }
+  .pf-mc-stat b { display: block; margin-top: 2px; font: 700 13.5px var(--font-mono); color: var(--text-primary); }
   .pf-mc-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--border-subtle); }
 
   .pf-two-col { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 12px; }
   @media(max-width:1080px){ .pf-two-col { grid-template-columns: 1fr; } }
   .pf-card {
     background: var(--bg-panel); border: 1px solid var(--border-default); border-radius: var(--radius-lg);
-    padding: 15px 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0;
+    padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0;
   }
   .pf-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-  .pf-card-title { margin: 0; font-size: 14px; font-weight: 650; color: var(--text-primary); }
-  .pf-card-sub { font-size: 11.5px; color: var(--text-muted); }
+  .pf-card-title { margin: 0; font-size: 14px; font-weight: 700; color: var(--amber-text); letter-spacing: -0.01em; }
+  .pf-card-sub { font-size: 11.5px; color: var(--text-secondary); }
   .pf-canvas-wrap { position: relative; width: 100%; height: 245px; }
-  .pf-canvas-wrap canvas { width: 100%; height: 100%; display: block; border-radius: var(--radius-sm); background: var(--bg-inset); }
+  .pf-canvas-wrap canvas { width: 100%; height: 100%; display: block; border-radius: var(--radius-sm); background: var(--bg-inset); border: 1px solid var(--border-subtle); }
   .pf-legend { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 11.5px; color: var(--text-secondary); }
   .pf-legend-item { display: inline-flex; align-items: center; gap: 5px; }
   .pf-swatch { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
@@ -1456,33 +1534,83 @@
   .pf-contrib-list { display: flex; flex-direction: column; gap: 9px; }
   .pf-contrib-row { background: var(--bg-inset); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 9px 11px; display: flex; flex-direction: column; gap: 5px; }
   .pf-contrib-top { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
-  .pf-contrib-meta { display: flex; justify-content: space-between; gap: 8px; font: 11px var(--font-mono); color: var(--text-muted); }
+  .pf-contrib-meta { display: flex; justify-content: space-between; gap: 8px; font: 11px var(--font-mono); color: var(--text-secondary); }
 
   .pf-table-wrap { overflow-x: auto; }
   .pf-table { width: 100%; border-collapse: collapse; font-size: 12px; }
   .pf-table th {
-    text-align: left; padding: 7px 5px; color: var(--text-muted); font-weight: 600; font-size: 11px;
-    border-bottom: 1px solid var(--border-default); white-space: nowrap;
+    text-align: left; padding: 8px 6px; color: var(--accent-text); font-weight: 700; font-size: 11.5px;
+    background: #0c131f; border-bottom: 1px solid var(--border-default); white-space: nowrap;
   }
+  .pf-table th:nth-child(3), .pf-table th:nth-child(5) { color: var(--amber-text); }
+  .pf-table th:nth-child(6), .pf-table th:nth-child(8) { color: var(--bull-text); }
+  .pf-table th:nth-child(7) { color: var(--bear-text); }
   .pf-table td {
-    padding: 7px 5px; border-bottom: 1px solid var(--border-subtle); vertical-align: middle; white-space: nowrap;
+    padding: 8px 6px; border-bottom: 1px solid var(--border-subtle); vertical-align: middle; white-space: nowrap;
   }
-  .pf-table tr:hover td { background: rgba(255,255,255,0.025); }
-  .pf-table tr.is-archived td { opacity: 0.78; background: rgba(9,15,23,0.45); }
+  .pf-table tr:hover td { background: var(--bg-hover); }
+  .pf-table tr.is-archived td { opacity: 0.72; background: rgba(4,6,9,0.65); }
   .pf-badge {
     display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 99px;
-    font: 600 10.5px var(--font-mono); border: 1px solid transparent;
+    font: 700 10.5px var(--font-mono); border: 1px solid transparent;
   }
-  .pf-badge.active { background: var(--bull-soft); color: var(--bull-text); border-color: rgba(60,212,167,0.35); }
-  .pf-badge.drain { background: var(--amber-soft); color: var(--amber-text); border-color: rgba(246,185,85,0.4); }
-  .pf-badge.paused { background: rgba(146,164,186,0.12); color: var(--text-secondary); border-color: var(--border-default); }
-  .pf-badge.archived { background: rgba(96,116,138,0.14); color: var(--text-muted); border-color: var(--border-subtle); }
-  .pf-badge.opening { background: rgba(146,164,186,0.14); color: var(--text-secondary); border-color: var(--border-default); }
-  .pf-badge.deposit { background: var(--bull-soft); color: var(--bull-text); border-color: rgba(60,212,167,0.4); }
-  .pf-badge.w-profit { background: rgba(192,132,252,0.14); color: #d8b4fe; border-color: rgba(192,132,252,0.42); }
-  .pf-badge.w-principal { background: var(--bear-soft); color: var(--bear-text); border-color: rgba(255,112,130,0.42); }
-  .pf-badge.transfer { background: rgba(96,165,250,0.14); color: #93c5fd; border-color: rgba(96,165,250,0.42); }
-  .pf-badge.voided { background: rgba(96,116,138,0.12); color: var(--text-muted); border-color: var(--border-subtle); text-decoration: line-through; }
+  .pf-badge.active { background: var(--bull-soft); color: var(--bull-text); border-color: rgba(34,197,94,0.42); }
+  .pf-badge.drain { background: var(--amber-soft); color: var(--amber-text); border-color: rgba(250,204,21,0.45); }
+  .pf-badge.paused { background: rgba(250,204,21,0.09); color: var(--amber-text); border-color: rgba(250,204,21,0.32); }
+  .pf-badge.archived { background: rgba(136,156,183,0.12); color: var(--text-muted); border-color: var(--border-subtle); }
+  .pf-badge.opening { background: var(--accent-soft); color: var(--accent-text); border-color: rgba(56,189,248,0.38); }
+  .pf-badge.deposit { background: var(--bull-soft); color: var(--bull-text); border-color: rgba(34,197,94,0.42); }
+  .pf-badge.w-profit { background: var(--amber-soft); color: var(--amber-text); border-color: rgba(250,204,21,0.45); }
+  .pf-badge.w-principal { background: var(--bear-soft); color: var(--bear-text); border-color: rgba(244,63,94,0.45); }
+  .pf-badge.transfer { background: var(--accent-soft); color: var(--accent-text); border-color: rgba(56,189,248,0.42); }
+  .pf-badge.voided { background: rgba(136,156,183,0.10); color: var(--text-muted); border-color: var(--border-subtle); text-decoration: line-through; }
+
+  /* Collapsible Institutional Drawer (Declutters Dashboard on Boot) */
+  details.pf-drawer {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+  }
+  details.pf-drawer > summary.pf-drawer-summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    user-select: none;
+    transition: background-color 140ms ease;
+  }
+  details.pf-drawer > summary.pf-drawer-summary::-webkit-details-marker { display: none; }
+  details.pf-drawer > summary.pf-drawer-summary:hover { background: var(--bg-hover); }
+  details.pf-drawer[open] > summary.pf-drawer-summary {
+    border-bottom: 1px solid var(--border-subtle);
+    background: #0c121c;
+  }
+  .pf-drawer-hint {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--accent-text);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .pf-drawer-chev {
+    display: inline-block;
+    transition: transform 160ms ease;
+    color: var(--amber-text);
+  }
+  details.pf-drawer[open] .pf-drawer-chev { transform: rotate(180deg); }
+  .pf-drawer-body {
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
   .pf-table tr.is-voided td { opacity: 0.52; background: rgba(9,15,23,0.42); }
   .pf-table tr.is-voided td.cf-strike { text-decoration: line-through; }
   .pf-cf-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
@@ -1499,9 +1627,9 @@
   }
   .pf-cf-tab:hover { border-color: var(--border-strong); color: var(--text-primary); }
   .pf-cf-tab.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
-  .pf-cf-tab.active[data-cf-mode="WITHDRAW_PROFIT"] { border-color: rgba(192,132,252,0.7); background: rgba(192,132,252,0.16); color: #e9d5ff; }
-  .pf-cf-tab.active[data-cf-mode="WITHDRAW_PRINCIPAL"] { border-color: rgba(255,112,130,0.7); background: var(--bear-soft); color: var(--bear-text); }
-  .pf-cf-tab.active[data-cf-mode="TRANSFER"] { border-color: rgba(96,165,250,0.7); background: rgba(96,165,250,0.16); color: #bfdbfe; }
+  .pf-cf-tab.active[data-cf-mode="WITHDRAW_PROFIT"] { border-color: rgba(250,204,21,0.75); background: var(--amber-soft); color: var(--amber-text); }
+  .pf-cf-tab.active[data-cf-mode="WITHDRAW_PRINCIPAL"] { border-color: rgba(244,63,94,0.75); background: var(--bear-soft); color: var(--bear-text); }
+  .pf-cf-tab.active[data-cf-mode="TRANSFER"] { border-color: rgba(56,189,248,0.75); background: var(--accent-soft); color: var(--accent-text); }
   .pf-cf-quick { display: inline-flex; gap: 5px; flex-wrap: wrap; margin-top: 4px; }
   .pf-cf-preview {
     border: 1px solid var(--border-default); background: var(--bg-inset); border-radius: 10px;
@@ -1517,9 +1645,9 @@
   }
   .pf-btn-xs:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-text); }
   .pf-btn-xs:disabled { opacity: 0.4; cursor: not-allowed; }
-  .pf-btn-xs.primary { background: rgba(85,216,196,0.14); border-color: rgba(85,216,196,0.45); color: var(--accent-text); }
-  .pf-btn-xs.warn { background: var(--amber-soft); border-color: rgba(246,185,85,0.45); color: var(--amber-text); }
-  .pf-btn-xs.danger { background: var(--bear-soft); border-color: rgba(255,112,130,0.45); color: var(--bear-text); }
+  .pf-btn-xs.primary { background: var(--accent-soft); border-color: rgba(56,189,248,0.50); color: var(--accent-text); }
+  .pf-btn-xs.warn { background: var(--amber-soft); border-color: rgba(250,204,21,0.50); color: var(--amber-text); }
+  .pf-btn-xs.danger { background: var(--bear-soft); border-color: rgba(244,63,94,0.50); color: var(--bear-text); }
 
   #viewPortfolio input[type="checkbox"],
   .pf-dialog input[type="radio"] {
@@ -1584,10 +1712,10 @@
   <div class="login-card">
     <div class="pane-head" style="margin-bottom:18px;padding-bottom:16px;border-bottom:1px solid var(--border-subtle);">
       <div class="brand" style="padding:0;">
-        <div class="brand-mark">Z1</div>
+        <div class="brand-mark">CX</div>
         <div class="brand-text">
-          <h1 class="brand-title">Portfolio</h1>
-          <div class="brand-sub">เชื่อมต่อบัญชี Binance Futures</div>
+          <h1 class="brand-title" style="color:var(--text-primary);font-weight:800;letter-spacing:0.02em;">CONVEX <span class="os-accent">OS</span></h1>
+          <div class="brand-sub">CASHFLOW &amp; CONVEXITY DESK · BINANCE FUTURES &amp; OPTIONS</div>
         </div>
       </div>
       <span id="loginModePill" class="pill accent">MANAGED_ONLY · RAM-Only Keys</span>
@@ -1664,22 +1792,22 @@
   .opt-tboard th.opt-call-grp {
     text-align: right;
     color: var(--accent-text);
-    background: rgba(85, 216, 196, 0.05);
+    background: rgba(56, 189, 248, 0.08);
   }
   .opt-tboard th.opt-put-grp {
     text-align: left;
     color: var(--bull-text);
-    background: rgba(52, 211, 153, 0.05);
+    background: rgba(34, 197, 94, 0.08);
   }
   .opt-tboard tr.opt-wing-row {
-    background: rgba(85, 216, 196, 0.055);
+    background: rgba(56, 189, 248, 0.055);
   }
   .opt-tboard tr.opt-rec-row {
-    background: rgba(85, 216, 196, 0.11);
+    background: rgba(34, 197, 94, 0.11);
   }
   .opt-tboard tr.opt-atm-row {
-    background: rgba(246, 185, 85, 0.13);
-    font-weight: 600;
+    background: rgba(250, 204, 21, 0.14);
+    font-weight: 700;
   }
   .opt-strike-cell {
     text-align: center !important;
@@ -1776,9 +1904,9 @@
     font: 600 11px var(--font-mono);
     text-transform: uppercase;
   }
-  .tq-badge-spot { background: rgba(96, 165, 250, 0.15); color: #93c5fd; border: 1px solid rgba(96, 165, 250, 0.35); }
-  .tq-badge-future { background: rgba(246, 185, 85, 0.14); color: var(--amber-text); border: 1px solid rgba(246, 185, 85, 0.35); }
-  .tq-badge-option { background: rgba(85, 216, 196, 0.14); color: var(--accent-text); border: 1px solid rgba(85, 216, 196, 0.35); }
+  .tq-badge-spot { background: rgba(56, 189, 248, 0.14); color: var(--accent-text); border: 1px solid rgba(56, 189, 248, 0.40); }
+  .tq-badge-future { background: var(--amber-soft); color: var(--amber-text); border: 1px solid rgba(250, 204, 21, 0.40); }
+  .tq-badge-option { background: var(--bull-soft); color: var(--bull-text); border: 1px solid rgba(34, 197, 94, 0.40); }
   tr.tq-row-done td { opacity: 0.52; }
 </style>
 
@@ -1787,9 +1915,12 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="topbar-left">
-        <div class="brand" aria-label="Z1 Portfolio">
-          <div class="brand-mark" aria-hidden="true">Z1</div>
-          <span class="portfolio-name">Portfolio</span>
+        <div class="brand" aria-label="CONVEX OS">
+          <div class="brand-mark" aria-hidden="true">CX</div>
+          <div class="brand-stack">
+            <span class="portfolio-name">CONVEX <span class="os-accent">OS</span></span>
+            <span class="os-kicker">CASHFLOW · CONVEXITY</span>
+          </div>
         </div>
         <span class="v-sep" aria-hidden="true"></span>
         <nav class="nav-bar" aria-label="เมนูหลัก">
@@ -1971,11 +2102,11 @@
         <div class="pf-card">
           <div class="pf-card-head">
             <div>
-              <h2 class="pf-card-title">Sub-Account ทั้งหมดในระบบ (All Sleeves)</h2>
-              <div class="pf-card-sub">1 Sub-Account = 1 โมเดลคงที่ · คลิก "เปิดดู" เพื่อเจาะลึกหน้าเทรดหรือสั่งงานรายตัว</div>
+              <h2 class="pf-card-title">Sub-Account ที่กำลังใช้งาน (Active Bot Fleet)</h2>
+              <div class="pf-card-sub">1 Sub-Account = 1 โมเดลคงที่ · ซ่อนบอทเก่าที่ Archived ไว้เป็นค่าเริ่มต้นเพื่อให้หน้าจอสะอาด (ยังนับรวมในยอดพอร์ตแล้ว)</div>
             </div>
             <label class="pf-check-lbl">
-              <input id="pfToggleArchivedGrand" type="checkbox" checked> แสดงถุงที่ Archived (เก็บประวัติในยอดรวม)
+              <input id="pfToggleArchivedGrand" type="checkbox"> แสดงบอทที่ Archived
             </label>
           </div>
           <div class="pf-table-wrap">
@@ -1988,7 +2119,7 @@
                   <th>ถืออยู่ / เพดาน (Eff. Lev)</th>
                   <th>วงเงินซื้อใช้จริง (1x)</th>
                   <th>Realized / Unrealized</th>
-                  <th>ROI%</th>
+                  <th>ROI% · Max DD</th>
                   <th>Win Rate / Lots</th>
                   <th>จัดการ</th>
                 </tr>
@@ -1998,42 +2129,47 @@
           </div>
         </div>
 
-        <div class="pf-card" style="margin-top:14px;">
-          <div class="pf-card-head">
+        <details class="pf-drawer" style="margin-top:2px;">
+          <summary class="pf-drawer-summary">
             <div>
-              <h2 class="pf-card-title">📒 สมุดบัญชีฝาก-ถอนรวมทุกพอร์ต (Cashflow Ledger)</h2>
-              <div class="pf-card-sub">บันทึกทุกการฝากเงินต้น, ถอนเงินต้น, ถอนกำไร และโอนข้าม Master แบบ Audit-Safe (คำนวณ TWR %ROI และ Real NAV อัตโนมัติ)</div>
+              <h2 class="pf-card-title" style="display:inline-flex;align-items:center;gap:8px;">📒 สมุดบัญชีฝาก-ถอน &amp; ประวัติย้ายทุนรวมทุกพอร์ต (Cashflow Ledger)</h2>
+              <div class="pf-card-sub" style="margin-top:2px;">พับเก็บไว้เพื่อลดความรกหน้าหลัก · คำนวณ TWR %ROI และ Real NAV อัตโนมัติแบบ Audit-Safe</div>
             </div>
-            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-              <button class="pf-btn-xs primary" data-pf-open-cf="DEPOSIT" type="button">+ ฝากเงิน</button>
-              <button class="pf-btn-xs" data-pf-open-cf="WITHDRAW_PROFIT" type="button">- ถอนกำไร</button>
-              <button class="pf-btn-xs warn" data-pf-open-cf="WITHDRAW_PRINCIPAL" type="button">- ถอนต้น</button>
-              <button class="pf-btn-xs" data-pf-open-cf="TRANSFER" type="button">⇄ โอนงบ / ย้ายทุน</button>
-              <label class="pf-check-lbl">
-                <input id="pfToggleVoidGrand" type="checkbox"> แสดงรายการที่ Void
-              </label>
+            <span class="pf-drawer-hint">คลิกเพื่อกางดูประวัติ / จัดการรายการ <span class="pf-drawer-chev">▾</span></span>
+          </summary>
+          <div class="pf-drawer-body">
+            <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;">
+              <div id="pfGrandCashflowChips" class="pf-cf-chips" style="margin-bottom:0;"></div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <button class="pf-btn-xs primary" data-pf-open-cf="DEPOSIT" type="button">+ ฝากเงิน</button>
+                <button class="pf-btn-xs warn" data-pf-open-cf="WITHDRAW_PROFIT" type="button">- ถอนกำไร</button>
+                <button class="pf-btn-xs danger" data-pf-open-cf="WITHDRAW_PRINCIPAL" type="button">- ถอนต้น</button>
+                <button class="pf-btn-xs" data-pf-open-cf="TRANSFER" type="button">⇄ โอนงบ / ย้ายทุน</button>
+                <label class="pf-check-lbl">
+                  <input id="pfToggleVoidGrand" type="checkbox"> แสดงรายการที่ Void
+                </label>
+              </div>
+            </div>
+            <div class="pf-table-wrap">
+              <table class="pf-table">
+                <thead>
+                  <tr>
+                    <th>วัน-เวลา</th>
+                    <th>พอร์ตหลัก</th>
+                    <th>ประเภท</th>
+                    <th>จำนวน (USD)</th>
+                    <th>ผลต่อเงินต้น</th>
+                    <th>ผลต่อ NAV</th>
+                    <th>เงินต้นคงเหลือ</th>
+                    <th>หมายเหตุ</th>
+                    <th>จัดการ</th>
+                  </tr>
+                </thead>
+                <tbody id="pfGrandCashflowRows"></tbody>
+              </table>
             </div>
           </div>
-          <div id="pfGrandCashflowChips" class="pf-cf-chips"></div>
-          <div class="pf-table-wrap">
-            <table class="pf-table">
-              <thead>
-                <tr>
-                  <th>วัน-เวลา</th>
-                  <th>พอร์ตหลัก</th>
-                  <th>ประเภท</th>
-                  <th>จำนวน (USD)</th>
-                  <th>ผลต่อเงินต้น</th>
-                  <th>ผลต่อ NAV</th>
-                  <th>เงินต้นคงเหลือ</th>
-                  <th>หมายเหตุ</th>
-                  <th>จัดการ</th>
-                </tr>
-              </thead>
-              <tbody id="pfGrandCashflowRows"></tbody>
-            </table>
-          </div>
-        </div>
+        </details>
       </div>
 
       <!-- LEVEL 2: SELECTED MASTER PORTFOLIO -->
@@ -2080,11 +2216,11 @@
         <div class="pf-card">
           <div class="pf-card-head">
             <div>
-              <h2 class="pf-card-title">Sub-Accounts ในพอร์ตหลักนี้</h2>
+              <h2 class="pf-card-title">Sub-Accounts ที่ใช้งานในพอร์ตหลักนี้</h2>
               <div id="pfMasterSlotHint" class="pf-card-sub">—</div>
             </div>
             <label class="pf-check-lbl">
-              <input id="pfToggleArchivedMaster" type="checkbox" checked> แสดงถุงที่ Archived
+              <input id="pfToggleArchivedMaster" type="checkbox"> แสดงบอทที่ Archived
             </label>
           </div>
           <div class="pf-table-wrap">
@@ -2107,42 +2243,47 @@
           </div>
         </div>
 
-        <div class="pf-card" style="margin-top:14px;">
-          <div class="pf-card-head">
+        <details class="pf-drawer" style="margin-top:12px;">
+          <summary class="pf-drawer-summary">
             <div>
               <h2 class="pf-card-title">📒 สมุดบัญชีฝาก-ถอนของพอร์ตหลักนี้ (Master Cashflow Ledger)</h2>
-              <div class="pf-card-sub">แยกยอดเงินต้นสุทธิ vs กำไรที่ถอนแล้ว vs กำไรคงค้างในพอร์ต พร้อมรองรับการยกเลิกรายการแบบ Audit-Safe (Void)</div>
+              <div class="pf-card-sub" style="margin-top:2px;">แยกยอดเงินต้นสุทธิ vs กำไรที่ถอนแล้ว vs กำไรคงค้างในพอร์ต (คลิกเพื่อกางดูประวัติหรือทำรายการ)</div>
             </div>
-            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-              <button class="pf-btn-xs primary" data-pf-open-cf="DEPOSIT" type="button">+ ฝากเงิน</button>
-              <button class="pf-btn-xs" data-pf-open-cf="WITHDRAW_PROFIT" type="button">- ถอนกำไร</button>
-              <button class="pf-btn-xs warn" data-pf-open-cf="WITHDRAW_PRINCIPAL" type="button">- ถอนต้น</button>
-              <button class="pf-btn-xs" data-pf-open-cf="TRANSFER" type="button">⇄ โอนงบ / ย้ายทุน</button>
-              <label class="pf-check-lbl">
-                <input id="pfToggleVoidMaster" type="checkbox"> แสดงรายการที่ Void
-              </label>
+            <span class="pf-drawer-hint">คลิกเพื่อกางดูสมุดบัญชี <span class="pf-drawer-chev">▾</span></span>
+          </summary>
+          <div class="pf-drawer-body">
+            <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;">
+              <div id="pfMasterCashflowChips" class="pf-cf-chips" style="margin-bottom:0;"></div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <button class="pf-btn-xs primary" data-pf-open-cf="DEPOSIT" type="button">+ ฝากเงิน</button>
+                <button class="pf-btn-xs warn" data-pf-open-cf="WITHDRAW_PROFIT" type="button">- ถอนกำไร</button>
+                <button class="pf-btn-xs danger" data-pf-open-cf="WITHDRAW_PRINCIPAL" type="button">- ถอนต้น</button>
+                <button class="pf-btn-xs" data-pf-open-cf="TRANSFER" type="button">⇄ โอนงบ / ย้ายทุน</button>
+                <label class="pf-check-lbl">
+                  <input id="pfToggleVoidMaster" type="checkbox"> แสดงรายการที่ Void
+                </label>
+              </div>
+            </div>
+            <div class="pf-table-wrap">
+              <table class="pf-table">
+                <thead>
+                  <tr>
+                    <th>วัน-เวลา</th>
+                    <th>พอร์ตหลัก</th>
+                    <th>ประเภท</th>
+                    <th>จำนวน (USD)</th>
+                    <th>ผลต่อเงินต้น</th>
+                    <th>ผลต่อ NAV</th>
+                    <th>เงินต้นคงเหลือ</th>
+                    <th>หมายเหตุ</th>
+                    <th>จัดการ</th>
+                  </tr>
+                </thead>
+                <tbody id="pfMasterCashflowRows"></tbody>
+              </table>
             </div>
           </div>
-          <div id="pfMasterCashflowChips" class="pf-cf-chips"></div>
-          <div class="pf-table-wrap">
-            <table class="pf-table">
-              <thead>
-                <tr>
-                  <th>วัน-เวลา</th>
-                  <th>พอร์ตหลัก</th>
-                  <th>ประเภท</th>
-                  <th>จำนวน (USD)</th>
-                  <th>ผลต่อเงินต้น</th>
-                  <th>ผลต่อ NAV</th>
-                  <th>เงินต้นคงเหลือ</th>
-                  <th>หมายเหตุ</th>
-                  <th>จัดการ</th>
-                </tr>
-              </thead>
-              <tbody id="pfMasterCashflowRows"></tbody>
-            </table>
-          </div>
-        </div>
+        </details>
       </div>
     </section>
 
@@ -2911,12 +3052,12 @@
 
         <div class="opt-skew-legend">
           <div id="optSkewLegendSwatches" class="opt-swatch-row">
-            <span class="opt-sw"><i style="background:#34d399;"></i>Long Put (+)</span>
-            <span class="opt-sw"><i style="background:#60a5fa;"></i>Long Call (+)</span>
-            <span class="opt-sw"><i style="background:#fbbf24;"></i>Short Put (-)</span>
-            <span class="opt-sw"><i style="background:#fb7185;"></i>Short Call (-)</span>
-            <span class="opt-sw"><i style="background:#34d399;height:2px;width:14px;"></i>Put สะสมในมือ</span>
-            <span class="opt-sw"><i style="background:#60a5fa;height:2px;width:14px;"></i>Call สะสมในมือ</span>
+            <span class="opt-sw"><i style="background:#22c55e;"></i><span class="pos">Long Put (+)</span></span>
+            <span class="opt-sw"><i style="background:#38bdf8;"></i><span class="accent">Long Call (+)</span></span>
+            <span class="opt-sw"><i style="background:#facc15;"></i><span class="amber">Short Put (-)</span></span>
+            <span class="opt-sw"><i style="background:#f43f5e;"></i><span class="neg">Short Call (-)</span></span>
+            <span class="opt-sw"><i style="background:#22c55e;height:2px;width:14px;"></i><span class="pos">Put สะสมในมือ</span></span>
+            <span class="opt-sw"><i style="background:#38bdf8;height:2px;width:14px;"></i><span class="accent">Call สะสมในมือ</span></span>
           </div>
           <div id="optSkewHoverInfo" class="mono dim" style="font-size:11.5px;">ชี้เมาส์บนแท่ง Strike เพื่อดูยอดสัญญาในมือ</div>
         </div>
@@ -3124,21 +3265,21 @@
   var lastChartMeta = null;
 
   var PALETTE = {
-    grid: "#1a2232",
-    gridSubtle: "#141b28",
-    axisText: "#7b89a1",
-    labelText: "#9aa7bc",
-    primaryText: "#edf2f7",
-    canvasBg: "#0e121a",
-    badgeBg: "#11151e",
-    accent: "#60a5fa",
-    accentLine: "#3b82f6",
-    bull: "#10b981",
-    bullSoft: "rgba(16, 185, 129, 0.22)",
-    bear: "#ef4444",
-    bearSoft: "rgba(239, 68, 68, 0.22)",
-    amber: "#f59e0b",
-    mutedBar: "#334155"
+    grid: "#152030",
+    gridSubtle: "#0f1724",
+    axisText: "#8ca0bc",
+    labelText: "#c2d1e5",
+    primaryText: "#f6f9fd",
+    canvasBg: "#020406",
+    badgeBg: "#090d14",
+    accent: "#38bdf8",
+    accentLine: "#38bdf8",
+    bull: "#22c55e",
+    bullSoft: "rgba(34, 197, 94, 0.22)",
+    bear: "#f43f5e",
+    bearSoft: "rgba(244, 63, 94, 0.22)",
+    amber: "#facc15",
+    mutedBar: "#26364c"
   };
 
   function $(id) { return document.getElementById(id); }
@@ -3325,6 +3466,7 @@
       var selected=b.engine_id === activeEngineId;
       c.setAttribute("aria-pressed",String(selected));
       c.title=botTitle(b) + " · " + b.symbol + " · " + b.client_prefix;
+      c.querySelector(".fc-asset").className = "fc-asset" + (b.eth_number ? "" : " sol-asset");
       c.querySelector(".fc-id").textContent=botTitle(b);
       c.querySelector(".fc-model").textContent=b.model_label;
       var state=c.querySelector(".fc-state"), guard=b.kill_switch && b.kill_switch!=="Normal";
@@ -3333,8 +3475,8 @@
       state.className="fc-state"+(guard||disconnected?" warn":b.running?" on":"");
       state.textContent=guard ? b.kill_switch : stale ? "รอราคาสด" : disconnected ? "ตรวจการเชื่อมต่อ" : b.running ? "กำลังรัน" : "หยุดอยู่";
       var d=b.eth_number?3:0;
-      c.querySelector(".fc-qty").innerHTML = l ? "<b>"+fmt(open,d)+"</b> / "+fmt(cap,d)+" "+esc(b.qty_unit) : "ไม่มีข้อมูล";
-      c.querySelector(".fc-orders").textContent=l ? "BUY "+l.open_buy_orders+"  ·  TP "+l.open_tp_orders : "—";
+      c.querySelector(".fc-qty").innerHTML = l ? "<b class=\"ink\">"+fmt(open,d)+"</b> / <span class=\"amber\">"+fmt(cap,d)+" "+esc(b.qty_unit)+"</span>" : "ไม่มีข้อมูล";
+      c.querySelector(".fc-orders").innerHTML=l ? "<span class=\"pos\">BUY "+l.open_buy_orders+"</span> · <span class=\"amber\">TP "+l.open_tp_orders+"</span>" : "—";
       var bars=c.querySelectorAll(".fc-track i");
       bars[0].style.width=(cap>0 ? Math.min(100,100*open/cap) : 0)+"%";
       bars[1].style.width=(cap>0 && l ? Math.min(100,100*l.bot_pending_buy_qty/cap) : 0)+"%";
@@ -5707,7 +5849,7 @@
   }
 
   /* ==================== 3-TIER PORTFOLIO CONTROLLER & RENDERER ==================== */
-  var PF_SERIES_COLORS = ["#55d8c4", "#60a5fa", "#f6b955", "#c084fc", "#fb7185", "#34d399"];
+  var PF_SERIES_COLORS = ["#22c55e", "#38bdf8", "#facc15", "#f43f5e", "#4ade80", "#7dd3fc"];
 
   function fmtSignedUsd(v, dec) {
     var n = Number(v || 0);
@@ -5803,24 +5945,24 @@
     var profWithdrawn = Number(target.profit_withdrawn_usd || 0);
     var profRetained = target.retained_realized_usd != null ? Number(target.retained_realized_usd) : (realPnl - profWithdrawn);
     $("anaSummaryStrip").innerHTML =
-      '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>' + (isGrand ? "Grand Real NAV" : esc(target.label) + " NAV") + '</span><span class="' + pnlClass(roi) + '">' + (roi >= 0 ? "+" : "") + fmt(roi, 2) + '% TWR</span></div>' +
-      '<div class="pf-kpi-val">$' + fmtComma(nav, 2) + '</div><div class="pf-kpi-sub">สะสม ' + fmtSignedUsd(realPnl, 2) + (profWithdrawn > 0 ? ' · ถอนกำไร -$' + fmtComma(profWithdrawn, 2) + ' · คงค้าง ' + fmtSignedUsd(profRetained, 2) : ' · uPnL ' + fmtSignedUsd(upnl, 2)) + '</div></div>' +
+      '<div class="pf-kpi" data-tone="cyan"><div class="pf-kpi-lbl"><span>' + (isGrand ? "Grand Real NAV" : esc(target.label) + " NAV") + '</span><span class="' + pnlClass(roi) + '">' + (roi >= 0 ? "+" : "") + fmt(roi, 2) + '% TWR</span></div>' +
+      '<div class="pf-kpi-val accent">$' + fmtComma(nav, 2) + '</div><div class="pf-kpi-sub">สะสม <b class="' + pnlClass(realPnl) + '">' + fmtSignedUsd(realPnl, 2) + '</b>' + (profWithdrawn > 0 ? ' · ถอน <span class="amber">-$' + fmtComma(profWithdrawn, 2) + '</span>' : ' · uPnL <span class="' + pnlClass(upnl) + '">' + fmtSignedUsd(upnl, 2) + '</span>') + '</div></div>' +
 
-      '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>MTM Max Drawdown</span><span>Sharpe ' + esc(sharpeText) + '</span></div>' +
+      '<div class="pf-kpi" data-tone="bear"><div class="pf-kpi-lbl"><span>MTM Max Drawdown</span><span class="accent">Sharpe ' + esc(sharpeText) + '</span></div>' +
       '<div class="pf-kpi-val ' + (Number(beta.mtm_max_drawdown_usd || 0) > 0 ? "neg" : "pos") + '">-$' + fmtComma(beta.mtm_max_drawdown_usd || 0, 2) + '</div>' +
-      '<div class="pf-kpi-sub">-' + fmt(beta.mtm_max_drawdown_pct || 0, 2) + '% จาก Peak NAV · ' + (beta.sample_count || 0) + ' snaps</div></div>' +
+      '<div class="pf-kpi-sub"><span class="neg">-' + fmt(beta.mtm_max_drawdown_pct || 0, 2) + '%</span> จาก Peak NAV · ' + (beta.sample_count || 0) + ' snaps</div></div>' +
 
-      '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Expectancy &amp; Profit Factor</span><span>PF ' + esc(pfText) + '</span></div>' +
+      '<div class="pf-kpi" data-tone="bull"><div class="pf-kpi-lbl"><span>Expectancy &amp; Profit Factor</span><span class="amber">PF ' + esc(pfText) + '</span></div>' +
       '<div class="pf-kpi-val ' + pnlClass(pm.expectancy_usd) + '">' + fmtSignedUsd(pm.expectancy_usd || 0, 3) + '/lot</div>' +
-      '<div class="pf-kpi-sub">Win ' + fmt(pm.win_rate_pct || 0, 1) + '% (' + (pm.closed_lots || 0) + ' lots) · Hold ' + fmt(pm.avg_hold_hours || 0, 1) + 'h</div></div>' +
+      '<div class="pf-kpi-sub">Win <b class="pos">' + fmt(pm.win_rate_pct || 0, 1) + '%</b> (' + (pm.closed_lots || 0) + ' lots) · Hold <span class="amber">' + fmt(pm.avg_hold_hours || 0, 1) + 'h</span></div></div>' +
 
-      '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Total Turnover &amp; Maker%</span><span>' + fmt(vol.maker_ratio_pct || 0, 1) + '% Maker</span></div>' +
-      '<div class="pf-kpi-val">$' + fmtComma(vol.total_turnover_usdc || 0, 0) + '</div>' +
-      '<div class="pf-kpi-sub">' + (vol.matched_trade_count || 0) + ' fills · Fees $' + fmt(vol.total_fees_usdc || 0, 4) + ' (' + fmt(vol.fee_bps || 0, 2) + ' bps)</div></div>' +
+      '<div class="pf-kpi" data-tone="amber"><div class="pf-kpi-lbl"><span>Total Turnover &amp; Maker%</span><span class="pos">' + fmt(vol.maker_ratio_pct || 0, 1) + '% Maker</span></div>' +
+      '<div class="pf-kpi-val amber">$' + fmtComma(vol.total_turnover_usdc || 0, 0) + '</div>' +
+      '<div class="pf-kpi-sub">' + (vol.matched_trade_count || 0) + ' fills · Fees <span class="neg">$' + fmt(vol.total_fees_usdc || 0, 4) + '</span> (' + fmt(vol.fee_bps || 0, 2) + ' bps)</div></div>' +
 
-      '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Capital Utilization &amp; Beta</span><span>Lev ' + fmt(beta.instant_exposure_beta || 0, 2) + 'x</span></div>' +
-      '<div class="pf-kpi-val">' + fmt(capU.cost_util_pct || 0, 1) + '%</div>' +
-      '<div class="pf-kpi-sub">Committed $' + fmtComma(capU.total_committed_usd || 0, 0) + ' / $' + fmtComma(capBase, 0) + ' · β ' + fmt(beta.realized_beta || 0, 3) + '</div></div>';
+      '<div class="pf-kpi" data-tone="cyan"><div class="pf-kpi-lbl"><span>Capital Utilization &amp; Beta</span><span class="amber">Lev ' + fmt(beta.instant_exposure_beta || 0, 2) + 'x</span></div>' +
+      '<div class="pf-kpi-val accent">' + fmt(capU.cost_util_pct || 0, 1) + '%</div>' +
+      '<div class="pf-kpi-sub">Committed <span class="amber">$' + fmtComma(capU.total_committed_usd || 0, 0) + '</span> / $' + fmtComma(capBase, 0) + ' · β <span class="accent">' + fmt(beta.realized_beta || 0, 3) + '</span></div></div>';
 
     // 2. Charts (Weekly CF, Accumulated CF, Equity vs Benchmark, Capital Util, Daily CF, Turnover Volume)
     var wList = ana.weekly_realized_cf || [];
@@ -6006,22 +6148,23 @@
     var isArch = sl.status === "ARCHIVED";
     var isDrain = sl.status === "DRAIN_ONLY";
     var isRun = !!sl.running;
+    var isCoinM = sl.product_type === "COIN_M";
     var capDisp = isArch
       ? '<span class="dim">$0 <small>(เดิม $' + fmtComma(sl.historical_capital_usd, 0) + ')</small></span>'
-      : '<b>$' + fmtComma(sl.allocated_capital_usd, 0) + '</b>';
+      : '<b class="amber">$' + fmtComma(sl.allocated_capital_usd, 0) + '</b>';
     var qtyDisp = isArch
       ? '<span class="dim">—</span>'
-      : '<b>' + fmt(sl.open_qty, dec) + '</b> / ' + fmt(sl.max_open_qty, dec) + ' ' + esc(sl.qty_unit) +
-        '<div class="dim" style="font-size:11px;">Lev ' + fmt(sl.effective_leverage, 2) + 'x · Open ' + sl.open_lots + '</div>';
+      : '<b class="accent">' + fmt(sl.open_qty, dec) + '</b> / <span class="ink">' + fmt(sl.max_open_qty, dec) + ' ' + esc(sl.qty_unit) + '</span>' +
+        '<div style="font-size:11px;"><span class="amber">Lev ' + fmt(sl.effective_leverage, 2) + 'x</span> · <span class="accent">Open ' + sl.open_lots + '</span></div>';
     var o12Disp = isArch
       ? '<span class="dim">—</span>'
-      : '$' + fmtComma(sl.o12_used_usd, 1) + ' / <b>$' + fmtComma(sl.o12_cap_usd, 0) + '</b>';
+      : '<span class="ink">$' + fmtComma(sl.o12_used_usd, 1) + '</span> / <b class="amber">$' + fmtComma(sl.o12_cap_usd, 0) + '</b>';
     var pnlHtml = '<div class="' + pnlClass(sl.realized_pnl_usd) + '"><b>' + fmtSignedUsd(sl.realized_pnl_usd, 2) + '</b></div>' +
       (!isArch ? '<div class="' + pnlClass(sl.unrealized_pnl_usd) + '" style="font-size:11px;">uPnL ' + fmtSignedUsd(sl.unrealized_pnl_usd, 2) + '</div>' : '<div class="dim" style="font-size:11px;">Historical Rollup</div>');
     var roiHtml = '<div class="' + pnlClass(sl.roi_pct) + '"><b>' + (sl.roi_pct >= 0 ? "+" : "") + fmt(sl.roi_pct, 2) + '%</b></div>' +
-      '<div class="dim" style="font-size:11px;">DD -$' + fmtComma(sl.max_drawdown_usd, 2) + '</div>';
-    var perfHtml = '<b>' + fmt(sl.win_rate_pct, 1) + '%</b> <span class="dim">(' + sl.closed_lots + ' lots)</span>' +
-      '<div class="dim" style="font-size:11px;">Hold ' + fmt(sl.avg_hold_hours, 1) + 'h</div>';
+      '<div class="' + (Number(sl.max_drawdown_usd || 0) > 0.01 ? "neg" : "dim") + '" style="font-size:11px;">DD -$' + fmtComma(sl.max_drawdown_usd, 2) + '</div>';
+    var perfHtml = '<b class="pos">' + fmt(sl.win_rate_pct, 1) + '%</b> <span class="accent">(' + sl.closed_lots + ' lots)</span>' +
+      '<div class="amber" style="font-size:11px;">Hold ' + fmt(sl.avg_hold_hours, 1) + 'h</div>';
 
     var actions = '';
     if (isArch) {
@@ -6029,16 +6172,17 @@
     } else {
       actions =
         '<button class="pf-btn-xs primary" data-pf-act="drill" data-slot="' + esc(sl.slot_id || "") + '">เปิดดู</button>' +
-        '<button class="pf-btn-xs" data-pf-act="' + (isRun ? 'stop' : 'start') + '" data-slot="' + esc(sl.slot_id || "") + '">' + (isRun ? 'หยุด' : 'เริ่ม') + '</button>' +
+        '<button class="pf-btn-xs ' + (isRun ? 'warn' : '') + '" data-pf-act="' + (isRun ? 'stop' : 'start') + '" data-slot="' + esc(sl.slot_id || "") + '">' + (isRun ? 'หยุด' : 'เริ่ม') + '</button>' +
         '<button class="pf-btn-xs ' + (isDrain ? 'warn' : '') + '" data-pf-act="drain" data-sleeve="' + esc(sl.sleeve_id) + '" data-drain="' + (isDrain ? '0' : '1') + '" title="หยุดซื้อใหม่แต่ปล่อยขาย TP จนหมด">' + (isDrain ? 'Drain:ON' : 'Drain') + '</button>' +
         '<button class="pf-btn-xs" data-pf-act="budget" data-sleeve="' + esc(sl.sleeve_id) + '">ปรับวงเงิน</button>' +
         '<button class="pf-btn-xs" data-pf-act="transfer" data-sleeve="' + esc(sl.sleeve_id) + '" title="โอนงบจากบอทนี้ไปยังบอทอื่นหรือ Master Reserve">⇄ โอนงบ</button>' +
         '<button class="pf-btn-xs danger" data-pf-act="archive" data-sleeve="' + esc(sl.sleeve_id) + '"' + (sl.can_archive ? '' : ' disabled title="ต้องหยุดบอทและมี 0 ไม้ค้างก่อน Archive"') + '>Archive</button>';
     }
 
+    var nameCls = isCoinM ? "amber" : "accent";
     return '<tr class="' + (isArch ? 'is-archived' : '') + '">' +
-      '<td><div style="font-weight:650;color:var(--text-primary);">' + esc(sl.label) + '</div>' +
-      '<div class="mono dim" style="font-size:11px;">' + (showMasterPrefix ? esc(masterLabel) + ' · ' : '') + esc(sl.model_label) + ' · ' + esc(sl.client_prefix) + '</div></td>' +
+      '<td><div style="font-weight:700;" class="' + nameCls + '">' + esc(sl.label) + '</div>' +
+      '<div class="mono" style="font-size:11px;">' + (showMasterPrefix ? '<span class="ink">' + esc(masterLabel) + '</span> · ' : '') + '<span class="amber">' + esc(sl.model_label) + '</span> · <span class="dim">' + esc(sl.client_prefix) + '</span></div></td>' +
       '<td>' + statusBadgeHtml(sl.status) + '</td>' +
       '<td class="mono">' + capDisp + '</td>' +
       '<td class="mono">' + qtyDisp + '</td>' +
@@ -6087,52 +6231,53 @@
       var gtPw = Number(gt.profit_withdrawn_usd || 0);
       var gtRet = gt.retained_realized_usd != null ? Number(gt.retained_realized_usd) : (Number(gt.realized_pnl_usd || 0) - gtPw);
       $("pfGrandKpis").innerHTML =
-        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Grand Real NAV (Z1* Only)</span><span class="' + pnlClass(gt.roi_pct) + '">' + (gt.roi_pct >= 0 ? "+" : "") + fmt(gt.roi_pct, 2) + '% TWR</span></div>' +
-        '<div class="pf-kpi-val">$' + fmtComma(gt.grand_nav_usd, 2) + '</div><div class="pf-kpi-sub">เงินต้นสุทธิ $' + fmtComma(gt.total_capital_usd, 2) + (gtPw > 0 ? ' · ถอนกำไรแล้ว $' + fmtComma(gtPw, 2) : ' · ' + gt.masters_count + ' Masters') + '</div></div>' +
+        '<div class="pf-kpi" data-tone="cyan"><div class="pf-kpi-lbl"><span>Grand Real NAV</span><span class="' + pnlClass(gt.roi_pct) + '">' + (gt.roi_pct >= 0 ? "+" : "") + fmt(gt.roi_pct, 2) + '% TWR</span></div>' +
+        '<div class="pf-kpi-val accent">$' + fmtComma(gt.grand_nav_usd, 2) + '</div><div class="pf-kpi-sub">เงินต้น <b class="ink">$' + fmtComma(gt.total_capital_usd, 2) + '</b>' + (gtPw > 0 ? ' · ถอนกำไร <span class="amber">$' + fmtComma(gtPw, 2) + '</span>' : ' · <span class="amber">' + gt.masters_count + ' Masters</span>') + '</div></div>' +
 
-        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>วงเงินประกัน / สำรอง (Reserve)</span><span>' + fmt(allocRatio, 1) + '%</span></div>' +
-        '<div class="pf-kpi-val">$' + fmtComma(gt.allocated_capital_usd, 0) + '</div>' +
+        '<div class="pf-kpi" data-tone="amber"><div class="pf-kpi-lbl"><span>วงเงินประกัน / สำรอง (Reserve)</span><span class="accent">' + fmt(allocRatio, 1) + '%</span></div>' +
+        '<div class="pf-kpi-val amber">$' + fmtComma(gt.allocated_capital_usd, 0) + '</div>' +
         '<div class="pf-bar"><i style="width:' + allocRatio + '%"></i></div>' +
-        '<div class="pf-kpi-sub">Reserve ว่าง: <b class="accent">$' + fmtComma(gt.unallocated_reserve_usd, 2) + '</b></div></div>' +
+        '<div class="pf-kpi-sub">Reserve ว่าง: <b class="pos">$' + fmtComma(gt.unallocated_reserve_usd, 2) + '</b></div></div>' +
 
-        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>กำไรสุทธิสะสม (Lifetime)</span><span>uPnL ' + fmtSignedUsd(gt.unrealized_pnl_usd, 2) + '</span></div>' +
+        '<div class="pf-kpi" data-tone="bull"><div class="pf-kpi-lbl"><span>กำไรสุทธิสะสม (Lifetime)</span><span class="' + pnlClass(gt.unrealized_pnl_usd) + '">uPnL ' + fmtSignedUsd(gt.unrealized_pnl_usd, 2) + '</span></div>' +
         '<div class="pf-kpi-val ' + pnlClass(gt.net_pnl_usd) + '">' + fmtSignedUsd(gt.net_pnl_usd, 2) + '</div>' +
-        '<div class="pf-kpi-sub">สะสม ' + fmtSignedUsd(gt.realized_pnl_usd, 2) + ' · ถอน $' + fmtComma(gtPw, 2) + ' · คงค้าง ' + fmtSignedUsd(gtRet, 2) + '</div></div>' +
+        '<div class="pf-kpi-sub">Realized <b class="pos">' + fmtSignedUsd(gt.realized_pnl_usd, 2) + '</b> · คงค้าง <span class="accent">' + fmtSignedUsd(gtRet, 2) + '</span></div></div>' +
 
-        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Exposure รวม &amp; Eff. Leverage</span><span>' + gt.open_lots + ' open lots</span></div>' +
-        '<div class="pf-kpi-val">$' + fmtComma(gt.open_notional_usd, 0) + '</div>' +
-        '<div class="pf-kpi-sub">Eff. Lev ' + fmt(gt.effective_leverage, 2) + 'x · Cost $' + fmtComma(gt.inventory_cost_usd, 0) + '</div></div>' +
+        '<div class="pf-kpi" data-tone="cyan"><div class="pf-kpi-lbl"><span>Exposure รวม &amp; Eff. Leverage</span><span class="amber">' + gt.open_lots + ' open lots</span></div>' +
+        '<div class="pf-kpi-val ' + (gt.open_notional_usd > 0 ? "amber" : "ink") + '">$' + fmtComma(gt.open_notional_usd, 0) + '</div>' +
+        '<div class="pf-kpi-sub">Eff. Lev <b class="accent">' + fmt(gt.effective_leverage, 2) + 'x</b> · Cost <span class="ink">$' + fmtComma(gt.inventory_cost_usd, 0) + '</span></div></div>' +
 
-        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Win Rate &amp; Max Drawdown</span><span>' + gt.active_sleeves_count + ' Act / ' + gt.archived_sleeves_count + ' Arch</span></div>' +
-        '<div class="pf-kpi-val">' + fmt(gt.win_rate_pct, 1) + '%</div>' +
-        '<div class="pf-kpi-sub">' + gt.closed_lots + ' closed · Max DD -$' + fmtComma(gt.max_drawdown_usd, 2) + ' (' + fmt(gt.max_drawdown_pct, 2) + '%)</div></div>';
+        '<div class="pf-kpi" data-tone="bear"><div class="pf-kpi-lbl"><span class="pos">Win Rate</span><span class="neg">Max Drawdown</span></div>' +
+        '<div class="pf-kpi-val pos">' + fmt(gt.win_rate_pct, 1) + '%</div>' +
+        '<div class="pf-kpi-sub"><span class="accent">' + gt.closed_lots + ' closed</span> · <b class="neg">DD -$' + fmtComma(gt.max_drawdown_usd, 2) + ' (' + fmt(gt.max_drawdown_pct, 2) + '%)</b></div></div>';
 
       $("pfMasterCards").innerHTML = masters.map(function (m) {
-        var dec = m.product_type === "COIN_M" ? 0 : 3;
+        var isSol = m.product_type === "COIN_M";
+        var dec = isSol ? 0 : 3;
         var aPct = m.capital_usd > 0 ? Math.min(100, (m.allocated_capital_usd / m.capital_usd) * 100) : 0;
         var o12Pct = m.o12_cap_usd > 0 ? Math.min(100, (m.o12_used_usd / m.o12_cap_usd) * 100) : 0;
         var o12Cls = o12Pct >= 95 ? "danger" : (o12Pct >= 80 ? "warn" : "");
         var mPw = Number(m.profit_withdrawn_usd || 0);
-        return '<div class="pf-master-card">' +
-          '<div class="pf-mc-head"><div><h3 class="pf-mc-title">' + esc(m.label) + ' <span class="pill">' + esc(m.symbol) + '</span></h3>' +
-          '<div class="pf-mc-sub">Price $' + fmtComma(m.last_price, m.product_type === "COIN_M" ? 3 : 2) + ' · Zone $' + fmtComma(m.zone_low, 0) + '–$' + fmtComma(m.zone_high, 0) + ' · ' + m.active_sleeves_count + ' Active / ' + m.archived_sleeves_count + ' Archived</div></div>' +
-          '<div style="text-align:right;"><div class="mono ' + pnlClass(m.net_pnl_usd) + '" style="font-size:17px;font-weight:700;">' + fmtSignedUsd(m.net_pnl_usd, 2) + '</div>' +
-          '<div class="mono dim" style="font-size:11.5px;">NAV $' + fmtComma(m.nav_usd, 2) + ' (' + (m.roi_pct >= 0 ? "+" : "") + fmt(m.roi_pct, 2) + '% TWR)</div></div></div>' +
+        return '<div class="pf-master-card ' + (isSol ? "is-sol" : "is-eth") + '">' +
+          '<div class="pf-mc-head"><div><h3 class="pf-mc-title">' + esc(m.label) + ' <span class="pill ' + (isSol ? "amber" : "accent") + '">' + esc(m.symbol) + '</span></h3>' +
+          '<div class="pf-mc-sub">Spot <b class="' + (isSol ? "amber" : "accent") + '">$' + fmtComma(m.last_price, isSol ? 3 : 2) + '</b> · Zone <span class="ink">$' + fmtComma(m.zone_low, 0) + '–$' + fmtComma(m.zone_high, 0) + '</span> · <span class="pos">' + m.active_sleeves_count + ' Active</span></div></div>' +
+          '<div style="text-align:right;"><div class="mono ' + pnlClass(m.net_pnl_usd) + '" style="font-size:18px;font-weight:800;">' + fmtSignedUsd(m.net_pnl_usd, 2) + '</div>' +
+          '<div class="mono" style="font-size:11.5px;"><span class="accent">NAV $' + fmtComma(m.nav_usd, 2) + '</span> · <span class="' + pnlClass(m.roi_pct) + '">' + (m.roi_pct >= 0 ? "+" : "") + fmt(m.roi_pct, 2) + '%</span></div></div></div>' +
 
           '<div class="pf-mc-metrics">' +
-            '<div class="pf-mc-stat"><span>เงินต้น / Reserve</span><b>$' + fmtComma(m.capital_usd, 0) + ' <small class="accent">(ว่าง $' + fmtComma(m.unallocated_reserve_usd, 0) + ')</small></b></div>' +
-            '<div class="pf-mc-stat"><span>Net Exposure</span><b>' + fmt(m.net_open_qty, dec) + ' / ' + fmt(m.total_max_open_qty, dec) + ' ' + esc(m.qty_unit) + '</b></div>' +
-            '<div class="pf-mc-stat"><span>วงเงินซื้อใช้จริง (1x)</span><b>$' + fmtComma(m.o12_used_usd, 1) + ' / $' + fmtComma(m.o12_cap_usd, 0) + '</b></div>' +
-            '<div class="pf-mc-stat"><span>Closed · Win Rate</span><b>' + m.closed_lots + ' · ' + fmt(m.win_rate_pct, 1) + '%</b></div>' +
+            '<div class="pf-mc-stat"><span>เงินต้น / Reserve</span><b>$' + fmtComma(m.capital_usd, 0) + ' <small class="pos">(ว่าง $' + fmtComma(m.unallocated_reserve_usd, 0) + ')</small></b></div>' +
+            '<div class="pf-mc-stat"><span>Net Exposure</span><b class="accent">' + fmt(m.net_open_qty, dec) + ' <small class="ink">/ ' + fmt(m.total_max_open_qty, dec) + ' ' + esc(m.qty_unit) + '</small></b></div>' +
+            '<div class="pf-mc-stat"><span>วงเงินซื้อใช้จริง (1x)</span><b class="amber">$' + fmtComma(m.o12_used_usd, 1) + ' <small class="ink">/ $' + fmtComma(m.o12_cap_usd, 0) + '</small></b></div>' +
+            '<div class="pf-mc-stat"><span>Closed · Win Rate</span><b><span class="accent">' + m.closed_lots + '</span> · <span class="pos">' + fmt(m.win_rate_pct, 1) + '%</span></b></div>' +
           '</div>' +
 
-          '<div><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted);margin-bottom:3px;"><span>Allocation ' + fmt(aPct, 1) + '%</span><span>Budget Used ' + fmt(o12Pct, 1) + '%</span></div>' +
+          '<div><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-secondary);margin-bottom:3px;"><span class="accent">Allocation ' + fmt(aPct, 1) + '%</span><span class="amber">Budget Used ' + fmt(o12Pct, 1) + '%</span></div>' +
           '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><div class="pf-bar"><i style="width:' + aPct + '%"></i></div><div class="pf-bar"><i class="' + o12Cls + '" style="width:' + o12Pct + '%"></i></div></div></div>' +
 
           '<div class="pf-mc-foot">' +
-            '<span class="mono dim" style="font-size:11.5px;">Realized ' + fmtSignedUsd(m.realized_pnl_usd, 2) + (mPw > 0 ? ' · ถอน -$' + fmtComma(mPw, 2) : ' · uPnL ' + fmtSignedUsd(m.unrealized_pnl_usd, 2)) + '</span>' +
+            '<span class="mono" style="font-size:11.5px;">Realized <b class="' + pnlClass(m.realized_pnl_usd) + '">' + fmtSignedUsd(m.realized_pnl_usd, 2) + '</b>' + (mPw > 0 ? ' · ถอน <span class="amber">-$' + fmtComma(mPw, 2) + '</span>' : ' · uPnL <span class="' + pnlClass(m.unrealized_pnl_usd) + '">' + fmtSignedUsd(m.unrealized_pnl_usd, 2) + '</span>') + '</span>' +
             '<div style="display:flex;gap:6px;">' +
-              '<button class="pf-btn-xs" data-pf-open-cf="DEPOSIT" data-cf-master="' + esc(m.master_id) + '" type="button">💸 ฝาก/ถอน</button>' +
+              '<button class="pf-btn-xs warn" data-pf-open-cf="DEPOSIT" data-cf-master="' + esc(m.master_id) + '" type="button">💸 ฝาก/ถอน</button>' +
               '<button class="pf-btn-xs" data-pf-edit-master="' + esc(m.master_id) + '" type="button">⚙ ชื่อพอร์ต</button>' +
               '<button class="pf-btn-xs primary" data-pf-scope="' + esc(m.master_id) + '" type="button">เจาะลึก →</button>' +
             '</div></div></div>';
@@ -6140,15 +6285,16 @@
 
       $("pfGrandCurveStat").textContent = gt.closed_lots + " closed lots · " + fmtSignedUsd(gt.realized_pnl_usd, 2);
       drawLineSeriesCanvas("chartGrandEquity", [
-        { color: "#55d8c4", width: 2.4, fill: "rgba(85,216,196,0.11)", points: gt.equity_curve || [] }
+        { color: "#22c55e", width: 2.5, fill: "rgba(34,197,94,0.13)", points: gt.equity_curve || [] }
       ], "ยังไม่มีประวัติปิดไม้");
 
       $("pfGrandContrib").innerHTML = masters.map(function (m, idx) {
         var capShare = gt.total_capital_usd > 0 ? (m.capital_usd / gt.total_capital_usd) * 100 : 0;
-        var col = PF_SERIES_COLORS[idx % PF_SERIES_COLORS.length];
-        return '<div class="pf-contrib-row"><div class="pf-contrib-top"><b>' + esc(m.label) + '</b><span class="mono ' + pnlClass(m.realized_pnl_usd) + '"><b>' + fmtSignedUsd(m.realized_pnl_usd, 2) + '</b></span></div>' +
+        var col = m.product_type === "COIN_M" ? "#facc15" : "#38bdf8";
+        var nameCls = m.product_type === "COIN_M" ? "amber" : "accent";
+        return '<div class="pf-contrib-row"><div class="pf-contrib-top"><b class="' + nameCls + '">' + esc(m.label) + '</b><span class="mono ' + pnlClass(m.realized_pnl_usd) + '"><b>' + fmtSignedUsd(m.realized_pnl_usd, 2) + '</b></span></div>' +
           '<div class="pf-bar"><i style="width:' + Math.min(100, capShare) + '%;background:' + col + ';"></i></div>' +
-          '<div class="pf-contrib-meta"><span>Capital $' + fmtComma(m.capital_usd, 0) + ' (' + fmt(capShare, 1) + '%) · Reserve $' + fmtComma(m.unallocated_reserve_usd, 0) + '</span><span>ROI ' + (m.roi_pct >= 0 ? "+" : "") + fmt(m.roi_pct, 2) + '% · DD -$' + fmtComma(m.max_drawdown_usd, 2) + '</span></div></div>';
+          '<div class="pf-contrib-meta"><span>Capital <b class="ink">$' + fmtComma(m.capital_usd, 0) + '</b> (' + fmt(capShare, 1) + '%) · Reserve <span class="amber">$' + fmtComma(m.unallocated_reserve_usd, 0) + '</span></span><span>ROI <b class="' + pnlClass(m.roi_pct) + '">' + (m.roi_pct >= 0 ? "+" : "") + fmt(m.roi_pct, 2) + '%</b> · <span class="neg">DD -$' + fmtComma(m.max_drawdown_usd, 2) + '</span></span></div></div>';
       }).join("");
 
       var showArchG = !$("pfToggleArchivedGrand") || $("pfToggleArchivedGrand").checked;
@@ -6184,30 +6330,30 @@
         : ((m.free_slots || []).length === 0 ? "ช่อง Engine เต็มแล้ว กรุณา Archive ถุงเก่าหรือเปิดโปรแกรมด้วย --eth-bots เพิ่ม" : "Master Reserve เหลือไม่พอ กรุณาฝากเงินเพิ่มในสมุดบัญชีหรือลดงบถุงอื่น"));
 
       $("pfMasterKpis").innerHTML =
-        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Master Real NAV</span><span class="' + pnlClass(m.roi_pct) + '">' + (m.roi_pct >= 0 ? "+" : "") + fmt(m.roi_pct, 2) + '% TWR</span></div>' +
-        '<div class="pf-kpi-val">$' + fmtComma(m.nav_usd, 2) + '</div><div class="pf-kpi-sub">สะสม ' + fmtSignedUsd(m.realized_pnl_usd, 2) + ' · ถอน $' + fmtComma(mPw, 2) + ' · คงค้าง ' + fmtSignedUsd(mRet, 2) + '</div></div>' +
+        '<div class="pf-kpi" data-tone="cyan"><div class="pf-kpi-lbl"><span>Master Real NAV</span><span class="' + pnlClass(m.roi_pct) + '">' + (m.roi_pct >= 0 ? "+" : "") + fmt(m.roi_pct, 2) + '% TWR</span></div>' +
+        '<div class="pf-kpi-val accent">$' + fmtComma(m.nav_usd, 2) + '</div><div class="pf-kpi-sub">สะสม <b class="pos">' + fmtSignedUsd(m.realized_pnl_usd, 2) + '</b> · คงค้าง <span class="accent">' + fmtSignedUsd(mRet, 2) + '</span></div></div>' +
 
-        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Allocated / เงินต้นสุทธิ</span><span>' + fmt(aPct, 1) + '%</span></div>' +
-        '<div class="pf-kpi-val">$' + fmtComma(m.allocated_capital_usd, 0) + ' / $' + fmtComma(m.capital_usd, 0) + '</div>' +
+        '<div class="pf-kpi" data-tone="amber"><div class="pf-kpi-lbl"><span>Allocated / เงินต้นสุทธิ</span><span class="accent">' + fmt(aPct, 1) + '%</span></div>' +
+        '<div class="pf-kpi-val amber">$' + fmtComma(m.allocated_capital_usd, 0) + ' <small class="ink">/ $' + fmtComma(m.capital_usd, 0) + '</small></div>' +
         '<div class="pf-bar"><i style="width:' + aPct + '%"></i></div>' +
-        '<div class="pf-kpi-sub">Reserve ว่าง: <b class="accent">$' + fmtComma(m.unallocated_reserve_usd, 2) + '</b></div></div>' +
+        '<div class="pf-kpi-sub">Reserve ว่าง: <b class="pos">$' + fmtComma(m.unallocated_reserve_usd, 2) + '</b></div></div>' +
 
-        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>วงเงินซื้อใช้จริง (1x Budget)</span><span>' + fmt(o12Pct, 1) + '%</span></div>' +
-        '<div class="pf-kpi-val">$' + fmtComma(m.o12_used_usd, 1) + ' / $' + fmtComma(m.o12_cap_usd, 0) + '</div>' +
+        '<div class="pf-kpi" data-tone="amber"><div class="pf-kpi-lbl"><span>วงเงินซื้อใช้จริง (1x Budget)</span><span class="amber">' + fmt(o12Pct, 1) + '%</span></div>' +
+        '<div class="pf-kpi-val ink">$' + fmtComma(m.o12_used_usd, 1) + ' <small class="amber">/ $' + fmtComma(m.o12_cap_usd, 0) + '</small></div>' +
         '<div class="pf-bar"><i class="' + o12Cls + '" style="width:' + o12Pct + '%"></i></div>' +
-        '<div class="pf-kpi-sub">แบ่งวงเงินแล้ว $' + fmtComma(m.allocated_capital_usd, 0) + ' · ว่าง $' + fmtComma(m.unallocated_reserve_usd, 0) + '</div></div>' +
+        '<div class="pf-kpi-sub">แบ่งแล้ว <span class="ink">$' + fmtComma(m.allocated_capital_usd, 0) + '</span> · ว่าง <span class="pos">$' + fmtComma(m.unallocated_reserve_usd, 0) + '</span></div></div>' +
 
-        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Net ' + esc(m.qty_unit) + ' Exposure</span><span>Lev ' + fmt(m.effective_leverage, 2) + 'x</span></div>' +
-        '<div class="pf-kpi-val">' + fmt(m.net_open_qty, dec) + ' / ' + fmt(m.total_max_open_qty, dec) + ' ' + esc(m.qty_unit) + '</div>' +
-        '<div class="pf-kpi-sub">Notional $' + fmtComma(m.open_notional_usd, 0) + ' · Open ' + m.open_lots + ' lots</div></div>' +
+        '<div class="pf-kpi" data-tone="cyan"><div class="pf-kpi-lbl"><span>Net ' + esc(m.qty_unit) + ' Exposure</span><span class="amber">Lev ' + fmt(m.effective_leverage, 2) + 'x</span></div>' +
+        '<div class="pf-kpi-val accent">' + fmt(m.net_open_qty, dec) + ' <small class="ink">/ ' + fmt(m.total_max_open_qty, dec) + ' ' + esc(m.qty_unit) + '</small></div>' +
+        '<div class="pf-kpi-sub">Notional <span class="amber">$' + fmtComma(m.open_notional_usd, 0) + '</span> · Open <span class="accent">' + m.open_lots + ' lots</span></div></div>' +
 
-        '<div class="pf-kpi"><div class="pf-kpi-lbl"><span>Win Rate &amp; Max Drawdown</span><span>Fees $' + fmtComma(m.total_fees_usd, 2) + '</span></div>' +
-        '<div class="pf-kpi-val">' + fmt(m.win_rate_pct, 1) + '%</div>' +
-        '<div class="pf-kpi-sub">' + m.closed_lots + ' closed · DD -$' + fmtComma(m.max_drawdown_usd, 2) + ' (' + fmt(m.max_drawdown_pct, 2) + '%)</div></div>';
+        '<div class="pf-kpi" data-tone="bear"><div class="pf-kpi-lbl"><span class="pos">Win Rate</span><span class="neg">Max Drawdown</span></div>' +
+        '<div class="pf-kpi-val pos">' + fmt(m.win_rate_pct, 1) + '%</div>' +
+        '<div class="pf-kpi-sub"><span class="accent">' + m.closed_lots + ' closed</span> · <b class="neg">DD -$' + fmtComma(m.max_drawdown_usd, 2) + ' (' + fmt(m.max_drawdown_pct, 2) + '%)</b></div></div>';
 
       // Master Comparison Chart
-      var series = [{ color: "#55d8c4", width: 2.6, fill: "rgba(85,216,196,0.08)", points: m.equity_curve || [] }];
-      var legendHtml = '<span class="pf-legend-item"><i class="pf-swatch" style="background:#55d8c4;height:4px;"></i><b>Master Total</b></span>';
+      var series = [{ color: "#22c55e", width: 2.6, fill: "rgba(34,197,94,0.10)", points: m.equity_curve || [] }];
+      var legendHtml = '<span class="pf-legend-item"><i class="pf-swatch" style="background:#22c55e;height:4px;"></i><b class="pos">Master Total</b></span>';
       (m.sleeve_curves || []).forEach(function (sc, idx) {
         var col = PF_SERIES_COLORS[(idx + 1) % PF_SERIES_COLORS.length];
         var isArch = sc.status === "ARCHIVED";
@@ -6276,8 +6422,8 @@
         '<span class="pf-cf-chip">ฝากเพิ่ม <b class="pos">+$' + fmtComma(dep, 2) + '</b></span>' +
         '<span class="pf-cf-chip">ถอนเงินต้น <b class="neg">-$' + fmtComma(wPrin, 2) + '</b></span>' +
         xferHtml +
-        '<span class="pf-cf-chip">เงินต้นสุทธิ <b>$' + fmtComma(netPrin, 2) + '</b></span>' +
-        '<span class="pf-cf-chip">ถอนกำไรแล้ว <b style="color:#d8b4fe;">-$' + fmtComma(wProf, 2) + '</b></span>' +
+        '<span class="pf-cf-chip">เงินต้นสุทธิ <b class="accent">$' + fmtComma(netPrin, 2) + '</b></span>' +
+        '<span class="pf-cf-chip">ถอนกำไรแล้ว <b class="amber">-$' + fmtComma(wProf, 2) + '</b></span>' +
         '<span class="pf-cf-chip">กำไรคงค้าง (ถอนได้) <b class="' + pnlClass(retReal) + '">' + fmtSignedUsd(retReal, 2) + '</b></span>';
     }
     var allEntries = ov.cashflow_ledger || [];
@@ -6746,7 +6892,7 @@
     } else if (cashflowMode === "WITHDRAW_PROFIT") {
       $("cfPreviewBox").innerHTML =
         '<div class="pf-cf-preview-row"><span>เงินต้น &amp; Sub-Account</span><b class="accent">ไม่เปลี่ยน ($' + fmtComma(curPrin, 2) + ')</b></div>' +
-        '<div class="pf-cf-preview-row"><span>กำไรคงค้างในพอร์ต</span><b style="color:#d8b4fe;">' + fmtSignedUsd(curRet, 2) + ' → ' + fmtSignedUsd(curRet - amt, 2) + '</b></div>' +
+        '<div class="pf-cf-preview-row"><span>กำไรคงค้างในพอร์ต</span><b class="amber">' + fmtSignedUsd(curRet, 2) + ' → ' + fmtSignedUsd(curRet - amt, 2) + '</b></div>' +
         '<div class="pf-cf-preview-row"><span>Master Real NAV</span><b>$' + fmtComma(curNav, 2) + ' → $' + fmtComma(curNav - amt, 2) + '</b></div>' +
         '<div class="pf-cf-preview-row"><span>กำไรสะสมตลอดชีพ</span><b>' + fmtSignedUsd(m.realized_pnl_usd, 2) + ' (คงเดิม)</b></div>';
     } else if (cashflowMode === "WITHDRAW_PRINCIPAL") {
@@ -7586,7 +7732,7 @@
       var xEmL = Math.max(padL, xForPriceInterp(spot - emUsd));
       var xEmR = Math.min(padL + plotW, xForPriceInterp(spot + emUsd));
       if (xEmR > xEmL + 4) {
-        ctx.fillStyle = "rgba(85, 216, 196, 0.04)";
+        ctx.fillStyle = "rgba(250, 204, 21, 0.05)";
         ctx.fillRect(xEmL, padT, xEmR - xEmL, plotH);
       }
     }
@@ -7641,7 +7787,7 @@
 
       if (b.longPut > 0) {
         var yP = yForQty(b.longPut);
-        ctx.fillStyle = "#34d399";
+        ctx.fillStyle = "#22c55e";
         ctx.fillRect(xPut, yP, barW, Math.max(1.5, yZero - yP));
         if (slotW >= 26) {
           ctx.font = "10px Consolas, monospace";
@@ -7651,7 +7797,7 @@
       }
       if (b.longCall > 0) {
         var yC = yForQty(b.longCall);
-        ctx.fillStyle = "#60a5fa";
+        ctx.fillStyle = "#38bdf8";
         ctx.fillRect(xCall, yC, barW, Math.max(1.5, yZero - yC));
         if (slotW >= 26) {
           ctx.font = "10px Consolas, monospace";
@@ -7661,7 +7807,7 @@
       }
       if (b.shortPut > 0) {
         var ySP = yForQty(-b.shortPut);
-        ctx.fillStyle = "#fbbf24";
+        ctx.fillStyle = "#facc15";
         ctx.fillRect(xPut, yZero, barW, Math.max(1.5, ySP - yZero));
         if (slotW >= 26) {
           ctx.font = "10px Consolas, monospace";
@@ -7671,7 +7817,7 @@
       }
       if (b.shortCall > 0) {
         var ySC = yForQty(-b.shortCall);
-        ctx.fillStyle = "#fb7185";
+        ctx.fillStyle = "#f43f5e";
         ctx.fillRect(xCall, yZero, barW, Math.max(1.5, ySC - yZero));
         if (slotW >= 26) {
           ctx.font = "10px Consolas, monospace";
@@ -7698,8 +7844,8 @@
 
       // Left Wing: Cumulative Net Put active at or below Spot
       ctx.save();
-      ctx.strokeStyle = "rgba(52, 211, 153, 0.85)";
-      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = "rgba(34, 197, 94, 0.92)";
+      ctx.lineWidth = 1.9;
       ctx.setLineDash([4, 3]);
       ctx.beginPath();
       var pStarted = false;
@@ -7713,7 +7859,7 @@
       ctx.stroke();
 
       // Right Wing: Cumulative Net Call active at or above Spot
-      ctx.strokeStyle = "rgba(96, 165, 250, 0.85)";
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.92)";
       ctx.beginPath();
       var cStarted = false;
       for (var ci = 0; ci < n; ci++) {

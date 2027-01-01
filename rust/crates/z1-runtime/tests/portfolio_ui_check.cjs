@@ -94,4 +94,11 @@ assert.match(script, /\/api\/portfolio\/sleeves\/budget/);
 assert.match(script, /\/api\/portfolio\/sleeves\/drain/);
 assert.match(script, /\/api\/portfolio\/sleeves\/archive/);
 
-console.log(`Portfolio UI checks passed: ${requiredIds.length} unique 3-tier DOM IDs, JS syntax & API contract verified.`);
+// 4. Verify CONVEX OS Institutional Desk branding & decluttered defaults (collapsible drawers + archived hidden by default).
+assert.equal(html.includes("<title>CONVEX OS"), true, "CONVEX OS title must exist");
+assert.equal(html.includes('aria-label="CONVEX OS"'), true, "CONVEX OS topbar brand must exist");
+assert.equal((html.match(/<details class="pf-drawer"/g) || []).length, 2, "Expected 2 collapsible Cashflow Ledger drawers");
+assert.equal(/id="pfToggleArchivedGrand"[^>]*checked/.test(html), false, "Archived toggle (Grand) must default to unchecked");
+assert.equal(/id="pfToggleArchivedMaster"[^>]*checked/.test(html), false, "Archived toggle (Master) must default to unchecked");
+
+console.log(`Portfolio UI checks passed: ${requiredIds.length} unique 3-tier DOM IDs, CONVEX OS theme, JS syntax & API contract verified.`);
