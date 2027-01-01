@@ -1627,69 +1627,74 @@
 </div>
 
 <style>
-  /* ==================== OPTION ADVISOR, MONTHLY CF LEDGER & TQ HISTORY ==================== */
-  .opt-grid-2 {
-    display: grid;
-    grid-template-columns: minmax(0, 1.02fr) minmax(0, 1.28fr);
-    gap: 12px;
-    align-items: start;
-  }
-  @media (max-width: 1180px) {
-    .opt-grid-2 { grid-template-columns: 1fr; }
-  }
-  .opt-inv-banner {
+  /* ==================== OPTION REPORT, SYMMETRIC ±1.5 EM BOARD & TQ HISTORY ==================== */
+  .opt-kpi-row {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 10px;
-    margin-bottom: 12px;
+    margin: 12px 0 14px;
   }
   @media (max-width: 1060px) {
-    .opt-inv-banner { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .opt-kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 620px) {
-    .opt-inv-banner { grid-template-columns: 1fr; }
+    .opt-kpi-row { grid-template-columns: 1fr; }
   }
-  .opt-ticket-card {
-    background: var(--bg-inset);
-    border: 1px solid var(--border-default);
-    border-left: 3px solid var(--accent);
-    border-radius: var(--radius-sm);
-    padding: 10px 12px;
-    margin-bottom: 8px;
-  }
-  .opt-ticket-card.put-card { border-left-color: var(--bull); }
-  .opt-ticket-card.call-card { border-left-color: var(--amber); }
-  .opt-ratchet-box {
-    background: var(--bg-inset);
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius-sm);
-    padding: 11px 12px;
+  .opt-footnote {
     margin-top: 10px;
+    padding: 9px 12px;
+    background: var(--bg-inset);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.6;
   }
   .opt-tboard th, .opt-tboard td {
-    padding: 6px 7px;
-    font-size: 12px;
+    padding: 7px 9px;
+    font-size: 12.5px;
     white-space: nowrap;
   }
-  .opt-tboard tr.opt-sweet-row {
-    background: rgba(85, 216, 196, 0.085);
+  .opt-tboard thead tr.opt-group-head th {
+    font-size: 11.5px;
+    font-weight: 650;
+    padding: 6px 9px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .opt-tboard th.opt-call-grp {
+    text-align: right;
+    color: var(--accent-text);
+    background: rgba(85, 216, 196, 0.05);
+  }
+  .opt-tboard th.opt-put-grp {
+    text-align: left;
+    color: var(--bull-text);
+    background: rgba(52, 211, 153, 0.05);
+  }
+  .opt-tboard tr.opt-wing-row {
+    background: rgba(85, 216, 196, 0.055);
+  }
+  .opt-tboard tr.opt-rec-row {
+    background: rgba(85, 216, 196, 0.11);
   }
   .opt-tboard tr.opt-atm-row {
-    background: rgba(246, 185, 85, 0.12);
+    background: rgba(246, 185, 85, 0.13);
     font-weight: 600;
   }
   .opt-strike-cell {
     text-align: center !important;
-    background: rgba(255, 255, 255, 0.03);
-    border-left: 1px solid var(--border-subtle);
-    border-right: 1px solid var(--border-subtle);
-    font-weight: 650;
+    background: rgba(255, 255, 255, 0.035);
+    border-left: 1px solid var(--border-default);
+    border-right: 1px solid var(--border-default);
+    font-weight: 700;
   }
-  .opt-click-px {
+  .opt-copy-px {
     cursor: pointer;
-    text-decoration: underline dotted rgba(85, 216, 196, 0.45);
   }
-  .opt-click-px:hover { color: var(--accent-hover); }
+  .opt-copy-px:hover {
+    color: var(--accent-hover);
+    text-decoration: underline;
+  }
   .tq-badge {
     display: inline-block;
     padding: 2px 7px;
@@ -1721,7 +1726,7 @@
           <button id="navSectors" class="nav-btn" type="button">โซนราคา <span id="secNavCount" class="nav-count">0</span></button>
           <button id="navSettings" class="nav-btn" type="button">ตั้งค่าและความเสี่ยง</button>
           <span class="v-sep" style="align-self:center;margin:0 4px;" aria-hidden="true"></span>
-          <button id="navOptions" class="nav-btn" type="button">Option &amp; หัก CF</button>
+          <button id="navOptions" class="nav-btn" type="button">แนะนำ Option</button>
           <button id="navTqhistory" class="nav-btn" type="button">ดึง History → TQ</button>
         </nav>
       </div>
@@ -2748,252 +2753,132 @@
       </div>
     </section>
 
-    <!-- ==================== VIEW 5: OPTION BOARD, INVENTORY ADVISOR & MONTHLY CF LEDGER ==================== -->
+    <!-- ==================== VIEW 5: CLEAN OPTION ALLOCATION REPORT & ±1.5 EM T-BOARD ==================== -->
     <section id="viewOptions" class="page-pad hidden">
       <div id="optWarnBanner" class="err-banner hidden" style="margin-bottom:10px;"></div>
 
-      <div class="opt-inv-banner">
-        <div class="metric-box">
-          <div class="metric-lbl">ของในมือบอท ETH รวม (I_t / I_max)</div>
-          <div id="optInvQtyVal" class="metric-val accent">-</div>
-          <div id="optInvCostSub" class="metric-sub">ต้นทุนเฉลี่ยบอท: -</div>
-        </div>
-        <div class="metric-box">
-          <div id="optCurMonthLbl" class="metric-lbl">เดือนนี้: CF บอท vs หักซื้อ Option</div>
-          <div id="optCurMonthVal" class="metric-val pos">-</div>
-          <div id="optCurMonthSub" class="metric-sub">หักซื้อ Option เดือนนี้: $0.00</div>
-        </div>
-        <div class="metric-box">
-          <div class="metric-lbl">คลัง CF สะสมคงเหลือจริง (ไม่แตะเงินต้นบอท)</div>
-          <div id="optAvailCfVal" class="metric-val">-</div>
-          <div id="optAvailCfSub" class="metric-sub">งบตั๋วรอบนี้ ≤38%: - · สำรอง PM ≥60%: -</div>
-        </div>
-        <div class="metric-box">
-          <div class="metric-lbl">กฎเหล็กความอยู่รอด (Advisory-Only 100%)</div>
-          <div id="optInvariantVal" class="metric-val pos">Spot ≤ LP</div>
-          <div id="optInvariantSub" class="metric-sub">ระบบคำนวณคำแนะนำเท่านั้น พี่กด Execute เอง</div>
-        </div>
-      </div>
-
-      <div class="opt-grid-2" style="margin-bottom:12px;">
-        <!-- LEFT: O1-O15 INVENTORY ADVISOR & SHORT DATED FUTURE RATCHET -->
-        <div class="card">
-          <div class="pane-head">
-            <div>
-              <h2 id="optStateTitle" class="pane-title" style="font-size:14px;">คำแนะนำ Option ตามสถานะของในมือ (O1–O15)</h2>
-              <div id="optStructBadge" class="pane-sub">กำลังโหลดข้อมูลของในมือและกระดาน...</div>
-            </div>
-            <span class="pill accent">พี่กด Execute เอง</span>
+      <!-- SECTION 1: EXECUTIVE ALLOCATION REPORT -->
+      <div class="card" style="margin-bottom:12px;">
+        <div class="pane-head" style="flex-wrap:wrap;gap:10px;">
+          <div>
+            <h2 id="optStateTitle" class="pane-title" style="font-size:15px;">รายงานสัดส่วน Option ที่แนะนำตามของในมือบอท</h2>
+            <div id="optStateRationale" class="pane-sub" style="margin-top:3px;">กำลังอ่านของในมือบอทและกระดาน 3 เดือนจาก Binance...</div>
           </div>
-
-          <p id="optStateRationale" class="muted" style="margin:6px 0 10px;font-size:12px;line-height:1.55;"></p>
-
-          <div id="optTicketsBox"></div>
-
-          <div id="optCompressionLine" class="pane-sub" style="margin:6px 0 8px;"></div>
-
-          <div class="opt-ratchet-box">
-            <div class="pane-head" style="margin-bottom:6px;">
-              <div>
-                <span class="pane-title" style="font-size:13px;">ตัวเฝ้าล็อก Short Dated Quarterly Future (2-Tranche Free-Put Ratchet)</span>
-                <div id="optRatchetSrc" class="pane-sub">-</div>
-              </div>
-              <span id="optRatchetBadge" class="pill">-</span>
-            </div>
-            <div id="optRatchetMetrics" class="mono" style="font-size:12px;line-height:1.65;margin-bottom:8px;"></div>
-            <div id="optRatchetGuidancePm" style="font-size:12px;color:var(--bull-text);margin-bottom:4px;"></div>
-            <div id="optRatchetGuidanceStd" class="muted" style="font-size:11.5px;margin-bottom:8px;"></div>
-            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-              <label for="optShortFutInput" class="dim" style="font-size:11.5px;margin:0;">Short Dated Future ที่เปิดไว้แล้ว (ETH):</label>
-              <input id="optShortFutInput" type="number" step="0.1" min="0" value="0" style="width:90px;padding:4px 8px;">
-              <button id="btnOptApplyShortFut" class="btn btn-sm" type="button">คำนวณซ้ำ</button>
-              <button id="btnOptResetPeak" class="btn btn-ghost btn-sm" type="button" title="ล้างค่ายอดสูงสุด Peak_F เมื่อขึ้นรอบไตรมาสใหม่">รีเซ็ตยอด Peak รอบใหม่</button>
-            </div>
-          </div>
-
-          <div style="margin-top:12px;">
-            <div class="pane-head" style="margin-bottom:6px;">
-              <span class="pane-title" style="font-size:13px;">ตั๋ว Option ที่ถือจริงในบัญชี Binance ตอนนี้</span>
-              <span id="optHeldLoginTag" class="pill">READ-ONLY</span>
-            </div>
-            <div class="tbl-wrap" style="max-height:190px;">
-              <table>
-                <thead>
-                  <tr><th>สัญญา</th><th>ฝั่ง</th><th>จำนวน</th><th>ต้นทุน</th><th>Mark</th><th>Unrealized P/L</th></tr>
-                </thead>
-                <tbody id="optHeldBody">
-                  <tr><td colspan="6" class="dim">ยังไม่มีสถานะ Option หรือยังไม่ได้เชื่อมต่อ API</td></tr>
-                </tbody>
-              </table>
-            </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <select id="optUnderlyingSel" style="width:84px;padding:5px 8px;" aria-label="เลือกเหรียญ">
+              <option value="ETH">ETH</option>
+              <option value="BTC">BTC</option>
+            </select>
+            <select id="optExpirySel" style="min-width:210px;padding:5px 8px;" aria-label="เลือกซีรีส์หมดอายุ 3 เดือน">
+              <option value="">ซีรีส์ไตรมาส 3 เดือนอัตโนมัติ</option>
+            </select>
+            <button id="btnOptRefreshBoard" class="btn btn-primary btn-sm" type="button">รีเฟรช</button>
           </div>
         </div>
 
-        <!-- RIGHT: LIVE BINANCE 3M OPTION BOARD & EXPECTED MOVE -->
-        <div class="card">
-          <div class="pane-head" style="flex-wrap:wrap;gap:8px;">
-            <div>
-              <h2 class="pane-title" style="font-size:14px;">กระดานสด Binance Options รายไตรมาส (MAR / JUN / SEP / DEC)</h2>
-              <div id="optBoardMetaLine" class="pane-sub">คลิกที่ราคา Ask/Mid บนกระดานเพื่อส่งเข้าฟอร์มสมุดหัก CF ด้านล่างได้ทันที</div>
-            </div>
-            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-              <select id="optUnderlyingSel" style="width:86px;padding:5px 8px;">
-                <option value="ETH">ETH</option>
-                <option value="BTC">BTC</option>
-              </select>
-              <select id="optExpirySel" style="min-width:190px;padding:5px 8px;">
-                <option value="">เลือกซีรีส์ 3 เดือนอัตโนมัติ</option>
-              </select>
-              <label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;margin:0;cursor:pointer;">
-                <input id="optOnlyQuarterlyChk" type="checkbox" checked style="width:auto;"> เฉพาะไตรมาส (3M)
-              </label>
-              <label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;margin:0;cursor:pointer;">
-                <input id="optFocusEmChk" type="checkbox" style="width:auto;"> เฉพาะโซน EM
-              </label>
-              <button id="btnOptRefreshBoard" class="btn btn-primary btn-sm" type="button">รีเฟรชกระดาน</button>
-            </div>
+        <div class="opt-kpi-row">
+          <div class="metric-box">
+            <div class="metric-lbl">ของในมือบอทตอนนี้</div>
+            <div id="optInvQtyVal" class="metric-val">-</div>
+            <div id="optInvCostSub" class="metric-sub">ต้นทุนเฉลี่ย: -</div>
           </div>
-
-          <div class="form-grid-4" style="margin:8px 0 10px;">
-            <div class="metric-box">
-              <div class="metric-lbl">Spot Index / Dated Future</div>
-              <div id="optSpotVal" class="metric-val">-</div>
-              <div id="optDatedFutSub" class="metric-sub">Dated Future: -</div>
-            </div>
-            <div class="metric-box">
-              <div class="metric-lbl">3M ATM Call / Put / Straddle</div>
-              <div id="optAtmVal" class="metric-val amber">-</div>
-              <div id="optAtmSub" class="metric-sub">ATM Strike: -</div>
-            </div>
-            <div class="metric-box">
-              <div class="metric-lbl">Expected Move (1.0 EM)</div>
-              <div id="optEmVal" class="metric-val accent">-</div>
-              <div id="optEmSub" class="metric-sub">Daily EM: -</div>
-            </div>
-            <div class="metric-box">
-              <div class="metric-lbl">ด่านตรวจกระดาน O3 Sanity</div>
-              <div id="optO3Val" class="metric-val pos">-</div>
-              <div id="optO3Sub" class="metric-sub">ซีรีส์ที่เลือก: -</div>
-            </div>
+          <div class="metric-box">
+            <div class="metric-lbl">สัดส่วนที่แนะนำ (Put : Call)</div>
+            <div id="optRatioVal" class="metric-val accent">-</div>
+            <div id="optRatioSub" class="metric-sub">-</div>
           </div>
+          <div class="metric-box">
+            <div class="metric-lbl">งบแนะนำจากกำไร CF บอท</div>
+            <div id="optCfBudgetVal" class="metric-val pos">-</div>
+            <div id="optCfBudgetSub" class="metric-sub">-</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-lbl">ราคา Spot &amp; ระยะ 1.0 EM (3M)</div>
+            <div id="optEmVal" class="metric-val amber">-</div>
+            <div id="optEmSub" class="metric-sub">-</div>
+          </div>
+        </div>
 
-          <div class="tbl-wrap" style="max-height:540px;">
-            <table class="opt-tboard">
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ฝั่ง</th>
+                <th>สัดส่วน</th>
+                <th>สัญญา 3M ที่แนะนำ</th>
+                <th class="num">Strike</th>
+                <th class="num">ระยะ EM</th>
+                <th class="num">จำนวนแนะนำ</th>
+                <th class="num">Bid / Ask (ตั้งรับ)</th>
+                <th class="num">งบรวมประมาณการ</th>
+                <th>คัดลอก</th>
+              </tr>
+            </thead>
+            <tbody id="optReportTableBody">
+              <tr><td colspan="9" class="dim">กำลังคำนวณสัดส่วน Option ที่เหมาะสม...</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div id="optFootnoteBox" class="opt-footnote hidden"></div>
+
+        <div id="optHeldWrap" class="hidden" style="margin-top:12px;">
+          <div class="pane-head" style="margin-bottom:6px;">
+            <span class="pane-title" style="font-size:13px;">สัญญา Option ที่ถือจริงในบัญชี Binance ตอนนี้</span>
+            <span id="optHeldSummaryPill" class="pill green">SYNCED</span>
+          </div>
+          <div class="tbl-wrap">
+            <table>
               <thead>
                 <tr>
-                  <th>Call Δ</th>
-                  <th>Call IV</th>
-                  <th>Call Bid / Ask</th>
-                  <th class="opt-strike-cell">Strike (ระยะ EM)</th>
-                  <th>Put Bid / Ask</th>
-                  <th>Put IV</th>
-                  <th>Put Δ</th>
-                  <th title="เงินจ่ายคืนต่อค่าตั๋ว $100 หากราคาทุบลง -25%">ทุบ -25%/$100</th>
+                  <th>สัญญา</th>
+                  <th>ฝั่ง</th>
+                  <th class="num">จำนวน (ETH)</th>
+                  <th class="num">ต้นทุนเฉลี่ย</th>
+                  <th class="num">Mark</th>
+                  <th class="num">Unrealized P/L</th>
                 </tr>
               </thead>
-              <tbody id="optBoardBody">
-                <tr><td colspan="8" class="dim">กำลังดึงกระดาน Binance Options...</td></tr>
-              </tbody>
+              <tbody id="optHeldBody"></tbody>
             </table>
           </div>
         </div>
       </div>
 
-      <!-- ROW 3: MONTHLY CASHFLOW-TO-OPTION DEDUCTION LEDGER -->
+      <!-- SECTION 2: SYMMETRIC ±1.5 EM T-QUOTE OPTION BOARD -->
       <div class="card">
-        <div class="pane-head" style="flex-wrap:wrap;gap:8px;">
+        <div class="pane-head" style="flex-wrap:wrap;gap:8px;margin-bottom:8px;">
           <div>
-            <h2 class="pane-title" style="font-size:14px;">สมุดหัก Cashflow ไปซื้อ Option แยกรายเดือน (Monthly CF-to-Option Ledger)</h2>
-            <div class="pane-sub">ตัดยอดเฉพาะจากคลังกำไร CF สะสมเพื่อคุมงบรายเดือน (`principal_delta = 0` ไม่ลดเงินต้นและไม่กระทบวงเงินออกไม้ 1x ของบอท)</div>
+            <h2 class="pane-title" style="font-size:14px;">กระดาน Binance 3M Option Board (แสดงครบทั้งสองฝั่งภายในระยะ ±1.5 EM)</h2>
+            <div id="optBoardMetaLine" class="pane-sub">คลิกที่ราคา Bid/Ask ของฝั่ง Call หรือฝั่ง Put เพื่อคัดลอกชื่อสัญญาไปค้นหาบน Binance ได้ทันที</div>
           </div>
-          <span id="optLedgerTotalBadge" class="pill accent">หักซื้อสะสม $0.00</span>
+          <span id="optDatedFutPill" class="pill">-</span>
         </div>
 
-        <form id="optCfForm" style="margin:10px 0 14px;padding:10px 12px;background:var(--bg-inset);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);">
-          <div class="form-grid-4">
-            <div>
-              <label for="optCfKind">ประเภทรายการ</label>
-              <select id="optCfKind">
-                <option value="OPTION_SPEND">หัก CF ไปซื้อ Option (-)</option>
-                <option value="OPTION_PAYOUT">รับเงินคืน / ปิดกำไร Option (+)</option>
-                <option value="SEPARATE_SEED">เติมงบสำรองตั๋วแยกตั้งต้น (+)</option>
-              </select>
-            </div>
-            <div>
-              <label for="optCfMonth">เดือนที่หักงบ (YYYY-MM)</label>
-              <input id="optCfMonth" type="month">
-            </div>
-            <div>
-              <label for="optCfSymbol">ชื่อสัญญา Option</label>
-              <input id="optCfSymbol" type="text" placeholder="เช่น ETH-270326-1850-P">
-            </div>
-            <div>
-              <label for="optCfNote">หมายเหตุ</label>
-              <input id="optCfNote" type="text" placeholder="เช่น ตั๋วไตรมาส MAR โซน 1.0 EM">
-            </div>
-          </div>
-          <div class="form-grid-4" style="margin-top:8px;align-items:end;">
-            <div>
-              <label for="optCfQty">จำนวนสัญญา (ETH)</label>
-              <input id="optCfQty" type="number" step="0.01" min="0" placeholder="เช่น 2.0">
-            </div>
-            <div>
-              <label for="optCfUnitPx">ราคาต่อ 1 ETH ($)</label>
-              <input id="optCfUnitPx" type="number" step="0.01" min="0" placeholder="เช่น 54.00">
-            </div>
-            <div>
-              <label for="optCfAmount">ยอดเงินรวมที่หัก/รับ ($)</label>
-              <input id="optCfAmount" type="number" step="0.01" min="0.01" required placeholder="คำนวณอัตโนมัติหรือกรอกตรง">
-            </div>
-            <div style="display:flex;gap:8px;">
-              <button id="btnOptCfSubmit" class="btn btn-primary" style="flex:1;" type="submit">บันทึกเข้าสมุด CF รายเดือน</button>
-            </div>
-          </div>
-        </form>
-
-        <div class="charts-grid-2">
-          <div>
-            <div class="pane-head" style="margin-bottom:6px;">
-              <span class="pane-title" style="font-size:13px;">สรุปยอดหา CF และยอดหักซื้อ Option รายเดือน (YYYY-MM)</span>
-            </div>
-            <div class="tbl-wrap" style="max-height:290px;">
-              <table>
-                <thead>
-                  <tr>
-                    <th>เดือน</th>
-                    <th>CF บอทหาได้</th>
-                    <th>หักซื้อ Option</th>
-                    <th>% CF ที่ใช้</th>
-                    <th>เงินคืน Option</th>
-                    <th>Net Carry</th>
-                    <th>คลัง CF คงเหลือ</th>
-                  </tr>
-                </thead>
-                <tbody id="optMonthlySummaryBody"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <div>
-            <div class="pane-head" style="margin-bottom:6px;">
-              <span class="pane-title" style="font-size:13px;">ประวัติรายการหัก / รับคืน Option รายไม้</span>
-            </div>
-            <div class="tbl-wrap" style="max-height:290px;">
-              <table>
-                <thead>
-                  <tr>
-                    <th>เดือน / เวลา</th>
-                    <th>ประเภท</th>
-                    <th>สัญญา · จำนวน</th>
-                    <th>จำนวนเงิน</th>
-                    <th>หมายเหตุ</th>
-                    <th>จัดการ</th>
-                  </tr>
-                </thead>
-                <tbody id="optCfEntriesBody"></tbody>
-              </table>
-            </div>
-          </div>
+        <div class="tbl-wrap">
+          <table class="opt-tboard">
+            <thead>
+              <tr class="opt-group-head">
+                <th colspan="4" class="opt-call-grp">ฝั่ง CALL (ขาขึ้น · แสดงถึง +1.5 EM)</th>
+                <th class="opt-strike-cell">ซีรีส์ 3 เดือน</th>
+                <th colspan="4" class="opt-put-grp">ฝั่ง PUT (ขาลง · แสดงถึง -1.5 EM)</th>
+              </tr>
+              <tr>
+                <th class="num">ระยะ EM (Call)</th>
+                <th class="num">Call Δ</th>
+                <th class="num">Call IV</th>
+                <th class="num">Call Bid / Ask</th>
+                <th class="opt-strike-cell">Strike ($)</th>
+                <th class="num">Put Bid / Ask</th>
+                <th class="num">Put IV</th>
+                <th class="num">Put Δ</th>
+                <th class="num">ระยะ EM (Put)</th>
+              </tr>
+            </thead>
+            <tbody id="optBoardBody">
+              <tr><td colspan="9" class="dim">กำลังดึงกระดาน Binance Options...</td></tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </section>
@@ -3068,7 +2953,7 @@
                 <th>จำนวน</th>
                 <th>มูลค่า ($)</th>
                 <th>Fee</th>
-                <th>คัดลอกกรอกมือ / ตัดสมุด CF</th>
+                <th>คัดลอก</th>
               </tr>
             </thead>
             <tbody id="tqHistoryBody">
@@ -7198,51 +7083,20 @@
     } catch (e) { showErr("dashErr", e.message); }
   };
 
-  /* ==================== OPTIONS ADVISOR, MONTHLY CF LEDGER & TRANSISQUANT HISTORY ==================== */
+  /* ==================== CLEAN OPTION REPORT, ±1.5 EM T-BOARD & TRANSISQUANT HISTORY ==================== */
   var lastOptionsAdvisorData = null;
   var lastTqHistoryData = null;
-
-  (function initOptionCfMonthDefault() {
-    var mEl = $("optCfMonth");
-    if (mEl && !mEl.value) {
-      mEl.value = new Date().toISOString().slice(0, 7);
-    }
-  })();
-
-  function autoCalcOptionCfAmount() {
-    var q = Number($("optCfQty") && $("optCfQty").value);
-    var p = Number($("optCfUnitPx") && $("optCfUnitPx").value);
-    if (q > 0 && p > 0 && $("optCfAmount")) {
-      $("optCfAmount").value = (q * p).toFixed(2);
-    }
-  }
-  if ($("optCfQty")) $("optCfQty").addEventListener("input", autoCalcOptionCfAmount);
-  if ($("optCfUnitPx")) $("optCfUnitPx").addEventListener("input", autoCalcOptionCfAmount);
-
-  function prefillOptionCfForm(kind, symbol, qty, unitPx, note) {
-    if ($("optCfKind")) $("optCfKind").value = kind || "OPTION_SPEND";
-    if ($("optCfSymbol")) $("optCfSymbol").value = symbol || "";
-    if ($("optCfQty")) $("optCfQty").value = qty != null && qty > 0 ? String(qty) : "";
-    if ($("optCfUnitPx")) $("optCfUnitPx").value = unitPx != null && unitPx > 0 ? Number(unitPx).toFixed(2) : "";
-    if ($("optCfAmount") && qty > 0 && unitPx > 0) $("optCfAmount").value = (Number(qty) * Number(unitPx)).toFixed(2);
-    if ($("optCfNote") && note != null) $("optCfNote").value = note;
-    if ($("optCfMonth") && !$("optCfMonth").value) $("optCfMonth").value = new Date().toISOString().slice(0, 7);
-    if ($("optCfForm")) $("optCfForm").scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }
 
   async function fetchOptionsAdvisor(forceRefresh) {
     try {
       var und = ($("optUnderlyingSel") && $("optUnderlyingSel").value) || "ETH";
       var exp = ($("optExpirySel") && $("optExpirySel").value) || "";
-      var onlyQ = $("optOnlyQuarterlyChk") ? $("optOnlyQuarterlyChk").checked : true;
-      var sfEth = Number(($("optShortFutInput") && $("optShortFutInput").value) || 0) || 0;
       var url = "/api/options/advisor?underlying=" + encodeURIComponent(und)
-        + "&only_quarterly=" + (onlyQ ? "true" : "false")
-        + "&refresh=" + (forceRefresh ? "true" : "false")
-        + "&short_future_eth=" + encodeURIComponent(String(sfEth));
+        + "&only_quarterly=true"
+        + "&refresh=" + (forceRefresh ? "true" : "false");
       if (exp) url += "&expiry=" + encodeURIComponent(exp);
       var resp = await fetch(url, { cache: "no-store" });
-      if (!resp.ok) throw new Error("โหลดข้อมูล Option Advisor ไม่สำเร็จ (" + resp.status + ")");
+      if (!resp.ok) throw new Error("โหลดข้อมูลรายงาน Option ไม่สำเร็จ (" + resp.status + ")");
       var data = await resp.json();
       lastOptionsAdvisorData = data;
       renderOptionsAdvisor(data);
@@ -7251,205 +7105,119 @@
     }
   }
 
-  function renderOptionCfLedger(cf) {
-    if (!cf) return;
-    if ($("optCurMonthLbl")) $("optCurMonthLbl").textContent = "เดือน " + (cf.current_month_ym || "-") + ": CF บอท vs หักซื้อ Option";
-    var mNet = Number(cf.current_month_net_carry_usd || 0);
-    if ($("optCurMonthVal")) {
-      $("optCurMonthVal").textContent = "CF +" + fmtComma(cf.current_month_earned_cf_usd, 2) + " $";
-      $("optCurMonthVal").className = "metric-val " + (mNet >= 0 ? "pos" : "amber");
-    }
-    var burnTxt = cf.current_month_burn_pct != null ? " (" + fmt(cf.current_month_burn_pct, 1) + "% ของ CF เดือนนี้)" : "";
-    if ($("optCurMonthSub")) {
-      $("optCurMonthSub").textContent = "หักซื้อ Option เดือนนี้: -$" + fmtComma(cf.current_month_option_spend_usd, 2) + burnTxt;
-    }
-    if ($("optAvailCfVal")) {
-      $("optAvailCfVal").textContent = "$" + fmtComma(cf.net_available_cf_reserve_usd, 2);
-    }
-    if ($("optAvailCfSub")) {
-      $("optAvailCfSub").textContent = "งบตั๋วรอบนี้ ≤38%: $" + fmtComma(cf.recommended_quarter_budget_38pct_usd, 2)
-        + " · กันสำรอง PM ≥60%: $" + fmtComma(cf.pm_cash_margin_buffer_62pct_usd, 2);
-    }
-    if ($("optLedgerTotalBadge")) {
-      $("optLedgerTotalBadge").textContent = "หักซื้อสะสม $" + fmtComma(cf.total_option_spend_usd, 2)
-        + " · รับคืน $" + fmtComma(cf.total_option_payout_usd, 2);
-    }
-
-    var mBody = $("optMonthlySummaryBody");
-    if (mBody) {
-      var months = cf.months || [];
-      if (!months.length) {
-        mBody.innerHTML = '<tr><td colspan="7" class="dim">ยังไม่มีประวัติรายเดือน</td></tr>';
-      } else {
-        mBody.innerHTML = months.map(function (r) {
-          var burn = r.monthly_burn_pct_of_cf != null ? fmt(r.monthly_burn_pct_of_cf, 1) + "%" : "-";
-          var carryCls = r.positive_net_carry ? "pos" : "amber";
-          var carrySign = r.net_monthly_carry_usd >= 0 ? "+" : "";
-          return "<tr>"
-            + '<td class="mono"><b>' + esc(r.month_ym) + "</b></td>"
-            + '<td class="num pos">+$' + fmtComma(r.earned_bot_cf_usd, 2) + "</td>"
-            + '<td class="num neg">-$' + fmtComma(r.option_spend_usd, 2) + "</td>"
-            + '<td class="num">' + esc(burn) + "</td>"
-            + '<td class="num pos">+$' + fmtComma(r.option_payout_usd, 2) + "</td>"
-            + '<td class="num ' + carryCls + '">' + carrySign + "$" + fmtComma(r.net_monthly_carry_usd, 2) + "</td>"
-            + '<td class="num accent"><b>$' + fmtComma(r.cumulative_available_cf_usd, 2) + "</b></td>"
-            + "</tr>";
-        }).join("");
-      }
-    }
-
-    var eBody = $("optCfEntriesBody");
-    if (eBody) {
-      var entries = (cf.entries || []).filter(function (x) { return !x.voided; });
-      if (!entries.length) {
-        eBody.innerHTML = '<tr><td colspan="6" class="dim">ยังไม่มีรายการหัก CF ไปซื้อ Option — บันทึกจากฟอร์มด้านบนหรือกดตัด 1 คลิกจากหน้าดึง History ได้เลยค่ะ</td></tr>';
-      } else {
-        eBody.innerHTML = entries.slice(0, 80).map(function (e) {
-          var kindBadge = e.kind === "OPTION_SPEND"
-            ? '<span class="neg">หักซื้อ (-)</span>'
-            : (e.kind === "OPTION_PAYOUT" ? '<span class="pos">รับคืน (+)</span>' : '<span class="accent">งบตั้งต้น (+)</span>');
-          var symQty = (e.symbol ? esc(e.symbol) : "-") + (e.quantity ? " × " + fmt(e.quantity, 2) : "");
-          var amtCls = e.kind === "OPTION_SPEND" ? "neg" : "pos";
-          var sign = e.kind === "OPTION_SPEND" ? "-$" : "+$";
-          return "<tr>"
-            + '<td class="mono">' + esc(e.month_ym) + '<div class="dim" style="font-size:10.5px;">' + esc(fmtTs(e.effective_utc)) + "</div></td>"
-            + "<td>" + kindBadge + "</td>"
-            + '<td class="mono">' + symQty + "</td>"
-            + '<td class="num ' + amtCls + '"><b>' + sign + fmtComma(e.amount_usd, 2) + "</b></td>"
-            + "<td>" + esc(e.note || "-") + "</td>"
-            + '<td><button class="btn btn-ghost btn-sm" type="button" data-void-optcf="' + esc(e.entry_id) + '">ยกเลิก</button></td>'
-            + "</tr>";
-        }).join("");
-        eBody.querySelectorAll("[data-void-optcf]").forEach(function (btn) {
-          btn.onclick = function () { voidOptionCfEntry(btn.getAttribute("data-void-optcf")); };
-        });
-      }
-    }
-  }
-
   function renderOptionsAdvisor(data) {
     showErr("optWarnBanner", data.board_warning || "");
-    renderOptionCfLedger(data.cf_ledger);
 
     var adv = data.advice || {};
     var inv = adv.inventory || {};
-    var chk = adv.invariants || {};
+    var cf = adv.cf_summary || {};
+    var b = data.board;
+
+    // 1. Header & 4 Executive Metrics
+    if ($("optStateTitle")) $("optStateTitle").textContent = adv.state_title || "รายงานสัดส่วน Option ที่แนะนำตามของในมือบอท";
+    if ($("optStateRationale")) $("optStateRationale").textContent = adv.state_rationale || "";
 
     if ($("optInvQtyVal")) {
       $("optInvQtyVal").textContent = fmt(inv.held_spot_eth, 3) + " / " + fmt(inv.max_capacity_eth, 2) + " ETH (" + fmt(inv.utilization_pct, 1) + "%)";
     }
     if ($("optInvCostSub")) {
-      $("optInvCostSub").textContent = "ต้นทุนเฉลี่ยบอท: $" + fmtComma(inv.weighted_avg_cost_usd, 2)
-        + " · รอซื้อ: " + fmt(inv.pending_buy_eth, 3) + " ETH";
+      $("optInvCostSub").textContent = "ต้นทุนเฉลี่ย $" + fmtComma(inv.weighted_avg_cost_usd, 2)
+        + (inv.pending_buy_eth > 0 ? (" · รอซื้อ " + fmt(inv.pending_buy_eth, 3) + " ETH") : "");
     }
 
-    if ($("optInvariantVal")) {
-      if (chk.spot_le_lp_ok && chk.short_future_le_lc_ok && chk.no_naked_short_option_ok) {
-        $("optInvariantVal").textContent = "ผ่านครบ · Spot ≤ LP";
-        $("optInvariantVal").className = "metric-val pos";
-      } else {
-        $("optInvariantVal").textContent = chk.spot_le_lp_ok ? "ตรวจ Short Leg!" : ("ขาด Put อีก " + fmt(chk.lp_deficit_eth, 2) + " ETH");
-        $("optInvariantVal").className = "metric-val amber";
-      }
+    var pw = Number(adv.put_weight_units || 0);
+    var cw = Number(adv.call_weight_units || 0);
+    if ($("optRatioVal")) {
+      $("optRatioVal").textContent = "Put " + fmt(adv.put_share_pct || 0, 0) + "% : Call " + fmt(adv.call_share_pct || 0, 0) + "%";
     }
-    if ($("optInvariantSub")) {
-      $("optInvariantSub").textContent = "ถือ LP: " + fmt(chk.current_lp_eth, 2) + " · LC: " + fmt(chk.current_lc_eth, 2)
-        + " · q_eff(Δ): " + fmt(chk.net_effective_delta_eth, 2) + " ETH";
+    if ($("optRatioSub")) {
+      $("optRatioSub").textContent = "อัตราส่วน " + pw + "P : " + cw + "C · " + (adv.state_short_label || "-");
     }
 
-    if ($("optStateTitle")) $("optStateTitle").textContent = adv.state_title || "คำแนะนำ Option ตามสถานะของในมือ";
-    if ($("optStructBadge")) $("optStructBadge").textContent = "โครงสร้างแนะนำ: " + (adv.target_structure_label || "-")
-      + " · เพดานงบตั๋วรอบนี้ $" + fmtComma(adv.budget_cap_usd, 2);
-    if ($("optStateRationale")) $("optStateRationale").textContent = adv.state_rationale || "";
+    if ($("optCfBudgetVal")) {
+      $("optCfBudgetVal").textContent = "$" + fmtComma(cf.recommended_quarter_budget_usd, 2);
+    }
+    if ($("optCfBudgetSub")) {
+      $("optCfBudgetSub").textContent = fmt(cf.recommended_budget_pct || 38, 0) + "% ของกำไรสะสมบอท +$" + fmtComma(cf.total_earned_bot_cf_usd, 2);
+    }
 
-    var tBox = $("optTicketsBox");
-    if (tBox) {
+    if (b) {
+      if ($("optEmVal")) $("optEmVal").textContent = "$" + fmtComma(b.spot_index_price, 2) + " · ±$" + fmtComma(b.expected_move_usd, 0);
+      if ($("optEmSub")) $("optEmSub").textContent = "1.0 EM = ±" + fmt(b.expected_move_pct, 1) + "% · อายุ " + fmt(b.selected_dte_days, 0) + " วัน · ATM $" + fmtComma(b.atm_strike, 0);
+    } else {
+      if ($("optEmVal")) $("optEmVal").textContent = "$" + fmtComma(inv.current_spot_usd, 2);
+      if ($("optEmSub")) $("optEmSub").textContent = "รอกระดาน Binance Options...";
+    }
+
+    // 2. Clean Recommendation Table
+    var recSymbols = new Set();
+    var rBody = $("optReportTableBody");
+    if (rBody) {
       var tickets = adv.recommended_tickets || [];
       if (!tickets.length) {
-        tBox.innerHTML = '<div class="opt-ticket-card"><span class="muted">คลัง CF สุทธิยังต่ำกว่าเกณฑ์เปิดตั๋วใหม่ หรือมีเกราะ Option คลุมครบแล้ว (พี่สามารถกดเลือกสัญญาจากกระดานด้านขวาเพื่อจำลองหรือบันทึกสมุด CF ได้ค่ะ)</span></div>';
+        rBody.innerHTML = '<tr><td colspan="9" class="dim">ไม่สามารถคำนวณสัญญาแนะนำได้ในขณะนี้ กรุณากดรีเฟรช</td></tr>';
       } else {
-        tBox.innerHTML = tickets.map(function (t) {
-          var cls = t.option_type === "PUT" ? "put-card" : "call-card";
-          return '<div class="opt-ticket-card ' + cls + '">'
-            + '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px;">'
-            + '<b class="mono" style="font-size:13px;">' + esc(t.symbol) + " × " + fmt(t.recommended_qty_eth, 1) + " ETH</b>"
-            + '<span class="pill">' + esc(t.action) + "</span>"
-            + "</div>"
-            + '<div class="muted" style="font-size:11.5px;margin-bottom:6px;">' + esc(t.role)
-            + " · Strike $" + fmtComma(t.strike, 0) + " (" + fmt(t.em_distance, 2) + "x EM · IV " + fmt(t.mark_iv_pct, 1) + "% · Δ " + fmt(t.delta_unit, 2) + ")</div>"
-            + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">'
-            + '<span class="mono" style="font-size:12px;">Bid/Ask: $' + fmt(t.bid_usd, 2) + " / $" + fmt(t.ask_usd, 2)
-            + ' · <b class="accent">ตั้งรับ Limit ~$' + fmt(t.passive_limit_price_usd, 2) + "</b> (รวม ~$" + fmtComma(t.estimated_cost_usd, 2) + ")</span>"
-            + '<div style="display:flex;gap:6px;">'
-            + '<button class="btn btn-sm" type="button" data-copy-sym="' + esc(t.symbol) + '">Copy ชื่อสัญญา</button>'
-            + '<button class="btn btn-primary btn-sm" type="button" data-prefill-sym="' + esc(t.symbol) + '" data-prefill-qty="' + fmt(t.recommended_qty_eth, 2) + '" data-prefill-px="' + fmt(t.passive_limit_price_usd, 2) + '">ส่งเข้าสมุดหัก CF ↓</button>'
-            + "</div></div></div>";
+        rBody.innerHTML = tickets.map(function (t) {
+          recSymbols.add(t.symbol);
+          var isPut = t.option_type === "PUT";
+          var sideCls = isPut ? "pos" : "accent";
+          var emSign = t.signed_em > 0 ? "+" : "";
+          var qtyNote = t.cf_funded_qty_eth >= 0.1
+            ? ('<div class="dim" style="font-size:11px;">คลุมพอร์ตขั้นต่ำ ' + fmt(t.target_coverage_qty_eth, 1) + " ETH</div>")
+            : ('<div class="dim" style="font-size:11px;">เป้าหมายตามพอร์ต (งบ CF ตอนนี้ได้ ' + fmt(t.cf_funded_qty_eth, 1) + " ETH)</div>");
+          return "<tr>"
+            + '<td class="mono ' + sideCls + '"><b>LONG ' + esc(t.option_type) + "</b></td>"
+            + '<td><b>' + esc(t.weight_label) + '</b><div class="dim" style="font-size:11px;">' + esc(t.role) + "</div></td>"
+            + '<td class="mono"><b>' + esc(t.symbol) + "</b></td>"
+            + '<td class="num">$' + fmtComma(t.strike, 0) + "</td>"
+            + '<td class="num ' + sideCls + '"><b>' + emSign + fmt(t.signed_em, 2) + " EM</b></td>"
+            + '<td class="num"><b>' + fmt(t.recommended_qty_eth, 1) + " ETH</b>" + qtyNote + "</td>"
+            + '<td class="num">$' + fmt(t.bid_usd, 1) + " / $" + fmt(t.ask_usd, 1)
+              + '<div class="dim" style="font-size:11px;">ตั้งรับ ~$' + fmt(t.passive_limit_price_usd, 2) + "</div></td>"
+            + '<td class="num"><b>~$' + fmtComma(t.estimated_cost_usd, 2) + "</b></td>"
+            + '<td><button class="btn btn-sm" type="button" data-copy-sym="' + esc(t.symbol) + '">Copy</button></td>'
+            + "</tr>";
         }).join("");
-        tBox.querySelectorAll("[data-copy-sym]").forEach(function (btn) {
+        rBody.querySelectorAll("[data-copy-sym]").forEach(function (btn) {
           btn.onclick = function () {
             var s = btn.getAttribute("data-copy-sym");
             if (navigator.clipboard) navigator.clipboard.writeText(s);
             showToast("คัดลอกชื่อสัญญา " + s + " แล้ว");
           };
         });
-        tBox.querySelectorAll("[data-prefill-sym]").forEach(function (btn) {
-          btn.onclick = function () {
-            prefillOptionCfForm(
-              "OPTION_SPEND",
-              btn.getAttribute("data-prefill-sym"),
-              Number(btn.getAttribute("data-prefill-qty")),
-              Number(btn.getAttribute("data-prefill-px")),
-              "หัก CF ซื้อตั๋วตามแผน " + (adv.target_structure_label || "")
-            );
-          };
-        });
       }
     }
 
-    if ($("optCompressionLine")) {
+    // 3. Quiet Footnote (Cost-basis compression + Dated Future lock line when Call is present)
+    var footBox = $("optFootnoteBox");
+    if (footBox) {
+      var notes = [];
       if (adv.compressed_cost_basis_at_minus25pct != null && inv.held_spot_eth > 0.05) {
-        $("optCompressionLine").textContent = "• หากตลาดทุบลง -25% กำไรจาก Put จะบีบต้นทุนเฉลี่ยของบอทจาก $"
-          + fmtComma(inv.weighted_avg_cost_usd, 2) + " ลงเหลือประมาณ $" + fmtComma(adv.compressed_cost_basis_at_minus25pct, 2) + " / ETH";
-      } else {
-        $("optCompressionLine").textContent = "";
+        notes.push("หากราคาทุบลง -25% กำไรจาก Put ตามสัดส่วนนี้จะช่วยดึงต้นทุนเฉลี่ยของบอทจาก $"
+          + fmtComma(inv.weighted_avg_cost_usd, 2) + " ลงเหลือประมาณ $" + fmtComma(adv.compressed_cost_basis_at_minus25pct, 2) + " / ETH");
       }
+      var rt = adv.ratchet || {};
+      if (rt.active && rt.summary_line) {
+        notes.push("แผนล็อกกำไรขา Call (" + (rt.status_badge || "Short Dated Future") + "): " + rt.summary_line);
+      }
+      footBox.innerHTML = notes.map(function (n) { return "• " + esc(n); }).join("<br>");
+      footBox.classList.toggle("hidden", notes.length === 0);
     }
 
-    var rt = adv.ratchet || {};
-    if ($("optRatchetSrc")) $("optRatchetSrc").textContent = rt.source_label || "-";
-    if ($("optRatchetBadge")) {
-      $("optRatchetBadge").textContent = rt.status_badge || "-";
-      $("optRatchetBadge").className = "pill " + (rt.armed ? "green" : "amber");
-    }
-    if ($("optRatchetMetrics")) {
-      if (rt.active) {
-        $("optRatchetMetrics").innerHTML =
-          "สัญญาอ้างอิง: <b>" + esc(rt.call_symbol || ("CALL K=$" + fmtComma(rt.call_strike, 0))) + "</b> (" + fmt(rt.call_qty_eth, 2) + " ETH · งบตั๋วรวม $" + fmtComma(rt.total_ticket_cost_usd, 2) + ")<br>"
-          + "Dated Future: <b>" + esc(rt.dated_future_symbol) + "</b> ราคาปัจจุบัน <b>$" + fmtComma(rt.current_future_bid, 2) + "</b><br>"
-          + "• ไม้ 1 (ล็อก 40% = " + fmt(rt.tranche1_qty_40pct, 2) + " ETH คืนค่าตั๋วฟรี 100%): <b>$" + fmtComma(rt.tranche1_zero_cost_future_price, 2) + "</b><br>"
-          + "• เส้นปลดเซฟ Trailing (F_arm): <b>$" + fmtComma(rt.arm_line_future_price, 2) + "</b> · พื้นคุ้มทุน: $" + fmtComma(rt.breakeven_floor_future_price, 2) + "<br>"
-          + "• เส้น Stop-Sell ล็อกไม้ 2 (45% = " + fmt(rt.tranche2_qty_45pct, 2) + " ETH, ห่างยอด -$" + fmtComma(rt.trail_distance_usd, 0) + "): <b class=\"accent\">$" + fmtComma(rt.dynamic_stop_sell_trigger, 2) + "</b> (Runner 15% = " + fmt(rt.runner_qty_15pct, 2) + " ETH)";
-      } else {
-        $("optRatchetMetrics").textContent = "ไม่มีขา Long Call ที่ต้องเฝ้าล็อก Short Dated Future ในโหมดนี้";
-      }
-    }
-    if ($("optRatchetGuidancePm")) $("optRatchetGuidancePm").textContent = rt.action_guidance_pm || "";
-    if ($("optRatchetGuidanceStd")) $("optRatchetGuidanceStd").textContent = rt.action_guidance_standard || "";
-
-    // Held Options table
+    // 4. Held Binance Options (only shown when positions actually exist — zero empty-table clutter)
     var held = data.held_options || {};
-    if ($("optHeldLoginTag")) {
-      $("optHeldLoginTag").textContent = held.logged_in ? "SYNCED BINANCE" : "ยังไม่เชื่อมต่อ API";
-      $("optHeldLoginTag").className = "pill " + (held.logged_in ? "green" : "");
-    }
+    var hPos = held.positions || [];
+    var hWrap = $("optHeldWrap");
     var hBody = $("optHeldBody");
-    if (hBody) {
-      var hPos = held.positions || [];
+    if (hWrap && hBody) {
       if (!hPos.length) {
-        hBody.innerHTML = '<tr><td colspan="6" class="dim">'
-          + esc(held.fetch_warning || (held.logged_in ? "ไม่มีสัญญา Option คงค้างในบัญชี Binance" : "เชื่อมต่อ Binance API เพื่อดึงสัญญา Option ที่ถือจริงอัตโนมัติ"))
-          + "</td></tr>";
+        hWrap.classList.add("hidden");
+        hBody.innerHTML = "";
       } else {
+        hWrap.classList.remove("hidden");
+        if ($("optHeldSummaryPill")) {
+          $("optHeldSummaryPill").textContent = "ถือจริง Put " + fmt(held.total_long_put_qty, 2) + " · Call " + fmt(held.total_long_call_qty, 2) + " ETH";
+        }
         hBody.innerHTML = hPos.map(function (p) {
           var sCls = p.side === "LONG" ? "pos" : "neg";
           var uCls = p.unrealized_pnl_usd >= 0 ? "pos" : "neg";
@@ -7465,80 +7233,102 @@
       }
     }
 
-    // Live Option Board
-    var b = data.board;
+    // 5. Symmetric ±1.5 EM T-Quote Option Board (Both Call EM and Put EM columns up to 1.5 EM)
     var bBody = $("optBoardBody");
     if (!b) {
-      if (bBody) bBody.innerHTML = '<tr><td colspan="8" class="dim">ไม่สามารถโหลดกระดานสดได้ในขณะนี้</td></tr>';
+      if (bBody) bBody.innerHTML = '<tr><td colspan="9" class="dim">ไม่สามารถโหลดกระดานสดได้ในขณะนี้</td></tr>';
       return;
     }
 
-    // Sync expiry dropdown
     var expSel = $("optExpirySel");
     if (expSel) {
       var exps = b.expiries || [];
-      var htmlOpts = exps.map(function (e) {
+      expSel.innerHTML = exps.map(function (e) {
         var sel = e.expiry_code === b.selected_expiry ? " selected" : "";
-        var badge = e.is_quarterly ? " ★3M" : "";
-        return '<option value="' + esc(e.expiry_code) + '"' + sel + ">" + esc(e.series_label + badge) + "</option>";
+        return '<option value="' + esc(e.expiry_code) + '"' + sel + ">" + esc(e.series_label) + "</option>";
       }).join("");
-      expSel.innerHTML = htmlOpts;
     }
 
-    if ($("optSpotVal")) $("optSpotVal").textContent = "$" + fmtComma(b.spot_index_price, 2);
-    if ($("optDatedFutSub")) {
+    if ($("optBoardMetaLine")) {
+      $("optBoardMetaLine").textContent = "ซีรีส์ " + (b.selected_series_label || b.selected_expiry)
+        + " · ATM Straddle $" + fmtComma(b.atm_straddle_usd, 1)
+        + " · 1.0 EM = ±$" + fmtComma(b.expected_move_usd, 1)
+        + " (กรอบ ±1.5 EM: $" + fmtComma(Math.max(0, b.spot_index_price - 1.5 * b.expected_move_usd), 0)
+        + " – $" + fmtComma(b.spot_index_price + 1.5 * b.expected_move_usd, 0) + ") · คลิกที่ราคาเพื่อ Copy ชื่อสัญญา";
+    }
+    if ($("optDatedFutPill")) {
       if (b.dated_future) {
         var bSign = b.dated_future.basis_pct >= 0 ? "+" : "";
-        $("optDatedFutSub").textContent = b.dated_future.symbol + ": $" + fmtComma(b.dated_future.mid, 2) + " (" + bSign + fmt(b.dated_future.basis_pct, 2) + "%)";
+        $("optDatedFutPill").textContent = "Dated Future " + b.dated_future.symbol + ": $" + fmtComma(b.dated_future.mid, 1) + " (" + bSign + fmt(b.dated_future.basis_pct, 2) + "%)";
       } else {
-        $("optDatedFutSub").textContent = "ไม่พบสัญญา Delivery Future ตรงเดือน";
+        $("optDatedFutPill").textContent = "Spot $" + fmtComma(b.spot_index_price, 2);
       }
     }
-    if ($("optAtmVal")) $("optAtmVal").textContent = "C $" + fmt(b.atm_call_mid, 1) + " · P $" + fmt(b.atm_put_mid, 1);
-    if ($("optAtmSub")) $("optAtmSub").textContent = "ATM $" + fmtComma(b.atm_strike, 0) + " · Straddle $" + fmtComma(b.atm_straddle_usd, 1);
-    if ($("optEmVal")) $("optEmVal").textContent = "±$" + fmtComma(b.expected_move_usd, 1) + " (±" + fmt(b.expected_move_pct, 1) + "%)";
-    if ($("optEmSub")) $("optEmSub").textContent = "Daily EM: ±$" + fmtComma(b.daily_expected_move_usd, 1) + " · อายุ " + fmt(b.selected_dte_days, 1) + " วัน";
-    var o3Ok = b.o3_surface_sanity && b.o3_surface_sanity.surface_sanity_ok;
-    if ($("optO3Val")) {
-      $("optO3Val").textContent = o3Ok ? "O3 PASS" : "CHECK SKEW";
-      $("optO3Val").className = "metric-val " + (o3Ok ? "pos" : "amber");
-    }
-    if ($("optO3Sub")) $("optO3Sub").textContent = b.selected_series_label || b.selected_expiry;
 
     if (bBody) {
-      var focusEm = $("optFocusEmChk") && $("optFocusEmChk").checked;
+      var spotPx = Number(b.spot_index_price || 0);
+      // Keep full symmetric board strictly within ±1.55 EM on both Call and Put sides (includes 1.50 EM boundary strikes cleanly)
       var rows = (b.rows || []).filter(function (r) {
-        if (!focusEm) return true;
-        return r.is_atm || r.is_em_sweet_spot || r.is_40_60_ticket_zone || r.em_distance <= 1.35;
+        return r.is_atm || Number(r.em_distance || 0) <= 1.55;
       });
+
       if (!rows.length) {
-        bBody.innerHTML = '<tr><td colspan="8" class="dim">ไม่มี Strike ในตัวกรองนี้</td></tr>';
+        bBody.innerHTML = '<tr><td colspan="9" class="dim">ไม่มี Strike ในกรอบ ±1.5 EM</td></tr>';
       } else {
         bBody.innerHTML = rows.map(function (r) {
-          var trCls = r.is_atm ? "opt-atm-row" : ((r.is_em_sweet_spot || r.is_40_60_ticket_zone) ? "opt-sweet-row" : "");
           var c = r.call;
           var p = r.put;
-          var cPx = c ? ('$' + fmt(c.bid, 1) + ' / <span class="opt-click-px accent" data-pick-sym="' + esc(c.symbol) + '" data-pick-px="' + fmt(c.ask > 0 ? c.ask : c.mid, 2) + '">$' + fmt(c.ask > 0 ? c.ask : c.mid, 1) + "</span>") : "-";
-          var pPx = p ? ('$' + fmt(p.bid, 1) + ' / <span class="opt-click-px pos" data-pick-sym="' + esc(p.symbol) + '" data-pick-px="' + fmt(p.ask > 0 ? p.ask : p.mid, 2) + '">$' + fmt(p.ask > 0 ? p.ask : p.mid, 1) + "</span>") : "-";
-          var emTag = r.is_atm ? ' <span class="amber">[ATM]</span>' : (r.is_em_sweet_spot ? ' <span class="accent">[' + fmt(r.em_distance, 2) + ' EM]</span>' : (' <span class="dim">(' + fmt(r.em_distance, 2) + ')</span>'));
-          var pay25 = p && p.move_25pct_payout_per_100usd > 0 ? ("$" + fmt(p.move_25pct_payout_per_100usd, 0)) : "-";
+          var isRecCall = c && recSymbols.has(c.symbol);
+          var isRecPut = p && recSymbols.has(p.symbol);
+          var emAbs = Number(r.em_distance || 0);
+          var isWingZone = !r.is_atm && emAbs >= 0.80 && emAbs <= 1.55;
+          var trCls = r.is_atm ? "opt-atm-row" : ((isRecCall || isRecPut) ? "opt-rec-row" : (isWingZone ? "opt-wing-row" : ""));
+
+          // Explicit EM labels on BOTH Call side and Put side
+          var callEmHtml, putEmHtml;
+          if (r.is_atm) {
+            callEmHtml = '<span class="amber"><b>ATM (' + fmt(emAbs, 2) + " EM)</b></span>";
+            putEmHtml = '<span class="amber"><b>ATM (' + fmt(emAbs, 2) + " EM)</b></span>";
+          } else if (r.strike > spotPx) {
+            // Above Spot: Call is OTM (+EM), Put is ITM
+            callEmHtml = '<span class="' + (isWingZone ? "accent" : "") + '"><b>+' + fmt(emAbs, 2) + " EM</b></span>"
+              + (isRecCall ? ' <span class="pill accent" style="padding:1px 5px;font-size:10px;">แนะนำ</span>' : "");
+            putEmHtml = '<span class="dim">ITM (+' + fmt(emAbs, 2) + " EM)</span>";
+          } else {
+            // Below Spot: Put is OTM (-EM), Call is ITM
+            callEmHtml = '<span class="dim">ITM (-' + fmt(emAbs, 2) + " EM)</span>";
+            putEmHtml = (isRecPut ? '<span class="pill green" style="padding:1px 5px;font-size:10px;">แนะนำ</span> ' : "")
+              + '<span class="' + (isWingZone ? "pos" : "") + '"><b>-' + fmt(emAbs, 2) + " EM</b></span>";
+          }
+
+          var cPx = c
+            ? ('<span class="opt-copy-px" data-copy-sym="' + esc(c.symbol) + '" title="คลิกเพื่อคัดลอก ' + esc(c.symbol) + '">$'
+              + fmt(c.bid, 1) + ' / <b class="' + (r.strike >= spotPx ? "accent" : "dim") + '">$' + fmt(c.ask > 0 ? c.ask : c.mid, 1) + "</b></span>")
+            : "-";
+          var pPx = p
+            ? ('<span class="opt-copy-px" data-copy-sym="' + esc(p.symbol) + '" title="คลิกเพื่อคัดลอก ' + esc(p.symbol) + '">$'
+              + fmt(p.bid, 1) + ' / <b class="' + (r.strike <= spotPx ? "pos" : "dim") + '">$' + fmt(p.ask > 0 ? p.ask : p.mid, 1) + "</b></span>")
+            : "-";
+          var strikeLabel = "$" + fmtComma(r.strike, 0) + (r.is_atm ? ' <span class="amber">[ATM]</span>' : "");
+
           return '<tr class="' + trCls + '">'
+            + '<td class="num mono">' + callEmHtml + "</td>"
             + '<td class="num">' + (c ? fmt(c.delta, 2) : "-") + "</td>"
             + '<td class="num dim">' + (c && c.mark_iv_pct > 0 ? fmt(c.mark_iv_pct, 1) + "%" : "-") + "</td>"
-            + '<td class="num">' + cPx + "</td>"
-            + '<td class="num opt-strike-cell">$' + fmtComma(r.strike, 0) + emTag + "</td>"
-            + '<td class="num">' + pPx + "</td>"
+            + '<td class="num mono">' + cPx + "</td>"
+            + '<td class="opt-strike-cell mono">' + strikeLabel + "</td>"
+            + '<td class="num mono">' + pPx + "</td>"
             + '<td class="num dim">' + (p && p.mark_iv_pct > 0 ? fmt(p.mark_iv_pct, 1) + "%" : "-") + "</td>"
             + '<td class="num">' + (p ? fmt(p.delta, 2) : "-") + "</td>"
-            + '<td class="num pos">' + pay25 + "</td>"
+            + '<td class="num mono">' + putEmHtml + "</td>"
             + "</tr>";
         }).join("");
-        bBody.querySelectorAll("[data-pick-sym]").forEach(function (el) {
+
+        bBody.querySelectorAll("[data-copy-sym]").forEach(function (el) {
           el.onclick = function () {
-            var s = el.getAttribute("data-pick-sym");
-            var px = Number(el.getAttribute("data-pick-px"));
-            prefillOptionCfForm("OPTION_SPEND", s, 1.0, px, "เลือกจากกระดาน Binance 3M Option Board");
-            showToast("ส่งสัญญา " + s + " ($" + fmt(px, 2) + ") ลงฟอร์มสมุดหัก CF แล้ว");
+            var s = el.getAttribute("data-copy-sym");
+            if (navigator.clipboard) navigator.clipboard.writeText(s);
+            showToast("คัดลอกชื่อสัญญา " + s + " แล้ว");
           };
         });
       }
@@ -7551,59 +7341,6 @@
     fetchOptionsAdvisor(true);
   };
   if ($("optExpirySel")) $("optExpirySel").onchange = function () { fetchOptionsAdvisor(false); };
-  if ($("optOnlyQuarterlyChk")) $("optOnlyQuarterlyChk").onchange = function () {
-    if ($("optExpirySel")) $("optExpirySel").value = "";
-    fetchOptionsAdvisor(true);
-  };
-  if ($("optFocusEmChk")) $("optFocusEmChk").onchange = function () {
-    if (lastOptionsAdvisorData) renderOptionsAdvisor(lastOptionsAdvisorData);
-  };
-  if ($("btnOptApplyShortFut")) $("btnOptApplyShortFut").onclick = function () { fetchOptionsAdvisor(false); };
-  if ($("btnOptResetPeak")) $("btnOptResetPeak").onclick = async function () {
-    try {
-      await apiPost("/api/options/ratchet/reset", { series_key: "ALL" });
-      await fetchOptionsAdvisor(false);
-      showToast("รีเซ็ตค่ายอดสูงสุด Peak_F สำหรับรอบไตรมาสใหม่แล้ว");
-    } catch (e) { showErr("optWarnBanner", e.message); }
-  };
-
-  if ($("optCfForm")) $("optCfForm").onsubmit = async function (ev) {
-    ev.preventDefault();
-    try {
-      var amt = Number($("optCfAmount").value);
-      if (!(amt > 0)) throw new Error("กรุณาระบุยอดเงินมากกว่า $0");
-      var qtyVal = Number($("optCfQty").value);
-      var pxVal = Number($("optCfUnitPx").value);
-      var res = await apiPost("/api/options/cf-ledger", {
-        kind: $("optCfKind").value,
-        month_ym: $("optCfMonth").value || null,
-        symbol: $("optCfSymbol").value.trim() || null,
-        quantity: qtyVal > 0 ? qtyVal : null,
-        unit_price: pxVal > 0 ? pxVal : null,
-        amount_usd: amt,
-        note: $("optCfNote").value.trim() || null
-      });
-      if (res.cf_ledger) renderOptionCfLedger(res.cf_ledger);
-      $("optCfAmount").value = "";
-      $("optCfNote").value = "";
-      await fetchOptionsAdvisor(false);
-      showToast("บันทึกสมุดหัก CF รายเดือนเรียบร้อย");
-    } catch (e) {
-      showErr("optWarnBanner", e.message);
-    }
-  };
-
-  async function voidOptionCfEntry(entryId) {
-    if (!entryId) return;
-    try {
-      var res = await apiPost("/api/options/cf-ledger/void", { entry_id: entryId });
-      if (res.cf_ledger) renderOptionCfLedger(res.cf_ledger);
-      await fetchOptionsAdvisor(false);
-      showToast("ยกเลิกรายการสมุด CF เรียบร้อย");
-    } catch (e) {
-      showErr("optWarnBanner", e.message);
-    }
-  }
 
   /* ==================== UNIFIED TRADE HISTORY -> TRANSISQUANT ==================== */
   async function fetchTqHistory() {
@@ -7633,7 +7370,6 @@
   function renderTqHistory(data) {
     if (!data) return;
     var markedSet = new Set(data.transisquant_marked_ids || []);
-    var deductedSet = new Set(data.deducted_external_trade_ids || []);
     var allRows = data.rows || [];
     var onlyUnmarked = $("tqOnlyUnmarkedChk") && $("tqOnlyUnmarkedChk").checked;
 
@@ -7663,34 +7399,12 @@
 
     body.innerHTML = shown.slice(0, 300).map(function (r) {
       var isDone = markedSet.has(r.external_trade_id);
-      var isDeducted = deductedSet.has(r.external_trade_id);
       var mCls = r.market_type === "option" ? "tq-badge-option" : (r.market_type === "spot" ? "tq-badge-spot" : "tq-badge-future");
       var sCls = r.side === "BUY" ? "pos" : "neg";
       var singleCsv = [
         r.executed_at, r.venue, r.tq_symbol, r.market_type, r.side,
         r.price, r.quantity, r.fee, r.fee_asset, r.external_trade_id
       ].join(",");
-
-      var optCfBtn = "";
-      if (r.market_type === "option") {
-        if (isDeducted) {
-          optCfBtn = ' <span class="pill green" style="font-size:10.5px;">✓ บันทึก CF แล้ว</span>';
-        } else {
-          var kind = r.side === "SELL" ? "OPTION_PAYOUT" : "OPTION_SPEND";
-          var lbl = r.side === "SELL" ? "+ รับคืน CF" : "- หักสมุด CF";
-          var totalCost = Number((r.notional_usd + (r.side === "BUY" ? r.fee : -r.fee)).toFixed(2));
-          if (totalCost <= 0) totalCost = r.notional_usd;
-          optCfBtn = ' <button class="btn btn-primary btn-sm" type="button"'
-            + ' data-deduct-id="' + esc(r.external_trade_id) + '"'
-            + ' data-deduct-kind="' + kind + '"'
-            + ' data-deduct-ym="' + esc(r.month_ym) + '"'
-            + ' data-deduct-ts="' + esc(r.executed_at) + '"'
-            + ' data-deduct-sym="' + esc(r.tq_symbol) + '"'
-            + ' data-deduct-qty="' + r.quantity + '"'
-            + ' data-deduct-px="' + r.price + '"'
-            + ' data-deduct-amt="' + totalCost + '">' + lbl + "</button>";
-        }
-      }
 
       return '<tr class="' + (isDone ? "tq-row-done" : "") + '">'
         + '<td style="text-align:center;"><input type="checkbox" style="width:auto;cursor:pointer;" data-tq-mark="' + esc(r.external_trade_id) + '"' + (isDone ? " checked" : "") + "></td>"
@@ -7702,7 +7416,7 @@
         + '<td class="num">' + fmt(r.quantity, 4) + "</td>"
         + '<td class="num">$' + fmtComma(r.notional_usd, 2) + "</td>"
         + '<td class="num dim">' + fmt(r.fee, 4) + " " + esc(r.fee_asset) + "</td>"
-        + '<td><button class="btn btn-sm" type="button" data-copy-row="' + esc(singleCsv) + '">Copy แถว</button>' + optCfBtn + "</td>"
+        + '<td><button class="btn btn-sm" type="button" data-copy-row="' + esc(singleCsv) + '">Copy แถว</button></td>'
         + "</tr>";
     }).join("");
 
@@ -7725,31 +7439,6 @@
         var full = "executed_at,venue,symbol,market_type,side,price,quantity,fee,fee_asset,external_trade_id\n" + line;
         if (navigator.clipboard) navigator.clipboard.writeText(full);
         showToast("คัดลอกข้อมูลแถวพร้อมวางใน TransisQuant แล้ว");
-      };
-    });
-
-    body.querySelectorAll("[data-deduct-id]").forEach(function (btn) {
-      btn.onclick = async function () {
-        try {
-          var eid = btn.getAttribute("data-deduct-id");
-          var kind = btn.getAttribute("data-deduct-kind");
-          var res = await apiPost("/api/options/cf-ledger", {
-            kind: kind,
-            month_ym: btn.getAttribute("data-deduct-ym"),
-            effective_utc: btn.getAttribute("data-deduct-ts"),
-            symbol: btn.getAttribute("data-deduct-sym"),
-            quantity: Number(btn.getAttribute("data-deduct-qty")),
-            unit_price: Number(btn.getAttribute("data-deduct-px")),
-            amount_usd: Number(btn.getAttribute("data-deduct-amt")),
-            external_trade_id: eid,
-            note: "ดึงจาก Binance Option History อัตโนมัติ"
-          });
-          if (lastTqHistoryData && res.cf_ledger) {
-            lastTqHistoryData.deducted_external_trade_ids = res.cf_ledger.deducted_external_trade_ids || [];
-            renderTqHistory(lastTqHistoryData);
-          }
-          showToast("บันทึกยอด Option เข้าสมุดหัก CF รายเดือนเรียบร้อย");
-        } catch (e) { showToast(e.message); }
       };
     });
   }

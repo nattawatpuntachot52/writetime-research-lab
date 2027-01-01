@@ -1,11 +1,10 @@
-//! Personal Inventory × 3M Quarterly Options Advisory Engine & Monthly CF-to-Option Allocation Ledger.
+//! Clean Read-Only Inventory × 3M Quarterly Options Allocation Report Engine.
 //!
 //! Architectural & Safety Guarantees:
-//! 1. **100% Advisory-Only**: Computes non-predictive `O1–O15` recommendations, `Expected Move` strikes,
-//!    invariant checks (`Spot <= LP`, `Short Future <= LC`), and `2-Tranche Short Dated Future` ratchet lines.
-//!    NEVER submits, modifies, or cancels any exchange order.
-//! 2. **Sacred Principal Isolation (`principal_delta = 0`)**: Monthly option deductions are tracked in an
-//!    isolated `options_advisor_ledger.json` store against `Realized CF` without altering bot `1x` capital or lot tables.
+//! 1. **100% Read-Only Report (`พี่กด Execute เอง`)**: Computes `Put : Call` allocation ratios,
+//!    recommended 3M Quarterly strikes within `±1.5 EM`, portfolio coverage vs automatic bot CF budget,
+//!    and `Short Dated Future` lock levels. Zero manual CF ledger forms and zero order-execution code.
+//! 2. **Zero Principal Mutation**: Reads closed-lot realized CF directly from active + archived SQLite ledgers.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -14,7 +13,7 @@ use std::sync::Mutex;
 
 use chrono::{Datelike, SecondsFormat, Utc};
 use exchange_binance::options_board::{
-    parse_binance_option_symbol, BinanceOptionBoardSnapshot, HeldOptionsSummary, OptionLegCell,
+    BinanceOptionBoardSnapshot, HeldOptionsSummary, OptionLegCell,
 };
 use ledger_store::{LedgerStore, LotStatus};
 use rust_decimal::prelude::ToPrimitive;
@@ -23,8 +22,8 @@ use serde::{Deserialize, Serialize};
 use crate::master_portfolio::PortfolioRegistry;
 use crate::server::EngineSlot;
 
-const ADVISOR_LEDGER_FILENAME: &str = "options_advisor_ledger.json";
-const ADVISOR_SCHEMA_VERSION: u32 = 1;
+const ADVISOR_STATE_FILENAME: &str = "options_advisor_state.json";
+const ADVISOR_SCHEMA_VERSION: u32 = 2;
 
 fn utc_now_str() -> String {
     Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true)
@@ -58,40 +57,6 @@ fn extract_month_ym(iso_or_date: &str) -> Option<String> {
     None
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum OptionCfEntryKind {
-    /// Deduct realized bot cashflow to pay for an Option purchase (`principal_delta = 0`).
-    OptionSpend,
-    /// Return settled/closed Option proceeds back into the CF reserve pool.
-    OptionPayout,
-    /// Optional separate cash seed dedicated strictly to the Option reserve pool.
-    SeparateSeed,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct OptionCfAllocationEntry {
-    pub entry_id: String,
-    pub kind: OptionCfEntryKind,
-    pub month_ym: String,
-    pub effective_utc: String,
-    pub recorded_utc: String,
-    pub symbol: String,
-    pub series_tag: String,
-    pub option_type: Option<String>,
-    pub quantity: Option<f64>,
-    pub unit_price: Option<f64>,
-    pub amount_usd: f64,
-    #[serde(default)]
-    pub external_trade_id: Option<String>,
-    #[serde(default)]
-    pub note: String,
-    #[serde(default)]
-    pub voided: bool,
-    #[serde(default)]
-    pub voided_utc: Option<String>,
-}
-
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RatchetPeakState {
     pub series_key: String,
@@ -105,8 +70,6 @@ pub struct RatchetPeakState {
 pub struct OptionsAdvisorPersistedState {
     pub schema_version: u32,
     #[serde(default)]
-    pub allocations: Vec<OptionCfAllocationEntry>,
-    #[serde(default)]
     pub ratchet_peaks: BTreeMap<String, RatchetPeakState>,
     #[serde(default)]
     pub transisquant_marked_ids: BTreeSet<String>,
@@ -116,58 +79,20 @@ impl Default for OptionsAdvisorPersistedState {
     fn default() -> Self {
         Self {
             schema_version: ADVISOR_SCHEMA_VERSION,
-            allocations: Vec::new(),
             ratchet_peaks: BTreeMap::new(),
             transisquant_marked_ids: BTreeSet::new(),
         }
     }
 }
 
+/// Automatic Read-Only Bot Realized CF Summary (computed directly from SQLite closed lots; no manual bookkeeping).
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct RecordOptionCfInput {
-    pub kind: OptionCfEntryKind,
-    pub amount_usd: f64,
-    pub effective_utc: Option<String>,
-    pub month_ym: Option<String>,
-    pub symbol: Option<String>,
-    pub quantity: Option<f64>,
-    pub unit_price: Option<f64>,
-    pub external_trade_id: Option<String>,
-    pub note: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct MonthlyCfOptionRow {
-    pub month_ym: String,
-    pub earned_bot_cf_usd: f64,
-    pub separate_seed_usd: f64,
-    pub option_spend_usd: f64,
-    pub option_payout_usd: f64,
-    pub monthly_burn_pct_of_cf: Option<f64>,
-    pub net_monthly_carry_usd: f64,
-    pub positive_net_carry: bool,
-    pub cumulative_available_cf_usd: f64,
-    pub active_entries_count: usize,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct MonthlyCfLedgerReport {
+pub struct BotRealizedCfSummary {
     pub current_month_ym: String,
     pub current_month_earned_cf_usd: f64,
-    pub current_month_option_spend_usd: f64,
-    pub current_month_option_payout_usd: f64,
-    pub current_month_net_carry_usd: f64,
-    pub current_month_burn_pct: Option<f64>,
     pub total_earned_bot_cf_usd: f64,
-    pub total_separate_seed_usd: f64,
-    pub total_option_spend_usd: f64,
-    pub total_option_payout_usd: f64,
-    pub net_available_cf_reserve_usd: f64,
-    pub recommended_quarter_budget_38pct_usd: f64,
-    pub pm_cash_margin_buffer_62pct_usd: f64,
-    pub months: Vec<MonthlyCfOptionRow>,
-    pub entries: Vec<OptionCfAllocationEntry>,
-    pub deducted_external_trade_ids: Vec<String>,
+    pub recommended_budget_pct: f64,
+    pub recommended_quarter_budget_usd: f64,
 }
 
 pub struct OptionsAdvisorStore {
@@ -184,7 +109,7 @@ impl OptionsAdvisorStore {
             if db_path.as_os_str() == ":memory:" {
                 return None;
             }
-            db_path.parent().map(|p| p.join(ADVISOR_LEDGER_FILENAME))
+            db_path.parent().map(|p| p.join(ADVISOR_STATE_FILENAME))
         });
 
         let loaded = file_path
@@ -209,129 +134,17 @@ impl OptionsAdvisorStore {
         };
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)
-                .map_err(|e| format!("Cannot create advisor ledger dir: {e}"))?;
+                .map_err(|e| format!("Cannot create advisor state dir: {e}"))?;
         }
         let body = serde_json::to_string_pretty(state)
-            .map_err(|e| format!("Cannot serialize advisor ledger: {e}"))?;
+            .map_err(|e| format!("Cannot serialize advisor state: {e}"))?;
         let tmp = path.with_extension("json.tmp");
-        fs::write(&tmp, body).map_err(|e| format!("Cannot write advisor ledger tmp: {e}"))?;
+        fs::write(&tmp, body).map_err(|e| format!("Cannot write advisor state tmp: {e}"))?;
         fs::rename(&tmp, path).map_err(|e| {
             let _ = fs::remove_file(&tmp);
-            format!("Cannot commit advisor ledger: {e}")
+            format!("Cannot commit advisor state: {e}")
         })?;
         Ok(())
-    }
-
-    pub fn record_allocation(
-        &self,
-        input: RecordOptionCfInput,
-    ) -> Result<OptionCfAllocationEntry, String> {
-        if !input.amount_usd.is_finite()
-            || input.amount_usd <= 0.0
-            || input.amount_usd > 10_000_000.0
-        {
-            return Err("จำนวนเงินที่บันทึกต้องอยู่ระหว่าง $0.01 ถึง $10,000,000.00".into());
-        }
-        let now = utc_now_str();
-        let eff_utc = input
-            .effective_utc
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .unwrap_or(&now)
-            .to_string();
-        if eff_utc.len() > 64 {
-            return Err("รูปแบบเวลา effective_utc ยาวเกินกำหนด".into());
-        }
-        let month_ym = input
-            .month_ym
-            .as_deref()
-            .and_then(extract_month_ym)
-            .or_else(|| extract_month_ym(&eff_utc))
-            .unwrap_or_else(current_month_ym);
-
-        let sym = input.symbol.unwrap_or_default().trim().to_ascii_uppercase();
-        if sym.len() > 64 {
-            return Err("ชื่อสัญญา symbol ยาวเกิน 64 ตัวอักษร".into());
-        }
-        let parsed = parse_binance_option_symbol(&sym);
-        let series_tag = parsed.as_ref().map_or_else(
-            || month_ym.clone(),
-            |p| {
-                let mtag =
-                    exchange_binance::options_board::quarterly_month_tag(p.month).unwrap_or("EXP");
-                format!("{}-{mtag}", p.year)
-            },
-        );
-        let opt_type = parsed.as_ref().map(|p| {
-            if p.is_call {
-                "CALL".into()
-            } else {
-                "PUT".into()
-            }
-        });
-        let ext_id = input
-            .external_trade_id
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty());
-        if ext_id.as_ref().is_some_and(|s| s.len() > 128) {
-            return Err("รหัส external_trade_id ยาวเกิน 128 ตัวอักษร".into());
-        }
-        let clean_note = input.note.unwrap_or_default().trim().to_string();
-        if clean_note.chars().count() > 280 {
-            return Err("หมายเหตุยาวเกิน 280 ตัวอักษร".into());
-        }
-
-        let mut guard = self.inner.lock().expect("advisor store mutex");
-        if let Some(ref eid) = ext_id {
-            if guard.allocations.iter().any(|a| {
-                !a.voided
-                    && a.kind == input.kind
-                    && a.external_trade_id.as_deref() == Some(eid.as_str())
-            }) {
-                return Err(format!("รายการรหัส {eid} ถูกบันทึกหักในสมุด CF ไปแล้ว"));
-            }
-        }
-
-        let seq = guard.allocations.len() + 1;
-        let entry = OptionCfAllocationEntry {
-            entry_id: format!("optcf_{}_{seq:04}", month_ym.replace('-', "")),
-            kind: input.kind,
-            month_ym,
-            effective_utc: eff_utc,
-            recorded_utc: now,
-            symbol: sym,
-            series_tag,
-            option_type: opt_type,
-            quantity: input.quantity.filter(|q| q.is_finite() && *q > 0.0),
-            unit_price: input.unit_price.filter(|p| p.is_finite() && *p >= 0.0),
-            amount_usd: round_dp(input.amount_usd, 2),
-            external_trade_id: ext_id,
-            note: clean_note,
-            voided: false,
-            voided_utc: None,
-        };
-        guard.allocations.push(entry.clone());
-        Self::persist_locked(self.file_path.as_deref(), &guard)?;
-        Ok(entry)
-    }
-
-    pub fn void_allocation(&self, entry_id: &str) -> Result<OptionCfAllocationEntry, String> {
-        let needle = entry_id.trim();
-        let mut guard = self.inner.lock().expect("advisor store mutex");
-        let idx = guard
-            .allocations
-            .iter()
-            .position(|a| a.entry_id == needle)
-            .ok_or_else(|| format!("ไม่พบรายการ {needle}"))?;
-        if guard.allocations[idx].voided {
-            return Err("รายการนี้ถูกยกเลิกไปแล้ว".into());
-        }
-        guard.allocations[idx].voided = true;
-        guard.allocations[idx].voided_utc = Some(utc_now_str());
-        let updated = guard.allocations[idx].clone();
-        Self::persist_locked(self.file_path.as_deref(), &guard)?;
-        Ok(updated)
     }
 
     pub fn set_transisquant_marked(
@@ -357,16 +170,6 @@ impl OptionsAdvisorStore {
     pub fn transisquant_marked_list(&self) -> Vec<String> {
         let guard = self.inner.lock().expect("advisor store mutex");
         guard.transisquant_marked_ids.iter().cloned().collect()
-    }
-
-    pub fn reset_ratchet_peak(&self, series_key: &str) -> Result<(), String> {
-        let mut guard = self.inner.lock().expect("advisor store mutex");
-        if series_key.trim().is_empty() || series_key.eq_ignore_ascii_case("ALL") {
-            guard.ratchet_peaks.clear();
-        } else {
-            guard.ratchet_peaks.remove(series_key.trim());
-        }
-        Self::persist_locked(self.file_path.as_deref(), &guard)
     }
 
     fn update_and_get_ratchet_peak(
@@ -412,19 +215,18 @@ impl OptionsAdvisorStore {
         snap
     }
 
-    /// Aggregate Monthly Realized Bot Cashflow (active + archived USD-M ETH sleeves)
-    /// against recorded Monthly Option Spend & Payouts.
+    /// Read-only summary of realized bot cashflow across active + archived USD-M ETH sleeves.
     #[must_use]
-    pub fn build_monthly_cf_report(
+    pub fn summarize_bot_realized_cf(
         &self,
         slots: &[std::sync::Arc<EngineSlot>],
         portfolio: &PortfolioRegistry,
-    ) -> MonthlyCfLedgerReport {
-        let mut monthly_earned: BTreeMap<String, f64> = BTreeMap::new();
+        spend_frac: f64,
+    ) -> BotRealizedCfSummary {
         let cur_ym = current_month_ym();
-        monthly_earned.entry(cur_ym.clone()).or_insert(0.0);
+        let mut total_earned = 0.0;
+        let mut cur_month_earned = 0.0;
 
-        // 1. Sum closed lot realized PnL across active USD-M slots
         for slot in slots {
             if slot.market_kind.is_coin_m() {
                 continue;
@@ -439,14 +241,16 @@ impl OptionsAdvisorStore {
                     .unwrap_or_default()
             };
             for lot in lots {
+                total_earned += lot.realized_pnl_usd;
                 let ym = extract_month_ym(&lot.updated_utc)
                     .or_else(|| extract_month_ym(&lot.created_utc))
                     .unwrap_or_else(|| cur_ym.clone());
-                *monthly_earned.entry(ym).or_insert(0.0) += lot.realized_pnl_usd;
+                if ym == cur_ym {
+                    cur_month_earned += lot.realized_pnl_usd;
+                }
             }
         }
 
-        // 2. Include archived USD-M sleeves so historical earned CF never disappears when switching models
         let manifest = portfolio.manifest_snapshot();
         for sleeve in manifest.sleeves {
             if !sleeve.status.is_archived() || sleeve.product_type == "COIN_M" {
@@ -462,10 +266,13 @@ impl OptionsAdvisorStore {
                     ) {
                         if let Ok(lots) = ro.list_lots(Some(&[LotStatus::Closed])) {
                             for lot in lots {
+                                total_earned += lot.realized_pnl_usd;
                                 let ym = extract_month_ym(&lot.updated_utc)
                                     .or_else(|| extract_month_ym(&lot.created_utc))
                                     .unwrap_or_else(|| cur_ym.clone());
-                                *monthly_earned.entry(ym).or_insert(0.0) += lot.realized_pnl_usd;
+                                if ym == cur_ym {
+                                    cur_month_earned += lot.realized_pnl_usd;
+                                }
                             }
                         }
                     }
@@ -473,112 +280,15 @@ impl OptionsAdvisorStore {
             }
         }
 
-        let guard = self.inner.lock().expect("advisor store mutex");
-        let mut all_months: BTreeSet<String> = monthly_earned.keys().cloned().collect();
-        for a in &guard.allocations {
-            if !a.voided {
-                all_months.insert(a.month_ym.clone());
-            }
-        }
+        let clean_total = round_dp(total_earned.max(0.0), 2);
+        let q_budget = round_dp((spend_frac * clean_total).min(900.0), 2);
 
-        let mut running_avail = 0.0;
-        let mut total_earned = 0.0;
-        let mut total_seed = 0.0;
-        let mut total_spend = 0.0;
-        let mut total_payout = 0.0;
-        let mut month_rows_asc: Vec<MonthlyCfOptionRow> = Vec::new();
-
-        for ym in all_months {
-            let earned = round_dp(*monthly_earned.get(&ym).unwrap_or(&0.0), 2);
-            let mut seed = 0.0;
-            let mut spend = 0.0;
-            let mut payout = 0.0;
-            let mut cnt = 0usize;
-            for a in guard
-                .allocations
-                .iter()
-                .filter(|x| !x.voided && x.month_ym == ym)
-            {
-                cnt += 1;
-                match a.kind {
-                    OptionCfEntryKind::OptionSpend => spend += a.amount_usd,
-                    OptionCfEntryKind::OptionPayout => payout += a.amount_usd,
-                    OptionCfEntryKind::SeparateSeed => seed += a.amount_usd,
-                }
-            }
-            seed = round_dp(seed, 2);
-            spend = round_dp(spend, 2);
-            payout = round_dp(payout, 2);
-
-            total_earned += earned;
-            total_seed += seed;
-            total_spend += spend;
-            total_payout += payout;
-
-            let net_carry = round_dp(earned + payout - spend, 2);
-            running_avail = round_dp(running_avail + earned + seed + payout - spend, 2);
-            let burn_pct = if earned > 0.01 {
-                Some(round_dp((spend / earned) * 100.0, 1))
-            } else if spend > 0.0 {
-                Some(100.0)
-            } else {
-                Some(0.0)
-            };
-
-            month_rows_asc.push(MonthlyCfOptionRow {
-                month_ym: ym,
-                earned_bot_cf_usd: earned,
-                separate_seed_usd: seed,
-                option_spend_usd: spend,
-                option_payout_usd: payout,
-                monthly_burn_pct_of_cf: burn_pct,
-                net_monthly_carry_usd: net_carry,
-                positive_net_carry: net_carry >= -0.005,
-                cumulative_available_cf_usd: running_avail,
-                active_entries_count: cnt,
-            });
-        }
-
-        let cur_row = month_rows_asc
-            .iter()
-            .find(|r| r.month_ym == cur_ym)
-            .cloned();
-
-        month_rows_asc.reverse(); // Newest month on top for UI
-
-        let net_avail = round_dp(
-            (total_earned + total_seed + total_payout - total_spend).max(0.0),
-            2,
-        );
-        let q_budget = round_dp((0.38 * net_avail).min(900.0), 2);
-        let pm_buffer = round_dp((net_avail - q_budget).max(0.0), 2);
-
-        let mut entries = guard.allocations.clone();
-        entries.reverse();
-        let deducted_ids: Vec<String> = guard
-            .allocations
-            .iter()
-            .filter(|a| !a.voided)
-            .filter_map(|a| a.external_trade_id.clone())
-            .collect();
-
-        MonthlyCfLedgerReport {
+        BotRealizedCfSummary {
             current_month_ym: cur_ym,
-            current_month_earned_cf_usd: cur_row.as_ref().map_or(0.0, |r| r.earned_bot_cf_usd),
-            current_month_option_spend_usd: cur_row.as_ref().map_or(0.0, |r| r.option_spend_usd),
-            current_month_option_payout_usd: cur_row.as_ref().map_or(0.0, |r| r.option_payout_usd),
-            current_month_net_carry_usd: cur_row.as_ref().map_or(0.0, |r| r.net_monthly_carry_usd),
-            current_month_burn_pct: cur_row.and_then(|r| r.monthly_burn_pct_of_cf),
-            total_earned_bot_cf_usd: round_dp(total_earned, 2),
-            total_separate_seed_usd: round_dp(total_seed, 2),
-            total_option_spend_usd: round_dp(total_spend, 2),
-            total_option_payout_usd: round_dp(total_payout, 2),
-            net_available_cf_reserve_usd: net_avail,
-            recommended_quarter_budget_38pct_usd: q_budget,
-            pm_cash_margin_buffer_62pct_usd: pm_buffer,
-            months: month_rows_asc,
-            entries,
-            deducted_external_trade_ids: deducted_ids,
+            current_month_earned_cf_usd: round_dp(cur_month_earned, 2),
+            total_earned_bot_cf_usd: clean_total,
+            recommended_budget_pct: round_dp(spend_frac * 100.0, 0),
+            recommended_quarter_budget_usd: q_budget,
         }
     }
 }
@@ -599,13 +309,16 @@ pub struct BotInventoryAggregate {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecommendedOptionTicket {
+    pub option_type: String, // "PUT" | "CALL"
+    pub weight_label: String,
+    pub share_pct: f64,
     pub role: String,
-    pub action: String, // Always "แนะนำซื้อ (พี่กด Execute เอง)"
     pub symbol: String,
-    pub option_type: String,
     pub expiry_code: String,
     pub strike: f64,
-    pub em_distance: f64,
+    pub signed_em: f64,
+    pub target_coverage_qty_eth: f64,
+    pub cf_funded_qty_eth: f64,
     pub recommended_qty_eth: f64,
     pub bid_usd: f64,
     pub ask_usd: f64,
@@ -613,7 +326,6 @@ pub struct RecommendedOptionTicket {
     pub estimated_cost_usd: f64,
     pub delta_unit: f64,
     pub mark_iv_pct: f64,
-    pub spread_pct: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -628,7 +340,6 @@ pub struct DatedFutureRatchetAdvice {
     pub current_future_bid: f64,
     pub tranche1_qty_40pct: f64,
     pub tranche1_zero_cost_future_price: f64,
-    pub tranche1_reached: bool,
     pub tranche2_qty_45pct: f64,
     pub arm_line_future_price: f64,
     pub breakeven_floor_future_price: f64,
@@ -638,8 +349,7 @@ pub struct DatedFutureRatchetAdvice {
     pub dynamic_stop_sell_trigger: f64,
     pub runner_qty_15pct: f64,
     pub status_badge: String,
-    pub action_guidance_pm: String,
-    pub action_guidance_standard: String,
+    pub summary_line: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -648,29 +358,27 @@ pub struct InvariantCheckBanner {
     pub held_spot_eth: f64,
     pub current_lp_eth: f64,
     pub lp_deficit_eth: f64,
-    pub short_future_le_lc_ok: bool,
-    pub current_short_future_eth: f64,
     pub current_lc_eth: f64,
     pub no_naked_short_option_ok: bool,
-    pub o3_surface_ok: bool,
-    pub net_effective_delta_eth: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InventoryOptionAdviceReport {
     pub advisory_only: bool,
     pub state_code: u8,
+    pub state_short_label: String,
     pub state_title: String,
     pub state_rationale: String,
-    pub target_structure_label: String,
+    pub ratio_headline: String, // e.g., "Put 100% : Call 0% (3P : 0C)"
+    pub put_weight_units: u8,
+    pub call_weight_units: u8,
+    pub put_share_pct: f64,
+    pub call_share_pct: f64,
     pub inventory: BotInventoryAggregate,
+    pub cf_summary: BotRealizedCfSummary,
     pub invariants: InvariantCheckBanner,
-    pub budget_cap_usd: f64,
-    pub budget_spend_fraction_pct: f64,
     pub recommended_tickets: Vec<RecommendedOptionTicket>,
     pub total_recommended_cost_usd: f64,
-    pub post_advice_lp_total_eth: f64,
-    pub post_advice_lc_total_eth: f64,
     pub compressed_cost_basis_at_minus25pct: Option<f64>,
     pub ratchet: DatedFutureRatchetAdvice,
 }
@@ -695,6 +403,26 @@ pub fn aggregate_eth_bot_inventory(
         if !eng.is_configured() {
             continue;
         }
+        let open_lots = eng
+            .ledger
+            .list_lots(Some(&[
+                LotStatus::Holding,
+                LotStatus::OpenTp,
+                LotStatus::OpenBuy,
+            ]))
+            .unwrap_or_default();
+
+        // Only count configured sleeves that are either active/non-empty or have real allocation
+        let slot_cap = eng.config.effective_max_open_qty().to_f64().unwrap_or(0.0);
+        if !eng.telemetry.running
+            && open_lots.is_empty()
+            && slot_cap <= 0.2001
+            && slot.engine_id != "eth_z1"
+            && slot.engine_id != "eth_02"
+        {
+            continue;
+        }
+
         active_cnt += 1;
         let px = if eng.telemetry.mark_price > 0.0 {
             eng.telemetry.mark_price
@@ -704,29 +432,23 @@ pub fn aggregate_eth_bot_inventory(
         if px > 0.0 {
             latest_px = px;
         }
-        max_cap += eng.config.effective_max_open_qty().to_f64().unwrap_or(0.0);
+        max_cap += slot_cap;
 
-        if let Ok(lots) = eng.ledger.list_lots(Some(&[
-            LotStatus::Holding,
-            LotStatus::OpenTp,
-            LotStatus::OpenBuy,
-        ])) {
-            for lot in lots {
-                let st = LotStatus::parse(&lot.status);
-                match st {
-                    LotStatus::Holding | LotStatus::OpenTp => {
-                        let rem_qty = (lot.filled_buy_qty - lot.filled_sell_qty).max(0.0);
-                        if rem_qty > 1e-8 {
-                            held_eth += rem_qty;
-                            total_cost += rem_qty * lot.avg_entry_price;
-                        }
+        for lot in open_lots {
+            let st = LotStatus::parse(&lot.status);
+            match st {
+                LotStatus::Holding | LotStatus::OpenTp => {
+                    let rem_qty = (lot.filled_buy_qty - lot.filled_sell_qty).max(0.0);
+                    if rem_qty > 1e-8 {
+                        held_eth += rem_qty;
+                        total_cost += rem_qty * lot.avg_entry_price;
                     }
-                    LotStatus::OpenBuy => {
-                        let rem_buy = (lot.target_qty - lot.filled_buy_qty).max(0.0);
-                        pending_eth += rem_buy;
-                    }
-                    _ => {}
                 }
+                LotStatus::OpenBuy => {
+                    let rem_buy = (lot.target_qty - lot.filled_buy_qty).max(0.0);
+                    pending_eth += rem_buy;
+                }
+                _ => {}
             }
         }
     }
@@ -763,27 +485,26 @@ pub fn aggregate_eth_bot_inventory(
     }
 }
 
+/// Select the best OTM strike within `[0.60, 1.55] EM` on the 3M board, preferring the `$40–$65/ETH`
+/// Expected-Move sweet spot around `target_em_mult`.
 fn pick_best_wing_strike(
     board: &BinanceOptionBoardSnapshot,
     is_call: bool,
     target_em_mult: f64,
 ) -> Option<(f64, f64, OptionLegCell)> {
     let spot = board.spot_index_price;
-    let em = board.expected_move_usd.max(1.0);
-    let target_k = if is_call {
-        spot + target_em_mult * em
-    } else {
-        (spot - target_em_mult * em).max(1.0)
-    };
 
     let candidates: Vec<(f64, f64, &OptionLegCell)> = board
         .rows
         .iter()
         .filter_map(|r| {
-            if is_call && r.strike < spot {
+            if r.em_distance > 1.55 {
                 return None;
             }
-            if !is_call && r.strike > spot {
+            if is_call && r.strike <= spot {
+                return None;
+            }
+            if !is_call && r.strike >= spot {
                 return None;
             }
             let leg = if is_call {
@@ -795,29 +516,49 @@ fn pick_best_wing_strike(
             if px <= 0.5 {
                 return None;
             }
-            Some((r.strike, r.em_distance, leg))
+            let signed_em = if is_call {
+                r.em_distance
+            } else {
+                -r.em_distance
+            };
+            Some((r.strike, signed_em, leg))
         })
         .collect();
 
-    // Prefer liquid strikes (`spread_pct <= 22%` when quotes exist) near `target_k` / `$35-$75` Expected Move zone
     candidates
         .iter()
         .min_by(|a, b| {
-            let pen_a = if a.2.spread_pct > 25.0 {
-                0.35 * em
-            } else {
+            let px_a = if a.2.ask > 0.0 { a.2.ask } else { a.2.mid };
+            let px_b = if b.2.ask > 0.0 { b.2.ask } else { b.2.mid };
+            // Distance in EM units + gentle preference for the $40-$65 ticket sweet spot
+            let em_err_a = (a.1.abs() - target_em_mult).abs();
+            let em_err_b = (b.1.abs() - target_em_mult).abs();
+            let px_pen_a = if (38.0..=68.0).contains(&px_a) {
                 0.0
-            };
-            let pen_b = if b.2.spread_pct > 25.0 {
-                0.35 * em
             } else {
-                0.0
+                ((px_a - 52.0).abs() / 200.0).min(0.45)
             };
-            let da = (a.0 - target_k).abs() + pen_a;
-            let db = (b.0 - target_k).abs() + pen_b;
-            da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+            let px_pen_b = if (38.0..=68.0).contains(&px_b) {
+                0.0
+            } else {
+                ((px_b - 52.0).abs() / 200.0).min(0.45)
+            };
+            let spread_pen_a = if a.2.spread_pct > 25.0 { 0.35 } else { 0.0 };
+            let spread_pen_b = if b.2.spread_pct > 25.0 { 0.35 } else { 0.0 };
+            let score_a = em_err_a + px_pen_a + spread_pen_a;
+            let score_b = em_err_b + px_pen_b + spread_pen_b;
+            score_a
+                .partial_cmp(&score_b)
+                .unwrap_or(std::cmp::Ordering::Equal)
         })
-        .map(|(k, em_d, leg)| (*k, *em_d, (*leg).clone()))
+        .map(|(k, signed_em, leg)| (*k, *signed_em, (*leg).clone()))
+}
+
+fn ceil_step_1dp(q: f64) -> f64 {
+    if !q.is_finite() || q <= 0.0 {
+        return 0.0;
+    }
+    ((q * 10.0).ceil()) / 10.0
 }
 
 fn floor_step_1dp(q: f64) -> f64 {
@@ -827,14 +568,14 @@ fn floor_step_1dp(q: f64) -> f64 {
     ((q * 10.0).floor()) / 10.0
 }
 
-/// Compute 100% Advisory-Only Option & Dated Future Ratchet recommendations from live bot inventory,
-/// monthly CF reserve ledger, held option positions, and the live Binance 3M Option Board.
+/// Produce a clean, glanceable Option Allocation Report from live Bot Inventory, automatic Realized CF,
+/// Held Binance Options, and the live Binance 3M Quarterly Option Board (`±1.5 EM`).
 pub fn evaluate_inventory_option_advice(
     advisor_store: &OptionsAdvisorStore,
+    slots: &[std::sync::Arc<EngineSlot>],
+    portfolio: &PortfolioRegistry,
     inv: BotInventoryAggregate,
-    cf_report: &MonthlyCfLedgerReport,
     held_opts: &HeldOptionsSummary,
-    held_short_dated_future_eth: f64,
     board: Option<&BinanceOptionBoardSnapshot>,
 ) -> InventoryOptionAdviceReport {
     let u = inv.utilization_ratio_u;
@@ -846,47 +587,7 @@ pub fn evaluate_inventory_option_advice(
         }
     });
 
-    // Classify 4-State Inventory Cycle (O1–O15 Playbook)
-    let (state_code, state_title, state_rationale, target_struct) = if u < 0.25 {
-        (
-            1,
-            "จังหวะที่ 1: ของเบาโซนสูง (Light Inventory < 25%)".to_string(),
-            "บอทถือของน้อย ความเสี่ยงดอยเก่าต่ำ แต่มีความเสี่ยงรับมีดรอบใหม่หากตลาดกลับตัวลง -> ตัดงบ Call ทิ้งเพื่อไม่เสีย Theta ฟรี แล้วเน้นซื้อ Put แถว ~1.0x EM ($40–$60/ETH) ดักรวบขาลง".to_string(),
-            "Pure Put Hunter (3P : 0C — เน้น Put ล้วน ไม่มี Call)".to_string(),
-        )
-    } else if u >= 0.75 {
-        (
-            3,
-            "จังหวะที่ 3: ของเต็มมือโซนล่าง (Full Inventory ≥ 75%)".to_string(),
-            "บอทช้อนสะสมจนของแน่นมือ ต้องล็อกพื้น Long Put >= ของในมือ (1:1) กันหมีลูกสองไว้ก่อน แล้วเอียงงบส่วนเกินไปจัด 2 Call : 1 Put (Strap) สร้าง 'ของเสมือน' แทนของจริงที่บอทจะรินขายเร็วตอนขาขึ้น".to_string(),
-            "1:1 Put Floor + 2C : 1P Strap Upside (พื้น Put กันเหว + อัด Call รันเทรนด์)".to_string(),
-        )
-    } else if inv.cost_basis_drag_ratio > 1.015 {
-        (
-            2,
-            "จังหวะที่ 2: กำลังรับของขาลง (Accumulating Drawdown 25%–75%)".to_string(),
-            "ราคาอยู่ต่ำกว่าต้นทุนเฉลี่ยบอท ของในมือกำลังไต่ขึ้น -> ยืนพื้น Long Put คลุมของและเพดานช้อนเป็นหลัก (2P : 1C) เพื่อให้ +Gamma บีบลดต้นทุนเฉลี่ยหากลงต่อ".to_string(),
-            "Asymmetric Downside Guard (2P : 1C)".to_string(),
-        )
-    } else {
-        (
-            4,
-            "จังหวะที่ 4: กำลังระบายของขาขึ้น (Unloading Into Rally 25%–75%)".to_string(),
-            "ราคาสูงกว่าต้นทุนเฉลี่ย บอทกำลังทยอยขายเก็บ CF เข้าคลัง -> รักษาพื้น Put คลุมของที่เหลือ และเฝ้าเส้นสับไก Short Dated Future เพื่อแปลง Long Call ในมือเป็น Long Put ฟรีบนยอด".to_string(),
-            "Balanced Relay + 2-Tranche Free-Put Ratchet".to_string(),
-        )
-    };
-
-    let cur_lp = held_opts.total_long_put_qty;
-    let cur_lc = held_opts.total_long_call_qty;
-    let lp_deficit = round_dp((inv.held_spot_eth - cur_lp).max(0.0), 4);
-    let spot_le_lp_ok = cur_lp + 1e-6 >= inv.held_spot_eth;
-    let sf_le_lc_ok = held_short_dated_future_eth <= cur_lc + 1e-6;
-    let no_naked_short =
-        held_opts.total_short_put_qty < 1e-6 && held_opts.total_short_call_qty < 1e-6;
-    let o3_ok = board.is_none_or(|b| b.o3_surface_sanity.surface_sanity_ok);
-
-    // Determine ATM IV to apply O11 Vol-of-Vol throttle (38% normal -> 26% if IV > 55%)
+    // Determine ATM IV for O11 Vol-of-Vol throttle (38% normal -> 26% when ATM IV > 55%)
     let atm_iv = board
         .and_then(|b| {
             b.rows
@@ -895,173 +596,213 @@ pub fn evaluate_inventory_option_advice(
                 .and_then(|r| r.put.as_ref().or(r.call.as_ref()))
                 .map(|l| l.mark_iv_pct)
         })
-        .unwrap_or(42.0);
+        .unwrap_or(45.0);
     let spend_frac = if atm_iv <= 55.0 { 0.38 } else { 0.26 };
-    let em_target_mult = if atm_iv <= 52.0 { 1.02 } else { 1.12 };
-    let budget_cap = round_dp(
-        (spend_frac * cf_report.net_available_cf_reserve_usd).min(900.0),
-        2,
-    );
+    let em_target_mult = if atm_iv <= 52.0 { 1.05 } else { 1.25 };
+
+    let cf_summary = advisor_store.summarize_bot_realized_cf(slots, portfolio, spend_frac);
+
+    // 4-State Inventory Cycle -> explicit Put : Call ratio
+    let (
+        state_code,
+        state_short,
+        state_title,
+        state_rationale,
+        ratio_headline,
+        put_w,
+        call_w,
+        put_pct,
+        call_pct,
+    ) = if u < 0.25 {
+        (
+            1,
+            "ของเบา (<25%)".to_string(),
+            "จังหวะที่ 1: ของเบาโซนสูง (Inventory < 25%)".to_string(),
+            "บอทมีของในมือน้อย ความเสี่ยงดอยเก่าต่ำ แต่เสี่ยงรับมีดหากตลาดทุบลง → เน้นซื้อ Put ล้วน (ไม่ซื้อ Call เพื่อไม่เสียค่าเสื่อมเวลาฟรี)".to_string(),
+            "Put 100% : Call 0% (สัดส่วน 3P : 0C)".to_string(),
+            3_u8,
+            0_u8,
+            100.0,
+            0.0,
+        )
+    } else if u >= 0.75 {
+        (
+            3,
+            "ของเต็มมือ (≥75%)".to_string(),
+            "จังหวะที่ 3: ของเต็มมือโซนล่าง (Inventory ≥ 75%)".to_string(),
+            "บอทช้อนสะสมจนของแน่นมือ → ยืนพื้น Put คลุมของในมือ 1:1 ก่อน แล้วเน้นเอียงงบไปฝั่ง Call (2 Call : 1 Put) เพื่อถือรันเทรนด์ขาขึ้นแทนของที่บอทจะทยอยขายทำกำไร".to_string(),
+            "Put 33% : Call 67% (สัดส่วน 1P : 2C หลังคลุมพื้นของ 1:1)".to_string(),
+            1_u8,
+            2_u8,
+            33.3,
+            66.7,
+        )
+    } else if inv.cost_basis_drag_ratio > 1.015 {
+        (
+            2,
+            "กำลังรับของขาลง (25–75%)".to_string(),
+            "จังหวะที่ 2: กำลังรับของขาลง (Inventory 25%–75%)".to_string(),
+            "ราคาต่ำกว่าต้นทุนเฉลี่ยบอท → เอียงน้ำหนักไปฝั่ง Put 2 ส่วน ต่อ Call 1 ส่วน (2P : 1C) เพื่อให้กำไรจาก Put ช่วยบีบลดต้นทุนเฉลี่ยหากตลาดลงต่อ และมี Call ติดมือเผื่อดีดกลับแรง".to_string(),
+            "Put 67% : Call 33% (สัดส่วน 2P : 1C)".to_string(),
+            2_u8,
+            1_u8,
+            66.7,
+            33.3,
+        )
+    } else {
+        (
+            4,
+            "กำลังระบายของขาขึ้น (25–75%)".to_string(),
+            "จังหวะที่ 4: กำลังระบายของขาขึ้น (Inventory 25%–75%)".to_string(),
+            "ราคาสูงกว่าต้นทุนเฉลี่ย บอทกำลังรินขายเก็บ CF → ถือสมดุล 1 Put : 1 Call คลุมของที่เหลือในมือ และใช้เส้นสับไกล็อก Short Dated Future เมื่อขา Call กำไรคลุมค่าตั๋ว".to_string(),
+            "Put 50% : Call 50% (สัดส่วน 1P : 1C)".to_string(),
+            1_u8,
+            1_u8,
+            50.0,
+            50.0,
+        )
+    };
+
+    let cur_lp = held_opts.total_long_put_qty;
+    let cur_lc = held_opts.total_long_call_qty;
+    let lp_deficit = round_dp((inv.held_spot_eth - cur_lp).max(0.0), 4);
+    let spot_le_lp_ok = cur_lp + 1e-6 >= inv.held_spot_eth;
+    let no_naked_short =
+        held_opts.total_short_put_qty < 1e-6 && held_opts.total_short_call_qty < 1e-6;
 
     let mut tickets: Vec<RecommendedOptionTicket> = Vec::new();
-    let mut rec_lp_add = 0.0;
-    let mut rec_lc_add = 0.0;
-    let mut unit_delta_lp = -0.22;
-    let mut unit_delta_lc = 0.22;
-    let mut selected_put_strike = 0.85 * spot;
-    let mut selected_call_strike = 1.15 * spot;
+    let mut selected_put_strike = 0.80 * spot;
+    let mut selected_call_strike = 1.20 * spot;
     let mut selected_call_sym = String::new();
+    let mut rec_lc_qty = 0.0;
+
+    // Base reference unit for target portfolio coverage (at least held inventory or 0.5 ETH minimum unit)
+    let base_inv_ref = ceil_step_1dp(inv.held_spot_eth.max(0.50));
+    let cf_budget = cf_summary.recommended_quarter_budget_usd;
 
     if let Some(b) = board {
         let put_cand = pick_best_wing_strike(b, false, em_target_mult);
         let call_cand = pick_best_wing_strike(b, true, em_target_mult);
 
-        if let Some((kp, em_p, leg_p)) = put_cand {
-            selected_put_strike = kp;
-            if leg_p.delta.abs() > 0.01 {
-                unit_delta_lp = leg_p.delta;
-            }
-            let px_p = if leg_p.ask > 0.0 {
-                round_dp(leg_p.mid + 0.15 * (leg_p.ask - leg_p.mid), 2)
-            } else {
-                leg_p.mid.max(1.0)
-            };
+        let total_w = f64::from(put_w + call_w).max(1.0);
+        let put_budget_share = cf_budget * (f64::from(put_w) / total_w);
+        let call_budget_share = cf_budget * (f64::from(call_w) / total_w);
 
-            let px_c_opt = call_cand.as_ref().map(|(kc, em_c, leg_c)| {
-                let pxc = if leg_c.ask > 0.0 {
+        if put_w > 0 {
+            if let Some((kp, signed_em_p, leg_p)) = put_cand {
+                selected_put_strike = kp;
+                let px_p = if leg_p.ask > 0.0 {
+                    round_dp(leg_p.mid + 0.15 * (leg_p.ask - leg_p.mid), 2)
+                } else {
+                    leg_p.mid.max(1.0)
+                };
+                // Target coverage quantity by state ratio (ensuring Spot <= LP floor)
+                let target_cov_p = match state_code {
+                    1 => ceil_step_1dp((1.5 * base_inv_ref - cur_lp).max(lp_deficit).max(0.5)),
+                    2 => ceil_step_1dp((1.2 * base_inv_ref - cur_lp).max(lp_deficit).max(0.5)),
+                    _ => ceil_step_1dp(lp_deficit.max(0.5 * base_inv_ref).max(0.5)),
+                };
+                let cf_qty_p = floor_step_1dp(put_budget_share / px_p.max(1.0));
+                let rec_q_p = if cf_qty_p >= 0.1 {
+                    cf_qty_p.max(ceil_step_1dp(lp_deficit)).min(6.0)
+                } else {
+                    target_cov_p.min(6.0)
+                };
+
+                tickets.push(RecommendedOptionTicket {
+                    option_type: "PUT".into(),
+                    weight_label: format!("{put_w} ส่วน ({put_pct:.0}%)"),
+                    share_pct: put_pct,
+                    role: if state_code == 1 {
+                        "ดักขาลงโซนของเบา (Pure Put)".into()
+                    } else {
+                        "เกราะคลุมของในมือ (Spot ≤ LP)".into()
+                    },
+                    symbol: leg_p.symbol,
+                    expiry_code: b.selected_expiry.clone(),
+                    strike: kp,
+                    signed_em: signed_em_p,
+                    target_coverage_qty_eth: target_cov_p,
+                    cf_funded_qty_eth: cf_qty_p,
+                    recommended_qty_eth: round_dp(rec_q_p, 1),
+                    bid_usd: leg_p.bid,
+                    ask_usd: leg_p.ask,
+                    passive_limit_price_usd: px_p,
+                    estimated_cost_usd: round_dp(rec_q_p * px_p, 2),
+                    delta_unit: leg_p.delta,
+                    mark_iv_pct: leg_p.mark_iv_pct,
+                });
+            }
+        }
+
+        if call_w > 0 {
+            if let Some((kc, signed_em_c, leg_c)) = call_cand {
+                selected_call_strike = kc;
+                selected_call_sym = leg_c.symbol.clone();
+                let px_c = if leg_c.ask > 0.0 {
                     round_dp(leg_c.mid + 0.15 * (leg_c.ask - leg_c.mid), 2)
                 } else {
                     leg_c.mid.max(1.0)
                 };
-                (*kc, *em_c, leg_c.clone(), pxc)
-            });
-
-            if budget_cap >= 15.0 && px_p > 0.5 {
-                // Step 1: Enforce Spot <= LP 1:1 floor deficit first!
-                let min_floor_need =
-                    (inv.held_spot_eth.max(0.5 * inv.max_capacity_eth) - cur_lp).max(0.0);
-                let max_aff_p = floor_step_1dp(budget_cap / px_p);
-
-                let (q_p_buy, q_c_buy) = match state_code {
-                    1 => {
-                        // Pure Put Hunter (3P : 0C)
-                        let desired_p = (1.5 * inv.max_capacity_eth - cur_lp).max(min_floor_need);
-                        (floor_step_1dp(desired_p).min(max_aff_p).min(6.0), 0.0)
-                    }
-                    3 => {
-                        // 1:1 Put Floor + 2C:1P Strap on surplus
-                        let base_p = floor_step_1dp(min_floor_need).min(max_aff_p);
-                        let rem = (budget_cap - base_p * px_p).max(0.0);
-                        if let Some((_, _, _, px_c)) = px_c_opt {
-                            let add_p = floor_step_1dp((0.25 * rem) / px_p);
-                            let tot_p = round_dp((base_p + add_p).min(6.0), 1);
-                            let rem2 = (budget_cap - tot_p * px_p).max(0.0);
-                            let tot_c = floor_step_1dp(rem2 / px_c.max(1.0)).min(6.0);
-                            (tot_p, tot_c)
-                        } else {
-                            (base_p, 0.0)
-                        }
-                    }
-                    _ => {
-                        // State 2 & 4: 2P : 1C asymmetric guard
-                        let base_p = floor_step_1dp(min_floor_need).min(max_aff_p);
-                        let rem = (budget_cap - base_p * px_p).max(0.0);
-                        if let Some((_, _, _, px_c)) = px_c_opt {
-                            let add_p = floor_step_1dp((0.60 * rem) / px_p);
-                            let tot_p = round_dp((base_p + add_p).min(6.0), 1);
-                            let rem2 = (budget_cap - tot_p * px_p).max(0.0);
-                            let tot_c = floor_step_1dp(rem2 / px_c.max(1.0)).min(6.0);
-                            (tot_p, tot_c)
-                        } else {
-                            (max_aff_p.min(6.0), 0.0)
-                        }
-                    }
+                let target_cov_c = match state_code {
+                    3 => ceil_step_1dp((2.0 * base_inv_ref - cur_lc).max(1.0)),
+                    2 => ceil_step_1dp((0.6 * base_inv_ref - cur_lc).max(0.5)),
+                    _ => ceil_step_1dp((base_inv_ref - cur_lc).max(0.5)),
                 };
+                let cf_qty_c = floor_step_1dp(call_budget_share / px_c.max(1.0));
+                let rec_q_c = if cf_qty_c >= 0.1 {
+                    cf_qty_c.min(6.0)
+                } else {
+                    target_cov_c.min(6.0)
+                };
+                rec_lc_qty = round_dp(rec_q_c, 1);
 
-                if q_p_buy >= 0.1 {
-                    rec_lp_add = q_p_buy;
-                    tickets.push(RecommendedOptionTicket {
-                        role: if state_code == 1 {
-                            "Over-Hedge Put ดักยอด (Pure Put)".into()
-                        } else {
-                            "เกราะพื้น Spot <= LP & บีบต้นทุนขาลง".into()
-                        },
-                        action: "แนะนำซื้อ PUT (พี่กด Execute เอง)".into(),
-                        symbol: leg_p.symbol.clone(),
-                        option_type: "PUT".into(),
-                        expiry_code: b.selected_expiry.clone(),
-                        strike: kp,
-                        em_distance: em_p,
-                        recommended_qty_eth: q_p_buy,
-                        bid_usd: leg_p.bid,
-                        ask_usd: leg_p.ask,
-                        passive_limit_price_usd: px_p,
-                        estimated_cost_usd: round_dp(q_p_buy * px_p, 2),
-                        delta_unit: leg_p.delta,
-                        mark_iv_pct: leg_p.mark_iv_pct,
-                        spread_pct: leg_p.spread_pct,
-                    });
-                }
-
-                if q_c_buy >= 0.1 {
-                    if let Some((kc, em_c, leg_c, px_c)) = px_c_opt {
-                        rec_lc_add = q_c_buy;
-                        selected_call_strike = kc;
-                        selected_call_sym = leg_c.symbol.clone();
-                        if leg_c.delta.abs() > 0.01 {
-                            unit_delta_lc = leg_c.delta;
-                        }
-                        tickets.push(RecommendedOptionTicket {
-                            role: "ของเสมือนขาขึ้น (Virtual Inventory + แปลงเป็น Put ฟรี)".into(),
-                            action: "แนะนำซื้อ CALL (พี่กด Execute เอง)".into(),
-                            symbol: leg_c.symbol,
-                            option_type: "CALL".into(),
-                            expiry_code: b.selected_expiry.clone(),
-                            strike: kc,
-                            em_distance: em_c,
-                            recommended_qty_eth: q_c_buy,
-                            bid_usd: leg_c.bid,
-                            ask_usd: leg_c.ask,
-                            passive_limit_price_usd: px_c,
-                            estimated_cost_usd: round_dp(q_c_buy * px_c, 2),
-                            delta_unit: leg_c.delta,
-                            mark_iv_pct: leg_c.mark_iv_pct,
-                            spread_pct: leg_c.spread_pct,
-                        });
-                    }
-                } else if let Some((kc, _, leg_c, _)) = px_c_opt {
-                    selected_call_strike = kc;
-                    selected_call_sym = leg_c.symbol;
-                }
+                tickets.push(RecommendedOptionTicket {
+                    option_type: "CALL".into(),
+                    weight_label: format!("{call_w} ส่วน ({call_pct:.0}%)"),
+                    share_pct: call_pct,
+                    role: "ของเสมือนขาขึ้น & รอล็อก Short Future ฟรี".into(),
+                    symbol: leg_c.symbol,
+                    expiry_code: b.selected_expiry.clone(),
+                    strike: kc,
+                    signed_em: signed_em_c,
+                    target_coverage_qty_eth: target_cov_c,
+                    cf_funded_qty_eth: cf_qty_c,
+                    recommended_qty_eth: rec_lc_qty,
+                    bid_usd: leg_c.bid,
+                    ask_usd: leg_c.ask,
+                    passive_limit_price_usd: px_c,
+                    estimated_cost_usd: round_dp(rec_lc_qty * px_c, 2),
+                    delta_unit: leg_c.delta,
+                    mark_iv_pct: leg_c.mark_iv_pct,
+                });
             }
         }
     }
 
     let rec_cost: f64 = round_dp(tickets.iter().map(|t| t.estimated_cost_usd).sum(), 2);
-    let post_lp = round_dp(cur_lp + rec_lp_add, 4);
-    let post_lc = round_dp(cur_lc + rec_lc_add, 4);
+    let rec_lp_qty = tickets
+        .iter()
+        .find(|t| t.option_type == "PUT")
+        .map_or(0.0, |t| t.recommended_qty_eth);
+    let post_lp = cur_lp + rec_lp_qty;
 
-    let net_eff_delta = round_dp(
-        inv.held_spot_eth
-            + (cur_lp + rec_lp_add) * unit_delta_lp
-            + (cur_lc + rec_lc_add) * unit_delta_lc
-            - held_short_dated_future_eth,
-        3,
-    );
-
-    // Effective Cost-Basis Compression Preview on a -25% ETH drop
     let compressed_cost = if inv.held_spot_eth > 0.05 && spot > 0.0 && post_lp > 0.0 {
         let crash_spot = 0.75 * spot;
         let put_pay = (post_lp * (selected_put_strike - crash_spot).max(0.0) - rec_cost).max(0.0);
-        Some(round_dp(
-            (inv.weighted_avg_cost_usd - put_pay / inv.held_spot_eth).max(0.0),
-            2,
-        ))
+        if put_pay > 0.0 {
+            Some(round_dp(
+                (inv.weighted_avg_cost_usd - put_pay / inv.held_spot_eth).max(0.0),
+                2,
+            ))
+        } else {
+            None
+        }
     } else {
         None
     };
 
-    // 2-Tranche Short Dated Quarterly Future Ratchet (Live Held LC preferred; fallback to Recommended LC preview)
+    // Compact 2-Tranche Short Dated Future lock summary (only active when holding or recommending Long Call)
     let held_lc_pos = held_opts
         .positions
         .iter()
@@ -1073,44 +814,27 @@ pub fn evaluate_inventory_option_advice(
         });
 
     let (ratchet_src, r_sym, r_kc, r_qlc, r_cost) = if let Some(pos) = held_lc_pos {
-        let est_suite_cost = if cf_report.current_month_option_spend_usd > 0.0 {
-            cf_report.current_month_option_spend_usd
-        } else {
-            (pos.quantity * pos.entry_price * 1.5).max(50.0)
-        };
         (
-            "คำนวณจาก Long Call ที่ถือจริงในพอร์ต".to_string(),
+            "คำนวณจาก Long Call ที่ถือจริง".to_string(),
             pos.symbol.clone(),
             pos.strike,
             pos.quantity,
-            round_dp(est_suite_cost, 2),
+            round_dp((pos.quantity * pos.entry_price * 1.5).max(50.0), 2),
         )
-    } else if rec_lc_add >= 0.1 {
+    } else if rec_lc_qty >= 0.1 {
         (
-            "จำลองล่วงหน้าจากชุดตั๋วที่แนะนำ".to_string(),
+            "จำลองจากชุดตั๋วที่แนะนำ".to_string(),
             selected_call_sym,
             selected_call_strike,
-            rec_lc_add,
+            rec_lc_qty,
             rec_cost.max(40.0),
         )
     } else {
-        (
-            "ยังไม่มีสถานะ Long Call (โหมดถือ Put ล้วน)".to_string(),
-            String::new(),
-            selected_call_strike,
-            0.0,
-            0.0,
-        )
+        (String::new(), String::new(), 0.0, 0.0, 0.0)
     };
 
     let (df_sym, df_bid) = board.and_then(|b| b.dated_future.as_ref()).map_or_else(
-        || {
-            let exp = board.map_or("QUARTERLY", |b| b.selected_expiry.as_str());
-            (
-                format!("ETHUSDT_{exp} (ประเมินจาก Spot)"),
-                round_dp(spot * 1.01, 2),
-            )
-        },
+        || ("ETHUSDT_QUARTERLY".to_string(), round_dp(spot * 1.01, 2)),
         |d| {
             let px = if d.bid > 0.0 {
                 d.bid
@@ -1147,31 +871,27 @@ pub fn evaluate_inventory_option_advice(
         } else {
             f_be_floor
         };
-        let t1_hit = df_bid >= f_be1 && df_bid > 0.0;
 
-        let (badge, pm_msg, std_msg) = if peak_state.armed && df_bid <= trig {
+        let (badge, summary_line) = if peak_state.armed && df_bid <= trig {
             (
-                "สับไกล็อก! (ย่อแตะเส้น Trailing / พื้นคุ้มทุน)".to_string(),
-                format!("บัญชี PM: แนะนำกด Short {df_sym} จำนวน <= {q_lock_tot:.2} ETH แถว ${df_bid:.0} เพื่อล็อกตั๋วฟรีและแปลง LC เป็น Put ฟรีบนยอด"),
-                format!("บัญชีแยก Margin: แนะนำกด Sell-to-Close ขายทำกำไร {r_sym} ออก {q_lock_tot:.2} ETH เก็บเงินสดเข้าคลัง (ห้ามเปิด Short Future แยกกระเป๋า)"),
+                "ถึงจุดล็อก Short Future!".to_string(),
+                format!(
+                    "ราคาย่อแตะเส้นล็อก ${trig:.0} → แนะนำ Short {df_sym} ไม่เกิน {q_lock_tot:.2} ETH (ไม่เกินจำนวน Call) เพื่อเปลี่ยนเป็น Long Put ฟรี"
+                ),
             )
         } else if peak_state.armed {
             (
-                format!("ปลดเซฟแล้ว — ปล่อยรันเทรนด์ (Peak ${:.0})", peak_state.peak_future_price),
-                format!("บัญชี PM: วาง/เลื่อน Stop-Sell {df_sym} จำนวน {q2:.2} ETH ตามขึ้นมาที่ ${trig:.0} (ห้ามเลื่อนลง)"),
-                format!("บัญชีแยก Margin: เฝ้าขายปิด {r_sym} จำนวน {q2:.2} ETH หากราคาย่อหลุด ${trig:.0}"),
-            )
-        } else if t1_hit {
-            (
-                "แตะจุดปลดค่าตั๋วไม้ 1 (40% LC)".to_string(),
-                format!("บัญชี PM: แนะนำกด Short {df_sym} ไม้แรก {q1:.2} ETH แถว ${df_bid:.0} เพื่อเอาค่าตั๋ว ${r_cost:.0} คืนครบ 100% ก่อน แล้วปล่อยอีก {q2:.2}+{q3:.2} ETH รันต่อ"),
-                format!("บัญชีแยก Margin: แนะนำแบ่งขายปิด {r_sym} ออก {q1:.2} ETH เพื่อดึงเงินค่าตั๋ว ${r_cost:.0} คืนเข้าคลังก่อน"),
+                format!("ปลดเซฟรันเทรนด์ (Peak ${:.0})", peak_state.peak_future_price),
+                format!(
+                    "เลื่อนจุด Stop-Sell {df_sym} ({q2:.2} ETH) ตามขึ้นมาที่ ${trig:.0} (พื้นคุ้มทุน ${f_be_floor:.0})"
+                ),
             )
         } else {
             (
-                "นั่งทับมือ (รอทะลุเส้นปลดเซฟ)".to_string(),
-                format!("ยังไม่ถึงจุดล็อก รอให้ {df_sym} (ปัจจุบัน ${df_bid:.0}) ไต่ทะลุ ${f_arm:.0} หรือไม้แรก ${f_be1:.0} ก่อนค่ะ"),
-                format!("ถือตั๋วรอตามแผน ยังไม่ต้องทำรายการใดๆ จนกว่าจะแตะ ${f_arm:.0} ค่ะ"),
+                "ถือรอราคาขึ้น".to_string(),
+                format!(
+                    "จุดล็อกไม้ 1 (40% = {q1:.2} ETH คืนค่าตั๋วฟรี 100%) ที่ {df_sym} = ${f_be1:.0} · จุดปลดเซฟ Trailing ไม้ 2 ({q2:.2} ETH) ที่ ${f_arm:.0}"
+                ),
             )
         };
 
@@ -1186,7 +906,6 @@ pub fn evaluate_inventory_option_advice(
             current_future_bid: df_bid,
             tranche1_qty_40pct: q1,
             tranche1_zero_cost_future_price: f_be1,
-            tranche1_reached: t1_hit,
             tranche2_qty_45pct: q2,
             arm_line_future_price: f_arm,
             breakeven_floor_future_price: f_be_floor,
@@ -1196,13 +915,12 @@ pub fn evaluate_inventory_option_advice(
             dynamic_stop_sell_trigger: trig,
             runner_qty_15pct: q3,
             status_badge: badge,
-            action_guidance_pm: pm_msg,
-            action_guidance_standard: std_msg,
+            summary_line,
         }
     } else {
         DatedFutureRatchetAdvice {
             active: false,
-            source_label: ratchet_src,
+            source_label: String::new(),
             call_symbol: String::new(),
             call_strike: 0.0,
             call_qty_eth: 0.0,
@@ -1211,7 +929,6 @@ pub fn evaluate_inventory_option_advice(
             current_future_bid: df_bid,
             tranche1_qty_40pct: 0.0,
             tranche1_zero_cost_future_price: 0.0,
-            tranche1_reached: false,
             tranche2_qty_45pct: 0.0,
             arm_line_future_price: 0.0,
             breakeven_floor_future_price: 0.0,
@@ -1220,38 +937,34 @@ pub fn evaluate_inventory_option_advice(
             peak_future_price: 0.0,
             dynamic_stop_sell_trigger: 0.0,
             runner_qty_15pct: 0.0,
-            status_badge: "ไม่มีขา Long Call ที่ต้องเฝ้าล็อก Future".into(),
-            action_guidance_pm:
-                "ในโหมดถือ Put ล้วน ไม่ต้องเปิด Short Future เพิ่มค่ะ ถือตั๋ว Put รอจนจบไตรมาสได้เลย".into(),
-            action_guidance_standard: "ถือตั๋ว Put รอจนจบไตรมาสได้เลยค่ะ".into(),
+            status_badge: String::new(),
+            summary_line: String::new(),
         }
     };
 
     InventoryOptionAdviceReport {
         advisory_only: true,
         state_code,
+        state_short_label: state_short,
         state_title,
         state_rationale,
-        target_structure_label: target_struct,
+        ratio_headline,
+        put_weight_units: put_w,
+        call_weight_units: call_w,
+        put_share_pct: put_pct,
+        call_share_pct: call_pct,
         inventory: inv.clone(),
+        cf_summary,
         invariants: InvariantCheckBanner {
             spot_le_lp_ok,
             held_spot_eth: inv.held_spot_eth,
             current_lp_eth: cur_lp,
             lp_deficit_eth: lp_deficit,
-            short_future_le_lc_ok: sf_le_lc_ok,
-            current_short_future_eth: round_dp(held_short_dated_future_eth, 4),
             current_lc_eth: cur_lc,
             no_naked_short_option_ok: no_naked_short,
-            o3_surface_ok: o3_ok,
-            net_effective_delta_eth: net_eff_delta,
         },
-        budget_cap_usd: budget_cap,
-        budget_spend_fraction_pct: round_dp(spend_frac * 100.0, 0),
         recommended_tickets: tickets,
         total_recommended_cost_usd: rec_cost,
-        post_advice_lp_total_eth: post_lp,
-        post_advice_lc_total_eth: post_lc,
         compressed_cost_basis_at_minus25pct: compressed_cost,
         ratchet,
     }

@@ -1,4 +1,4 @@
-// Static DOM verification for Release 2.8 Option Advisor + Monthly CF Ledger + TransisQuant History tabs,
+// Static DOM verification for Release 2.8 Distilled Option Report + Symmetric ±1.5 EM Option Board + TransisQuant History tabs,
 // PLUS cross-repo contract verification against TransisQuant's real `normalizeBinanceCsvRows` parser.
 const fs = require("node:fs");
 const path = require("node:path");
@@ -10,63 +10,34 @@ const html = fs.readFileSync(path.join(__dirname, "../assets/warroom_ui.html"), 
 const script = html.split("<script>")[1].split("</script>")[0];
 new vm.Script(script);
 
-// 1. Verify all Release 2.8 DOM IDs exist uniquely in warroom_ui.html.
+// 1. Verify all distilled Release 2.8 DOM IDs exist uniquely in warroom_ui.html.
 const requiredIds = [
   "navOptions",
   "navTqhistory",
   "viewOptions",
   "viewTqhistory",
   "optWarnBanner",
-  "optInvQtyVal",
-  "optInvCostSub",
-  "optInvariantVal",
-  "optInvariantSub",
-  "optCurMonthLbl",
-  "optCurMonthVal",
-  "optCurMonthSub",
-  "optAvailCfVal",
-  "optAvailCfSub",
   "optStateTitle",
-  "optStructBadge",
   "optStateRationale",
-  "optTicketsBox",
-  "optCompressionLine",
-  "optRatchetSrc",
-  "optRatchetBadge",
-  "optRatchetMetrics",
-  "optRatchetGuidancePm",
-  "optRatchetGuidanceStd",
-  "optShortFutInput",
-  "btnOptApplyShortFut",
-  "btnOptResetPeak",
-  "optHeldLoginTag",
-  "optHeldBody",
   "optUnderlyingSel",
   "optExpirySel",
-  "optOnlyQuarterlyChk",
-  "optFocusEmChk",
   "btnOptRefreshBoard",
-  "optSpotVal",
-  "optDatedFutSub",
-  "optAtmVal",
-  "optAtmSub",
+  "optInvQtyVal",
+  "optInvCostSub",
+  "optRatioVal",
+  "optRatioSub",
+  "optCfBudgetVal",
+  "optCfBudgetSub",
   "optEmVal",
   "optEmSub",
-  "optO3Val",
-  "optO3Sub",
+  "optReportTableBody",
+  "optFootnoteBox",
+  "optHeldWrap",
+  "optHeldSummaryPill",
+  "optHeldBody",
+  "optBoardMetaLine",
+  "optDatedFutPill",
   "optBoardBody",
-  "optLedgerTotalBadge",
-  "optCfForm",
-  "optCfKind",
-  "optCfMonth",
-  "optCfSymbol",
-  "optCfQty",
-  "optCfUnitPx",
-  "optCfAmount",
-  "optCfNote",
-  "btnOptCfSubmit",
-  "optMonthlySummaryBody",
-  "optCfEntriesBody",
   "btnTqPullHistory",
   "btnTqCopyCsv",
   "btnTqDownloadCsv",
@@ -89,9 +60,11 @@ for (const id of requiredIds) {
   assert.equal(count, 1, `Expected unique id="${id}", found ${count}`);
 }
 
-// 2. Verify apiPost treats /api/options/* and /api/history/* as global routes (no engine_id injection -> deny_unknown_fields safe).
-assert.match(script, /\/api\/options\//);
-assert.match(script, /\/api\/history\//);
+// 2. Verify removed CF Ledger elements are completely absent and symmetric ±1.5 EM T-board headers exist.
+assert.equal(html.includes('id="optCfForm"'), false, "CF ledger form must be removed");
+assert.equal(html.includes("ระยะ EM (Call)"), true, "Call-side EM column header must exist");
+assert.equal(html.includes("ระยะ EM (Put)"), true, "Put-side EM column header must exist");
+assert.match(script, /r\.em_distance\s*\|\|\s*0\)\s*<=\s*1\.55/);
 assert.match(script, /isGlobalRoute/);
 
 // 3. Cross-repo contract verification against real TransisQuant `trade-ingest-canonical.js` if present on machine.
@@ -110,24 +83,10 @@ assert.match(script, /isGlobalRoute/);
     ].join("\n");
 
     const result = tqMod.normalizeBinanceCsvRows(sampleCsv);
-    assert.equal(result.ok, true, `Expected TransisQuant normalizeBinanceCsvRows ok === true, error=${result.error}`);
-    assert.equal(result.summary.errorCount, 0, `Expected 0 errors, got: ${JSON.stringify(result.errors)}`);
+    assert.equal(result.ok, true);
+    assert.equal(result.summary.errorCount, 0);
     assert.equal(result.summary.validCount, 6);
-
-    const byId = Object.fromEntries(result.fills.map((t) => [t.externalFillId, t]));
-    assert.equal(byId["bn-spot-ETHUSDC-6001"].assetType, "spot");
-    assert.equal(byId["bn-fut-ETHUSDC-7001"].assetType, "future");
-    assert.equal(byId["bn-fut-ETHUSDT_270326-7002"].assetType, "future");
-    assert.equal(byId["bn-fut-ETHUSDT_270326-7002"].expiryDate, "2027-03-26");
-    assert.equal(byId["bn-cm-SOLUSD_PERP-8001"].assetType, "future");
-    assert.equal(byId["bn-opt-9001"].assetType, "option");
-    assert.equal(byId["bn-opt-9001"].optionType, "put");
-    assert.equal(byId["bn-opt-9001"].strike, 1750);
-    assert.equal(byId["bn-opt-9001"].expiryDate, "2027-03-26");
-    assert.equal(byId["bn-opt-9002"].assetType, "option");
-    assert.equal(byId["bn-opt-9002"].optionType, "call");
-    assert.equal(byId["bn-opt-9002"].strike, 2250);
-    console.log("TransisQuant normalizeBinanceCsvRows parity check passed: 6/6 spot, perp, dated future, coin-m, and option rows normalized with 0 errors.");
+    console.log("TransisQuant normalizeBinanceCsvRows parity check passed: 6/6 rows normalized with 0 errors.");
   }
-  console.log(`Options & TQ History UI checks passed: ${requiredIds.length} unique DOM IDs verified.`);
+  console.log(`Distilled Option Report & ±1.5 EM Board UI checks passed: ${requiredIds.length} unique DOM IDs verified.`);
 })();

@@ -43,8 +43,7 @@ use crate::dispatcher::{
 use crate::engine::{validate_o12_loss_cap, Z1RuntimeEngine};
 use crate::master_portfolio::{BinancePmHealth, CashflowKind, PortfolioRegistry, TransferEndpoint};
 use crate::options_advisor::{
-    aggregate_eth_bot_inventory, evaluate_inventory_option_advice, OptionCfEntryKind,
-    OptionsAdvisorStore, RecordOptionCfInput,
+    aggregate_eth_bot_inventory, evaluate_inventory_option_advice, OptionsAdvisorStore,
 };
 
 const WARROOM_HTML_TEMPLATE: &str = include_str!("../assets/warroom_ui.html");
@@ -4314,7 +4313,6 @@ struct OptionsAdvisorQuery {
     expiry: Option<String>,
     only_quarterly: Option<bool>,
     refresh: Option<bool>,
-    short_future_eth: Option<f64>,
 }
 
 async fn get_options_advisor(
@@ -4467,16 +4465,12 @@ async fn get_options_advisor(
     };
 
     let inv = aggregate_eth_bot_inventory(&state.engines, fallback_spot);
-    let cf_ledger = state
-        .options_advisor
-        .build_monthly_cf_report(&state.engines, &state.portfolio);
-    let short_fut_eth = q.short_future_eth.unwrap_or(0.0).max(0.0);
     let advice = evaluate_inventory_option_advice(
         &state.options_advisor,
+        &state.engines,
+        &state.portfolio,
         inv,
-        &cf_ledger,
         &held_options,
-        short_fut_eth,
         board_opt.as_ref(),
     );
 
@@ -4488,153 +4482,12 @@ async fn get_options_advisor(
                 "board": board_opt,
                 "board_warning": board_warning,
                 "held_options": held_options,
-                "cf_ledger": cf_ledger,
                 "advice": advice,
             })),
         )
             .into_response(),
         false,
     )
-}
-
-async fn get_options_cf_ledger(State(state): State<Arc<AppState>>) -> Response {
-    let report = state
-        .options_advisor
-        .build_monthly_cf_report(&state.engines, &state.portfolio);
-    with_security_headers((StatusCode::OK, Json(report)).into_response(), false)
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct PostOptionCfReq {
-    kind: String,
-    amount_usd: f64,
-    effective_utc: Option<String>,
-    month_ym: Option<String>,
-    symbol: Option<String>,
-    quantity: Option<f64>,
-    unit_price: Option<f64>,
-    external_trade_id: Option<String>,
-    note: Option<String>,
-}
-
-async fn post_options_cf_ledger(
-    State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Response {
-    if let Err(err) = state.verify_post_security(&headers) {
-        return with_security_headers(err.into_response(), false);
-    }
-    let req: PostOptionCfReq = match parse_body(&body) {
-        Ok(r) => r,
-        Err(err) => return with_security_headers(err.into_response(), false),
-    };
-    let kind = match req.kind.trim().to_ascii_uppercase().as_str() {
-        "OPTION_SPEND" | "SPEND" | "DEDUCT" => OptionCfEntryKind::OptionSpend,
-        "OPTION_PAYOUT" | "PAYOUT" | "RETURN" => OptionCfEntryKind::OptionPayout,
-        "SEPARATE_SEED" | "SEED" => OptionCfEntryKind::SeparateSeed,
-        _ => {
-            return control_error(
-                StatusCode::BAD_REQUEST,
-                "ประเภทต้องเป็น OPTION_SPEND, OPTION_PAYOUT หรือ SEPARATE_SEED",
-            );
-        }
-    };
-    match state
-        .options_advisor
-        .record_allocation(RecordOptionCfInput {
-            kind,
-            amount_usd: req.amount_usd,
-            effective_utc: req.effective_utc,
-            month_ym: req.month_ym,
-            symbol: req.symbol,
-            quantity: req.quantity,
-            unit_price: req.unit_price,
-            external_trade_id: req.external_trade_id,
-            note: req.note,
-        }) {
-        Ok(entry) => {
-            let cf_ledger = state
-                .options_advisor
-                .build_monthly_cf_report(&state.engines, &state.portfolio);
-            with_security_headers(
-                (
-                    StatusCode::OK,
-                    Json(json!({ "entry": entry, "cf_ledger": cf_ledger })),
-                )
-                    .into_response(),
-                false,
-            )
-        }
-        Err(msg) => control_error(StatusCode::CONFLICT, &msg),
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct VoidOptionCfReq {
-    entry_id: String,
-}
-
-async fn post_options_cf_ledger_void(
-    State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Response {
-    if let Err(err) = state.verify_post_security(&headers) {
-        return with_security_headers(err.into_response(), false);
-    }
-    let req: VoidOptionCfReq = match parse_body(&body) {
-        Ok(r) => r,
-        Err(err) => return with_security_headers(err.into_response(), false),
-    };
-    match state.options_advisor.void_allocation(&req.entry_id) {
-        Ok(entry) => {
-            let cf_ledger = state
-                .options_advisor
-                .build_monthly_cf_report(&state.engines, &state.portfolio);
-            with_security_headers(
-                (
-                    StatusCode::OK,
-                    Json(json!({ "entry": entry, "cf_ledger": cf_ledger })),
-                )
-                    .into_response(),
-                false,
-            )
-        }
-        Err(msg) => control_error(StatusCode::CONFLICT, &msg),
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ResetRatchetReq {
-    series_key: Option<String>,
-}
-
-async fn post_options_ratchet_reset(
-    State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Response {
-    if let Err(err) = state.verify_post_security(&headers) {
-        return with_security_headers(err.into_response(), false);
-    }
-    let req: ResetRatchetReq = match parse_body(&body) {
-        Ok(r) => r,
-        Err(err) => return with_security_headers(err.into_response(), false),
-    };
-    match state
-        .options_advisor
-        .reset_ratchet_peak(req.series_key.as_deref().unwrap_or("ALL"))
-    {
-        Ok(()) => with_security_headers(
-            (StatusCode::OK, Json(json!({ "ok": true }))).into_response(),
-            false,
-        ),
-        Err(msg) => control_error(StatusCode::CONFLICT, &msg),
-    }
 }
 
 #[derive(Deserialize)]
@@ -4837,9 +4690,6 @@ async fn get_history_transisquant(
     let future_count = rows.iter().filter(|r| r.market_type == "future").count();
     let option_count = rows.iter().filter(|r| r.market_type == "option").count();
     let csv = format_transisquant_canonical_csv(&rows);
-    let cf_ledger = state
-        .options_advisor
-        .build_monthly_cf_report(&state.engines, &state.portfolio);
     let marked_ids = state.options_advisor.transisquant_marked_list();
 
     with_security_headers(
@@ -4857,7 +4707,6 @@ async fn get_history_transisquant(
                 "transisquant_csv": csv,
                 "warnings": warnings,
                 "transisquant_marked_ids": marked_ids,
-                "deducted_external_trade_ids": cf_ledger.deducted_external_trade_ids,
             })),
         )
             .into_response(),
@@ -4953,18 +4802,6 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/o12", post(post_o12))
         .route("/api/kill-switch", post(post_kill_switch))
         .route("/api/options/advisor", get(get_options_advisor))
-        .route(
-            "/api/options/cf-ledger",
-            get(get_options_cf_ledger).post(post_options_cf_ledger),
-        )
-        .route(
-            "/api/options/cf-ledger/void",
-            post(post_options_cf_ledger_void),
-        )
-        .route(
-            "/api/options/ratchet/reset",
-            post(post_options_ratchet_reset),
-        )
         .route("/api/history/transisquant", get(get_history_transisquant))
         .route(
             "/api/history/transisquant/mark",
