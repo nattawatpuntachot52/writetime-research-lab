@@ -142,6 +142,44 @@ fn default_next_seq() -> u64 {
     1
 }
 
+fn sanitize_no_sim_text(raw: &str) -> String {
+    let mut s = raw
+        .replace("พอร์ตจำลอง", "พอร์ต Option")
+        .replace("สัญญาจำลอง", "สัญญา")
+        .replace("ทำกำไรจำลอง", "ทำกำไร")
+        .replace("รีเซ็ตพอร์ตจำลอง", "รีเซ็ตพอร์ต Option")
+        .replace("Paper Put", "Put")
+        .replace("Paper Call", "Call")
+        .replace("จำลอง", "");
+    while s.contains("  ") {
+        s = s.replace("  ", " ");
+    }
+    s.trim().to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PaperDiaryEntry {
+    pub entry_id: String,
+    pub date_ymd: String,
+    pub ts_utc: String,
+    pub kind: String, // "DAILY" | "TRADE" | "REGIME" | "NOTE"
+    pub title: String,
+    pub body: String,
+    pub spot_usd: f64,
+    pub bot_held_eth: f64,
+    pub put_eth: f64,
+    pub call_eth: f64,
+    pub combined_net_pnl_usd: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PaperChatBubble {
+    pub speaker: String, // "katherine"
+    pub tag: String,
+    pub ts_utc: String,
+    pub text: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PaperOptionPosition {
     pub position_id: String,
@@ -250,6 +288,14 @@ pub struct PaperPortfolioPersistedState {
     pub decision_journal: Vec<PaperDecisionLogEntry>,
     #[serde(default)]
     pub equity_history: Vec<PaperEquityPoint>,
+    #[serde(default)]
+    pub diary_entries: Vec<PaperDiaryEntry>,
+    #[serde(default = "default_next_seq")]
+    pub next_diary_seq: u64,
+    #[serde(default)]
+    pub last_diary_ymd: String,
+    #[serde(default)]
+    pub last_diary_state_code: u8,
 }
 
 impl Default for PaperPortfolioPersistedState {
@@ -265,6 +311,10 @@ impl Default for PaperPortfolioPersistedState {
             closed_positions: Vec::new(),
             decision_journal: Vec::new(),
             equity_history: Vec::new(),
+            diary_entries: Vec::new(),
+            next_diary_seq: 1,
+            last_diary_ymd: String::new(),
+            last_diary_state_code: 0,
         }
     }
 }
@@ -404,10 +454,19 @@ pub struct PaperOptionPortfolioSnapshot {
     pub open_positions: Vec<PaperOpenPositionView>,
     pub closed_positions: Vec<ClosedPaperPosition>,
     pub decision_journal: Vec<PaperDecisionLogEntry>,
+    pub diary_entries: Vec<PaperDiaryEntry>,
+    pub chat_messages: Vec<PaperChatBubble>,
     pub equity_history: Vec<PaperEquityPoint>,
     pub stress_curve: Vec<CombinedStressPoint>,
-    /// Pre-formatted in `HeldOptionsSummary` shape so the OI Skew canvas can render Katherine's Paper Skew directly!
+    /// Pre-formatted in `HeldOptionsSummary` shape so the OI Skew canvas can render Katherine's Option Skew directly!
     pub paper_skew_positions: HeldOptionsSummary,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WritePaperDiaryInput {
+    pub title: Option<String>,
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -467,6 +526,25 @@ impl OptionsAdvisorStore {
         }
         if loaded.paper_portfolio.next_position_seq == 0 {
             loaded.paper_portfolio.next_position_seq = 1;
+        }
+        if loaded.paper_portfolio.next_diary_seq == 0 {
+            loaded.paper_portfolio.next_diary_seq =
+                (loaded.paper_portfolio.diary_entries.len() as u64) + 1;
+        }
+        loaded.paper_portfolio.last_status_note =
+            sanitize_no_sim_text(&loaded.paper_portfolio.last_status_note);
+        for p in &mut loaded.paper_portfolio.open_positions {
+            p.rationale = sanitize_no_sim_text(&p.rationale);
+        }
+        for c in &mut loaded.paper_portfolio.closed_positions {
+            c.lesson_note = sanitize_no_sim_text(&c.lesson_note);
+        }
+        for j in &mut loaded.paper_portfolio.decision_journal {
+            j.note = sanitize_no_sim_text(&j.note);
+        }
+        for d in &mut loaded.paper_portfolio.diary_entries {
+            d.title = sanitize_no_sim_text(&d.title);
+            d.body = sanitize_no_sim_text(&d.body);
         }
 
         std::sync::Arc::new(Self {
@@ -544,7 +622,7 @@ impl OptionsAdvisorStore {
 
     pub fn reset_paper_portfolio(&self, confirm: bool) -> Result<(), String> {
         if !confirm {
-            return Err("กรุณายืนยัน confirm=true ก่อนรีเซ็ตพอร์ตจำลอง".into());
+            return Err("กรุณายืนยัน confirm=true ก่อนรีเซ็ตพอร์ต Option".into());
         }
         let mut guard = self.inner.lock().expect("advisor store mutex");
         let keep_auto = guard.paper_portfolio.auto_pilot;
@@ -556,13 +634,140 @@ impl OptionsAdvisorStore {
             virtual_study_capital_usd: keep_extra,
             next_position_seq: 1,
             last_auto_trade_ms: 0,
-            last_status_note: "รีเซ็ตพอร์ตจำลองเรียบร้อย พร้อมเริ่มรอบเรียนรู้ใหม่".into(),
+            last_status_note: "รีเซ็ตพอร์ต Option เรียบร้อย พร้อมเริ่มรอบใหม่".into(),
             open_positions: Vec::new(),
             closed_positions: Vec::new(),
             decision_journal: Vec::new(),
             equity_history: Vec::new(),
+            diary_entries: Vec::new(),
+            next_diary_seq: 1,
+            last_diary_ymd: String::new(),
+            last_diary_state_code: 0,
         };
         Self::persist_locked(self.file_path.as_deref(), &guard)
+    }
+
+    pub fn write_paper_diary_entry(
+        &self,
+        slots: &[std::sync::Arc<EngineSlot>],
+        portfolio: &PortfolioRegistry,
+        inv: &BotInventoryAggregate,
+        board: Option<&BinanceOptionBoardSnapshot>,
+        input: &WritePaperDiaryInput,
+    ) -> Result<PaperDiaryEntry, String> {
+        let cf_sum = self.summarize_bot_realized_cf(slots, portfolio, 0.38);
+        let pulse = inspect_bot_order_learning_pulse(slots, portfolio, inv);
+        let spot = board
+            .map(|b| b.spot_index_price)
+            .filter(|p| *p > 0.0)
+            .unwrap_or(inv.current_spot_usd);
+        let (state_code, state_short, _, _, _, put_w, call_w, _, _) = classify_inventory_state(inv);
+
+        let mut guard = self.inner.lock().expect("advisor store mutex");
+        let mut lp = 0.0;
+        let mut lc = 0.0;
+        let mut upnl_m = 0.0;
+        let mut theta_sum = 0.0;
+        for p in &guard.paper_portfolio.open_positions {
+            if p.instrument_kind == "OPTION" {
+                if p.option_type == "PUT" {
+                    lp += p.quantity_eth;
+                } else {
+                    lc += p.quantity_eth;
+                }
+                let m = if p.last_mark_usd > 0.0 {
+                    p.last_mark_usd
+                } else {
+                    p.entry_price_usd
+                };
+                upnl_m += (m - p.entry_price_usd) * p.quantity_eth - p.entry_fee_usd;
+                theta_sum += p.quantity_eth * p.last_theta_per_day_usd;
+            } else {
+                let m = if p.last_mark_usd > 0.0 {
+                    p.last_mark_usd
+                } else {
+                    spot
+                };
+                upnl_m += (p.entry_price_usd - m) * p.quantity_eth - p.entry_fee_usd;
+            }
+        }
+        let realized_opt: f64 = guard
+            .paper_portfolio
+            .closed_positions
+            .iter()
+            .map(|c| c.realized_pnl_usd)
+            .sum();
+        let comb_net = round_dp(
+            cf_sum.total_earned_bot_cf_usd + inv.unrealized_pnl_usd + realized_opt + upnl_m,
+            2,
+        );
+        let avail = Self::available_paper_cash_locked(
+            &guard.paper_portfolio,
+            cf_sum.total_earned_bot_cf_usd,
+        );
+
+        let custom_note = input
+            .note
+            .as_deref()
+            .map(sanitize_no_sim_text)
+            .filter(|s| !s.is_empty());
+        let custom_title = input
+            .title
+            .as_deref()
+            .map(sanitize_no_sim_text)
+            .filter(|s| !s.is_empty());
+
+        let (kind, title, body) = if let Some(note_txt) = custom_note {
+            (
+                "NOTE".to_string(),
+                custom_title.unwrap_or_else(|| {
+                    format!("บันทึกเพิ่มเติม · จังหวะ {state_code} ({put_w}P:{call_w}C)")
+                }),
+                note_txt,
+            )
+        } else {
+            (
+                "DAILY".to_string(),
+                custom_title.unwrap_or_else(|| format!("บันทึกหน้างาน · จังหวะ {state_code} {state_short}")),
+                format!(
+                    "วันนี้ {} ถือของ {:.3} ETH ({:.1}% ของงบ 1x · ทุนเฉลี่ย ${:.0} โซนหนัก {}) ที่ Spot ${spot:.0} หนูถือ Put {:.2} ETH คู่กับ Call {:.2} ETH ตามแผน {put_w}P:{call_w}C ค่าเสื่อมเวลาวันละ -${:.2} เทียบ CF บอท +${:.2}/วัน เหลืองบ CF สำรอง ${avail:.2} ค่ะ",
+                    pulse.active_models_summary,
+                    inv.held_spot_eth,
+                    inv.utilization_pct,
+                    inv.weighted_avg_cost_usd,
+                    pulse.heaviest_hold_zone,
+                    lp,
+                    lc,
+                    theta_sum.abs(),
+                    pulse.daily_cf_rate_usd
+                ),
+            )
+        };
+
+        let dseq = guard.paper_portfolio.next_diary_seq.max(1);
+        guard.paper_portfolio.next_diary_seq = dseq.saturating_add(1);
+        let today = utc_today_ymd();
+        let entry = PaperDiaryEntry {
+            entry_id: format!("KD-{dseq:04}"),
+            date_ymd: today.clone(),
+            ts_utc: utc_now_str(),
+            kind,
+            title,
+            body,
+            spot_usd: round_dp(spot, 2),
+            bot_held_eth: round_dp(inv.held_spot_eth, 3),
+            put_eth: round_dp(lp, 2),
+            call_eth: round_dp(lc, 2),
+            combined_net_pnl_usd: comb_net,
+        };
+        guard.paper_portfolio.last_diary_ymd = today;
+        guard.paper_portfolio.last_diary_state_code = state_code;
+        guard.paper_portfolio.diary_entries.insert(0, entry.clone());
+        if guard.paper_portfolio.diary_entries.len() > 180 {
+            guard.paper_portfolio.diary_entries.truncate(180);
+        }
+        Self::persist_locked(self.file_path.as_deref(), &guard)?;
+        Ok(entry)
     }
 
     pub fn place_manual_paper_option_order(
@@ -575,7 +780,7 @@ impl OptionsAdvisorStore {
     ) -> Result<String, String> {
         let sym = input.symbol.trim().to_ascii_uppercase();
         if !input.quantity_eth.is_finite() || !(0.1..=25.0).contains(&input.quantity_eth) {
-            return Err("จำนวนสัญญาจำลองต้องอยู่ระหว่าง 0.1 ถึง 25.0 ETH".into());
+            return Err("จำนวนสัญญาต้องอยู่ระหว่าง 0.1 ถึง 25.0 ETH".into());
         }
         let qty = round_dp(input.quantity_eth, 2);
         let parsed = parse_binance_option_symbol(&sym)
@@ -607,7 +812,7 @@ impl OptionsAdvisorStore {
         );
         if total_cost > avail + 1e-6 {
             return Err(format!(
-                "งบพอร์ตจำลองไม่พอ: ต้องใช้ ${total_cost:.2} (Ask ${exec_ask:.2} + Fee ${fee:.2}) แต่งบคงเหลือ ${avail:.2}"
+                "งบพอร์ต Option ไม่พอ: ต้องใช้ ${total_cost:.2} (Ask ${exec_ask:.2} + Fee ${fee:.2}) แต่งบคงเหลือ ${avail:.2}"
             ));
         }
 
@@ -626,7 +831,7 @@ impl OptionsAdvisorStore {
             .map_or_else(
                 || {
                     format!(
-                        "เปิดสัญญาจำลองด้วยมือ (Lab Test) ที่ราคา Ask จริง ${exec_ask:.2} ({signed_em:+.2} EM · IV {:.1}%)",
+                        "เปิดสัญญาที่ราคา Ask จริง ${exec_ask:.2} ({signed_em:+.2} EM · IV {:.1}%)",
                         leg.mark_iv_pct
                     )
                 },
@@ -687,7 +892,7 @@ impl OptionsAdvisorStore {
             },
         );
         guard.paper_portfolio.last_status_note =
-            format!("บันทึกเปิดสัญญาจำลอง {pid} สำเร็จ (คิดราคา Ask จริง + ค่าธรรมเนียมครบ)");
+            format!("เปิดสัญญา {pid} สำเร็จ (Ask ${exec_ask:.2} + Fee ${fee:.2})");
         Self::persist_locked(self.file_path.as_deref(), &guard)?;
         Ok(pid)
     }
@@ -711,7 +916,7 @@ impl OptionsAdvisorStore {
             .open_positions
             .iter()
             .position(|p| p.position_id == target_id)
-            .ok_or_else(|| format!("ไม่พบสัญญาจำลองรหัส {target_id} ที่เปิดอยู่"))?;
+            .ok_or_else(|| format!("ไม่พบสัญญารหัส {target_id} ที่เปิดอยู่"))?;
 
         let mut pos = guard.paper_portfolio.open_positions.remove(idx);
         if let Some(b) = board {
@@ -748,11 +953,11 @@ impl OptionsAdvisorStore {
         let now_str = utc_now_str();
         let lesson = if realized_pnl >= 0.0 {
             format!(
-                "ปิดทำกำไรจำลองที่ราคาตลาดสด ${exit_px:.2} รับสุทธิ +${realized_pnl:.2} กลับเข้าคลังงบ Option"
+                "ปิดทำกำไรที่ราคาตลาดสด ${exit_px:.2} รับสุทธิ +${realized_pnl:.2} กลับเข้าคลังงบ Option"
             )
         } else {
             format!(
-                "ปิดสัญญาจำลองที่ราคา Bid สด ${exit_px:.2} ขาดทุนสุทธิ -${:.2} (หักส่วนต่าง Bid/Ask และค่าธรรมเนียมจริงแล้ว)",
+                "ปิดสัญญาที่ราคา Bid สด ${exit_px:.2} ขาดทุนสุทธิ -${:.2} (หักส่วนต่าง Bid/Ask และค่าธรรมเนียมแล้ว)",
                 realized_pnl.abs()
             )
         };
@@ -870,7 +1075,7 @@ impl OptionsAdvisorStore {
             },
         );
         guard.paper_portfolio.last_status_note = format!(
-            "ปิดสัญญาจำลอง {} เรียบร้อย (P/L สุทธิ {:+.2} USD)",
+            "ปิดสัญญา {} เรียบร้อย (P/L สุทธิ {:+.2} USD)",
             closed.position_id, closed.realized_pnl_usd
         );
         Self::persist_locked(self.file_path.as_deref(), &guard)?;
@@ -1354,7 +1559,7 @@ impl OptionsAdvisorStore {
                                 guard.paper_portfolio.next_position_seq = seq.saturating_add(1);
                                 let pid = format!("KP-{seq:04}");
                                 let note = format!(
-                                    "จังหวะ {state_code} ({state_short}): บอทถือของจริง {:.3} ETH (ทุนเฉลี่ย ${:.0}) → ซื้อ Paper Put คลุมพื้น 1:1 จำนวน {buy_q:.1} ETH ที่ราคา Ask จริง ${ask_p:.2} ({signed_em_p:+.2} EM · IV {:.1}% · Fee ${fee:.2})",
+                                    "จังหวะ {state_code} ({state_short}): บอทถือของ {:.3} ETH (ทุนเฉลี่ย ${:.0}) → เปิด Put คลุมพื้น 1:1 จำนวน {buy_q:.1} ETH ที่ Ask ${ask_p:.2} ({signed_em_p:+.2} EM · IV {:.1}% · Fee ${fee:.2})",
                                     inv.held_spot_eth, inv.weighted_avg_cost_usd, leg_p.mark_iv_pct
                                 );
                                 guard
@@ -1453,7 +1658,7 @@ impl OptionsAdvisorStore {
                                     guard.paper_portfolio.next_position_seq = seq.saturating_add(1);
                                     let pid = format!("KP-{seq:04}");
                                     let note = format!(
-                                        "จังหวะ {state_code} ({state_short} · สัดส่วน {put_w}P:{call_w}C): เติมขาขึ้น Paper Call จำนวน {buy_qc:.1} ETH ที่ Ask จริง ${ask_c:.2} ({signed_em_c:+.2} EM · IV {:.1}%) เพื่อเกาะเทรนด์และรอล็อก Short Future ฟรี",
+                                        "จังหวะ {state_code} ({state_short} · {put_w}P:{call_w}C): เติมขาขึ้น Call {buy_qc:.1} ETH ที่ Ask ${ask_c:.2} ({signed_em_c:+.2} EM · IV {:.1}%) เกาะเทรนด์และรอล็อก Short Future",
                                         leg_c.mark_iv_pct
                                     );
                                     guard.paper_portfolio.open_positions.push(
@@ -1518,7 +1723,7 @@ impl OptionsAdvisorStore {
 
                 if !dirty && guard.paper_portfolio.last_status_note.is_empty() {
                     guard.paper_portfolio.last_status_note = format!(
-                        "จังหวะ {state_code} ({state_short}): พอร์ตจำลองคลุมพื้น Put {:.2} ETH ต่อของบอท {:.3} ETH ครบแล้ว · เก็บงบ CF สำรอง ${avail_cash:.2} รอจังหวะถัดไป",
+                        "จังหวะ {state_code} ({state_short}): คลุมพื้น Put {:.2} ETH ต่อของบอท {:.3} ETH ครบแล้ว · งบ CF สำรอง ${avail_cash:.2}",
                         cur_paper_lp, inv.held_spot_eth
                     );
                 }
@@ -1743,8 +1948,152 @@ impl OptionsAdvisorStore {
             &guard.paper_portfolio.open_positions,
         );
 
+        let (cur_state_code, cur_state_short, _, _, _, cur_put_w, cur_call_w, _, _) =
+            classify_inventory_state(inv);
+        let today_ymd = utc_today_ymd();
+        let need_auto_diary = spot > 0.0
+            && (guard.paper_portfolio.diary_entries.is_empty()
+                || guard.paper_portfolio.last_diary_ymd != today_ymd
+                || (guard.paper_portfolio.last_diary_state_code != 0
+                    && guard.paper_portfolio.last_diary_state_code != cur_state_code));
+        if need_auto_diary {
+            let is_regime_shift = guard.paper_portfolio.last_diary_state_code != 0
+                && guard.paper_portfolio.last_diary_state_code != cur_state_code;
+            let dseq = guard.paper_portfolio.next_diary_seq.max(1);
+            guard.paper_portfolio.next_diary_seq = dseq.saturating_add(1);
+            let kind = if is_regime_shift { "REGIME" } else { "DAILY" };
+            let title = if is_regime_shift {
+                format!(
+                    "เปลี่ยนจังหวะพอร์ต → จังหวะ {cur_state_code} {cur_state_short} ({cur_put_w}P:{cur_call_w}C)"
+                )
+            } else {
+                format!(
+                    "บันทึกประจำวัน · จังหวะ {cur_state_code} {cur_state_short} ({cur_put_w}P:{cur_call_w}C)"
+                )
+            };
+            let body = format!(
+                "วันนี้ {} ถือของ {:.3} ETH ({:.1}% ของงบ 1x · ทุนเฉลี่ย ${:.0} โซนหนัก {}) ที่ Spot ${spot:.0} หนูถือ Put {:.2} ETH คู่กับ Call {:.2} ETH จากงบกำไร CF บอท ค่าเสื่อมเวลา -${:.2}/วัน เทียบกำลังผลิต CF บอท +${:.2}/วัน และเก็บงบ CF สำรองไว้ ${avail_cash_final:.2} ค่ะ",
+                pulse.active_models_summary,
+                inv.held_spot_eth,
+                inv.utilization_pct,
+                inv.weighted_avg_cost_usd,
+                pulse.heaviest_hold_zone,
+                paper_lp_eth,
+                paper_lc_eth,
+                theta_abs,
+                pulse.daily_cf_rate_usd
+            );
+            guard.paper_portfolio.diary_entries.insert(
+                0,
+                PaperDiaryEntry {
+                    entry_id: format!("KD-{dseq:04}"),
+                    date_ymd: today_ymd.clone(),
+                    ts_utc: utc_now_str(),
+                    kind: kind.into(),
+                    title,
+                    body,
+                    spot_usd: round_dp(spot, 2),
+                    bot_held_eth: round_dp(inv.held_spot_eth, 3),
+                    put_eth: round_dp(paper_lp_eth, 2),
+                    call_eth: round_dp(paper_lc_eth, 2),
+                    combined_net_pnl_usd: combined_net,
+                },
+            );
+            if guard.paper_portfolio.diary_entries.len() > 180 {
+                guard.paper_portfolio.diary_entries.truncate(180);
+            }
+            guard.paper_portfolio.last_diary_ymd = today_ymd;
+            guard.paper_portfolio.last_diary_state_code = cur_state_code;
+            dirty = true;
+        }
+
         if dirty {
             let _ = Self::persist_locked(self.file_path.as_deref(), &guard);
+        }
+
+        let now_chat_ts = utc_now_str();
+        let mut chat_messages = Vec::with_capacity(5);
+        chat_messages.push(PaperChatBubble {
+            speaker: "katherine".into(),
+            tag: format!("จังหวะ {cur_state_code} · {cur_put_w}P:{cur_call_w}C"),
+            ts_utc: now_chat_ts.clone(),
+            text: format!(
+                "ตอนนี้ {} ถือของ {:.3} / {:.2} ETH ({:.1}% ของงบ 1x · ทุนเฉลี่ย ${:.0} โซนหนัก {}) อยู่{} หนูวางน้ำหนัก {}P : {}C ค่ะ",
+                pulse.active_models_summary,
+                inv.held_spot_eth,
+                inv.max_capacity_eth,
+                inv.utilization_pct,
+                inv.weighted_avg_cost_usd,
+                pulse.heaviest_hold_zone,
+                cur_state_short,
+                cur_put_w,
+                cur_call_w
+            ),
+        });
+        chat_messages.push(PaperChatBubble {
+            speaker: "katherine".into(),
+            tag: "เกราะ & Theta".into(),
+            ts_utc: now_chat_ts.clone(),
+            text: format!(
+                "ในมือหนูถือ Put {:.2} ETH (คลุมของบอท {:.0}%) คู่กับ Call {:.2} ETH ค่าเสื่อมเวลา -${:.2}/วัน คิดเป็น {:.1}% ของ CF บอท (+${:.2}/วัน) เหลืองบ CF สำรอง ${:.2} ค่ะ",
+                paper_lp_eth,
+                cov_pct,
+                paper_lc_eth,
+                theta_abs,
+                theta_to_cf,
+                pulse.daily_cf_rate_usd,
+                avail_cash_final
+            ),
+        });
+        let crash20_line = stress_curve
+            .iter()
+            .find(|pt| (pt.shock_pct + 20.0).abs() < 0.1)
+            .map(|pt| {
+                let saved = pt.combined_expiry_pnl_change_usd - pt.bot_only_pnl_change_usd;
+                format!(
+                    "ถ้าตลาดทุบ -20% (${:.0}) เกราะ Option ช่วยซับแรงกระแทกคืนได้ {:+.1} USD (พอร์ตรวม {:+.1} vs บอทเพียว {:+.1} USD)",
+                    pt.shocked_spot_usd,
+                    saved,
+                    pt.combined_expiry_pnl_change_usd,
+                    pt.bot_only_pnl_change_usd
+                )
+            })
+            .unwrap_or_else(|| "รอราคา Spot สดเพื่อคำนวณจุดซับแรงกระแทกค่ะ".into());
+        let call_lock_line = guard
+            .paper_portfolio
+            .open_positions
+            .iter()
+            .find(|p| p.instrument_kind == "OPTION" && p.option_type == "CALL" && p.quantity_eth >= 0.20)
+            .map(|c| {
+                let q1 = (0.40 * c.quantity_eth).max(0.05);
+                let cost = c.entry_price_usd * c.quantity_eth + c.entry_fee_usd;
+                let f_be = c.strike + cost / q1;
+                format!(
+                    " และถ้าขาขึ้นวิ่งจน Dated Future แตะ ~${f_be:.0} หนูจะล็อก Short Future {:.2} ETH คืนค่าตั๋วอัตโนมัติค่ะ",
+                    round_dp(q1, 2)
+                )
+            })
+            .unwrap_or_else(|| "ค่ะ".into());
+        chat_messages.push(PaperChatBubble {
+            speaker: "katherine".into(),
+            tag: "แผนรับมือ".into(),
+            ts_utc: now_chat_ts,
+            text: format!("{crash20_line}{call_lock_line}"),
+        });
+        if let Some(latest_j) = guard.paper_portfolio.decision_journal.first() {
+            chat_messages.push(PaperChatBubble {
+                speaker: "katherine".into(),
+                tag: "ออเดอร์ล่าสุด".into(),
+                ts_utc: latest_j.ts_utc.clone(),
+                text: format!(
+                    "{} · {} ({:.2} ETH @ ${:.2}, Fee ${:.2})",
+                    latest_j.symbol,
+                    latest_j.note,
+                    latest_j.quantity_eth,
+                    latest_j.exec_price_usd,
+                    latest_j.fee_usd
+                ),
+            });
         }
 
         let paper_skew_positions = HeldOptionsSummary {
@@ -1768,6 +2117,8 @@ impl OptionsAdvisorStore {
             open_positions: open_views,
             closed_positions: guard.paper_portfolio.closed_positions.clone(),
             decision_journal: guard.paper_portfolio.decision_journal.clone(),
+            diary_entries: guard.paper_portfolio.diary_entries.clone(),
+            chat_messages,
             equity_history: guard.paper_portfolio.equity_history.clone(),
             stress_curve,
             paper_skew_positions,
@@ -1981,11 +2332,10 @@ fn inspect_bot_order_learning_pulse(
         );
 
     let diag = if inv.held_spot_eth < 0.05 {
-        "บอทแทบไม่มีของค้างในมือ ความเสี่ยงดอยต่ำมาก → ถือ Paper Put ขั้นต่ำคุมจังหวะรับมีดแรก และเก็บงบ CF รอตลาดเลือกทาง"
-            .to_string()
+        "บอทแทบไม่มีของค้างในมือ ความเสี่ยงดอยต่ำ → ถือ Put ขั้นต่ำคุมจังหวะรับมีดแรกและเก็บงบ CF สำรอง".to_string()
     } else if inv.utilization_ratio_u < 0.25 {
         format!(
-            "บอทถือของเบา {:.3} ETH ({:.1}% ของเพดาน · ทุนเฉลี่ย ${:.0}) โซนหนักสุด {} → เน้นยืนพื้น Paper Put ≥ {:.1} ETH กันตลาดทุบหลุดโซนรับไม้ โดยยังไม่จ่าย Theta ฝั่ง Call",
+            "บอทถือของเบา {:.3} ETH ({:.1}% ของงบ 1x · ทุน ${:.0}) โซนหนัก {} → ยืนพื้น Put ≥ {:.1} ETH โดยยังไม่จ่าย Theta ฝั่ง Call",
             inv.held_spot_eth,
             inv.utilization_pct,
             inv.weighted_avg_cost_usd,
@@ -1994,12 +2344,12 @@ fn inspect_bot_order_learning_pulse(
         )
     } else if inv.utilization_ratio_u >= 0.75 {
         format!(
-            "บอทสะสมของแน่นมือ {:.3} ETH ({:.1}%) ทุนเฉลี่ย ${:.0} → ยืนพื้น Paper Put คลุมของ 1:1 และเอียงงบไป Paper Call (1P:2C) เพื่อเกาะขาขึ้นแทนไม้ที่บอทจะทยอยรินขาย TP",
+            "บอทสะสมของแน่นมือ {:.3} ETH ({:.1}%) ทุน ${:.0} → ยืนพื้น Put คลุมของ 1:1 และเอียงงบไป Call (1P:2C) เกาะขาขึ้นแทนไม้ที่บอทจะรินขาย TP",
             inv.held_spot_eth, inv.utilization_pct, inv.weighted_avg_cost_usd
         )
     } else {
         format!(
-            "บอทถือของกลางทาง {:.3} ETH ({:.1}% · ทุนเฉลี่ย ${:.0} · โซนหนัก {}) → บาลานซ์เกราะ Paper Put คลุมของคู่กับ Paper Call ตามจังหวะต้นทุน",
+            "บอทถือของกลางทาง {:.3} ETH ({:.1}% · ทุน ${:.0} · โซนหนัก {}) → บาลานซ์ Put คลุมของคู่กับ Call ตามจังหวะต้นทุน",
             inv.held_spot_eth, inv.utilization_pct, inv.weighted_avg_cost_usd, heaviest_zone
         )
     };
@@ -2589,7 +2939,7 @@ pub fn evaluate_inventory_option_advice(
         )
     } else if rec_lc_qty >= 0.1 {
         (
-            "จำลองจากชุดตั๋วที่แนะนำ".to_string(),
+            "คำนวณจากชุดสัญญาเป้าหมาย".to_string(),
             selected_call_sym,
             selected_call_strike,
             rec_lc_qty,

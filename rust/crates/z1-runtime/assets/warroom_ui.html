@@ -1897,6 +1897,168 @@
     height: 100%;
     display: block;
   }
+  .k-chat-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: var(--bg-inset);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+  }
+  .k-chat-feed {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    max-height: 235px;
+    min-height: 185px;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+  .k-msg {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+  }
+  .k-msg-user {
+    justify-content: flex-end;
+  }
+  .k-avatar {
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.16);
+    border: 1px solid rgba(56, 189, 248, 0.42);
+    color: var(--accent-text);
+    font: 700 11.5px var(--font-mono);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+  .k-bubble-wrap {
+    max-width: 90%;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .k-msg-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10.5px;
+    color: var(--text-muted);
+  }
+  .k-msg-tag {
+    color: var(--amber-text);
+    font: 600 10px var(--font-mono);
+    background: rgba(250, 204, 21, 0.10);
+    border: 1px solid rgba(250, 204, 21, 0.28);
+    border-radius: 999px;
+    padding: 0 6px;
+  }
+  .k-bubble {
+    background: #0a1018;
+    border: 1px solid rgba(132, 164, 204, 0.20);
+    border-radius: 2px 10px 10px 10px;
+    padding: 8px 11px;
+    font-size: 12.5px;
+    line-height: 1.52;
+    color: var(--text-primary);
+    text-wrap: pretty;
+  }
+  .k-msg-user .k-bubble {
+    background: rgba(56, 189, 248, 0.13);
+    border-color: rgba(56, 189, 248, 0.36);
+    border-radius: 10px 2px 10px 10px;
+    color: #f6f9fd;
+  }
+  .k-chat-chips {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .k-chip {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border-subtle);
+    border-radius: 999px;
+    color: var(--text-secondary);
+    font-size: 11px;
+    padding: 2px 9px;
+    cursor: pointer;
+  }
+  .k-chip:hover {
+    border-color: rgba(56, 189, 248, 0.45);
+    color: var(--accent-text);
+  }
+  .k-inline-form {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .k-inline-form input {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  .k-diary-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: var(--bg-inset);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+  }
+  .k-diary-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 263px;
+    min-height: 185px;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+  .k-diary-item {
+    background: #090e16;
+    border: 1px solid rgba(132, 164, 204, 0.18);
+    border-radius: 8px;
+    padding: 9px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .k-diary-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .k-diary-date {
+    font: 700 11px var(--font-mono);
+    color: var(--amber-text);
+  }
+  .k-diary-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+  .k-diary-tags {
+    display: inline-flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    font: 600 10.5px var(--font-mono);
+    color: var(--text-secondary);
+  }
+  .k-diary-body {
+    font-size: 12.5px;
+    line-height: 1.54;
+    color: #dbe6f5;
+    text-wrap: pretty;
+  }
   .tq-badge {
     display: inline-block;
     padding: 2px 7px;
@@ -1931,7 +2093,7 @@
           <button id="navSectors" class="nav-btn" type="button">โซนราคา <span id="secNavCount" class="nav-count">0</span></button>
           <button id="navSettings" class="nav-btn" type="button">ตั้งค่าและความเสี่ยง</button>
           <span class="v-sep" style="align-self:center;margin:0 4px;" aria-hidden="true"></span>
-          <button id="navOptions" class="nav-btn" type="button">พอร์ตจำลอง Option</button>
+          <button id="navOptions" class="nav-btn" type="button">พอร์ต Option</button>
           <button id="navTqhistory" class="nav-btn" type="button">ดึง History → TQ</button>
         </nav>
       </div>
@@ -2968,128 +3130,146 @@
       </div>
     </section>
 
-    <!-- ==================== VIEW 5: KATHERINE BOT × OPTION PAPER-TRADING PORTFOLIO & ±1.5 EM DESK ==================== -->
+    <!-- ==================== VIEW 5: KATHERINE BOT × OPTION PORTFOLIO (CHAT & DIARY) ==================== -->
     <section id="viewOptions" class="page-pad hidden">
       <div id="optWarnBanner" class="err-banner hidden" style="margin-bottom:10px;"></div>
 
-      <!-- SECTION 1: KATHERINE LIVE BOT × OPTION PAPER PORTFOLIO -->
       <div class="pf-card" style="margin-bottom:12px;">
-        <div class="pf-card-head" style="gap:10px;">
-          <div>
-            <h2 id="optStateTitle" class="pf-card-title" style="font-size:15px;">พอร์ตจำลอง Bot × Option ของหนู (Paper Trading · ราคา Ask/Bid จริง)</h2>
-            <div id="optStateRationale" class="pf-card-sub" style="margin-top:3px;">กำลังซิงก์ออเดอร์บอทจริง กำไร CF สะสม และกระดาน 3 เดือนสดจาก Binance...</div>
+        <div class="pf-card-head" style="gap:10px;margin-bottom:8px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <h2 id="optStateTitle" class="pf-card-title" style="font-size:15px;">พอร์ต Bot × Option</h2>
+            <span id="optSeriesBadge" class="pill accent">ETH · 3M</span>
           </div>
-          <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;">
-            <button id="btnPaperAutoToggle" class="btn btn-bull btn-sm" type="button" title="ให้หนูตัดสินใจเปิดเกราะ Paper Put/Call และล็อก Short Future อัตโนมัติตามของในมือบอท">● Auto-Paper: ON</button>
-            <select id="optUnderlyingSel" style="width:82px;padding:5px 8px;" aria-label="เลือกเหรียญ">
-              <option value="ETH">ETH</option>
-              <option value="BTC">BTC</option>
-            </select>
-            <select id="optExpirySel" style="min-width:205px;padding:5px 8px;" aria-label="เลือกซีรีส์หมดอายุ 3 เดือน">
-              <option value="">ซีรีส์ไตรมาส 3 เดือนอัตโนมัติ</option>
-            </select>
-            <button id="btnOptRefreshBoard" class="btn btn-primary btn-sm" type="button">อัปเดตพอร์ตจำลอง</button>
-            <button id="btnPaperReset" class="btn btn-ghost btn-sm" type="button" title="ล้างพอร์ตจำลองเพื่อเริ่มรอบทดลองใหม่">รีเซ็ตจำลอง</button>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <button id="btnPaperAutoToggle" class="btn btn-bull btn-sm" type="button">● Auto: ON</button>
+            <button id="btnOptRefreshBoard" class="btn btn-primary btn-sm" type="button">อัปเดต</button>
+            <button id="btnPaperReset" class="btn btn-ghost btn-sm" type="button">รีเซ็ต</button>
           </div>
         </div>
 
-        <div class="pf-kpi-grid" style="margin-top:2px;">
+        <div class="pf-kpi-grid">
           <div class="pf-kpi" data-tone="cyan">
-            <div class="pf-kpi-lbl"><span>กำไรสุทธิพอร์ตจำลองรวม</span><span id="paperAlphaBadge" class="accent">Bot + Paper</span></div>
+            <div class="pf-kpi-lbl"><span>กำไรสุทธิรวม</span><span id="paperAlphaBadge" class="accent">Option</span></div>
             <div id="paperCombinedPnlVal" class="pf-kpi-val accent">-</div>
-            <div id="paperCombinedSub" class="pf-kpi-sub">บอทจริง - · Option จำลอง -</div>
+            <div id="paperCombinedSub" class="pf-kpi-sub">-</div>
           </div>
           <div class="pf-kpi" data-tone="amber">
-            <div class="pf-kpi-lbl"><span>งบ CF บอทในพอร์ตจำลอง</span><span id="paperCfPctBadge" class="amber">38% CF</span></div>
+            <div class="pf-kpi-lbl"><span>งบ CF คงเหลือ</span><span id="paperCfPctBadge" class="amber">38% CF</span></div>
             <div id="optCfBudgetVal" class="pf-kpi-val pos">-</div>
             <div id="optCfBudgetSub" class="pf-kpi-sub">-</div>
           </div>
           <div class="pf-kpi" data-tone="bull">
-            <div class="pf-kpi-lbl"><span>เกราะจำลอง vs ของบอทจริง</span><span id="paperCovBadge" class="pos">Spot ≤ LP</span></div>
+            <div class="pf-kpi-lbl"><span>สัญญา vs ของบอท</span><span id="paperCovBadge" class="pos">Spot ≤ LP</span></div>
             <div id="optInvQtyVal" class="pf-kpi-val pos">-</div>
             <div id="optInvCostSub" class="pf-kpi-sub">-</div>
           </div>
           <div class="pf-kpi" data-tone="cyan">
-            <div class="pf-kpi-lbl"><span>Net Delta &amp; Theta vs CF</span><span id="paperRatioTag" class="amber">-</span></div>
+            <div class="pf-kpi-lbl"><span>Delta &amp; Theta</span><span id="paperRatioTag" class="amber">-</span></div>
             <div id="optRatioVal" class="pf-kpi-val accent">-</div>
             <div id="optRatioSub" class="pf-kpi-sub">-</div>
           </div>
           <div class="pf-kpi" data-tone="amber">
-            <div class="pf-kpi-lbl"><span>Spot &amp; กรอบ 1.0 EM (3M)</span><span class="accent">Live eAPI</span></div>
+            <div class="pf-kpi-lbl"><span>Spot &amp; 1.0 EM</span><span class="accent">3M</span></div>
             <div id="optEmVal" class="pf-kpi-val amber">-</div>
             <div id="optEmSub" class="pf-kpi-sub">-</div>
           </div>
         </div>
 
-        <div id="paperBotPulseBox" class="opt-footnote" style="margin-top:2px;">กำลังอ่านพฤติกรรมออเดอร์จากบอท...</div>
-
-        <div class="pf-two-col" style="margin-top:4px;">
-          <div class="pf-card" style="padding:12px 14px;background:var(--bg-inset);">
-            <div class="pf-card-head">
-              <div>
-                <h3 class="pf-card-title" style="font-size:13px;">กราฟเปรียบเทียบพอร์ตจำลอง (Bot + Paper Option) vs บอทเพียว</h3>
-                <div id="paperChartSub" class="pf-card-sub">ฟ้า = พอร์ตจำลองวันนี้ (Mid-Life) · เขียว = วันหมดอายุ · เหลืองประ = บอทเพียวไร้เกราะ</div>
-              </div>
-              <div id="paperChartModeTabs" class="opt-seg-group" role="group" aria-label="โหมดกราฟพอร์ตจำลอง">
-                <button type="button" class="opt-seg-btn active" data-paper-chart="stress">Payoff ตามราคา (-30%..+30%)</button>
-                <button type="button" class="opt-seg-btn" data-paper-chart="time">กำไรตามเวลา (Time MTM)</button>
-              </div>
+        <!-- ROW 2: CHAT ANALYSIS & TRADING DIARY -->
+        <div class="pf-two-col" style="margin-top:8px;">
+          <div class="k-chat-shell">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <h3 class="pf-card-title" style="font-size:13px;">แชทวิเคราะห์พอร์ต</h3>
+              <span class="pill green" style="padding:1px 7px;font-size:10px;">Katherine Live</span>
             </div>
-            <div class="pf-canvas-wrap" style="height:235px;"><canvas id="chartPaperCombined"></canvas></div>
+            <div id="optChatFeed" class="k-chat-feed" aria-live="polite"></div>
+            <div id="optChatChips" class="k-chat-chips">
+              <button type="button" class="k-chip" data-k-ask="ร่วง -20% เป็นยังไง">ร่วง -20%</button>
+              <button type="button" class="k-chip" data-k-ask="พุ่ง +20% เป็นยังไง">พุ่ง +20%</button>
+              <button type="button" class="k-chip" data-k-ask="จุดล็อก Short Future">จุดล็อก Future</button>
+              <button type="button" class="k-chip" data-k-ask="โซนของในมือบอท">โซนของบอท</button>
+              <button type="button" class="k-chip" data-k-ask="ค่า Theta เทียบ CF">Theta vs CF</button>
+            </div>
+            <form id="optChatForm" class="k-inline-form">
+              <input id="optChatInput" type="text" maxlength="160" placeholder="ถามพอร์ตกับหนู เช่น ถ้าลงไป 1350 / ทำไมถือสัดส่วนนี้...">
+              <button id="btnOptChatSend" class="btn btn-primary btn-sm" type="submit">ส่ง</button>
+            </form>
           </div>
 
-          <div class="pf-card" style="padding:12px 14px;background:var(--bg-inset);">
-            <div class="pf-card-head">
-              <div>
-                <h3 class="pf-card-title" style="font-size:13px;">สัญญาในพอร์ตจำลองของหนูที่เปิดอยู่ (Open Paper Positions)</h3>
-                <div class="pf-card-sub">ซื้อที่ราคา Ask จริง · วัดมูลค่าปิดขายจริงที่ราคา Bid หักค่าธรรมเนียม Binance</div>
+          <div class="k-diary-shell">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <h3 class="pf-card-title" style="font-size:13px;">ไดอารี่ของหนู</h3>
+              <button id="btnWriteDiary" class="btn btn-sm" type="button">+ บันทึกหน้างาน</button>
+            </div>
+            <form id="optDiaryForm" class="k-inline-form">
+              <input id="optDiaryInput" type="text" maxlength="240" placeholder="จดข้อสังเกตหรือบทเรียนลงไดอารี่...">
+              <button class="btn btn-bull btn-sm" type="submit">จดบันทึก</button>
+            </form>
+            <div id="optDiaryList" class="k-diary-list"></div>
+          </div>
+        </div>
+
+        <!-- ROW 3: PAYOFF CHART & OPEN POSITIONS -->
+        <div class="pf-two-col" style="margin-top:8px;">
+          <div class="pf-card" style="padding:10px 12px;background:var(--bg-inset);">
+            <div class="pf-card-head" style="margin-bottom:6px;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <h3 class="pf-card-title" style="font-size:13px;">กราฟ Payoff พอร์ตรวม</h3>
+                <span id="paperChartLegend" class="mono dim" style="font-size:10.5px;">ฟ้า วันนี้ · เขียว หมดอายุ · เหลือง บอทเพียว</span>
               </div>
+              <div id="paperChartModeTabs" class="opt-seg-group" role="group" aria-label="โหมดกราฟ">
+                <button type="button" class="opt-seg-btn active" data-paper-chart="stress">ตามราคา</button>
+                <button type="button" class="opt-seg-btn" data-paper-chart="time">ตามเวลา</button>
+              </div>
+            </div>
+            <div class="pf-canvas-wrap" style="height:220px;"><canvas id="chartPaperCombined"></canvas></div>
+          </div>
+
+          <div class="pf-card" style="padding:10px 12px;background:var(--bg-inset);">
+            <div class="pf-card-head" style="margin-bottom:6px;">
+              <h3 class="pf-card-title" style="font-size:13px;">สัญญาที่เปิดอยู่</h3>
               <span id="paperOpenCountPill" class="pill green">0 สัญญา</span>
             </div>
-            <div class="tbl-wrap" style="max-height:235px;">
+            <div class="tbl-wrap" style="max-height:220px;">
               <table>
                 <thead>
                   <tr>
-                    <th>สัญญาจำลอง</th>
+                    <th>สัญญา</th>
                     <th class="num">จำนวน</th>
-                    <th class="num">ทุน Ask → Bid/Mark</th>
-                    <th class="num">uPnL จำลอง</th>
-                    <th>จัดการ</th>
+                    <th class="num">Ask / Bid</th>
+                    <th class="num">uPnL</th>
+                    <th>ปิด</th>
                   </tr>
                 </thead>
                 <tbody id="paperOpenBody">
-                  <tr><td colspan="5" class="dim">กำลังประเมินพอร์ตจำลอง...</td></tr>
+                  <tr><td colspan="5" class="dim">กำลังโหลด...</td></tr>
                 </tbody>
               </table>
             </div>
           </div>
         </div>
 
-        <details class="pf-drawer" style="margin-top:4px;">
+        <details class="pf-drawer" style="margin-top:6px;">
           <summary class="pf-drawer-summary">
-            <div>
-              <h3 class="pf-card-title" style="font-size:13px;">📓 สมุดบันทึกการตัดสินใจ &amp; ประวัติไม้จำลองที่ปิดแล้วของหนู (Paper Learning Journal)</h3>
-              <div id="paperJournalHintSub" class="pf-card-sub" style="margin-top:2px;">บันทึกเหตุผลทุกไม้ที่หนูเข้าซื้อ/ปิดสัญญาจำลอง พร้อมราคา Ask/Bid และค่าธรรมเนียมจริง</div>
-            </div>
-            <span class="pf-drawer-hint">คลิกเพื่อกางดูบันทึกการเรียนรู้ <span class="pf-drawer-chev">▾</span></span>
+            <h3 class="pf-card-title" style="font-size:12.5px;">ประวัติสัญญาที่ปิดแล้ว <span id="paperClosedCountSub" class="dim mono" style="font-weight:400;font-size:11px;">(0)</span></h3>
+            <span class="pf-drawer-hint">ดูประวัติ <span class="pf-drawer-chev">▾</span></span>
           </summary>
           <div class="pf-drawer-body">
-            <div id="paperJournalList" class="event-feed" style="max-height:180px;"></div>
-            <div class="tbl-wrap" style="max-height:190px;">
+            <div class="tbl-wrap" style="max-height:180px;">
               <table>
                 <thead>
                   <tr>
                     <th>เวลาปิด</th>
                     <th>สัญญา</th>
                     <th class="num">จำนวน</th>
-                    <th class="num">ทุนเข้า → ราคาออก</th>
-                    <th class="num">Fee รวม</th>
+                    <th class="num">เข้า → ออก</th>
+                    <th class="num">Fee</th>
                     <th class="num">Realized P/L</th>
-                    <th>บทเรียนที่บันทึก</th>
+                    <th>บันทึก</th>
                   </tr>
                 </thead>
                 <tbody id="paperClosedBody">
-                  <tr><td colspan="7" class="dim">ยังไม่มีสัญญาจำลองที่ปิดแล้ว</td></tr>
+                  <tr><td colspan="7" class="dim">ยังไม่มีรายการปิดสัญญา</td></tr>
                 </tbody>
               </table>
             </div>
@@ -3097,75 +3277,35 @@
         </details>
       </div>
 
-      <!-- SECTION 2: OI SKEW BY STRIKE (DEFAULT = KATHERINE PAPER PORTFOLIO; TOGGLEABLE TO LIVE BINANCE) -->
-      <div class="card" style="margin-bottom:12px;">
+      <!-- SECTION 2: PORTFOLIO OI SKEW BY STRIKE -->
+      <div class="card">
         <div class="opt-skew-toolbar">
-          <div>
-            <h2 id="optSkewHeading" class="pane-title" style="font-size:14px;">กราฟ OI Skew ตาม Strike ของพอร์ตจำลองหนู</h2>
-            <div id="optSkewSubtitle" class="pane-sub">แสดงสัดส่วนสัญญาจำลองของหนูแยกขาดจากออเดอร์เก่าในบัญชีจริง</div>
-          </div>
+          <h2 id="optSkewHeading" class="pane-title" style="font-size:14px;">OI Skew ตาม Strike</h2>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <div id="optSkewSourceTabs" class="opt-seg-group" role="group" aria-label="เลือกแหล่งข้อมูล OI Skew">
-              <button type="button" class="opt-seg-btn active" data-skew-src="paper">พอร์ตจำลองหนู (Paper)</button>
-              <button type="button" class="opt-seg-btn" data-skew-src="real">พอร์ตจริง Binance (ชุดรอเคลียร์)</button>
+            <div id="optSkewSourceTabs" class="opt-seg-group" role="group" aria-label="เลือกพอร์ต OI Skew">
+              <button type="button" class="opt-seg-btn active" data-skew-src="paper">พอร์ตหนู</button>
+              <button type="button" class="opt-seg-btn" data-skew-src="real">บัญชี Binance</button>
             </div>
-            <div id="optSkewExpiryTabs" class="opt-seg-group hidden" role="group" aria-label="กรองตามวันหมดอายุ"></div>
+            <div id="optSkewExpiryTabs" class="opt-seg-group hidden" role="group" aria-label="กรองวันหมดอายุ"></div>
           </div>
         </div>
 
-        <div id="optSkewKpis" class="opt-kpi-row" style="margin:8px 0 8px;"></div>
+        <div id="optSkewKpis" class="opt-kpi-row" style="margin:8px 0;"></div>
 
         <div class="opt-skew-legend">
           <div id="optSkewLegendSwatches" class="opt-swatch-row">
-            <span class="opt-sw"><i style="background:#22c55e;"></i><span class="pos">Long Put (+)</span></span>
-            <span class="opt-sw"><i style="background:#38bdf8;"></i><span class="accent">Long Call (+)</span></span>
-            <span class="opt-sw"><i style="background:#facc15;"></i><span class="amber">Short Put (-)</span></span>
-            <span class="opt-sw"><i style="background:#f43f5e;"></i><span class="neg">Short Call (-)</span></span>
+            <span class="opt-sw"><i style="background:#22c55e;"></i><span class="pos">Long Put</span></span>
+            <span class="opt-sw"><i style="background:#38bdf8;"></i><span class="accent">Long Call</span></span>
+            <span class="opt-sw"><i style="background:#facc15;"></i><span class="amber">Short Put</span></span>
+            <span class="opt-sw"><i style="background:#f43f5e;"></i><span class="neg">Short Call</span></span>
             <span class="opt-sw"><i style="background:#22c55e;height:2px;width:14px;"></i><span class="pos">Put สะสม</span></span>
             <span class="opt-sw"><i style="background:#38bdf8;height:2px;width:14px;"></i><span class="accent">Call สะสม</span></span>
           </div>
-          <div id="optSkewHoverInfo" class="mono dim" style="font-size:11.5px;">ชี้เมาส์บนแท่ง Strike เพื่อดูรายละเอียดสัญญา</div>
+          <div id="optSkewHoverInfo" class="mono dim" style="font-size:11px;">ชี้บนแท่ง Strike เพื่อดูยอด</div>
         </div>
 
         <div class="opt-skew-canvas-wrap">
           <canvas id="chartOptOiSkew"></canvas>
-        </div>
-      </div>
-
-      <!-- SECTION 3: SYMMETRIC ±1.5 EM T-QUOTE OPTION BOARD (WITH 1-CLICK PAPER TEST BUY) -->
-      <div class="card">
-        <div class="pane-head" style="flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-          <div>
-            <h2 class="pane-title" style="font-size:14px;">กระดาน Binance 3M Option Board (ภายในระยะ ±1.5 EM · กด +0.1E เพื่อทดลองเข้าพอร์ตจำลองที่ราคา Ask จริง)</h2>
-            <div id="optBoardMetaLine" class="pane-sub">คลิกตัวเลขราคาเพื่อ Copy ชื่อสัญญา หรือกดปุ่ม +0.1E เพื่อทดลองซื้อจำลองด้วยงบ CF บอท</div>
-          </div>
-          <span id="optDatedFutPill" class="pill">-</span>
-        </div>
-
-        <div class="tbl-wrap">
-          <table class="opt-tboard">
-            <thead>
-              <tr class="opt-group-head">
-                <th colspan="4" class="opt-call-grp">ฝั่ง CALL (ขาขึ้น · แสดงถึง +1.5 EM)</th>
-                <th class="opt-strike-cell">ซีรีส์ 3 เดือน</th>
-                <th colspan="4" class="opt-put-grp">ฝั่ง PUT (ขาลง · แสดงถึง -1.5 EM)</th>
-              </tr>
-              <tr>
-                <th class="num">ระยะ EM (Call)</th>
-                <th class="num">Call Δ</th>
-                <th class="num">Call IV</th>
-                <th class="num">Call Bid / Ask</th>
-                <th class="opt-strike-cell">Strike ($)</th>
-                <th class="num">Put Bid / Ask</th>
-                <th class="num">Put IV</th>
-                <th class="num">Put Δ</th>
-                <th class="num">ระยะ EM (Put)</th>
-              </tr>
-            </thead>
-            <tbody id="optBoardBody">
-              <tr><td colspan="9" class="dim">กำลังดึงกระดาน Binance Options...</td></tr>
-            </tbody>
-          </table>
         </div>
       </div>
     </section>
@@ -7379,22 +7519,18 @@
     } catch (e) { showErr("dashErr", e.message); }
   };
 
-  /* ==================== KATHERINE BOT × OPTION PAPER PORTFOLIO, ±1.5 EM T-BOARD & TQ HISTORY ==================== */
+  /* ==================== KATHERINE BOT × OPTION DESK (CHAT, DIARY & OI SKEW) ==================== */
   var lastOptionsAdvisorData = null;
   var lastTqHistoryData = null;
   var paperChartMode = "stress"; // "stress" | "time"
   var optSkewSource = "paper"; // "paper" | "real"
+  var localChatHistory = [];
 
   async function fetchOptionsAdvisor(forceRefresh) {
     try {
-      var und = ($("optUnderlyingSel") && $("optUnderlyingSel").value) || "ETH";
-      var exp = ($("optExpirySel") && $("optExpirySel").value) || "";
-      var url = "/api/options/advisor?underlying=" + encodeURIComponent(und)
-        + "&only_quarterly=true"
-        + "&refresh=" + (forceRefresh ? "true" : "false");
-      if (exp) url += "&expiry=" + encodeURIComponent(exp);
+      var url = "/api/options/advisor?underlying=ETH&only_quarterly=true&refresh=" + (forceRefresh ? "true" : "false");
       var resp = await fetch(url, { cache: "no-store" });
-      if (!resp.ok) throw new Error("โหลดข้อมูลพอร์ตจำลอง Option ไม่สำเร็จ (" + resp.status + ")");
+      if (!resp.ok) throw new Error("โหลดข้อมูลพอร์ต Option ไม่สำเร็จ (" + resp.status + ")");
       var data = await resp.json();
       lastOptionsAdvisorData = data;
       renderOptionsAdvisor(data);
@@ -7403,20 +7539,160 @@
     }
   }
 
+  function fmtHhMm(ts) {
+    if (!ts) return "";
+    var s = String(ts);
+    var tIdx = s.indexOf("T");
+    return tIdx >= 0 ? s.slice(tIdx + 1, tIdx + 6) : s.slice(11, 16);
+  }
+
+  function buildInteractiveChatReply(question, data) {
+    var q = String(question || "").trim().toLowerCase();
+    if (!data || !data.paper_portfolio) return "รอข้อมูลพอร์ตสักครู่นะคะ";
+    var pp = data.paper_portfolio;
+    var adv = data.advice || {};
+    var inv = adv.inventory || {};
+    var comb = pp.combined || {};
+    var pw = pp.wallet || {};
+    var pulse = pp.bot_pulse || {};
+    var b = data.board || {};
+    var spot = Number(b.spot_index_price || inv.current_spot_usd || 0);
+    var curve = pp.stress_curve || [];
+
+    var numMatch = q.match(/([+-]?\d+(?:\.\d+)?)\s*(%)?/);
+    if (numMatch && numMatch[2] === "%") {
+      var targetPct = Number(numMatch[1]);
+      var bestPt = curve.reduce(function (best, c) {
+        return (!best || Math.abs(c.shock_pct - targetPct) < Math.abs(best.shock_pct - targetPct)) ? c : best;
+      }, null);
+      if (bestPt) {
+        var diff = Number(bestPt.combined_expiry_pnl_change_usd || 0) - Number(bestPt.bot_only_pnl_change_usd || 0);
+        return "ที่ระยะ " + (bestPt.shock_pct > 0 ? "+" : "") + fmt(bestPt.shock_pct, 0) + "% (ETH $" + fmtComma(bestPt.shocked_spot_usd, 0)
+          + ") พอร์ตรวมวันนี้จะเปลี่ยน " + fmtSignedUsd(bestPt.combined_midlife_pnl_change_usd, 1)
+          + " (วันหมดอายุ " + fmtSignedUsd(bestPt.combined_expiry_pnl_change_usd, 1)
+          + ") เทียบกับบอทเพียว " + fmtSignedUsd(bestPt.bot_only_pnl_change_usd, 1)
+          + " (ส่วนต่างจาก Option " + fmtSignedUsd(diff, 1) + ") ค่ะ";
+      }
+    }
+    if (numMatch && !numMatch[2] && Number(numMatch[1]) >= 400 && spot > 0) {
+      var targetPx = Number(numMatch[1]);
+      var impliedPct = ((targetPx / spot) - 1) * 100;
+      var nearest = curve.reduce(function (best, c) {
+        return (!best || Math.abs(c.shock_pct - impliedPct) < Math.abs(best.shock_pct - impliedPct)) ? c : best;
+      }, null);
+      if (nearest) {
+        return "ถ้า ETH ไปแถว $" + fmtComma(targetPx, 0) + " (~" + (impliedPct >= 0 ? "+" : "") + fmt(impliedPct, 1)
+          + "% · จุดใกล้สุด $" + fmtComma(nearest.shocked_spot_usd, 0) + ") พอร์ตรวมจะเปลี่ยนราว "
+          + fmtSignedUsd(nearest.combined_midlife_pnl_change_usd, 1)
+          + " (วันหมดอายุ " + fmtSignedUsd(nearest.combined_expiry_pnl_change_usd, 1)
+          + " vs บอทเพียว " + fmtSignedUsd(nearest.bot_only_pnl_change_usd, 1) + ") ค่ะ";
+      }
+    }
+    if (q.indexOf("future") >= 0 || q.indexOf("ล็อก") >= 0 || q.indexOf("short") >= 0) {
+      var openCalls = (pp.open_positions || []).filter(function (p) { return p.option_type === "CALL"; });
+      if (!openCalls.length) {
+        return "ตอนนี้พอร์ตยังไม่มีขา Call เปิดอยู่ค่ะ พอเข้าจังหวะถือ Call (≥0.20 ETH) และราคาวิ่งคลุมค่าตั๋ว หนูจะล็อก Short Dated Future 40% ของขา Call ให้ทันทีค่ะ";
+      }
+      var c0 = openCalls[0];
+      var q1 = Math.max(0.05, 0.4 * Number(c0.quantity_eth || 0));
+      var fBe = Number(c0.strike || 0) + Number(c0.entry_cost_total_usd || 0) / q1;
+      var dfNow = (b.dated_future && b.dated_future.bid) ? (" (ตอนนี้ Bid $" + fmtComma(b.dated_future.bid, 1) + ")") : "";
+      return "ขา " + c0.symbol + " (" + fmt(c0.quantity_eth, 2) + " ETH · ทุนรวม $" + fmt(c0.entry_cost_total_usd, 2)
+        + ") จะถึงจุดล็อก Short Dated Future ไม้แรก " + fmt(q1, 2) + " ETH เมื่อ Dated Future แตะ ~$"
+        + fmtComma(fBe, 0) + dfNow + " เพื่อแปลงเป็น Synthetic Put โดยไม่ถือ Future เกิน Option ค่ะ";
+    }
+    if (q.indexOf("theta") >= 0 || q.indexOf("cf") >= 0 || q.indexOf("งบ") >= 0) {
+      return "ตอนนี้ค่าเสื่อมเวลา Theta รวมอยู่ที่ " + fmtSignedUsd(comb.daily_theta_burn_usd || 0, 2)
+        + "/วัน เทียบกับกำลังผลิต CF ของบอท +$" + fmt(comb.bot_daily_cf_rate_usd || 0, 2)
+        + "/วัน (" + fmt(comb.theta_to_cf_ratio_pct || 0, 1) + "% ของ CF รายวัน) และยังมีงบ CF สำรองว่าง $"
+        + fmtComma(pw.available_cash_usd || 0, 2) + " จากงบทั้งหมด $" + fmtComma(pw.total_paper_capital_usd || 0, 2) + " ค่ะ";
+    }
+    if (q.indexOf("โซน") >= 0 || q.indexOf("บอท") >= 0 || q.indexOf("ของ") >= 0 || q.indexOf("ทำไม") >= 0) {
+      var tpRange = (pulse.lowest_tp_price_usd && pulse.highest_tp_price_usd)
+        ? ("$" + fmtComma(pulse.lowest_tp_price_usd, 0) + "–$" + fmtComma(pulse.highest_tp_price_usd, 0))
+        : "-";
+      return (pulse.active_models_summary || "บอท ETH") + " ถือของอยู่ " + fmt(inv.held_spot_eth, 3) + " / "
+        + fmt(inv.max_capacity_eth, 2) + " ETH (" + fmt(inv.utilization_pct, 1) + "% ของงบ 1x · ทุนเฉลี่ย $"
+        + fmtComma(inv.weighted_avg_cost_usd, 0) + ") กระจุกหนักสุดโซน " + (pulse.heaviest_hold_zone || "-")
+        + " และวางขาย TP ที่ " + tpRange + " จึงอยู่จังหวะ " + (adv.state_code || 1)
+        + " (" + (adv.put_weight_units || 3) + "P : " + (adv.call_weight_units || 0) + "C) ค่ะ";
+    }
+    return "ตอนนี้ Spot $" + fmtComma(spot, 1) + " · บอทถือ " + fmt(inv.held_spot_eth, 3) + " ETH (" + fmt(inv.utilization_pct, 1)
+      + "%) · หนูถือ " + fmt(comb.paper_long_put_eth || 0, 2) + "P / " + fmt(comb.paper_long_call_eth || 0, 2)
+      + "C (Δ สุทธิ " + (Number(comb.net_effective_delta_eth || 0) >= 0 ? "+" : "") + fmt(comb.net_effective_delta_eth || 0, 3)
+      + " ETH) พิมพ์ตัวเลขราคาหรือ % เช่น -25% หรือ 1350 เพื่อให้หนูคำนวณ Payoff ให้ดูได้เลยค่ะ";
+  }
+
+  function renderOptionChatFeed(data) {
+    var feed = $("optChatFeed");
+    if (!feed || !data || !data.paper_portfolio) return;
+    var baseMsgs = data.paper_portfolio.chat_messages || [];
+    var html = baseMsgs.map(function (m) {
+      return '<div class="k-msg">'
+        + '<span class="k-avatar" aria-hidden="true">K</span>'
+        + '<div class="k-bubble-wrap">'
+        + '<div class="k-msg-meta"><b style="color:var(--accent-text);">Katherine</b>'
+        + (m.tag ? ('<span class="k-msg-tag">' + esc(m.tag) + "</span>") : "")
+        + '<span>' + esc(fmtHhMm(m.ts_utc)) + "</span></div>"
+        + '<div class="k-bubble">' + esc(m.text) + "</div>"
+        + "</div></div>";
+    }).join("");
+
+    html += localChatHistory.map(function (item) {
+      if (item.role === "user") {
+        return '<div class="k-msg k-msg-user"><div class="k-bubble-wrap">'
+          + '<div class="k-bubble">' + esc(item.text) + "</div></div></div>";
+      }
+      return '<div class="k-msg">'
+        + '<span class="k-avatar" aria-hidden="true">K</span>'
+        + '<div class="k-bubble-wrap">'
+        + '<div class="k-msg-meta"><b style="color:var(--accent-text);">Katherine</b><span class="k-msg-tag">ตอบสด</span><span>' + esc(item.hhmm) + "</span></div>"
+        + '<div class="k-bubble">' + esc(item.text) + "</div>"
+        + "</div></div>";
+    }).join("");
+
+    feed.innerHTML = html;
+  }
+
+  function renderOptionDiaryList(pp) {
+    var box = $("optDiaryList");
+    if (!box) return;
+    var list = (pp && pp.diary_entries) || [];
+    if (!list.length) {
+      box.innerHTML = '<div class="dim" style="font-size:12px;padding:8px;">ยังไม่มีบันทึกไดอารี่ กด "+ บันทึกหน้างาน" ด้านบนได้เลยค่ะ</div>';
+      return;
+    }
+    box.innerHTML = list.slice(0, 40).map(function (d) {
+      var pnlTxt = fmtSignedUsd(d.combined_net_pnl_usd || 0, 1);
+      return '<article class="k-diary-item">'
+        + '<div class="k-diary-head">'
+        + '<div><span class="k-diary-date">' + esc(d.date_ymd) + " · " + esc(fmtHhMm(d.ts_utc)) + '</span> <span class="k-diary-title">' + esc(d.title) + "</span></div>"
+        + '<div class="k-diary-tags">'
+        + '<span class="accent">$' + fmtComma(d.spot_usd, 0) + "</span>"
+        + '<span>· บอท ' + fmt(d.bot_held_eth, 3) + "E</span>"
+        + '<span class="pos">· ' + fmt(d.put_eth, 2) + "P</span>"
+        + '<span class="accent">/' + fmt(d.call_eth, 2) + "C</span>"
+        + '<span class="' + pnlClass(d.combined_net_pnl_usd) + '">· ' + pnlTxt + "</span>"
+        + "</div></div>"
+        + '<div class="k-diary-body">' + esc(d.body) + "</div>"
+        + "</article>";
+    }).join("");
+  }
+
   function renderPaperCombinedCanvas(pp, spot) {
     var box = prepCanvas("chartPaperCombined");
     if (!box) return;
     var ctx = box.ctx, w = box.w, h = box.h;
     ctx.clearRect(0, 0, w, h);
     if (!pp) {
-      drawEmpty(ctx, w, h, "กำลังคำนวณพอร์ตจำลอง...");
+      drawEmpty(ctx, w, h, "กำลังคำนวณพอร์ต...");
       return;
     }
 
     if (paperChartMode === "time") {
       var hist = pp.equity_history || [];
       if (hist.length < 2) {
-        drawEmpty(ctx, w, h, "เพิ่งเริ่มเก็บจุดเวลาแรก (" + hist.length + " จุด) · ดูกราฟ Payoff ตามราคาได้ทันทีในปุ่มซ้ายค่ะ");
+        drawEmpty(ctx, w, h, "เริ่มเก็บข้อมูลเวลา (" + hist.length + " จุด) · สลับดูกราฟตามราคาได้ด้านบนค่ะ");
         return;
       }
       var ys = [];
@@ -7467,7 +7743,7 @@
 
     var curve = pp.stress_curve || [];
     if (!curve.length) {
-      drawEmpty(ctx, w, h, "รอกระดานราคา Spot เพื่อจำลองกราฟ Payoff...");
+      drawEmpty(ctx, w, h, "รอราคา Spot สด...");
       return;
     }
     var vals = [0];
@@ -7518,7 +7794,7 @@
     ctx.setLineDash([5, 4]);
     ctx.beginPath();
     curve.forEach(function (pt, idx) {
-      var x = xFor(idx), y = yFor(Number(pt.bot_only_pnl_change_usd || 0));
+      var x = xFor(idx), y = yFor(Number(pt.bot_only_pnl_usd || pt.bot_only_pnl_change_usd || 0));
       if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     });
     ctx.stroke();
@@ -7564,19 +7840,18 @@
     var pp = data.paper_portfolio || {};
     var pw = pp.wallet || {};
     var comb = pp.combined || {};
-    var pulse = pp.bot_pulse || {};
     var b = data.board;
 
     if ($("optStateTitle")) {
-      $("optStateTitle").textContent = "พอร์ตจำลอง Bot × Option ของหนู · " + (adv.state_title || "ซิงก์สถานะบอทสด");
+      $("optStateTitle").textContent = "พอร์ต Bot × Option · จังหวะ " + (adv.state_code || 1) + " (" + (adv.put_weight_units || 3) + "P : " + (adv.call_weight_units || 0) + "C)";
     }
-    if ($("optStateRationale")) {
-      $("optStateRationale").textContent = pp.last_status_note || adv.state_rationale || "";
+    if ($("optSeriesBadge") && b) {
+      $("optSeriesBadge").textContent = "ETH · " + (b.selected_expiry || "3M") + " · " + fmt(b.selected_dte_days, 0) + "d";
     }
     var autoBtn = $("btnPaperAutoToggle");
     if (autoBtn) {
       var isOn = pp.auto_pilot !== false;
-      autoBtn.textContent = isOn ? "● Auto-Paper: ON" : "○ Auto-Paper: OFF";
+      autoBtn.textContent = isOn ? "● Auto: ON" : "○ Auto: OFF";
       autoBtn.className = "btn btn-sm " + (isOn ? "btn-bull" : "btn-amber");
     }
 
@@ -7588,22 +7863,22 @@
       $("paperCombinedPnlVal").className = "pf-kpi-val " + pnlClass(combNet);
     }
     if ($("paperCombinedSub")) {
-      $("paperCombinedSub").innerHTML = 'บอทจริง <b class="' + pnlClass(botNet) + '">' + fmtSignedUsd(botNet, 2)
-        + '</b> · Option จำลอง <b class="' + pnlClass(optNet) + '">' + fmtSignedUsd(optNet, 2) + "</b>";
+      $("paperCombinedSub").innerHTML = 'บอท <b class="' + pnlClass(botNet) + '">' + fmtSignedUsd(botNet, 2)
+        + '</b> · Opt <b class="' + pnlClass(optNet) + '">' + fmtSignedUsd(optNet, 2) + "</b>";
     }
     if ($("paperAlphaBadge")) {
-      $("paperAlphaBadge").textContent = "Option " + fmtSignedUsd(optNet, 2);
+      $("paperAlphaBadge").textContent = fmtSignedUsd(optNet, 2);
       $("paperAlphaBadge").className = pnlClass(optNet);
     }
 
-    if ($("paperCfPctBadge")) $("paperCfPctBadge").textContent = fmt(pw.cf_budget_pct || 38, 0) + "% ของ CF บอท";
+    if ($("paperCfPctBadge")) $("paperCfPctBadge").textContent = fmt(pw.cf_budget_pct || 38, 0) + "% CF";
     if ($("optCfBudgetVal")) {
       $("optCfBudgetVal").innerHTML = '<span class="pos">$' + fmtComma(pw.available_cash_usd || 0, 2)
         + '</span> <small class="amber">/ $' + fmtComma(pw.total_paper_capital_usd || 0, 2) + "</small>";
     }
     if ($("optCfBudgetSub")) {
-      $("optCfBudgetSub").innerHTML = "กำไร CF บอทจริง <b class=\"pos\">+$" + fmtComma(pw.bot_total_realized_cf_usd || 0, 2)
-        + "</b> · ใช้ถือตั๋วอยู่ <span class=\"amber\">$" + fmtComma(pw.open_committed_cost_usd || 0, 2) + "</span>";
+      $("optCfBudgetSub").innerHTML = 'ใช้ถือ <span class="amber">$' + fmtComma(pw.open_committed_cost_usd || 0, 2)
+        + '</span> · CF บอท <b class="pos">+$' + fmtComma(pw.bot_total_realized_cf_usd || 0, 0) + "</b>";
     }
 
     var pLp = Number(comb.paper_long_put_eth || 0);
@@ -7619,82 +7894,64 @@
         + (pSf > 0 ? (' · <span class="amber">-' + fmt(pSf, 2) + "F</span>") : "");
     }
     if ($("optInvCostSub")) {
-      $("optInvCostSub").innerHTML = "ของบอทจริง <b class=\"ink\">" + fmt(inv.held_spot_eth, 3) + " / " + fmt(inv.max_capacity_eth, 2)
-        + " ETH</b> (ทุน <span class=\"amber\">$" + fmtComma(inv.weighted_avg_cost_usd, 0) + "</span>)";
+      $("optInvCostSub").innerHTML = 'บอท <b class="ink">' + fmt(inv.held_spot_eth, 3) + " / " + fmt(inv.max_capacity_eth, 2)
+        + 'E</b> · ทุน <span class="amber">$' + fmtComma(inv.weighted_avg_cost_usd, 0) + "</span>";
     }
 
     if ($("paperRatioTag")) {
-      $("paperRatioTag").textContent = "เป้า " + (adv.put_weight_units || 0) + "P : " + (adv.call_weight_units || 0) + "C";
+      $("paperRatioTag").textContent = (adv.put_weight_units || 0) + "P : " + (adv.call_weight_units || 0) + "C";
     }
     if ($("optRatioVal")) {
       var effD = Number(comb.net_effective_delta_eth || 0);
-      $("optRatioVal").textContent = "Δ สุทธิ " + (effD >= 0 ? "+" : "") + fmt(effD, 3) + " ETH";
+      $("optRatioVal").textContent = "Δ " + (effD >= 0 ? "+" : "") + fmt(effD, 3) + " ETH";
     }
     if ($("optRatioSub")) {
-      $("optRatioSub").innerHTML = 'Theta <span class="neg">' + fmtSignedUsd(comb.daily_theta_burn_usd || 0, 2)
-        + '/วัน</span> vs CF บอท <span class="pos">+$' + fmt(comb.bot_daily_cf_rate_usd || 0, 2) + "/วัน</span>";
+      $("optRatioSub").innerHTML = 'Θ <span class="neg">' + fmtSignedUsd(comb.daily_theta_burn_usd || 0, 2)
+        + '</span> · CF <span class="pos">+$' + fmt(comb.bot_daily_cf_rate_usd || 0, 2) + "/วัน</span>";
     }
 
     var spotNow = Number((b && b.spot_index_price) || inv.current_spot_usd || 0);
     if (b) {
-      if ($("optEmVal")) $("optEmVal").textContent = "$" + fmtComma(b.spot_index_price, 2) + " · ±$" + fmtComma(b.expected_move_usd, 0);
-      if ($("optEmSub")) $("optEmSub").textContent = "1.0 EM = ±" + fmt(b.expected_move_pct, 1) + "% · อายุ " + fmt(b.selected_dte_days, 0) + " วัน · ATM $" + fmtComma(b.atm_strike, 0);
+      if ($("optEmVal")) $("optEmVal").textContent = "$" + fmtComma(b.spot_index_price, 1) + " · ±$" + fmtComma(b.expected_move_usd, 0);
+      if ($("optEmSub")) $("optEmSub").textContent = "±" + fmt(b.expected_move_pct, 1) + "% · ATM $" + fmtComma(b.atm_strike, 0);
     } else {
       if ($("optEmVal")) $("optEmVal").textContent = "$" + fmtComma(spotNow, 2);
-      if ($("optEmSub")) $("optEmSub").textContent = "รอกระดาน Binance Options...";
+      if ($("optEmSub")) $("optEmSub").textContent = "-";
     }
 
-    if ($("paperBotPulseBox")) {
-      var tpSpan = (pulse.lowest_tp_price_usd && pulse.highest_tp_price_usd)
-        ? ("$" + fmtComma(pulse.lowest_tp_price_usd, 0) + "–$" + fmtComma(pulse.highest_tp_price_usd, 0))
-        : "—";
-      var buyPx = pulse.resting_buy_price_usd ? ("$" + fmtComma(pulse.resting_buy_price_usd, 1)) : "รอสัญญาณ";
-      $("paperBotPulseBox").innerHTML =
-        '<div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:4px;font-family:var(--font-mono);font-size:11.5px;">'
-        + '<span>บอทที่ศึกษา: <b class="accent">' + esc(pulse.active_models_summary || "ETH Bots") + "</b></span>"
-        + '<span>โซนถือหนักสุด: <b class="amber">' + esc(pulse.heaviest_hold_zone || "—") + "</b></span>"
-        + '<span>รอซื้อ BUY: <b class="pos">' + esc(buyPx) + '</b> · กรอบขาย TP: <b class="amber">' + esc(tpSpan) + "</b></span>"
-        + '<span>ความเร็วผลิต CF: <b class="pos">+$' + fmtComma(pulse.weekly_cf_rate_usd || 0, 2) + "/สัปดาห์</b> (" + (pulse.closed_lots_total || 0) + " ไม้ปิดแล้ว)</span>"
-        + "</div>"
-        + '<div class="ink" style="font-size:12px;">💡 <b>การวิเคราะห์ของหนู:</b> ' + esc(pulse.vulnerability_diagnosis || "") + "</div>";
-    }
+    renderOptionChatFeed(data);
+    renderOptionDiaryList(pp);
 
-    if ($("paperChartSub")) {
-      $("paperChartSub").textContent = paperChartMode === "stress"
-        ? "ฟ้า = พอร์ตจำลองวันนี้ (Mid-Life) · เขียว = วันหมดอายุ · เหลืองประ = บอทเพียวไร้เกราะ"
-        : "เขียว = กำไรสะสมพอร์ตจำลองรวม (Bot + Paper Option) · เหลืองประ = กำไรสะสมบอทเพียว";
+    if ($("paperChartLegend")) {
+      $("paperChartLegend").textContent = paperChartMode === "stress"
+        ? "ฟ้า วันนี้ · เขียว หมดอายุ · เหลือง บอทเพียว"
+        : "เขียว พอร์ตรวม · เหลือง บอทเพียว";
     }
     renderPaperCombinedCanvas(pp, spotNow);
 
     var openList = pp.open_positions || [];
     if ($("paperOpenCountPill")) {
-      $("paperOpenCountPill").textContent = openList.length + " สัญญาเปิดอยู่";
+      $("paperOpenCountPill").textContent = openList.length + " สัญญา";
       $("paperOpenCountPill").className = "pill " + (openList.length ? "green" : "amber");
     }
     var pOpenBody = $("paperOpenBody");
-    var heldPaperSyms = new Set();
     if (pOpenBody) {
       if (!openList.length) {
-        pOpenBody.innerHTML = '<tr><td colspan="5" class="dim" style="padding:14px;text-align:center;">ยังไม่มีสัญญาจำลองที่เปิดอยู่ · เปิด Auto-Paper หรือกด +0.1E บนกระดานด้านล่างเพื่อทดลองได้ทันทีค่ะ</td></tr>';
+        pOpenBody.innerHTML = '<tr><td colspan="5" class="dim" style="padding:14px;text-align:center;">ไม่มีสัญญาเปิดอยู่</td></tr>';
       } else {
         pOpenBody.innerHTML = openList.map(function (pos) {
-          heldPaperSyms.add(pos.symbol);
           var isPut = pos.option_type === "PUT";
           var isFut = pos.instrument_kind === "DATED_FUTURE_LOCK";
           var tCls = isFut ? "amber" : (isPut ? "pos" : "accent");
-          var srcTag = pos.source === "KATHERINE_AUTO"
-            ? '<span class="pill green" style="padding:0 5px;font-size:9.5px;">AUTO</span>'
-            : '<span class="pill amber" style="padding:0 5px;font-size:9.5px;">LAB</span>';
           return "<tr>"
-            + '<td><div class="mono"><b class="' + tCls + '">' + esc(pos.symbol) + "</b> " + srcTag + "</div>"
-            + '<div class="dim" style="font-size:10.5px;white-space:normal;max-width:250px;">' + esc(pos.rationale) + "</div></td>"
-            + '<td class="num"><b class="' + tCls + '">' + (pos.side === "SHORT" ? "-" : "+") + fmt(pos.quantity_eth, 2) + " ETH</b>"
-            + '<div class="dim" style="font-size:10.5px;">Δ ' + fmt(pos.live_delta_eth, 2) + " · Θ " + fmt(pos.live_theta_per_day_usd, 2) + "</div></td>"
-            + '<td class="num">Ask <b class="amber">$' + fmt(pos.entry_price_usd, 2) + "</b>"
-            + '<div class="dim" style="font-size:10.5px;">Bid $' + fmt(pos.live_bid_usd, 2) + " · Mark $" + fmt(pos.live_mark_usd, 2) + "</div></td>"
+            + '<td class="mono"><b class="' + tCls + '">' + esc(pos.symbol) + "</b></td>"
+            + '<td class="num"><b class="' + tCls + '">' + (pos.side === "SHORT" ? "-" : "+") + fmt(pos.quantity_eth, 2) + "E</b>"
+            + '<div class="dim" style="font-size:10px;">Δ ' + fmt(pos.live_delta_eth, 2) + " · Θ " + fmt(pos.live_theta_per_day_usd, 2) + "</div></td>"
+            + '<td class="num">Ask <b class="amber">$' + fmt(pos.entry_price_usd, 1) + "</b>"
+            + '<div class="dim" style="font-size:10px;">Bid $' + fmt(pos.live_bid_usd, 1) + "</div></td>"
             + '<td class="num"><b class="' + pnlClass(pos.unrealized_pnl_mark_usd) + '">' + fmtSignedUsd(pos.unrealized_pnl_mark_usd, 2) + "</b>"
-            + '<div class="' + pnlClass(pos.unrealized_pnl_bid_usd) + '" style="font-size:10.5px;">ขาย Bid ' + fmtSignedUsd(pos.unrealized_pnl_bid_usd, 2) + "</div></td>"
-            + '<td><button class="pf-btn-xs danger" type="button" data-paper-close="' + esc(pos.position_id) + '">ปิดที่ Bid</button></td>'
+            + '<div class="' + pnlClass(pos.unrealized_pnl_bid_usd) + '" style="font-size:10px;">Bid ' + fmtSignedUsd(pos.unrealized_pnl_bid_usd, 2) + "</div></td>"
+            + '<td><button class="pf-btn-xs danger" type="button" data-paper-close="' + esc(pos.position_id) + '">ปิด Bid</button></td>'
             + "</tr>";
         }).join("");
 
@@ -7708,7 +7965,7 @@
                 lastOptionsAdvisorData.paper_portfolio = res.paper_portfolio;
                 renderOptionsAdvisor(lastOptionsAdvisorData);
               }
-              showToast("ปิดสัญญาจำลอง " + pid + " ที่ราคา Bid จริงเรียบร้อย");
+              showToast("ปิดสัญญา " + pid + " ที่ราคา Bid แล้ว");
             } catch (e) {
               btn.disabled = false;
               showToast(e.message);
@@ -7718,24 +7975,9 @@
       }
     }
 
-    var jList = pp.decision_journal || [];
     var cList = pp.closed_positions || [];
-    if ($("paperJournalHintSub")) {
-      $("paperJournalHintSub").textContent = "บันทึกการตัดสินใจ " + jList.length + " รายการ · ปิดสัญญาจำลองแล้ว " + cList.length
-        + " ไม้ (Realized Paper P/L " + fmtSignedUsd(pw.realized_paper_pnl_usd || 0, 2) + ")";
-    }
-    if ($("paperJournalList")) {
-      $("paperJournalList").innerHTML = jList.length
-        ? jList.slice(0, 40).map(function (j) {
-            var actCls = j.action.indexOf("PUT") >= 0 ? "pos" : (j.action.indexOf("CALL") >= 0 ? "accent" : "amber");
-            return '<div class="event-row">'
-              + '<span class="dim">' + esc(fmtTs(j.ts_utc)) + "</span>"
-              + '<b class="' + actCls + '">' + esc(j.action) + "</b>"
-              + '<span class="ink"><b>' + esc(j.symbol) + "</b> (" + fmt(j.quantity_eth, 2) + "E @ $" + fmt(j.exec_price_usd, 2) + " · Fee $" + fmt(j.fee_usd, 2) + ")</span>"
-              + '<span class="muted" style="white-space:normal;">' + esc(j.note) + "</span>"
-              + "</div>";
-          }).join("")
-        : '<div class="dim">ยังไม่มีบันทึกการตัดสินใจจำลอง</div>';
+    if ($("paperClosedCountSub")) {
+      $("paperClosedCountSub").textContent = "(" + cList.length + " · " + fmtSignedUsd(pw.realized_paper_pnl_usd || 0, 2) + ")";
     }
     if ($("paperClosedBody")) {
       $("paperClosedBody").innerHTML = cList.length
@@ -7743,133 +7985,17 @@
             return "<tr>"
               + '<td class="dim">' + esc(fmtTs(c.closed_utc)) + "</td>"
               + '<td><b class="accent">' + esc(c.symbol) + "</b></td>"
-              + '<td class="num">' + fmt(c.quantity_eth, 2) + " ETH</td>"
-              + '<td class="num">$' + fmt(c.entry_price_usd, 2) + " → $" + fmt(c.exit_price_usd, 2) + "</td>"
+              + '<td class="num">' + fmt(c.quantity_eth, 2) + "E</td>"
+              + '<td class="num">$' + fmt(c.entry_price_usd, 1) + " → $" + fmt(c.exit_price_usd, 1) + "</td>"
               + '<td class="num dim">$' + fmt(c.total_fees_usd, 2) + "</td>"
               + '<td class="num ' + pnlClass(c.realized_pnl_usd) + '"><b>' + fmtSignedUsd(c.realized_pnl_usd, 2) + "</b></td>"
               + '<td class="muted" style="white-space:normal;">' + esc(c.lesson_note) + "</td>"
               + "</tr>";
           }).join("")
-        : '<tr><td colspan="7" class="dim">ยังไม่มีสัญญาจำลองที่ปิดแล้ว</td></tr>';
+        : '<tr><td colspan="7" class="dim">ยังไม่มีรายการปิดสัญญา</td></tr>';
     }
 
     renderOptionOiSkewSection(data);
-
-    var bBody = $("optBoardBody");
-    if (!b) {
-      if (bBody) bBody.innerHTML = '<tr><td colspan="9" class="dim">ไม่สามารถโหลดกระดานสดได้ในขณะนี้</td></tr>';
-      return;
-    }
-
-    var expSel = $("optExpirySel");
-    if (expSel) {
-      var exps = b.expiries || [];
-      expSel.innerHTML = exps.map(function (e) {
-        var sel = e.expiry_code === b.selected_expiry ? " selected" : "";
-        return '<option value="' + esc(e.expiry_code) + '"' + sel + ">" + esc(e.series_label) + "</option>";
-      }).join("");
-    }
-
-    if ($("optBoardMetaLine")) {
-      $("optBoardMetaLine").textContent = "ซีรีส์ " + (b.selected_series_label || b.selected_expiry)
-        + " · ATM Straddle $" + fmtComma(b.atm_straddle_usd, 1)
-        + " · 1.0 EM = ±$" + fmtComma(b.expected_move_usd, 1)
-        + " (กรอบ ±1.5 EM: $" + fmtComma(Math.max(0, b.spot_index_price - 1.5 * b.expected_move_usd), 0)
-        + " – $" + fmtComma(b.spot_index_price + 1.5 * b.expected_move_usd, 0) + ") · คลิกตัวเลขราคาเพื่อ Copy หรือกด +0.1E เพื่อซื้อเข้าพอร์ตจำลอง";
-    }
-    if ($("optDatedFutPill")) {
-      if (b.dated_future) {
-        var bSign = b.dated_future.basis_pct >= 0 ? "+" : "";
-        $("optDatedFutPill").textContent = "Dated Future " + b.dated_future.symbol + ": $" + fmtComma(b.dated_future.mid, 1) + " (" + bSign + fmt(b.dated_future.basis_pct, 2) + "%)";
-      } else {
-        $("optDatedFutPill").textContent = "Spot $" + fmtComma(b.spot_index_price, 2);
-      }
-    }
-
-    if (bBody) {
-      var spotPx = Number(b.spot_index_price || 0);
-      var rows = (b.rows || []).filter(function (r) {
-        return r.is_atm || Number(r.em_distance || 0) <= 1.55;
-      });
-
-      if (!rows.length) {
-        bBody.innerHTML = '<tr><td colspan="9" class="dim">ไม่มี Strike ในกรอบ ±1.5 EM</td></tr>';
-      } else {
-        bBody.innerHTML = rows.map(function (r) {
-          var c = r.call;
-          var p = r.put;
-          var isHeldPaperCall = c && heldPaperSyms.has(c.symbol);
-          var isHeldPaperPut = p && heldPaperSyms.has(p.symbol);
-          var emAbs = Number(r.em_distance || 0);
-          var isWingZone = !r.is_atm && emAbs >= 0.80 && emAbs <= 1.55;
-          var trCls = r.is_atm ? "opt-atm-row" : ((isHeldPaperCall || isHeldPaperPut) ? "opt-rec-row" : (isWingZone ? "opt-wing-row" : ""));
-
-          var callEmHtml, putEmHtml;
-          if (r.is_atm) {
-            callEmHtml = '<span class="amber"><b>ATM (' + fmt(emAbs, 2) + " EM)</b></span>";
-            putEmHtml = '<span class="amber"><b>ATM (' + fmt(emAbs, 2) + " EM)</b></span>";
-          } else if (r.strike > spotPx) {
-            callEmHtml = '<span class="' + (isWingZone ? "accent" : "") + '"><b>+' + fmt(emAbs, 2) + " EM</b></span>"
-              + (isHeldPaperCall ? ' <span class="pill accent" style="padding:1px 5px;font-size:10px;">ถือจำลอง</span>' : "");
-            putEmHtml = '<span class="dim">ITM (+' + fmt(emAbs, 2) + " EM)</span>";
-          } else {
-            callEmHtml = '<span class="dim">ITM (-' + fmt(emAbs, 2) + " EM)</span>";
-            putEmHtml = (isHeldPaperPut ? '<span class="pill green" style="padding:1px 5px;font-size:10px;">ถือจำลอง</span> ' : "")
-              + '<span class="' + (isWingZone ? "pos" : "") + '"><b>-' + fmt(emAbs, 2) + " EM</b></span>";
-          }
-
-          var cPx = c
-            ? ('<span class="opt-copy-px" data-copy-sym="' + esc(c.symbol) + '" title="คลิกเพื่อคัดลอก ' + esc(c.symbol) + '">$'
-              + fmt(c.bid, 1) + ' / <b class="' + (r.strike >= spotPx ? "accent" : "dim") + '">$' + fmt(c.ask > 0 ? c.ask : c.mid, 1) + "</b></span> "
-              + '<button type="button" class="pf-btn-xs primary" style="padding:1px 5px;font-size:10px;" data-paper-buy="' + esc(c.symbol) + '" title="ซื้อจำลอง ' + esc(c.symbol) + ' 0.1 ETH ที่ราคา Ask">+0.1E</button>')
-            : "-";
-          var pPx = p
-            ? ('<button type="button" class="pf-btn-xs primary" style="padding:1px 5px;font-size:10px;border-color:rgba(34,197,94,0.45);color:var(--bull-text);background:var(--bull-soft);" data-paper-buy="' + esc(p.symbol) + '" title="ซื้อจำลอง ' + esc(p.symbol) + ' 0.1 ETH ที่ราคา Ask">+0.1E</button> '
-              + '<span class="opt-copy-px" data-copy-sym="' + esc(p.symbol) + '" title="คลิกเพื่อคัดลอก ' + esc(p.symbol) + '">$'
-              + fmt(p.bid, 1) + ' / <b class="' + (r.strike <= spotPx ? "pos" : "dim") + '">$' + fmt(p.ask > 0 ? p.ask : p.mid, 1) + "</b></span>")
-            : "-";
-          var strikeLabel = "$" + fmtComma(r.strike, 0) + (r.is_atm ? ' <span class="amber">[ATM]</span>' : "");
-
-          return '<tr class="' + trCls + '">'
-            + '<td class="num mono">' + callEmHtml + "</td>"
-            + '<td class="num">' + (c ? fmt(c.delta, 2) : "-") + "</td>"
-            + '<td class="num dim">' + (c && c.mark_iv_pct > 0 ? fmt(c.mark_iv_pct, 1) + "%" : "-") + "</td>"
-            + '<td class="num mono">' + cPx + "</td>"
-            + '<td class="opt-strike-cell mono">' + strikeLabel + "</td>"
-            + '<td class="num mono">' + pPx + "</td>"
-            + '<td class="num dim">' + (p && p.mark_iv_pct > 0 ? fmt(p.mark_iv_pct, 1) + "%" : "-") + "</td>"
-            + '<td class="num">' + (p ? fmt(p.delta, 2) : "-") + "</td>"
-            + '<td class="num mono">' + putEmHtml + "</td>"
-            + "</tr>";
-        }).join("");
-
-        bBody.querySelectorAll("[data-copy-sym]").forEach(function (el) {
-          el.onclick = function () {
-            var s = el.getAttribute("data-copy-sym");
-            if (navigator.clipboard) navigator.clipboard.writeText(s);
-            showToast("คัดลอกชื่อสัญญา " + s + " แล้ว");
-          };
-        });
-        bBody.querySelectorAll("[data-paper-buy]").forEach(function (btn) {
-          btn.onclick = async function () {
-            var sym = btn.getAttribute("data-paper-buy");
-            try {
-              btn.disabled = true;
-              var res = await apiPost("/api/options/paper/order", { symbol: sym, quantity_eth: 0.1 });
-              btn.disabled = false;
-              if (lastOptionsAdvisorData && res.paper_portfolio) {
-                lastOptionsAdvisorData.paper_portfolio = res.paper_portfolio;
-                renderOptionsAdvisor(lastOptionsAdvisorData);
-              }
-              showToast("ซื้อจำลอง " + sym + " (0.1 ETH) ที่ราคา Ask จริงเข้าพอร์ตหนูแล้ว");
-            } catch (e) {
-              btn.disabled = false;
-              showToast(e.message);
-            }
-          };
-        });
-      }
-    }
   }
 
   var optSkewExpiryFilter = "ALL";
@@ -7886,9 +8012,7 @@
     var board = data.board;
 
     if ($("optSkewHeading")) {
-      $("optSkewHeading").textContent = isPaperSrc
-        ? "กราฟ OI Skew ตาม Strike ของพอร์ตจำลองหนู (Paper Portfolio)"
-        : "กราฟ OI Skew ของพอร์ตจริงใน Binance (ชุดเก่าที่พี่รอเคลียร์)";
+      $("optSkewHeading").textContent = isPaperSrc ? "OI Skew · พอร์ตหนู" : "OI Skew · บัญชี Binance";
     }
     if ($("optSkewSourceTabs")) {
       $("optSkewSourceTabs").querySelectorAll("[data-skew-src]").forEach(function (b) {
@@ -7896,7 +8020,6 @@
       });
     }
 
-    // Build dynamic expiry filter tabs strictly from Options held in hand
     var expTabs = $("optSkewExpiryTabs");
     if (expTabs) {
       if (hPos.length === 0) {
@@ -7912,7 +8035,7 @@
         if (optSkewExpiryFilter !== "ALL" && !expCounts[optSkewExpiryFilter]) {
           optSkewExpiryFilter = "ALL";
         }
-        var pillsHtml = '<button type="button" class="opt-seg-btn' + (optSkewExpiryFilter === "ALL" ? " active" : "") + '" data-skew-exp="ALL">รวมทุกชุด (' + hPos.length + ")</button>";
+        var pillsHtml = '<button type="button" class="opt-seg-btn' + (optSkewExpiryFilter === "ALL" ? " active" : "") + '" data-skew-exp="ALL">ทั้งหมด (' + hPos.length + ")</button>";
         expKeys.forEach(function (ek) {
           var shortLbl = ek.length === 10 ? ek.slice(5) : ek;
           pillsHtml += '<button type="button" class="opt-seg-btn' + (optSkewExpiryFilter === ek ? " active" : "") + '" data-skew-exp="' + esc(ek) + '">' + esc(shortLbl) + " (" + expCounts[ek] + ")</button>";
@@ -7924,7 +8047,6 @@
     var spot = Number((board && board.spot_index_price) || (data.advice && data.advice.inventory && data.advice.inventory.current_spot_usd) || 0);
     var emUsd = Number((board && board.expected_move_usd) || 0);
     var kpiEl = $("optSkewKpis");
-    var subEl = $("optSkewSubtitle");
 
     var filtered = optSkewExpiryFilter === "ALL"
       ? hPos
@@ -7957,7 +8079,6 @@
 
     var buckets = Object.keys(byK).map(function (k) { return byK[k]; }).sort(function (a, b) { return a.strike - b.strike; });
 
-    // Compute cumulative active Net Put (right-to-left as price drops) and cumulative active Net Call (left-to-right as price rises) strictly from held options
     var runCall = 0;
     for (var i = 0; i < buckets.length; i++) {
       runCall += (buckets[i].longCall - buckets[i].shortCall);
@@ -7977,37 +8098,31 @@
     var pcRatio = netC > 0.01 ? (netP / netC) : (netP > 0 ? 9.99 : 0);
     var netDiff = netP - netC;
     var tiltTxt = !held.logged_in
-      ? "เชื่อมต่อ Binance API เพื่อแสดง OI Skew จากสัญญาในมือพี่"
-      : (filtered.length === 0 ? "ไม่มีสัญญา Option ในมือ"
-        : (netDiff > 0.15 ? ("เอียงฝั่ง Put +" + fmt(netDiff, 2) + " ETH")
-          : (netDiff < -0.15 ? ("เอียงฝั่ง Call +" + fmt(Math.abs(netDiff), 2) + " ETH") : "สมดุล Put ≈ Call")));
+      ? "รอเชื่อม API"
+      : (filtered.length === 0 ? "ไม่มีสัญญา"
+        : (netDiff > 0.15 ? ("เอียง Put +" + fmt(netDiff, 2) + "E")
+          : (netDiff < -0.15 ? ("เอียง Call +" + fmt(Math.abs(netDiff), 2) + "E") : "สมดุล")));
 
     var avgPutK = putWeightQty > 0 ? (putStrikeWeightSum / putWeightQty) : 0;
     var avgCallK = callWeightQty > 0 ? (callStrikeWeightSum / callWeightQty) : 0;
     var avgPutDistPct = (avgPutK > 0 && spot > 0) ? (((avgPutK / spot) - 1) * 100) : 0;
     var avgCallDistPct = (avgCallK > 0 && spot > 0) ? (((avgCallK / spot) - 1) * 100) : 0;
 
-    if (subEl) {
-      subEl.textContent = held.logged_in
-        ? ("วัดจาก Option ที่ถือจริงในพอร์ตพี่ (" + (optSkewExpiryFilter === "ALL" ? ("รวมทุกชุด " + filtered.length + " สัญญา") : ("ชุด " + optSkewExpiryFilter + " · " + filtered.length + " สัญญา")) + ") · " + tiltTxt)
-        : "เชื่อมต่อ Binance API ด้านบนเพื่อดึงสัญญา Option ในมือพี่มาพล็อต OI Skew อัตโนมัติ";
-    }
-
     if (kpiEl) {
       var uCls = upnl >= 0 ? "pos" : "neg";
       kpiEl.innerHTML =
-        '<div class="metric-box"><div class="metric-lbl">สัดส่วนสุทธิในมือ (Net Put : Call)</div>'
+        '<div class="metric-box"><div class="metric-lbl">Net Put : Call</div>'
         + '<div class="metric-val">' + (netP >= 0 ? "+" : "") + fmt(netP, 2) + "P : " + (netC >= 0 ? "+" : "") + fmt(netC, 2) + "C</div>"
-        + '<div class="metric-sub">Put ' + (filtered.length ? pShare : 0) + "% : Call " + cShare + "%</div></div>"
-        + '<div class="metric-box"><div class="metric-lbl">Put / Call Skew ในมือ</div>'
+        + '<div class="metric-sub">' + (filtered.length ? pShare : 0) + "% : " + cShare + "%</div></div>"
+        + '<div class="metric-box"><div class="metric-lbl">Put / Call Skew</div>'
         + '<div class="metric-val accent">' + (netC > 0.01 ? (fmt(pcRatio, 2) + "x") : (netP > 0 ? "Put ล้วน" : "-")) + "</div>"
         + '<div class="metric-sub">' + esc(tiltTxt) + "</div></div>"
-        + '<div class="metric-box"><div class="metric-lbl">จุดถ่วงน้ำหนัก Strike เฉลี่ยในมือ</div>'
+        + '<div class="metric-box"><div class="metric-lbl">Strike เฉลี่ย</div>'
         + '<div class="metric-val" style="font-size:15px;">P ' + (avgPutK > 0 ? ("$" + fmtComma(avgPutK, 0)) : "-") + " · C " + (avgCallK > 0 ? ("$" + fmtComma(avgCallK, 0)) : "-") + "</div>"
-        + '<div class="metric-sub">ห่าง Spot: Put ' + (avgPutK > 0 ? (fmt(avgPutDistPct, 1) + "%") : "-") + " · Call " + (avgCallK > 0 ? ("+" + fmt(avgCallDistPct, 1) + "%") : "-") + "</div></div>"
-        + '<div class="metric-box"><div class="metric-lbl">แยกฝั่ง Long / Short &amp; uPnL</div>'
+        + '<div class="metric-sub">' + (avgPutK > 0 ? (fmt(avgPutDistPct, 1) + "%") : "-") + " · " + (avgCallK > 0 ? ("+" + fmt(avgCallDistPct, 1) + "%") : "-") + "</div></div>"
+        + '<div class="metric-box"><div class="metric-lbl">uPnL สัญญาในมือ</div>'
         + '<div class="metric-val ' + uCls + '">' + (upnl >= 0 ? "+$" : "-$") + fmtComma(Math.abs(upnl), 2) + "</div>"
-        + '<div class="metric-sub">LP ' + fmt(lp, 2) + " / SP -" + fmt(sp, 2) + " · LC " + fmt(lc, 2) + " / SC -" + fmt(sc, 2) + "</div></div>";
+        + '<div class="metric-sub">LP ' + fmt(lp, 2) + " · LC " + fmt(lc, 2) + "</div></div>";
     }
 
     optSkewHitBuckets = buckets;
@@ -8330,28 +8445,79 @@
         lastOptionsAdvisorData.paper_portfolio = res.paper_portfolio;
         renderOptionsAdvisor(lastOptionsAdvisorData);
       }
-      showToast(!cur ? "เปิดโหมด Auto-Paper ของหนูแล้ว" : "พักโหมด Auto-Paper ชั่วคราว");
+      showToast(!cur ? "เปิด Auto แล้ว" : "พัก Auto ชั่วคราว");
     } catch (e) { showToast(e.message); }
   };
 
   if ($("btnPaperReset")) $("btnPaperReset").onclick = async function () {
-    if (!window.confirm("รีเซ็ตพอร์ตจำลอง Option ของหนูทั้งหมดเพื่อเริ่มรอบทดลองใหม่ไหมคะ?\n(ไม่กระทบพอร์ตบอทจริงและไม่กระทบออเดอร์ใน Binance)")) return;
+    if (!window.confirm("รีเซ็ตพอร์ต Option ทั้งหมดเพื่อเริ่มรอบใหม่ไหมคะ?\n(ไม่กระทบพอร์ตบอทและไม่กระทบออเดอร์ใน Binance)")) return;
     try {
       var res = await apiPost("/api/options/paper/reset", { confirm: true });
+      localChatHistory = [];
       if (lastOptionsAdvisorData && res.paper_portfolio) {
         lastOptionsAdvisorData.paper_portfolio = res.paper_portfolio;
         renderOptionsAdvisor(lastOptionsAdvisorData);
       }
-      showToast("รีเซ็ตพอร์ตจำลอง Option เรียบร้อย");
+      showToast("รีเซ็ตพอร์ต Option เรียบร้อย");
     } catch (e) { showToast(e.message); }
   };
 
-  if ($("btnOptRefreshBoard")) $("btnOptRefreshBoard").onclick = function () { fetchOptionsAdvisor(true); };
-  if ($("optUnderlyingSel")) $("optUnderlyingSel").onchange = function () {
-    if ($("optExpirySel")) $("optExpirySel").value = "";
-    fetchOptionsAdvisor(true);
+  function submitOptionChatQuestion(rawText) {
+    var txt = String(rawText || "").trim();
+    if (!txt) return;
+    var hhmm = new Date().toISOString().slice(11, 16);
+    localChatHistory.push({ role: "user", text: txt, hhmm: hhmm });
+    var ans = buildInteractiveChatReply(txt, lastOptionsAdvisorData);
+    localChatHistory.push({ role: "katherine", text: ans, hhmm: hhmm });
+    if (localChatHistory.length > 24) localChatHistory = localChatHistory.slice(localChatHistory.length - 24);
+    if (lastOptionsAdvisorData) renderOptionChatFeed(lastOptionsAdvisorData);
+    var feed = $("optChatFeed");
+    if (feed) feed.scrollTop = feed.scrollHeight;
+  }
+
+  if ($("optChatForm")) $("optChatForm").onsubmit = function (ev) {
+    ev.preventDefault();
+    var inp = $("optChatInput");
+    if (!inp || !inp.value.trim()) return;
+    var q = inp.value;
+    inp.value = "";
+    submitOptionChatQuestion(q);
   };
-  if ($("optExpirySel")) $("optExpirySel").onchange = function () { fetchOptionsAdvisor(false); };
+
+  if ($("optChatChips")) $("optChatChips").addEventListener("click", function (ev) {
+    var chip = ev.target.closest("[data-k-ask]");
+    if (!chip) return;
+    submitOptionChatQuestion(chip.getAttribute("data-k-ask"));
+  });
+
+  async function submitDiaryEntry(noteText) {
+    try {
+      var payload = noteText ? { note: noteText } : {};
+      var res = await apiPost("/api/options/paper/diary", payload);
+      if (lastOptionsAdvisorData && res.paper_portfolio) {
+        lastOptionsAdvisorData.paper_portfolio = res.paper_portfolio;
+        renderOptionsAdvisor(lastOptionsAdvisorData);
+      } else {
+        await fetchOptionsAdvisor(false);
+      }
+      showToast("บันทึกไดอารี่เรียบร้อย");
+    } catch (e) { showToast(e.message); }
+  }
+
+  if ($("btnWriteDiary")) $("btnWriteDiary").onclick = function () { submitDiaryEntry(""); };
+  if ($("optDiaryForm")) $("optDiaryForm").onsubmit = async function (ev) {
+    ev.preventDefault();
+    var inp = $("optDiaryInput");
+    var txt = inp ? inp.value.trim() : "";
+    if (!txt) {
+      await submitDiaryEntry("");
+      return;
+    }
+    if (inp) inp.value = "";
+    await submitDiaryEntry(txt);
+  };
+
+  if ($("btnOptRefreshBoard")) $("btnOptRefreshBoard").onclick = function () { fetchOptionsAdvisor(true); };
 
   /* ==================== UNIFIED TRADE HISTORY -> TRANSISQUANT ==================== */
   async function fetchTqHistory() {

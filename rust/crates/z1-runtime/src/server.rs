@@ -45,6 +45,7 @@ use crate::master_portfolio::{BinancePmHealth, CashflowKind, PortfolioRegistry, 
 use crate::options_advisor::{
     aggregate_eth_bot_inventory, evaluate_inventory_option_advice, ClosePaperPositionInput,
     ManualPaperOrderInput, OptionsAdvisorStore, PaperConfigUpdateInput, ResetPaperPortfolioInput,
+    WritePaperDiaryInput,
 };
 
 const WARROOM_HTML_TEMPLATE: &str = include_str!("../assets/warroom_ui.html");
@@ -4733,6 +4734,47 @@ async fn post_options_paper_reset(
     )
 }
 
+async fn post_options_paper_diary(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: WritePaperDiaryInput = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let (board_opt, inv) = resolve_board_and_eth_inv_for_paper(&state, "ETH", None).await;
+    match state.options_advisor.write_paper_diary_entry(
+        &state.engines,
+        &state.portfolio,
+        &inv,
+        board_opt.as_ref(),
+        &req,
+    ) {
+        Ok(entry) => {
+            let paper = state.options_advisor.evaluate_paper_portfolio_cycle(
+                &state.engines,
+                &state.portfolio,
+                &inv,
+                board_opt.as_ref(),
+                false,
+            );
+            with_security_headers(
+                (
+                    StatusCode::OK,
+                    Json(json!({ "ok": true, "entry": entry, "paper_portfolio": paper })),
+                )
+                    .into_response(),
+                false,
+            )
+        }
+        Err(msg) => control_error(StatusCode::BAD_REQUEST, &msg),
+    }
+}
+
 #[derive(Deserialize)]
 struct HistoryTransisQuantQuery {
     underlying: Option<String>,
@@ -5049,6 +5091,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/options/paper/order", post(post_options_paper_order))
         .route("/api/options/paper/close", post(post_options_paper_close))
         .route("/api/options/paper/reset", post(post_options_paper_reset))
+        .route("/api/options/paper/diary", post(post_options_paper_diary))
         .route("/api/history/transisquant", get(get_history_transisquant))
         .route(
             "/api/history/transisquant/mark",

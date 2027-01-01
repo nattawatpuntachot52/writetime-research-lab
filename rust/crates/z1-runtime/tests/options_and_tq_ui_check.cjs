@@ -1,4 +1,4 @@
-// Static DOM verification for Release 2.8 Distilled Option Report + Symmetric ±1.5 EM Option Board + TransisQuant History tabs,
+// Static DOM verification for Release 2.8 Minimalist Option Portfolio (Chat + Trading Diary + OI Skew) & TransisQuant History tabs,
 // PLUS cross-repo contract verification against TransisQuant's real `normalizeBinanceCsvRows` parser.
 const fs = require("node:fs");
 const path = require("node:path");
@@ -10,7 +10,7 @@ const html = fs.readFileSync(path.join(__dirname, "../assets/warroom_ui.html"), 
 const script = html.split("<script>")[1].split("</script>")[0];
 new vm.Script(script);
 
-// 1. Verify all Release 2.8 Katherine Paper Option Portfolio + Symmetric ±1.5 EM Board + TQ History DOM IDs exist uniquely in warroom_ui.html.
+// 1. Verify all Release 2.8 Katherine Option Portfolio (Chat + Diary + OI Skew) + TQ History DOM IDs exist uniquely in warroom_ui.html.
 const requiredIds = [
   "navOptions",
   "navTqhistory",
@@ -18,11 +18,9 @@ const requiredIds = [
   "viewTqhistory",
   "optWarnBanner",
   "optStateTitle",
-  "optStateRationale",
+  "optSeriesBadge",
   "btnPaperAutoToggle",
   "btnPaperReset",
-  "optUnderlyingSel",
-  "optExpirySel",
   "btnOptRefreshBoard",
   "paperCombinedPnlVal",
   "paperCombinedSub",
@@ -34,23 +32,27 @@ const requiredIds = [
   "optCfBudgetSub",
   "optEmVal",
   "optEmSub",
-  "paperBotPulseBox",
+  "optChatFeed",
+  "optChatChips",
+  "optChatForm",
+  "optChatInput",
+  "btnOptChatSend",
+  "btnWriteDiary",
+  "optDiaryForm",
+  "optDiaryInput",
+  "optDiaryList",
   "paperChartModeTabs",
   "chartPaperCombined",
   "paperOpenCountPill",
   "paperOpenBody",
-  "paperJournalList",
+  "paperClosedCountSub",
   "paperClosedBody",
   "optSkewSourceTabs",
-  "optSkewSubtitle",
   "optSkewExpiryTabs",
   "optSkewKpis",
   "optSkewLegendSwatches",
   "optSkewHoverInfo",
   "chartOptOiSkew",
-  "optBoardMetaLine",
-  "optDatedFutPill",
-  "optBoardBody",
   "btnTqPullHistory",
   "btnTqCopyCsv",
   "btnTqDownloadCsv",
@@ -73,15 +75,22 @@ for (const id of requiredIds) {
   assert.equal(count, 1, `Expected unique id="${id}", found ${count}`);
 }
 
-// 2. Verify removed CF Ledger, static buy-prescription table, & raw held-list elements are completely absent, while Paper Portfolio & OI Skew canvases exist.
+// 2. Verify removed CF Ledger, static buy-prescription table, raw held-list, AND 3M Option Board table are completely absent from UI,
+//    AND verify zero occurrences of "จำลอง" in #navOptions / #viewOptions / Option JS block.
 assert.equal(html.includes('id="optCfForm"'), false, "CF ledger form must be removed");
-assert.equal(html.includes('id="optReportTableBody"'), false, "Static buy-prescription table must be replaced by Paper Portfolio");
-assert.equal(html.includes('id="optHeldBody"'), false, "Raw held-options list table must be replaced by OI Skew chart");
-assert.equal(html.includes('id="chartPaperCombined"'), true, "Combined Paper Portfolio canvas must exist");
+assert.equal(html.includes('id="optReportTableBody"'), false, "Static buy-prescription table must be removed");
+assert.equal(html.includes('id="optHeldBody"'), false, "Raw held-options list table must be removed");
+assert.equal(html.includes('id="optBoardBody"'), false, "3M Option Board table must be removed from dashboard");
+assert.equal(html.includes('id="chartPaperCombined"'), true, "Combined Option Portfolio canvas must exist");
 assert.equal(html.includes('id="chartOptOiSkew"'), true, "OI Skew canvas must exist");
-assert.equal(html.includes("ระยะ EM (Call)"), true, "Call-side EM column header must exist");
-assert.equal(html.includes("ระยะ EM (Put)"), true, "Put-side EM column header must exist");
-assert.match(script, /r\.em_distance\s*\|\|\s*0\)\s*<=\s*1\.55/);
+
+const viewOptionsMarkup = html.split('id="viewOptions"')[1].split('id="viewTqhistory"')[0];
+assert.equal(viewOptionsMarkup.includes("จำลอง"), false, "viewOptions markup must not contain the word จำลอง");
+assert.equal(html.includes(">พอร์ต Option</button>"), true, "navOptions must be titled พอร์ต Option");
+
+const optionJsBlock = script.split("KATHERINE BOT × OPTION DESK")[1].split("UNIFIED TRADE HISTORY -> TRANSISQUANT")[0];
+assert.equal(optionJsBlock.includes("จำลอง"), false, "Option JS renderer must not contain the word จำลอง");
+assert.match(script, /\/api\/options\/paper\/diary/);
 assert.match(script, /isGlobalRoute/);
 
 // 3. Cross-repo contract verification against real TransisQuant `trade-ingest-canonical.js` if present on machine.
@@ -105,5 +114,5 @@ assert.match(script, /isGlobalRoute/);
     assert.equal(result.summary.validCount, 6);
     console.log("TransisQuant normalizeBinanceCsvRows parity check passed: 6/6 rows normalized with 0 errors.");
   }
-  console.log(`Distilled Option Report & ±1.5 EM Board UI checks passed: ${requiredIds.length} unique DOM IDs verified.`);
+  console.log(`Minimalist Option Chat + Diary + OI Skew UI checks passed: ${requiredIds.length} unique DOM IDs verified.`);
 })();

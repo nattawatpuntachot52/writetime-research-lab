@@ -839,7 +839,7 @@ async fn katherine_bot_coupled_option_paper_trading_lifecycle_and_security() {
     assert!(over_budget_err["error"]
         .as_str()
         .unwrap_or_default()
-        .contains("งบพอร์ตจำลองไม่พอ"));
+        .contains("งบพอร์ต Option ไม่พอ"));
 
     // 3. Manual Lab Paper Call (+0.30 ETH at Ask $54.00 + Fee $0.18 = $16.38)
     let (ord_code, ord_res) = post_json(
@@ -1008,6 +1008,33 @@ async fn katherine_bot_coupled_option_paper_trading_lifecycle_and_security() {
             .unwrap()
             >= 1.5,
         "State 3 (1P:2C) heavy inventory must automatically open Paper Call wing alongside Put floor"
+    );
+    assert!(
+        !pp_heavy["chat_messages"].as_array().unwrap().is_empty(),
+        "Conversational chat_messages must be populated"
+    );
+    assert!(
+        !pp_heavy["diary_entries"].as_array().unwrap().is_empty(),
+        "Auto daily/regime diary entry must be populated"
+    );
+    let (dc, dr) = post_json(
+        &state_heavy,
+        "/api/options/paper/diary",
+        json!({ "note": "จดบันทึกทดสอบโซนของหนัก 1P:2C" }),
+    )
+    .await;
+    assert_eq!(dc, StatusCode::OK);
+    assert_eq!(dr["entry"]["kind"], "NOTE");
+    assert!(
+        dr["paper_portfolio"]["diary_entries"]
+            .as_array()
+            .unwrap()
+            .len()
+            >= 2
+    );
+    assert!(
+        !dr["paper_portfolio"].to_string().contains("จำลอง"),
+        "Generated Option portfolio payload must never contain the word จำลอง"
     );
 
     server_task.abort();
