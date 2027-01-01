@@ -1197,7 +1197,7 @@ impl OptionsAdvisorStore {
                     .find(|r| r.is_atm)
                     .and_then(|r| r.put.as_ref().or(r.call.as_ref()))
                     .map_or(45.0, |l| l.mark_iv_pct);
-                let em_target_mult = if atm_iv <= 52.0 { 1.05 } else { 1.25 };
+                let em_target_mult = if atm_iv <= 68.0 { 1.05 } else { 1.25 };
                 let (state_code, state_short, _, _, _, put_w, call_w, _, _) =
                     classify_inventory_state(inv);
 
@@ -1422,12 +1422,12 @@ impl OptionsAdvisorStore {
                     }
                 }
 
-                // 3C. Priority 2: State-Ratio Call Wing (States 2/3/4 when call_w > 0, cooldown elapsed, IV <= 62%)
+                // 3C. Priority 2: State-Ratio Call Wing (States 2/3/4 when call_w > 0, cooldown elapsed, crypto ETH IV <= 85%)
                 let cooldown_ok = guard.paper_portfolio.last_auto_trade_ms == 0
                     || (now_ms - guard.paper_portfolio.last_auto_trade_ms)
                         >= AUTO_TRADE_COOLDOWN_MS
                     || cur_paper_lc < 0.05;
-                if call_w > 0 && cooldown_ok && atm_iv <= 62.0 && avail_cash >= 8.0 {
+                if call_w > 0 && cooldown_ok && atm_iv <= 85.0 && avail_cash >= 8.0 {
                     let ratio_c = f64::from(call_w) / f64::from(put_w.max(1));
                     let target_lc = round_dp((floor_lp_target * ratio_c).clamp(0.10, 2.50), 1);
                     if cur_paper_lc + 0.09 < target_lc {
@@ -2172,14 +2172,28 @@ fn classify_inventory_state(
 #[must_use]
 pub fn aggregate_eth_bot_inventory(
     slots: &[std::sync::Arc<EngineSlot>],
+    portfolio: &PortfolioRegistry,
     fallback_spot: f64,
 ) -> BotInventoryAggregate {
+    let mut sleeve_budgets: BTreeMap<String, f64> = BTreeMap::new();
+    for s in portfolio.manifest_snapshot().sleeves {
+        if !s.status.is_archived() && s.product_type != "COIN_M" {
+            if let Some(slot_id) = s.slot_id {
+                let cap_1x = s.o12_cap_usd.max(s.allocated_capital_usd);
+                if cap_1x > 1.0 {
+                    sleeve_budgets.insert(slot_id, cap_1x);
+                }
+            }
+        }
+    }
+
     let mut held_eth = 0.0;
     let mut pending_eth = 0.0;
     let mut max_cap = 0.0;
     let mut total_cost = 0.0;
     let mut latest_px = fallback_spot;
     let mut active_cnt = 0usize;
+    let mut per_slot_caps: Vec<(f64, f64, f64, f64)> = Vec::new();
 
     for slot in slots {
         if slot.market_kind.is_coin_m() {
@@ -2217,16 +2231,17 @@ pub fn aggregate_eth_bot_inventory(
         if px > 0.0 {
             latest_px = px;
         }
-        max_cap += slot_cap;
 
+        let mut slot_held = 0.0;
+        let mut slot_cost = 0.0;
         for lot in open_lots {
             let st = LotStatus::parse(&lot.status);
             match st {
                 LotStatus::Holding | LotStatus::OpenTp => {
                     let rem_qty = (lot.filled_buy_qty - lot.filled_sell_qty).max(0.0);
                     if rem_qty > 1e-8 {
-                        held_eth += rem_qty;
-                        total_cost += rem_qty * lot.avg_entry_price;
+                        slot_held += rem_qty;
+                        slot_cost += rem_qty * lot.avg_entry_price;
                     }
                 }
                 LotStatus::OpenBuy => {
@@ -2236,6 +2251,30 @@ pub fn aggregate_eth_bot_inventory(
                 _ => {}
             }
         }
+        held_eth += slot_held;
+        total_cost += slot_cost;
+        let budget_1x_usd = sleeve_budgets
+            .get(&slot.engine_id)
+            .copied()
+            .unwrap_or_else(|| eng.config.max_portfolio_loss_usd.to_f64().unwrap_or(0.0));
+        per_slot_caps.push((slot_cap, budget_1x_usd, slot_held, slot_cost));
+    }
+
+    let ref_px = if latest_px > 1.0 {
+        latest_px
+    } else if fallback_spot > 1.0 {
+        fallback_spot
+    } else {
+        2000.0
+    };
+    for (slot_qty_cap, budget_1x_usd, slot_held, slot_cost) in per_slot_caps {
+        let real_slot_cap = if budget_1x_usd > 1.0 {
+            let rem_budget_eth = (budget_1x_usd - slot_cost).max(0.0) / ref_px;
+            slot_qty_cap.min(slot_held + rem_budget_eth)
+        } else {
+            slot_qty_cap
+        };
+        max_cap += real_slot_cap;
     }
 
     let eff_cap = if max_cap > 0.05 { max_cap } else { 2.0 };
@@ -2376,8 +2415,8 @@ pub fn evaluate_inventory_option_advice(
                 .map(|l| l.mark_iv_pct)
         })
         .unwrap_or(45.0);
-    let spend_frac = if atm_iv <= 55.0 { 0.38 } else { 0.26 };
-    let em_target_mult = if atm_iv <= 52.0 { 1.05 } else { 1.25 };
+    let spend_frac = if atm_iv <= 75.0 { 0.38 } else { 0.26 };
+    let em_target_mult = if atm_iv <= 68.0 { 1.05 } else { 1.25 };
 
     let cf_summary = advisor_store.summarize_bot_realized_cf(slots, portfolio, spend_frac);
 

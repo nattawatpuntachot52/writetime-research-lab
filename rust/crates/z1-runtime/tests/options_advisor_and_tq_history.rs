@@ -421,17 +421,20 @@ fn build_test_app_state(
     closed_profit_eth: f64,
 ) -> Arc<AppState> {
     let book = Arc::new(PortfolioExposureBook::new());
+    let budget_1x = (max_eth_qty * Decimal::from(2500)).max(Decimal::from(2000));
+    let budget_1x_f64 = rust_decimal::prelude::ToPrimitive::to_f64(&budget_1x).unwrap_or(2000.0);
     let mut cfg1 = RuntimeConfig {
         mode: ExecutionMode::Paper,
         max_open_qty: max_eth_qty,
-        initial_capital_usdc: 2000.0,
-        max_portfolio_loss_usd: Decimal::from(2000),
+        initial_capital_usdc: budget_1x_f64,
+        max_portfolio_loss_usd: budget_1x,
         start_paused: true,
         ..RuntimeConfig::eth_b560_usdm_default()
     };
     StrategyModel::B560.apply(&mut cfg1);
     let l1 = Arc::new(
-        LedgerStore::open_with_options(dir.join("state.db"), "Z1B560", None, 2000.0).unwrap(),
+        LedgerStore::open_with_options(dir.join("state.db"), "Z1B560", None, budget_1x_f64)
+            .unwrap(),
     );
     if closed_profit_eth > 0.0 {
         seed_closed_lot(
@@ -946,6 +949,65 @@ async fn katherine_bot_coupled_option_paper_trading_lifecycle_and_security() {
             .unwrap()
             .len(),
         0
+    );
+
+    // 7. Heavy Inventory under real 1x O12 budget cap:
+    //    Even when raw max_open_qty = 3.0 ETH, a $2,300 1x budget caps real capacity at ~1.14 ETH at $2,000 Spot,
+    //    so holding 0.90 ETH (>=75% of 1x budget) triggers State 3 (1P : 2C) and auto-buys BOTH Put Floor AND Call Wing!
+    let dir_heavy = tempfile::tempdir().unwrap();
+    let book_h = Arc::new(PortfolioExposureBook::new());
+    let mut cfg_h = RuntimeConfig {
+        mode: ExecutionMode::Paper,
+        max_open_qty: Decimal::from(3),
+        initial_capital_usdc: 2300.0,
+        max_portfolio_loss_usd: Decimal::from(2300),
+        start_paused: true,
+        ..RuntimeConfig::eth_b560_usdm_default()
+    };
+    StrategyModel::B560.apply(&mut cfg_h);
+    let lh = Arc::new(
+        LedgerStore::open_with_options(dir_heavy.path().join("state.db"), "Z1B560", None, 2300.0)
+            .unwrap(),
+    );
+    seed_closed_lot(&lh, "Z1B560", "B560", 1, 2000.0, 1.0, 2600.0);
+    seed_holding_lot(&lh, "Z1B560", "B560", 1, 2050.0, 0.90, 2100.0);
+    let mut eh = Z1RuntimeEngine::new(cfg_h, eth_filters(), lh).unwrap();
+    eh.telemetry.mark_price = 2000.0;
+    eh.telemetry.last_price = 2000.0;
+    eh.portfolio_book = book_h;
+    eh.exposure_key = "eth_z1".into();
+    let sh = EngineSlot::new(
+        "eth_z1",
+        "ETHUSDC · B-560 · USD-M",
+        "B-560",
+        AccountType::PortfolioMargin,
+        eh,
+    );
+    let state_heavy = AppState::new_multi(vec![sh], AccountType::PortfolioMargin);
+    attach_mock_venue(&state_heavy, &base_url);
+
+    let (hc, adv_heavy) = get_json(
+        &state_heavy,
+        "/api/options/advisor?underlying=ETH&only_quarterly=true&refresh=true",
+    )
+    .await;
+    assert_eq!(hc, StatusCode::OK);
+    assert_eq!(adv_heavy["advice"]["state_code"], 3);
+    assert!(
+        adv_heavy["advice"]["inventory"]["utilization_pct"]
+            .as_f64()
+            .unwrap()
+            >= 75.0
+    );
+    let pp_heavy = &adv_heavy["paper_portfolio"];
+    assert_eq!(pp_heavy["combined"]["spot_le_paper_lp_ok"], true);
+    assert!(pp_heavy["combined"]["paper_long_put_eth"].as_f64().unwrap() >= 0.9);
+    assert!(
+        pp_heavy["combined"]["paper_long_call_eth"]
+            .as_f64()
+            .unwrap()
+            >= 1.5,
+        "State 3 (1P:2C) heavy inventory must automatically open Paper Call wing alongside Put floor"
     );
 
     server_task.abort();

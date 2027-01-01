@@ -4465,7 +4465,16 @@ async fn get_options_advisor(
         }
     };
 
-    let inv = aggregate_eth_bot_inventory(&state.engines, fallback_spot);
+    let eth_ref_spot = if underlying == "ETH" {
+        board_opt
+            .as_ref()
+            .map(|b| b.spot_index_price)
+            .filter(|p| *p > 0.0)
+            .unwrap_or(fallback_spot)
+    } else {
+        fallback_spot
+    };
+    let inv = aggregate_eth_bot_inventory(&state.engines, &state.portfolio, eth_ref_spot);
     let paper_portfolio = state.options_advisor.evaluate_paper_portfolio_cycle(
         &state.engines,
         &state.portfolio,
@@ -4547,7 +4556,16 @@ async fn resolve_board_and_eth_inv_for_paper(
         .await
         .ok(),
     };
-    let inv = aggregate_eth_bot_inventory(&state.engines, fallback_spot);
+    let eth_ref_spot = if underlying_hint.eq_ignore_ascii_case("ETH") {
+        board_opt
+            .as_ref()
+            .map(|b| b.spot_index_price)
+            .filter(|p| *p > 0.0)
+            .unwrap_or(fallback_spot)
+    } else {
+        fallback_spot
+    };
+    let inv = aggregate_eth_bot_inventory(&state.engines, &state.portfolio, eth_ref_spot);
     (board_opt, inv)
 }
 
