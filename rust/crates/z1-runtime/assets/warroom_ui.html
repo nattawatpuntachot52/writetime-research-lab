@@ -1510,7 +1510,7 @@
   #cashflowDialog.pf-dialog { width: min(620px, 95vw); }
   .pf-cf-preview-row { display: flex; justify-content: space-between; gap: 6px; color: var(--text-secondary); }
   .pf-cf-preview-row b { font-family: var(--font-mono); color: var(--text-primary); }
-  .pf-actions { display: inline-flex; gap: 4px; align-items: center; flex-wrap: nowrap; }
+  .pf-actions { display: inline-flex; gap: 4px; align-items: center; flex-wrap: wrap; max-width: 248px; }
   .pf-btn-xs {
     padding: 3.5px 7px; font: 600 11px var(--font-ui); border-radius: 6px; cursor: pointer;
     border: 1px solid var(--border-default); background: var(--bg-elevated); color: var(--text-primary);
@@ -1544,10 +1544,21 @@
   .pf-dlg-close { width: 30px; height: 30px; border: 1px solid var(--border-default); background: var(--bg-elevated); color: var(--text-primary); border-radius: 8px; cursor: pointer; font-size: 18px; }
   .pf-dlg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .pf-dlg-grid label, .pf-dlg-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-secondary); }
-  .pf-dlg-grid input, .pf-dlg-field input, .pf-dlg-field select {
+  .pf-dlg-grid input, .pf-dlg-grid select, .pf-dlg-field input, .pf-dlg-field select {
     padding: 7px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border-default);
     background: var(--bg-inset); color: var(--text-primary); font: 13px var(--font-mono);
+    width: 100%; box-sizing: border-box;
   }
+  .pf-dlg-span2 { grid-column: 1 / -1; }
+  .pf-cf-override {
+    margin: -2px 0 4px; padding: 8px 10px; border-radius: 8px;
+    border: 1px solid rgba(251,191,36,0.38); background: rgba(251,191,36,0.08);
+  }
+  .pf-cf-override label {
+    display: flex; align-items: flex-start; gap: 8px; cursor: pointer;
+    font-size: 12px; color: var(--text-primary); margin: 0; flex-direction: row;
+  }
+  .pf-cf-override input[type="checkbox"] { width: auto; margin-top: 2px; flex: 0 0 auto; }
   .pf-history-box {
     border: 1px solid rgba(246,185,85,0.45); background: rgba(246,185,85,0.08);
     border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;
@@ -1838,7 +1849,7 @@
               <button class="pf-btn-xs primary" data-pf-open-cf="DEPOSIT" type="button">+ ฝากเงิน</button>
               <button class="pf-btn-xs" data-pf-open-cf="WITHDRAW_PROFIT" type="button">- ถอนกำไร</button>
               <button class="pf-btn-xs warn" data-pf-open-cf="WITHDRAW_PRINCIPAL" type="button">- ถอนต้น</button>
-              <button class="pf-btn-xs" data-pf-open-cf="TRANSFER" type="button">⇄ โอนข้าม Master</button>
+              <button class="pf-btn-xs" data-pf-open-cf="TRANSFER" type="button">⇄ โอนงบ / ย้ายทุน</button>
               <label class="pf-check-lbl">
                 <input id="pfToggleVoidGrand" type="checkbox"> แสดงรายการที่ Void
               </label>
@@ -1947,7 +1958,7 @@
               <button class="pf-btn-xs primary" data-pf-open-cf="DEPOSIT" type="button">+ ฝากเงิน</button>
               <button class="pf-btn-xs" data-pf-open-cf="WITHDRAW_PROFIT" type="button">- ถอนกำไร</button>
               <button class="pf-btn-xs warn" data-pf-open-cf="WITHDRAW_PRINCIPAL" type="button">- ถอนต้น</button>
-              <button class="pf-btn-xs" data-pf-open-cf="TRANSFER" type="button">⇄ โอนข้าม Master</button>
+              <button class="pf-btn-xs" data-pf-open-cf="TRANSFER" type="button">⇄ โอนงบ / ย้ายทุน</button>
               <label class="pf-check-lbl">
                 <input id="pfToggleVoidMaster" type="checkbox"> แสดงรายการที่ Void
               </label>
@@ -2121,19 +2132,25 @@
           <button class="pf-cf-tab active" data-cf-mode="DEPOSIT" type="button">+ ฝากเงินต้น</button>
           <button class="pf-cf-tab" data-cf-mode="WITHDRAW_PROFIT" type="button">- ถอนกำไร</button>
           <button class="pf-cf-tab" data-cf-mode="WITHDRAW_PRINCIPAL" type="button">- ถอนเงินต้น</button>
-          <button class="pf-cf-tab" data-cf-mode="TRANSFER" type="button">⇄ โอนข้าม Master</button>
+          <button class="pf-cf-tab" data-cf-mode="TRANSFER" type="button">⇄ โอนงบ / ย้ายทุน</button>
         </div>
         <div class="pf-dlg-grid">
           <label><span id="cfMasterLbl">พอร์ตหลัก (Master Portfolio)</span>
             <select id="cfMasterSelect"></select>
           </label>
-          <label id="cfToMasterWrap" class="hidden">ไปพอร์ตปลายทาง (Destination)
+          <label id="cfToMasterWrap" class="hidden"><span id="cfToMasterLbl">ไปบัญชีปลายทาง (Destination)</span>
             <select id="cfToMasterSelect"></select>
           </label>
           <label id="cfAmountWrap">จำนวนเงิน (USD)
             <input id="cfAmount" type="number" step="0.01" min="0.01" required placeholder="เช่น 100.00">
             <div id="cfQuickBtns" class="pf-cf-quick"></div>
             <small id="cfAmountHint" class="dim"></small>
+          </label>
+        </div>
+        <div id="cfOverrideWrap" class="pf-cf-override hidden">
+          <label>
+            <input id="cfAllowBelowInv" type="checkbox">
+            <span id="cfOverrideLbl">อนุญาตลดงบต่ำกว่าต้นทุนของค้าง (คงขั้นต่ำ $1.00 · เฉพาะบอทที่หยุดหรือ Drain-Only)</span>
           </label>
         </div>
         <div class="pf-dlg-grid">
@@ -5589,6 +5606,7 @@
         '<button class="pf-btn-xs" data-pf-act="' + (isRun ? 'stop' : 'start') + '" data-slot="' + esc(sl.slot_id || "") + '">' + (isRun ? 'หยุด' : 'เริ่ม') + '</button>' +
         '<button class="pf-btn-xs ' + (isDrain ? 'warn' : '') + '" data-pf-act="drain" data-sleeve="' + esc(sl.sleeve_id) + '" data-drain="' + (isDrain ? '0' : '1') + '" title="หยุดซื้อใหม่แต่ปล่อยขาย TP จนหมด">' + (isDrain ? 'Drain:ON' : 'Drain') + '</button>' +
         '<button class="pf-btn-xs" data-pf-act="budget" data-sleeve="' + esc(sl.sleeve_id) + '">ปรับวงเงิน</button>' +
+        '<button class="pf-btn-xs" data-pf-act="transfer" data-sleeve="' + esc(sl.sleeve_id) + '" title="โอนงบจากบอทนี้ไปยังบอทอื่นหรือ Master Reserve">⇄ โอนงบ</button>' +
         '<button class="pf-btn-xs danger" data-pf-act="archive" data-sleeve="' + esc(sl.sleeve_id) + '"' + (sl.can_archive ? '' : ' disabled title="ต้องหยุดบอทและมี 0 ไม้ค้างก่อน Archive"') + '>Archive</button>';
     }
 
@@ -5922,27 +5940,170 @@
     $("masterEditDialog").showModal();
   }
 
-  function openCashflowDialog(mode, preMasterId) {
+  function listActiveSleevesAll() {
+    var out = [];
+    if (!lastPortfolioOverview) return out;
+    (lastPortfolioOverview.masters || []).forEach(function (m) {
+      (m.sleeves || []).forEach(function (sl) {
+        if (sl.status !== "ARCHIVED") out.push({ master: m, sleeve: sl });
+      });
+    });
+    return out;
+  }
+
+  function parseTransferKey(val) {
+    var s = String(val || "");
+    if (s.indexOf("SLEEVE:") === 0) return { kind: "SLEEVE", id: s.slice(7) };
+    if (s.indexOf("MASTER_RESERVE:") === 0) return { kind: "MASTER_RESERVE", id: s.slice(15) };
+    return null;
+  }
+
+  function findTransferEndpoint(val) {
+    var p = parseTransferKey(val);
+    if (!p || !lastPortfolioOverview) return null;
+    var masters = lastPortfolioOverview.masters || [];
+    if (p.kind === "MASTER_RESERVE") {
+      var m = masters.find(function (x) { return x.master_id === p.id; });
+      if (!m) return null;
+      return {
+        key: "MASTER_RESERVE:" + m.master_id,
+        kind: "MASTER_RESERVE",
+        id: m.master_id,
+        master: m,
+        sleeve: null,
+        label: m.label + " (Reserve)"
+      };
+    }
+    var hit = listActiveSleevesAll().find(function (item) { return item.sleeve.sleeve_id === p.id; });
+    if (!hit) return null;
+    return {
+      key: "SLEEVE:" + hit.sleeve.sleeve_id,
+      kind: "SLEEVE",
+      id: hit.sleeve.sleeve_id,
+      master: hit.master,
+      sleeve: hit.sleeve,
+      label: hit.sleeve.label
+    };
+  }
+
+  function buildMasterCashflowOptionsHtml() {
+    var masters = (lastPortfolioOverview && lastPortfolioOverview.masters) || [];
+    return masters.map(function (m) {
+      return '<option value="' + esc(m.master_id) + '">' + esc(m.label) + ' (Reserve $' + fmtComma(m.unallocated_reserve_usd, 0) + ' · กำไรคงค้าง $' + fmtComma(m.withdrawable_profit_usd || 0, 2) + ')</option>';
+    }).join("");
+  }
+
+  function buildTransferOptionsHtml() {
+    var masters = (lastPortfolioOverview && lastPortfolioOverview.masters) || [];
+    var activeSleeves = listActiveSleevesAll();
+    var html = "";
+    if (activeSleeves.length) {
+      html += '<optgroup label="Sub-Account (บอท)">';
+      activeSleeves.forEach(function (item) {
+        var sl = item.sleeve;
+        var safeMax = sl.safe_transferable_usd != null
+          ? Number(sl.safe_transferable_usd)
+          : Math.max(0, Number(sl.allocated_capital_usd || 0) - Math.max(Number(sl.inventory_cost_usd || 0) + Number(sl.pending_buy_usd || 0), 1));
+        var stTag = sl.status === "DRAIN_ONLY" ? "DRAIN" : (sl.running ? "RUN" : "PAUSED");
+        html += '<option value="SLEEVE:' + esc(sl.sleeve_id) + '">' +
+          esc(sl.label) + ' · ว่างปลอดภัย $' + fmtComma(safeMax, 2) + ' / งบ $' + fmtComma(sl.allocated_capital_usd, 0) + ' (' + stTag + ')</option>';
+      });
+      html += '</optgroup>';
+    }
+    if (masters.length) {
+      html += '<optgroup label="พอร์ตหลัก (Master Reserve)">';
+      masters.forEach(function (m) {
+        html += '<option value="MASTER_RESERVE:' + esc(m.master_id) + '">' +
+          esc(m.label) + ' Reserve · ว่าง $' + fmtComma(m.unallocated_reserve_usd, 2) + ' / ทุน $' + fmtComma(m.capital_usd, 0) + '</option>';
+      });
+      html += '</optgroup>';
+    }
+    return html;
+  }
+
+  function pickDefaultTransferPair(preMasterId, preFromSleeveId, preToKey) {
+    var masters = (lastPortfolioOverview && lastPortfolioOverview.masters) || [];
+    var activeSleeves = listActiveSleevesAll();
+    var allKeys = activeSleeves.map(function (it) { return "SLEEVE:" + it.sleeve.sleeve_id; })
+      .concat(masters.map(function (m) { return "MASTER_RESERVE:" + m.master_id; }));
+    var srcKey = null;
+
+    if (preFromSleeveId && activeSleeves.some(function (it) { return it.sleeve.sleeve_id === preFromSleeveId; })) {
+      srcKey = "SLEEVE:" + preFromSleeveId;
+    } else {
+      var scopedMid = preMasterId || (portfolioScope !== "grand" ? portfolioScope : null);
+      if (scopedMid) {
+        var scSleeve = activeSleeves.find(function (it) { return it.master.master_id === scopedMid && Number(it.sleeve.safe_transferable_usd || 0) >= 0.01; });
+        var scMaster = masters.find(function (m) { return m.master_id === scopedMid; });
+        if (scSleeve) srcKey = "SLEEVE:" + scSleeve.sleeve.sleeve_id;
+        else if (scMaster && Number(scMaster.unallocated_reserve_usd || 0) >= 0.01) srcKey = "MASTER_RESERVE:" + scMaster.master_id;
+      }
+      if (!srcKey) {
+        var anyIdleSleeve = activeSleeves.find(function (it) { return Number(it.sleeve.safe_transferable_usd || 0) >= 0.01; });
+        var anyIdleMaster = masters.find(function (m) { return Number(m.unallocated_reserve_usd || 0) >= 0.01; });
+        if (anyIdleSleeve) srcKey = "SLEEVE:" + anyIdleSleeve.sleeve.sleeve_id;
+        else if (anyIdleMaster) srcKey = "MASTER_RESERVE:" + anyIdleMaster.master_id;
+        else if (allKeys.length) srcKey = allKeys[0];
+      }
+    }
+
+    var dstKey = null;
+    if (preToKey && preToKey !== srcKey && allKeys.indexOf(preToKey) !== -1) {
+      dstKey = preToKey;
+    } else {
+      var srcInfo = findTransferEndpoint(srcKey);
+      if (srcInfo) {
+        var sameMasterOtherSleeve = activeSleeves.find(function (it) {
+          return it.master.master_id === srcInfo.master.master_id && ("SLEEVE:" + it.sleeve.sleeve_id) !== srcKey;
+        });
+        var otherMasterSleeve = activeSleeves.find(function (it) {
+          return it.master.master_id !== srcInfo.master.master_id && ("SLEEVE:" + it.sleeve.sleeve_id) !== srcKey;
+        });
+        if (sameMasterOtherSleeve) dstKey = "SLEEVE:" + sameMasterOtherSleeve.sleeve.sleeve_id;
+        else if (otherMasterSleeve) dstKey = "SLEEVE:" + otherMasterSleeve.sleeve.sleeve_id;
+        else if (srcInfo.kind === "SLEEVE") dstKey = "MASTER_RESERVE:" + srcInfo.master.master_id;
+        else {
+          var otherM = masters.find(function (m) { return m.master_id !== srcInfo.master.master_id; });
+          if (otherM) dstKey = "MASTER_RESERVE:" + otherM.master_id;
+        }
+      }
+      if (!dstKey) {
+        dstKey = allKeys.find(function (k) { return k !== srcKey; }) || srcKey;
+      }
+    }
+    return { srcKey: srcKey, dstKey: dstKey };
+  }
+
+  function populateCashflowSelectsForMode(preMasterId, preFromSleeveId, preToKey) {
+    var masters = (lastPortfolioOverview && lastPortfolioOverview.masters) || [];
+    if (cashflowMode === "TRANSFER") {
+      var xOpts = buildTransferOptionsHtml();
+      $("cfMasterSelect").innerHTML = xOpts;
+      $("cfToMasterSelect").innerHTML = xOpts;
+      var pair = pickDefaultTransferPair(preMasterId, preFromSleeveId, preToKey);
+      if (pair.srcKey) $("cfMasterSelect").value = pair.srcKey;
+      if (pair.dstKey) $("cfToMasterSelect").value = pair.dstKey;
+    } else {
+      var mOpts = buildMasterCashflowOptionsHtml();
+      $("cfMasterSelect").innerHTML = mOpts;
+      $("cfToMasterSelect").innerHTML = mOpts;
+      var chosen = preMasterId || (portfolioScope !== "grand" ? portfolioScope : (masters[0] && masters[0].master_id));
+      if (chosen && masters.some(function (x) { return x.master_id === chosen; })) {
+        $("cfMasterSelect").value = chosen;
+      }
+    }
+  }
+
+  function openCashflowDialog(mode, preMasterId, preFromSleeveId, preToKey) {
     if (!lastPortfolioOverview) return;
     var masters = lastPortfolioOverview.masters || [];
     if (!masters.length) return;
     cashflowMode = mode || "DEPOSIT";
     $("cashflowForm").reset();
     $("cfErr").classList.add("hidden");
+    if ($("cfAllowBelowInv")) $("cfAllowBelowInv").checked = false;
 
-    var optsHtml = masters.map(function (m) {
-      return '<option value="' + esc(m.master_id) + '">' + esc(m.label) + ' (Reserve $' + fmtComma(m.unallocated_reserve_usd, 0) + ' · กำไรคงค้าง $' + fmtComma(m.withdrawable_profit_usd || 0, 2) + ')</option>';
-    }).join("");
-    $("cfMasterSelect").innerHTML = optsHtml;
-    $("cfToMasterSelect").innerHTML = optsHtml;
-
-    var chosen = preMasterId || (portfolioScope !== "grand" ? portfolioScope : masters[0].master_id);
-    if (masters.some(function (x) { return x.master_id === chosen; })) {
-      $("cfMasterSelect").value = chosen;
-    }
-    var other = masters.find(function (x) { return x.master_id !== $("cfMasterSelect").value; });
-    if (other) $("cfToMasterSelect").value = other.master_id;
-
+    populateCashflowSelectsForMode(preMasterId || null, preFromSleeveId || null, preToKey || null);
     updateCashflowDialogUi();
     $("cashflowDialog").showModal();
   }
@@ -5950,22 +6111,110 @@
   function updateCashflowDialogUi() {
     if (!lastPortfolioOverview) return;
     var masters = lastPortfolioOverview.masters || [];
+    var activeSleeves = listActiveSleevesAll();
+    var totalEndpoints = masters.length + activeSleeves.length;
     var isXfer = cashflowMode === "TRANSFER";
-    if (isXfer && masters.length < 2) {
+    if (isXfer && totalEndpoints < 2) {
       cashflowMode = "DEPOSIT";
       isXfer = false;
+      populateCashflowSelectsForMode(null, null, null);
     }
     $("cfModeTabs").querySelectorAll(".pf-cf-tab").forEach(function (b) {
       var m = b.getAttribute("data-cf-mode");
       b.classList.toggle("active", m === cashflowMode);
-      if (m === "TRANSFER") b.disabled = masters.length < 2;
+      if (m === "TRANSFER") b.disabled = totalEndpoints < 2;
     });
 
-    $("cfMasterLbl").textContent = isXfer ? "จากพอร์ตต้นทาง (From Master)" : "พอร์ตหลัก (Master Portfolio)";
+    $("cfMasterLbl").textContent = isXfer ? "จากบัญชีต้นทาง (From — บอท หรือ Reserve)" : "พอร์ตหลัก (Master Portfolio)";
+    if ($("cfToMasterLbl")) $("cfToMasterLbl").textContent = "ไปบัญชีปลายทาง (To — บอท หรือ Reserve)";
     $("cfToMasterWrap").classList.toggle("hidden", !isXfer);
-    if (isXfer && $("cfToMasterSelect").value === $("cfMasterSelect").value) {
-      var alt = masters.find(function (x) { return x.master_id !== $("cfMasterSelect").value; });
-      if (alt) $("cfToMasterSelect").value = alt.master_id;
+    if ($("cfAmountWrap")) $("cfAmountWrap").classList.toggle("pf-dlg-span2", isXfer);
+
+    if (isXfer) {
+      if (!parseTransferKey($("cfMasterSelect").value) || !parseTransferKey($("cfToMasterSelect").value)) {
+        populateCashflowSelectsForMode(null, null, null);
+      }
+      if ($("cfToMasterSelect").value === $("cfMasterSelect").value) {
+        var opts = Array.prototype.slice.call($("cfToMasterSelect").options || []);
+        var altOpt = opts.find(function (o) { return o.value && o.value !== $("cfMasterSelect").value; });
+        if (altOpt) $("cfToMasterSelect").value = altOpt.value;
+      }
+
+      var src = findTransferEndpoint($("cfMasterSelect").value);
+      var dst = findTransferEndpoint($("cfToMasterSelect").value);
+      if (!src || !dst) return;
+
+      var crossMaster = src.master.master_id !== dst.master.master_id;
+      var allowBelow = false;
+      var maxAllowed = 0;
+
+      if (src.kind === "SLEEVE") {
+        var sl = src.sleeve;
+        var usedBuying = sl.used_buying_usd != null
+          ? Number(sl.used_buying_usd)
+          : (Number(sl.inventory_cost_usd || 0) + Number(sl.pending_buy_usd || 0));
+        var safeMax = sl.safe_transferable_usd != null
+          ? Number(sl.safe_transferable_usd)
+          : Math.max(0, Math.floor((Number(sl.allocated_capital_usd || 0) - Math.max(usedBuying, 1)) * 100) / 100);
+        var hardMax = sl.hard_transferable_usd != null
+          ? Number(sl.hard_transferable_usd)
+          : Math.max(0, Math.floor((Number(sl.allocated_capital_usd || 0) - 1) * 100) / 100);
+        var canOverride = (!sl.running || !!sl.drain_only) && hardMax > safeMax + 0.005;
+
+        $("cfOverrideWrap").classList.toggle("hidden", !canOverride);
+        if (!canOverride && $("cfAllowBelowInv")) $("cfAllowBelowInv").checked = false;
+        allowBelow = canOverride && !!($("cfAllowBelowInv") && $("cfAllowBelowInv").checked);
+        if (canOverride && $("cfOverrideLbl")) {
+          $("cfOverrideLbl").textContent = "อนุญาตลดงบต่ำกว่าต้นทุนของค้าง (คงขั้นต่ำ $1.00 · โอนได้สูงสุด $" + fmtComma(hardMax, 2) + ")";
+        }
+        maxAllowed = allowBelow ? hardMax : safeMax;
+        $("cfAmount").max = maxAllowed;
+        if (allowBelow) {
+          $("cfAmountHint").textContent = "โหมดลดต่ำกว่าของค้าง · งบ $" + fmtComma(sl.allocated_capital_usd, 2) + " · ใช้จริง $" + fmtComma(usedBuying, 2) + " · โอนได้สูงสุด $" + fmtComma(hardMax, 2) + " (คงขั้นต่ำ $1)";
+        } else if (sl.running && !sl.drain_only) {
+          $("cfAmountHint").textContent = "บอทกำลังรัน (ACTIVE) · ใช้จริง $" + fmtComma(usedBuying, 2) + " · โอนปลอดภัยสูงสุด $" + fmtComma(safeMax, 2);
+        } else {
+          $("cfAmountHint").textContent = "งบ $" + fmtComma(sl.allocated_capital_usd, 2) + " · ใช้จริง $" + fmtComma(usedBuying, 2) + " · โอนปลอดภัยสูงสุด $" + fmtComma(safeMax, 2);
+        }
+      } else {
+        $("cfOverrideWrap").classList.add("hidden");
+        if ($("cfAllowBelowInv")) $("cfAllowBelowInv").checked = false;
+        maxAllowed = crossMaster
+          ? Math.max(0, Number(src.master.withdrawable_principal_usd || 0))
+          : Math.max(0, Number(src.master.unallocated_reserve_usd || 0));
+        $("cfAmount").max = maxAllowed;
+        $("cfAmountHint").textContent = "Reserve ว่างใน " + src.master.label + " สูงสุด $" + fmtComma(maxAllowed, 2) +
+          (crossMaster ? " (โอนข้าม Master · Grand Total สุทธิ $0)" : " (เติมเข้าบอทใน Master เดียวกัน)");
+      }
+
+      if (maxAllowed >= 0.01) {
+        var maxLbl = (src.kind === "SLEEVE" && !allowBelow) ? "Max ปลอดภัย" : "Max";
+        $("cfQuickBtns").innerHTML = [0.25, 0.5, 1.0].map(function (r) {
+          var v = Math.floor(maxAllowed * r * 100) / 100;
+          if (v < 0.01) return "";
+          return '<button class="pf-btn-xs" data-cf-preset="' + v.toFixed(2) + '" type="button">' + (r === 1 ? maxLbl + " ($" + fmtComma(v, 2) + ")" : Math.round(r * 100) + "%") + '</button>';
+        }).join("");
+      } else {
+        $("cfQuickBtns").innerHTML = '<span class="dim" style="font-size:11px;">' +
+          (src.kind === "SLEEVE" ? "ไม่มีงบว่างปลอดภัยในบอทนี้" : "Reserve ว่างไม่พอ — เลือกโอนตรงจาก Sub-Account ที่มีงบว่างแทนได้") + '</span>';
+      }
+      $("btnCashflowSubmit").textContent = crossMaster ? "⇄ โอนงบข้าม Master (Atomic)" : "⇄ ย้ายงบภายใน Master (Atomic)";
+      if ($("cfFootHint")) {
+        $("cfFootHint").textContent = crossMaster
+          ? "ลง Cashflow Ledger คู่ TRANSFER_OUT / TRANSFER_IN และอัปเดต RiskGate 1x อัตโนมัติ"
+          : "ย้ายวงเงินซื้อ 1x ทันทีโดยไม่สร้างรายการฝาก-ถอนหลอกในสมุดบัญชี";
+      }
+      updateCashflowPreview();
+      return;
+    }
+
+    $("cfOverrideWrap").classList.add("hidden");
+    if ($("cfAllowBelowInv")) $("cfAllowBelowInv").checked = false;
+    if ($("cfFootHint")) $("cfFootHint").textContent = "ทุกรายการสามารถกด Void ยกเลิกแบบเก็บประวัติได้";
+
+    if (parseTransferKey($("cfMasterSelect").value)) {
+      var prevInfo = findTransferEndpoint($("cfMasterSelect").value);
+      populateCashflowSelectsForMode(prevInfo ? prevInfo.master.master_id : null, null, null);
     }
 
     var m = masters.find(function (x) { return x.master_id === $("cfMasterSelect").value; });
@@ -5993,24 +6242,18 @@
       maxAllowed = Math.max(0, Number(m.withdrawable_principal_usd || 0));
       $("cfAmount").max = maxAllowed;
       $("cfAmountHint").textContent = "ถอนเงินต้นได้สูงสุด $" + fmtComma(maxAllowed, 2) + " (เฉพาะ Reserve ที่ว่างอยู่)";
-      $("cfQuickBtns").innerHTML = maxAllowed >= 0.01
-        ? [0.25, 0.5, 1.0].map(function (r) {
-            var v = Math.floor(maxAllowed * r * 100) / 100;
-            return '<button class="pf-btn-xs" data-cf-preset="' + v.toFixed(2) + '" type="button">' + (r === 1 ? "Max ($" + fmtComma(v, 2) + ")" : Math.round(r * 100) + "%") + '</button>';
-          }).join("")
-        : '<span class="dim" style="font-size:11px;">Reserve ว่างไม่พอ (ต้องลดงบหรือ Archive ถุงก่อน)</span>';
+      if (maxAllowed >= 0.01) {
+        $("cfQuickBtns").innerHTML = [0.25, 0.5, 1.0].map(function (r) {
+          var v = Math.floor(maxAllowed * r * 100) / 100;
+          return '<button class="pf-btn-xs" data-cf-preset="' + v.toFixed(2) + '" type="button">' + (r === 1 ? "Max ($" + fmtComma(v, 2) + ")" : Math.round(r * 100) + "%") + '</button>';
+        }).join("");
+      } else {
+        var idleSleeve = (m.sleeves || []).find(function (sl) { return sl.status !== "ARCHIVED" && Number(sl.safe_transferable_usd || 0) >= 0.01; });
+        $("cfQuickBtns").innerHTML = idleSleeve
+          ? '<button class="pf-btn-xs primary" data-cf-jump-from="' + esc(idleSleeve.sleeve_id) + '" data-cf-jump-to="MASTER_RESERVE:' + esc(m.master_id) + '" type="button">⇄ ดึงงบว่างจาก ' + esc(idleSleeve.label) + ' ($' + fmtComma(idleSleeve.safe_transferable_usd, 2) + ') เข้า Reserve ก่อน</button>'
+          : '<span class="dim" style="font-size:11px;">Reserve ว่างไม่พอ (ต้องลดงบหรือ Archive ถุงก่อน)</span>';
+      }
       $("btnCashflowSubmit").textContent = "- บันทึกการถอนเงินต้น";
-    } else if (cashflowMode === "TRANSFER") {
-      maxAllowed = Math.max(0, Number(m.withdrawable_principal_usd || 0));
-      $("cfAmount").max = maxAllowed;
-      $("cfAmountHint").textContent = "โอนได้สูงสุด $" + fmtComma(maxAllowed, 2) + " (Reserve ว่างของต้นทาง · Grand Total สุทธิ $0)";
-      $("cfQuickBtns").innerHTML = maxAllowed >= 0.01
-        ? [0.5, 1.0].map(function (r) {
-            var v = Math.floor(maxAllowed * r * 100) / 100;
-            return '<button class="pf-btn-xs" data-cf-preset="' + v.toFixed(2) + '" type="button">' + (r === 1 ? "Max ($" + fmtComma(v, 2) + ")" : "50%") + '</button>';
-          }).join("")
-        : '<span class="dim" style="font-size:11px;">Reserve ต้นทางว่างไม่พอโอน</span>';
-      $("btnCashflowSubmit").textContent = "⇄ บันทึกการโอนข้าม Master";
     }
     updateCashflowPreview();
   }
@@ -6018,11 +6261,51 @@
   function updateCashflowPreview() {
     if (!lastPortfolioOverview || !$("cfPreviewBox")) return;
     var masters = lastPortfolioOverview.masters || [];
-    var m = masters.find(function (x) { return x.master_id === $("cfMasterSelect").value; });
-    if (!m) return;
     var amt = Math.max(0, Number($("cfAmount").value || 0));
     if (!isFinite(amt)) amt = 0;
 
+    if (cashflowMode === "TRANSFER") {
+      var src = findTransferEndpoint($("cfMasterSelect").value);
+      var dst = findTransferEndpoint($("cfToMasterSelect").value);
+      if (!src || !dst) return;
+      var crossMaster = src.master.master_id !== dst.master.master_id;
+      var rows = [];
+
+      if (src.kind === "SLEEVE") {
+        var sCap = Number(src.sleeve.allocated_capital_usd || 0);
+        var sUsed = src.sleeve.used_buying_usd != null
+          ? Number(src.sleeve.used_buying_usd)
+          : (Number(src.sleeve.inventory_cost_usd || 0) + Number(src.sleeve.pending_buy_usd || 0));
+        var sNext = sCap - amt;
+        var warnCls = sNext < sUsed - 1e-6 ? "warn" : "neg";
+        rows.push('<div class="pf-cf-preview-row"><span>ต้นทาง (' + esc(src.label) + ')</span><b class="' + warnCls + '">$' + fmtComma(sCap, 2) + ' → $' + fmtComma(Math.max(0, sNext), 2) + '</b></div>');
+      } else {
+        var sRes = Number(src.master.unallocated_reserve_usd || 0);
+        rows.push('<div class="pf-cf-preview-row"><span>ต้นทาง (' + esc(src.label) + ')</span><b class="neg">Reserve $' + fmtComma(sRes, 2) + ' → $' + fmtComma(Math.max(0, sRes - amt), 2) + '</b></div>');
+      }
+
+      if (dst.kind === "SLEEVE") {
+        var dCap = Number(dst.sleeve.allocated_capital_usd || 0);
+        rows.push('<div class="pf-cf-preview-row"><span>ปลายทาง (' + esc(dst.label) + ')</span><b class="pos">$' + fmtComma(dCap, 2) + ' → $' + fmtComma(dCap + amt, 2) + ' (1x ทันที)</b></div>');
+      } else {
+        var dRes = Number(dst.master.unallocated_reserve_usd || 0);
+        rows.push('<div class="pf-cf-preview-row"><span>ปลายทาง (' + esc(dst.label) + ')</span><b class="pos">Reserve $' + fmtComma(dRes, 2) + ' → $' + fmtComma(dRes + amt, 2) + '</b></div>');
+      }
+
+      if (crossMaster) {
+        var sPrin = Number(src.master.capital_usd || 0);
+        var dPrin = Number(dst.master.capital_usd || 0);
+        rows.push('<div class="pf-cf-preview-row"><span>เงินต้นพอร์ตหลัก</span><b>' + esc(src.master.label) + ' $' + fmtComma(sPrin, 0) + '→$' + fmtComma(Math.max(0, sPrin - amt), 0) + ' · ' + esc(dst.master.label) + ' $' + fmtComma(dPrin, 0) + '→$' + fmtComma(dPrin + amt, 0) + '</b></div>');
+        rows.push('<div class="pf-cf-preview-row"><span>สมุดบัญชี &amp; Grand Total</span><b class="accent">ลงคู่ TRANSFER_OUT/IN · สุทธิ $0.00</b></div>');
+      } else {
+        rows.push('<div class="pf-cf-preview-row"><span>เงินต้น ' + esc(src.master.label) + ' &amp; TWR</span><b class="accent">คงเดิม $' + fmtComma(src.master.capital_usd, 2) + ' (ไม่ลงฝาก-ถอน)</b></div>');
+      }
+      $("cfPreviewBox").innerHTML = rows.join("");
+      return;
+    }
+
+    var m = masters.find(function (x) { return x.master_id === $("cfMasterSelect").value; });
+    if (!m) return;
     var curPrin = Number(m.capital_usd || 0);
     var curRes = Number(m.unallocated_reserve_usd || 0);
     var curNav = Number(m.nav_usd || 0);
@@ -6046,15 +6329,6 @@
         '<div class="pf-cf-preview-row"><span>Reserve ว่าง</span><b>$' + fmtComma(curRes, 2) + ' → $' + fmtComma(curRes - amt, 2) + '</b></div>' +
         '<div class="pf-cf-preview-row"><span>Master Real NAV</span><b>$' + fmtComma(curNav, 2) + ' → $' + fmtComma(curNav - amt, 2) + '</b></div>' +
         '<div class="pf-cf-preview-row"><span>Sub-Account Active</span><b class="accent">ไม่กระทบ ($' + fmtComma(m.allocated_capital_usd, 0) + ')</b></div>';
-    } else {
-      var dst = masters.find(function (x) { return x.master_id === $("cfToMasterSelect").value; });
-      var dPrin = dst ? Number(dst.capital_usd || 0) : 0;
-      var dRes = dst ? Number(dst.unallocated_reserve_usd || 0) : 0;
-      $("cfPreviewBox").innerHTML =
-        '<div class="pf-cf-preview-row"><span>ต้นทาง (' + esc(m.label) + ')</span><b class="neg">$' + fmtComma(curPrin, 2) + ' → $' + fmtComma(curPrin - amt, 2) + '</b></div>' +
-        '<div class="pf-cf-preview-row"><span>ปลายทาง (' + esc(dst ? dst.label : "—") + ')</span><b class="pos">$' + fmtComma(dPrin, 2) + ' → $' + fmtComma(dPrin + amt, 2) + '</b></div>' +
-        '<div class="pf-cf-preview-row"><span>Reserve ปลายทาง</span><b>$' + fmtComma(dRes, 2) + ' → $' + fmtComma(dRes + amt, 2) + '</b></div>' +
-        '<div class="pf-cf-preview-row"><span>Grand Total สุทธิ</span><b class="accent">$0.00 (Internal Transfer)</b></div>';
     }
   }
 
@@ -6209,6 +6483,8 @@
         showToast(enable ? "เปิด Drain-Only แล้ว (หยุดซื้อ รอขาย TP จบ)" : "ปิด Drain-Only แล้ว");
       } else if (act === "budget" && sleeveId) {
         openSleeveBudgetDialog(sleeveId);
+      } else if (act === "transfer" && sleeveId) {
+        openCashflowDialog("TRANSFER", null, sleeveId, null);
       } else if (act === "archive" && sleeveId) {
         if (!window.confirm("ยืนยัน Archive Sub-Account นี้?\n• คืนวงเงินประกันกลับเข้า Master Reserve ทันที\n• เก็บประวัติกำไร/ขาดทุนไว้ในยอดรวมพอร์ตหลักและ Grand Total\n• สามารถเลือกใช้ประวัติเก่าต่อได้ในอนาคต")) return;
         var ar = await apiPost("/api/portfolio/sleeves/archive", { sleeve_id: sleeveId });
@@ -6285,18 +6561,42 @@
   if ($("cfModeTabs")) $("cfModeTabs").addEventListener("click", function (ev) {
     var b = ev.target.closest("[data-cf-mode]");
     if (!b || b.disabled) return;
-    cashflowMode = b.getAttribute("data-cf-mode");
+    var nextMode = b.getAttribute("data-cf-mode");
+    var wasXfer = cashflowMode === "TRANSFER";
+    var prevMaster = wasXfer
+      ? (findTransferEndpoint($("cfMasterSelect").value) || {}).master
+      : (lastPortfolioOverview && (lastPortfolioOverview.masters || []).find(function (x) { return x.master_id === $("cfMasterSelect").value; }));
+    cashflowMode = nextMode;
     $("cfErr").classList.add("hidden");
+    if ($("cfAllowBelowInv")) $("cfAllowBelowInv").checked = false;
+    if ((cashflowMode === "TRANSFER") !== wasXfer) {
+      populateCashflowSelectsForMode(prevMaster ? prevMaster.master_id : null, null, null);
+    }
     updateCashflowDialogUi();
   });
   if ($("cfQuickBtns")) $("cfQuickBtns").addEventListener("click", function (ev) {
+    var jumpBtn = ev.target.closest("[data-cf-jump-from]");
+    if (jumpBtn) {
+      var fromSlv = jumpBtn.getAttribute("data-cf-jump-from");
+      var toKey = jumpBtn.getAttribute("data-cf-jump-to");
+      cashflowMode = "TRANSFER";
+      $("cfErr").classList.add("hidden");
+      if ($("cfAllowBelowInv")) $("cfAllowBelowInv").checked = false;
+      populateCashflowSelectsForMode(null, fromSlv, toKey);
+      updateCashflowDialogUi();
+      return;
+    }
     var b = ev.target.closest("[data-cf-preset]");
     if (!b) return;
     $("cfAmount").value = b.getAttribute("data-cf-preset");
     updateCashflowPreview();
   });
-  if ($("cfMasterSelect")) $("cfMasterSelect").onchange = updateCashflowDialogUi;
-  if ($("cfToMasterSelect")) $("cfToMasterSelect").onchange = updateCashflowPreview;
+  if ($("cfMasterSelect")) $("cfMasterSelect").onchange = function () {
+    if ($("cfAllowBelowInv")) $("cfAllowBelowInv").checked = false;
+    updateCashflowDialogUi();
+  };
+  if ($("cfToMasterSelect")) $("cfToMasterSelect").onchange = updateCashflowDialogUi;
+  if ($("cfAllowBelowInv")) $("cfAllowBelowInv").onchange = updateCashflowDialogUi;
   if ($("cfAmount")) $("cfAmount").oninput = updateCashflowPreview;
 
   if ($("cashflowForm")) $("cashflowForm").onsubmit = async function (ev) {
@@ -6314,14 +6614,26 @@
       }
       var note = $("cfNote").value.trim() || null;
       var res;
+      var toastMsg = "บันทึกรายการลงสมุดบัญชีเรียบร้อย";
       if (cashflowMode === "TRANSFER") {
-        res = await apiPost("/api/portfolio/cashflow/transfer", {
-          from_master_id: $("cfMasterSelect").value,
-          to_master_id: $("cfToMasterSelect").value,
+        var srcEp = findTransferEndpoint($("cfMasterSelect").value);
+        var dstEp = findTransferEndpoint($("cfToMasterSelect").value);
+        if (!srcEp || !dstEp) throw new Error("กรุณาเลือกบัญชีต้นทางและปลายทาง");
+        if (srcEp.key === dstEp.key) throw new Error("บัญชีต้นทางและปลายทางต้องไม่ซ้ำกัน");
+        var isCross = srcEp.master.master_id !== dstEp.master.master_id;
+        res = await apiPost("/api/portfolio/transfer", {
+          from_kind: srcEp.kind,
+          from_id: srcEp.id,
+          to_kind: dstEp.kind,
+          to_id: dstEp.id,
           amount_usd: amt,
-          effective_utc: effUtc,
+          allow_below_inventory: !!($("cfAllowBelowInv") && $("cfAllowBelowInv").checked),
+          effective_utc: isCross ? effUtc : null,
           note: note
         });
+        toastMsg = isCross
+          ? "โอนงบข้าม Master เรียบร้อย · ลง Cashflow Ledger และอัปเดต RiskGate 1x แล้ว"
+          : "โอนงบภายใน Master เรียบร้อย · อัปเดต RiskGate 1x ทันที";
       } else {
         res = await apiPost("/api/portfolio/cashflow", {
           master_id: $("cfMasterSelect").value,
@@ -6333,7 +6645,7 @@
       }
       $("cashflowDialog").close();
       if (res.overview) { lastPortfolioOverview = res.overview; renderPortfolioOverview(res.overview); }
-      showToast(cashflowMode === "TRANSFER" ? "บันทึกการโอนข้าม Master เรียบร้อย" : "บันทึกรายการลงสมุดบัญชีเรียบร้อย");
+      showToast(toastMsg);
     } catch (e) {
       $("cfErr").textContent = e.message;
       $("cfErr").classList.remove("hidden");
