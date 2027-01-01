@@ -2,7 +2,7 @@
   "schema_version": "2.0.0",
   "track": "gsr",
   "prefix": "GSR",
-  "updated_at_utc": "2027-01-01T04:00:42Z",
+  "updated_at_utc": "2027-01-01T08:23:03Z",
   "families": {
     "AVWP": 5,
     "CARY": 1,
@@ -12,16 +12,16 @@
     "HOOK": 23,
     "HURST": 1,
     "MATH": 8,
-    "NUC": 30,
-    "OU": 67,
+    "NUC": 32,
+    "OU": 69,
     "PGRD": 1,
-    "QNT": 16,
+    "QNT": 17,
     "REG": 2,
     "REYN": 1,
     "SESS": 17,
     "SQZ": 5,
     "TRND": 4,
     "VSP": 7,
-    "ZSC": 21
+    "ZSC": 22
   }
 }
