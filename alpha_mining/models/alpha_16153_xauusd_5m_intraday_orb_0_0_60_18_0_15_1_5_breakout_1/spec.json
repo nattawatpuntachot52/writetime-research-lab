@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_16153_xauusd_5m_intraday_orb_0_0_60_18_0_15_1_5_breakout_1",
+  "trial_number": 16153,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":18,\"family\":\"intraday_orb\",\"params\":{\"buffer_frac\":0.15,\"eod_hour_utc\":18,\"max_range_pct\":1.5,\"max_trades_per_day\":1,\"mode\":\"breakout\",\"orb_minutes\":60,\"orb_start_hour_utc\":0,\"orb_start_min_utc\":0},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"5m\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "5m",
+  "family": "intraday_orb",
+  "params": {
+    "orb_start_hour_utc": 0,
+    "orb_start_min_utc": 0,
+    "orb_minutes": 60,
+    "eod_hour_utc": 18,
+    "buffer_frac": 0.15,
+    "max_range_pct": 1.5,
+    "mode": "breakout",
+    "max_trades_per_day": 1
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_orb_asia_1h",
+  "hypothesis": "Intraday ASIA_1H ORB (breakout, buf=0.15, max_rng=1.5%) on XAUUSD 5m, flat at 18:00 UTC.",
+  "eod_flat_hour_utc": 18,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2027-01-01",
+  "updated_at_utc": "2027-01-01T13:36:43Z",
+  "spec_sha256": "sha256:801aa99e22065956c860c19239a9fe8296e5a1916904182d96ec0945bde1a159"
+}
