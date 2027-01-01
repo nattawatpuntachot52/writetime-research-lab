@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_14304_ethusdt_30m_intraday_cvd_imbalance_0_13_21_12_1_4_10",
+  "trial_number": 14304,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"eod_flat_hour_utc\":21,\"family\":\"intraday_cvd_imbalance\",\"params\":{\"anchor_hour_utc\":0,\"eod_hour_utc\":21,\"hold_bars\":10,\"lookback\":12,\"mode\":\"trend\",\"session_start_hour_utc\":13,\"z_thresh\":1.4},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "30m",
+  "family": "intraday_cvd_imbalance",
+  "params": {
+    "anchor_hour_utc": 0,
+    "session_start_hour_utc": 13,
+    "eod_hour_utc": 21,
+    "lookback": 12,
+    "z_thresh": 1.4,
+    "hold_bars": 10,
+    "mode": "trend"
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_cvd_tren",
+  "hypothesis": "Intraday CVD order-flow trend (anchor=0UTC, lb=12, z=1.4) on ETHUSDT 30m, flat at 21:00 UTC.",
+  "eod_flat_hour_utc": 21,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2027-01-01",
+  "updated_at_utc": "2027-01-01T01:23:10Z",
+  "spec_sha256": "sha256:5f7532b34a2ea8feca82a90100a29c178577781280fb7d4a08e918a3cc8537a5"
+}

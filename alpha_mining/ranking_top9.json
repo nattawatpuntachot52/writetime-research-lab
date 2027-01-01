@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2027-01-01T00:36:50Z",
+  "generated_at_utc": "2027-01-01T01:23:29Z",
   "ranking_rule": {
     "primary": "sharpe_daily_ann DESC",
     "secondary": "max_drawdown_pct ASC",
@@ -13,56 +13,56 @@
       "require_oos_profit": false
     },
     "multiple_testing": {
-      "n_trials": 14181,
-      "expected_max_daily_sharpe_h0": 0.231284,
+      "n_trials": 14412,
+      "expected_max_daily_sharpe_h0": 0.231385,
       "by_symbol": {
         "ETHUSDT": {
-          "stored_models": 3947,
-          "n_trials_est": 5641,
-          "robust_daily_sharpe_sd": 0.046276,
-          "expected_max_daily_sharpe_h0": 0.17207,
-          "expected_max_ann_sharpe_h0": 3.287
+          "stored_models": 3957,
+          "n_trials_est": 5734,
+          "robust_daily_sharpe_sd": 0.046358,
+          "expected_max_daily_sharpe_h0": 0.172565,
+          "expected_max_ann_sharpe_h0": 3.297
         },
         "GSR": {
           "stored_models": 198,
-          "n_trials_est": 283,
+          "n_trials_est": 287,
           "robust_daily_sharpe_sd": 0.023006,
-          "expected_max_daily_sharpe_h0": 0.066191,
-          "expected_max_ann_sharpe_h0": 1.265
+          "expected_max_daily_sharpe_h0": 0.066293,
+          "expected_max_ann_sharpe_h0": 1.267
         },
         "NASDAQ": {
-          "stored_models": 3741,
-          "n_trials_est": 5346,
-          "robust_daily_sharpe_sd": 0.098688,
-          "expected_max_daily_sharpe_h0": 0.36561,
-          "expected_max_ann_sharpe_h0": 6.985
+          "stored_models": 3744,
+          "n_trials_est": 5425,
+          "robust_daily_sharpe_sd": 0.098848,
+          "expected_max_daily_sharpe_h0": 0.366571,
+          "expected_max_ann_sharpe_h0": 7.003
         },
         "XAUUSD": {
-          "stored_models": 2037,
-          "n_trials_est": 2911,
-          "robust_daily_sharpe_sd": 0.034991,
-          "expected_max_daily_sharpe_h0": 0.124131,
-          "expected_max_ann_sharpe_h0": 2.372
+          "stored_models": 2047,
+          "n_trials_est": 2966,
+          "robust_daily_sharpe_sd": 0.03504,
+          "expected_max_daily_sharpe_h0": 0.124477,
+          "expected_max_ann_sharpe_h0": 2.378
         }
       },
       "dsr_note": "Per-track robust DSR = P(SR > expected max SR of track trials) using winsorized/MAD cross-sectional dispersion"
     }
   },
-  "total_trials": 14181,
-  "total_models": 9923,
-  "qualified_count": 1304,
+  "total_trials": 14412,
+  "total_models": 9946,
+  "qualified_count": 1327,
   "disqualified_count": 8619,
   "total_by_symbol": {
-    "ETHUSDT": 3947,
+    "ETHUSDT": 3957,
     "GSR": 198,
-    "NASDAQ": 3741,
-    "XAUUSD": 2037
+    "NASDAQ": 3744,
+    "XAUUSD": 2047
   },
   "qualified_by_symbol": {
-    "ETHUSDT": 508,
+    "ETHUSDT": 518,
     "GSR": 149,
-    "NASDAQ": 127,
-    "XAUUSD": 520
+    "NASDAQ": 130,
+    "XAUUSD": 530
   },
   "top_ranked": [
     {
@@ -129,7 +129,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.4701,
+      "dsr_approx": 0.4669,
       "gate_passed": true,
       "disqualify_reasons": [],
       "rank": 1
@@ -571,7 +571,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.0624,
+      "dsr_approx": 0.061,
       "gate_passed": true,
       "disqualify_reasons": [],
       "rank": 7
@@ -643,87 +643,82 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.1355,
+      "dsr_approx": 0.1338,
       "gate_passed": true,
       "disqualify_reasons": [],
       "rank": 8
     },
     {
       "schema_version": "1.0",
-      "model_id": "alpha_8141_xauusd_30m_comp_asymmetric_vwap_volum_dip_in_lo",
-      "trial_number": 8141,
-      "run_id": "2026-12-22_run01",
-      "batch_date": "2026-12-22",
-      "round_no": 1,
-      "recorded_at_utc": "2026-12-22T00:35:56Z",
+      "model_id": "alpha_14377_nasdaq_5m_overnight_gap_intraday_6_13_21_0_5_4_5_16",
+      "trial_number": 14377,
+      "run_id": "2027-01-01_run01",
+      "batch_date": "2027-01-01",
+      "round_no": 2,
+      "recorded_at_utc": "2027-01-01T01:23:25Z",
       "evidence_status": "exploratory",
-      "spec_sha256": "sha256:95a2ae1a17483783a63746934bce13946453ca83a8b1efad5e23ff737641352e",
-      "spec_key": "{\"direction\":\"long_only\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"dip_in_regime\",\"entry_family\":\"vwap_volume_dislocation\",\"entry_params\":{\"max_hold\":8,\"mode\":\"absorption_reversion\",\"vol_mult\":1.25,\"window\":24,\"z_vwap\":1.6},\"gate_family\":\"asymmetric_semivariance\",\"gate_params\":{\"mode\":\"momentum\",\"skew_thresh\":0.24,\"window\":36}},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
-      "family": "compositional_signal",
-      "theme": "innov_compositional_signal",
-      "hypothesis": "Compositional Signal (asymmetric_semivariance [dip_in_regime] vwap_volume_dislocation) on XAUUSD 30m — pure Signal innovation.",
+      "spec_sha256": "sha256:909191768cbf8ecd9ae8319eda08adb7b9b757253fa5563dbef8f50c043a8468",
+      "spec_key": "{\"direction\":\"long_only\",\"eod_flat_hour_utc\":21,\"family\":\"overnight_gap_intraday\",\"params\":{\"eod_hour_utc\":21,\"max_drift_pct\":4.5,\"max_hold\":16,\"min_drift_pct\":0.5,\"mode\":\"fade\",\"open_hour_utc\":13,\"ref_hour_utc\":6},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"5m\",\"tp_pct\":0.0}",
+      "family": "overnight_gap_intraday",
+      "theme": "innov_intraday_gap_preny_fade",
+      "hypothesis": "Overnight drift fade (6->13 UTC, >=0.5%) on NASDAQ 5m, flat at 21:00 UTC.",
       "params": {
-        "gate_family": "asymmetric_semivariance",
-        "gate_params": {
-          "window": 36,
-          "skew_thresh": 0.24,
-          "mode": "momentum"
-        },
-        "entry_family": "vwap_volume_dislocation",
-        "entry_params": {
-          "window": 24,
-          "z_vwap": 1.6,
-          "vol_mult": 1.25,
-          "mode": "absorption_reversion",
-          "max_hold": 8
-        },
-        "combine": "dip_in_regime"
+        "ref_hour_utc": 6,
+        "open_hour_utc": 13,
+        "eod_hour_utc": 21,
+        "min_drift_pct": 0.5,
+        "max_drift_pct": 4.5,
+        "max_hold": 16,
+        "mode": "fade"
       },
-      "symbol": "XAUUSD",
-      "timeframe": "30m",
+      "symbol": "NASDAQ",
+      "timeframe": "5m",
       "direction": "long_only",
-      "bar_count": 52752,
-      "window_start_utc": "2023-12-18",
-      "window_end_utc": "2026-12-20",
-      "days_covered": 1099.0,
-      "total_return_pct": 16.4081,
-      "cagr_pct": 5.1791,
-      "max_drawdown_pct": 3.055,
-      "sharpe_daily_ann": 1.4032,
-      "sortino_daily_ann": 2.9075,
-      "calmar_ratio": 1.6953,
-      "psr_vs_zero": 0.9971,
-      "daily_sharpe_raw": 0.073444,
-      "trades": 90,
-      "long_trades": 90,
+      "bar_count": 77310,
+      "window_start_utc": "2026-04-06",
+      "window_end_utc": "2026-12-30",
+      "days_covered": 269.0,
+      "total_return_pct": 4.8534,
+      "cagr_pct": 6.6466,
+      "max_drawdown_pct": 4.1195,
+      "sharpe_daily_ann": 1.4308,
+      "sortino_daily_ann": 2.0393,
+      "calmar_ratio": 1.6135,
+      "psr_vs_zero": 0.8792,
+      "daily_sharpe_raw": 0.074889,
+      "trades": 62,
+      "long_trades": 62,
       "short_trades": 0,
-      "win_rate_pct": 52.22,
-      "profit_factor": 2.1807,
-      "avg_trade_pct": 0.1711,
-      "avg_hold_bars": 16.14,
-      "exposure_pct": 2.75,
-      "buy_hold_return_pct": 82.8288,
-      "excess_vs_buy_hold_pct": -66.4207,
-      "beta_to_underlying": 0.0239,
-      "corr_to_underlying": 0.1476,
-      "is_return_pct": 10.941,
-      "is_sharpe_ann": 1.713,
-      "is_max_drawdown_pct": 1.6034,
-      "oos_return_pct": 4.928,
-      "oos_sharpe_ann": 1.0977,
-      "oos_max_drawdown_pct": 1.9624,
-      "oos_fraction": 0.3,
-      "oos_days": 330,
+      "win_rate_pct": 61.29,
+      "profit_factor": 1.4756,
+      "avg_trade_pct": 0.0777,
+      "avg_hold_bars": 14.47,
+      "avg_hold_hours": 1.21,
+      "overnight_trades": 0,
+      "exposure_pct": 1.16,
+      "buy_hold_return_pct": 13.9141,
+      "excess_vs_buy_hold_pct": -9.0607,
+      "beta_to_underlying": 0.0117,
+      "corr_to_underlying": 0.0653,
+      "is_return_pct": 4.8534,
+      "is_sharpe_ann": 1.4308,
+      "is_max_drawdown_pct": 4.1195,
+      "oos_return_pct": 4.8534,
+      "oos_sharpe_ann": 1.4308,
+      "oos_max_drawdown_pct": 4.1195,
+      "oos_fraction": 0.0,
+      "oos_days": 0,
       "initial_capital": 10000.0,
-      "ending_equity_usd": 11640.81,
-      "cost_bps_per_side": 2.0,
+      "ending_equity_usd": 10485.34,
+      "cost_bps_per_side": 5.0,
       "sl_pct": 0.0,
       "tp_pct": 0.0,
       "time_stop_bars": 0,
+      "eod_flat_hour_utc": 21,
       "liquidated": false,
-      "data_source": "binance_vision:spot:PAXGUSDT",
+      "data_source": "binance_vision:um:QQQUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.0467,
+      "dsr_approx": 0.0,
       "gate_passed": true,
       "disqualify_reasons": [],
       "rank": 9
@@ -873,6 +868,78 @@
       },
       {
         "schema_version": "1.0",
+        "model_id": "alpha_14296_ethusdt_30m_gp_ema20_max2_sub_ret_8_ret_0_5_lo_eod0",
+        "trial_number": 14296,
+        "run_id": "2027-01-01_run01",
+        "batch_date": "2027-01-01",
+        "round_no": 2,
+        "recorded_at_utc": "2027-01-01T01:23:09Z",
+        "evidence_status": "exploratory",
+        "spec_sha256": "sha256:44dec93bf1eb5bbcf37d8a11773db3fad2c29d9e7570a33c9427cf036d02aadd",
+        "spec_key": "{\"direction\":\"long_only\",\"eod_flat_hour_utc\":0,\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"ema20-max2-sub-ret_8-ret_16-volr_12_48\",\"entry_th\":0.5,\"exit_th\":0.15,\"max_hold\":0},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+        "family": "symbolic_gp",
+        "theme": "innov_intraday_symbolic_gp",
+        "hypothesis": "Intraday EOD-flat Upside Signal Timing (+1 upside / 0 flat) on ETHUSDT 30m: score=EMA20(max(0.5·(ret_z(8) - ret_z(16)), vol_ratio(12,48))) (entry_th=0.5, exit_th=0.15, max_hold=0; nodes=6, depth=3).",
+        "params": {
+          "dna": "ema20-max2-sub-ret_8-ret_16-volr_12_48",
+          "entry_th": 0.5,
+          "exit_th": 0.15,
+          "max_hold": 0
+        },
+        "symbol": "ETHUSDT",
+        "timeframe": "30m",
+        "direction": "long_only",
+        "bar_count": 52752,
+        "window_start_utc": "2023-12-28",
+        "window_end_utc": "2026-12-30",
+        "days_covered": 1099.0,
+        "total_return_pct": 47.8992,
+        "cagr_pct": 13.8906,
+        "max_drawdown_pct": 13.2055,
+        "sharpe_daily_ann": 1.2779,
+        "sortino_daily_ann": 4.7031,
+        "calmar_ratio": 1.0519,
+        "psr_vs_zero": 0.9997,
+        "daily_sharpe_raw": 0.066891,
+        "trades": 56,
+        "long_trades": 56,
+        "short_trades": 0,
+        "win_rate_pct": 53.57,
+        "profit_factor": 2.9354,
+        "avg_trade_pct": 0.728,
+        "avg_hold_bars": 18.93,
+        "avg_hold_hours": 9.46,
+        "overnight_trades": 0,
+        "exposure_pct": 2.01,
+        "buy_hold_return_pct": -33.4965,
+        "excess_vs_buy_hold_pct": 81.3957,
+        "beta_to_underlying": 0.0184,
+        "corr_to_underlying": 0.117,
+        "is_return_pct": 47.8992,
+        "is_sharpe_ann": 1.2779,
+        "is_max_drawdown_pct": 13.2055,
+        "oos_return_pct": 47.8992,
+        "oos_sharpe_ann": 1.2779,
+        "oos_max_drawdown_pct": 13.2055,
+        "oos_fraction": 0.0,
+        "oos_days": 0,
+        "initial_capital": 10000.0,
+        "ending_equity_usd": 14789.92,
+        "cost_bps_per_side": 5.0,
+        "sl_pct": 0.0,
+        "tp_pct": 0.0,
+        "time_stop_bars": 0,
+        "eod_flat_hour_utc": 0,
+        "liquidated": false,
+        "data_source": "binance_vision:um:ETHUSDT",
+        "data_is_proxy": false,
+        "dsr_approx": 0.0002,
+        "gate_passed": true,
+        "disqualify_reasons": [],
+        "rank": 3
+      },
+      {
+        "schema_version": "1.0",
         "model_id": "alpha_4753_ethusdt_4h_vwap_volume_dislocation_48_2_3_1_7_thrust",
         "trial_number": 4753,
         "run_id": "2026-12-15_run01",
@@ -939,7 +1006,7 @@
         "dsr_approx": 0.0,
         "gate_passed": true,
         "disqualify_reasons": [],
-        "rank": 3
+        "rank": 4
       },
       {
         "schema_version": "1.0",
@@ -1009,7 +1076,7 @@
         "dsr_approx": 0.0005,
         "gate_passed": true,
         "disqualify_reasons": [],
-        "rank": 4
+        "rank": 5
       },
       {
         "schema_version": "1.0",
@@ -1079,7 +1146,7 @@
         "dsr_approx": 0.0,
         "gate_passed": true,
         "disqualify_reasons": [],
-        "rank": 5
+        "rank": 6
       },
       {
         "schema_version": "1.0",
@@ -1148,10 +1215,10 @@
         "liquidated": false,
         "data_source": "binance_vision:um:ETHUSDT",
         "data_is_proxy": false,
-        "dsr_approx": 0.0054,
+        "dsr_approx": 0.0052,
         "gate_passed": true,
         "disqualify_reasons": [],
-        "rank": 6
+        "rank": 7
       },
       {
         "schema_version": "1.0",
@@ -1221,7 +1288,7 @@
         "dsr_approx": 0.0,
         "gate_passed": true,
         "disqualify_reasons": [],
-        "rank": 7
+        "rank": 8
       },
       {
         "schema_version": "1.0",
@@ -1281,76 +1348,6 @@
         "oos_days": 548,
         "initial_capital": 10000.0,
         "ending_equity_usd": 37301.09,
-        "cost_bps_per_side": 5.0,
-        "sl_pct": 0.0,
-        "tp_pct": 0.0,
-        "time_stop_bars": 0,
-        "liquidated": false,
-        "data_source": "binance_vision:um:ETHUSDT",
-        "data_is_proxy": false,
-        "dsr_approx": 0.0,
-        "gate_passed": true,
-        "disqualify_reasons": [],
-        "rank": 8
-      },
-      {
-        "schema_version": "1.0",
-        "model_id": "alpha_4137_ethusdt_4h_vwap_volume_dislocation_72_2_3_1_7_thrust",
-        "trial_number": 4137,
-        "run_id": "2026-12-14_run01",
-        "batch_date": "2026-12-14",
-        "round_no": 1,
-        "recorded_at_utc": "2026-12-14T00:35:43Z",
-        "evidence_status": "exploratory",
-        "spec_sha256": "sha256:721c7f7a6915627560df8bec149157dbdf5715feeee7600f5ccf5c2f17cafa89",
-        "spec_key": "{\"direction\":\"long_short\",\"family\":\"vwap_volume_dislocation\",\"params\":{\"max_hold\":12,\"mode\":\"thrust_breakout\",\"vol_mult\":1.7,\"window\":72,\"z_vwap\":2.3},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
-        "family": "vwap_volume_dislocation",
-        "theme": "innov_vwap_thrust",
-        "hypothesis": "Signal-only VWAP(72) thrust_breakout on ETHUSDT 4h: requires |z|>=2.3 with relative volume >=1.7x.",
-        "params": {
-          "window": 72,
-          "z_vwap": 2.3,
-          "vol_mult": 1.7,
-          "mode": "thrust_breakout",
-          "max_hold": 12
-        },
-        "symbol": "ETHUSDT",
-        "timeframe": "4h",
-        "direction": "long_short",
-        "bar_count": 10944,
-        "window_start_utc": "2021-12-15",
-        "window_end_utc": "2026-12-12",
-        "days_covered": 1824.0,
-        "total_return_pct": 264.7436,
-        "cagr_pct": 29.5795,
-        "max_drawdown_pct": 32.1686,
-        "sharpe_daily_ann": 1.0876,
-        "sortino_daily_ann": 2.024,
-        "calmar_ratio": 0.9195,
-        "psr_vs_zero": 0.9959,
-        "daily_sharpe_raw": 0.056926,
-        "trades": 113,
-        "long_trades": 57,
-        "short_trades": 56,
-        "win_rate_pct": 55.75,
-        "profit_factor": 1.8594,
-        "avg_trade_pct": 1.3191,
-        "avg_hold_bars": 11.6,
-        "exposure_pct": 11.98,
-        "buy_hold_return_pct": -62.1018,
-        "excess_vs_buy_hold_pct": 326.8454,
-        "beta_to_underlying": -0.0279,
-        "corr_to_underlying": -0.0704,
-        "is_return_pct": 254.3489,
-        "is_sharpe_ann": 1.4269,
-        "is_max_drawdown_pct": 31.4015,
-        "oos_return_pct": 2.9335,
-        "oos_sharpe_ann": 0.1995,
-        "oos_max_drawdown_pct": 17.4061,
-        "oos_fraction": 0.3,
-        "oos_days": 548,
-        "initial_capital": 10000.0,
-        "ending_equity_usd": 36474.36,
         "cost_bps_per_side": 5.0,
         "sl_pct": 0.0,
         "tp_pct": 0.0,
@@ -1482,7 +1479,7 @@
         "broker_name": "ValetaxIntl-Live5",
         "data_source": "mt5_vault:ValetaxIntl-Live5",
         "data_is_proxy": false,
-        "dsr_approx": 0.4988,
+        "dsr_approx": 0.4973,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 1
@@ -1605,7 +1602,7 @@
         "broker_name": "ValetaxIntl-Live5",
         "data_source": "mt5_vault:ValetaxIntl-Live5",
         "data_is_proxy": false,
-        "dsr_approx": 0.4771,
+        "dsr_approx": 0.4755,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 2
@@ -1726,7 +1723,7 @@
         "broker_name": "ValetaxIntl-Live5",
         "data_source": "mt5_vault:ValetaxIntl-Live5",
         "data_is_proxy": false,
-        "dsr_approx": 0.4195,
+        "dsr_approx": 0.418,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 3
@@ -1850,7 +1847,7 @@
         "broker_name": "ValetaxIntl-Live5",
         "data_source": "mt5_vault:ValetaxIntl-Live5",
         "data_is_proxy": false,
-        "dsr_approx": 0.3436,
+        "dsr_approx": 0.3422,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 4
@@ -1971,7 +1968,7 @@
         "broker_name": "ValetaxIntl-Live5",
         "data_source": "mt5_vault:ValetaxIntl-Live5",
         "data_is_proxy": false,
-        "dsr_approx": 0.3274,
+        "dsr_approx": 0.326,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 5
@@ -2097,7 +2094,7 @@
         "broker_name": "ValetaxIntl-Live5",
         "data_source": "mt5_vault:ValetaxIntl-Live5",
         "data_is_proxy": false,
-        "dsr_approx": 0.3026,
+        "dsr_approx": 0.3012,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 6
@@ -2216,7 +2213,7 @@
         "broker_name": "ValetaxIntl-Live5",
         "data_source": "mt5_vault:ValetaxIntl-Live5",
         "data_is_proxy": false,
-        "dsr_approx": 0.2948,
+        "dsr_approx": 0.2934,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 7
@@ -2337,7 +2334,7 @@
         "broker_name": "ValetaxIntl-Live5",
         "data_source": "mt5_vault:ValetaxIntl-Live5",
         "data_is_proxy": false,
-        "dsr_approx": 0.2934,
+        "dsr_approx": 0.2921,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 8
@@ -2461,7 +2458,7 @@
         "broker_name": "ValetaxIntl-Live5",
         "data_source": "mt5_vault:ValetaxIntl-Live5",
         "data_is_proxy": false,
-        "dsr_approx": 0.2806,
+        "dsr_approx": 0.2793,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 9
@@ -2843,6 +2840,81 @@
       },
       {
         "schema_version": "1.0",
+        "model_id": "alpha_14377_nasdaq_5m_overnight_gap_intraday_6_13_21_0_5_4_5_16",
+        "trial_number": 14377,
+        "run_id": "2027-01-01_run01",
+        "batch_date": "2027-01-01",
+        "round_no": 2,
+        "recorded_at_utc": "2027-01-01T01:23:25Z",
+        "evidence_status": "exploratory",
+        "spec_sha256": "sha256:909191768cbf8ecd9ae8319eda08adb7b9b757253fa5563dbef8f50c043a8468",
+        "spec_key": "{\"direction\":\"long_only\",\"eod_flat_hour_utc\":21,\"family\":\"overnight_gap_intraday\",\"params\":{\"eod_hour_utc\":21,\"max_drift_pct\":4.5,\"max_hold\":16,\"min_drift_pct\":0.5,\"mode\":\"fade\",\"open_hour_utc\":13,\"ref_hour_utc\":6},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"5m\",\"tp_pct\":0.0}",
+        "family": "overnight_gap_intraday",
+        "theme": "innov_intraday_gap_preny_fade",
+        "hypothesis": "Overnight drift fade (6->13 UTC, >=0.5%) on NASDAQ 5m, flat at 21:00 UTC.",
+        "params": {
+          "ref_hour_utc": 6,
+          "open_hour_utc": 13,
+          "eod_hour_utc": 21,
+          "min_drift_pct": 0.5,
+          "max_drift_pct": 4.5,
+          "max_hold": 16,
+          "mode": "fade"
+        },
+        "symbol": "NASDAQ",
+        "timeframe": "5m",
+        "direction": "long_only",
+        "bar_count": 77310,
+        "window_start_utc": "2026-04-06",
+        "window_end_utc": "2026-12-30",
+        "days_covered": 269.0,
+        "total_return_pct": 4.8534,
+        "cagr_pct": 6.6466,
+        "max_drawdown_pct": 4.1195,
+        "sharpe_daily_ann": 1.4308,
+        "sortino_daily_ann": 2.0393,
+        "calmar_ratio": 1.6135,
+        "psr_vs_zero": 0.8792,
+        "daily_sharpe_raw": 0.074889,
+        "trades": 62,
+        "long_trades": 62,
+        "short_trades": 0,
+        "win_rate_pct": 61.29,
+        "profit_factor": 1.4756,
+        "avg_trade_pct": 0.0777,
+        "avg_hold_bars": 14.47,
+        "avg_hold_hours": 1.21,
+        "overnight_trades": 0,
+        "exposure_pct": 1.16,
+        "buy_hold_return_pct": 13.9141,
+        "excess_vs_buy_hold_pct": -9.0607,
+        "beta_to_underlying": 0.0117,
+        "corr_to_underlying": 0.0653,
+        "is_return_pct": 4.8534,
+        "is_sharpe_ann": 1.4308,
+        "is_max_drawdown_pct": 4.1195,
+        "oos_return_pct": 4.8534,
+        "oos_sharpe_ann": 1.4308,
+        "oos_max_drawdown_pct": 4.1195,
+        "oos_fraction": 0.0,
+        "oos_days": 0,
+        "initial_capital": 10000.0,
+        "ending_equity_usd": 10485.34,
+        "cost_bps_per_side": 5.0,
+        "sl_pct": 0.0,
+        "tp_pct": 0.0,
+        "time_stop_bars": 0,
+        "eod_flat_hour_utc": 21,
+        "liquidated": false,
+        "data_source": "binance_vision:um:QQQUSDT",
+        "data_is_proxy": true,
+        "dsr_approx": 0.0,
+        "gate_passed": true,
+        "disqualify_reasons": [],
+        "rank": 6
+      },
+      {
+        "schema_version": "1.0",
         "model_id": "alpha_1366_nasdaq_4h_comp_rsi_regime_impulse_ef_agree_ls",
         "trial_number": 1366,
         "run_id": "2026-12-07_run01",
@@ -2921,7 +2993,7 @@
         "dsr_approx": 0.0,
         "gate_passed": true,
         "disqualify_reasons": [],
-        "rank": 6
+        "rank": 7
       },
       {
         "schema_version": "1.0",
@@ -2996,7 +3068,7 @@
         "dsr_approx": 0.0,
         "gate_passed": true,
         "disqualify_reasons": [],
-        "rank": 7
+        "rank": 8
       },
       {
         "schema_version": "1.0",
@@ -3064,74 +3136,6 @@
         "oos_days": 63,
         "initial_capital": 10000.0,
         "ending_equity_usd": 10674.7,
-        "cost_bps_per_side": 5.0,
-        "sl_pct": 0.0,
-        "tp_pct": 0.0,
-        "time_stop_bars": 0,
-        "liquidated": false,
-        "data_source": "binance_vision:um:QQQUSDT",
-        "data_is_proxy": true,
-        "dsr_approx": 0.0,
-        "gate_passed": true,
-        "disqualify_reasons": [],
-        "rank": 8
-      },
-      {
-        "schema_version": "1.0",
-        "model_id": "alpha_5002_nasdaq_1h_asymmetric_semivariance_60_0_42_contrarian",
-        "trial_number": 5002,
-        "run_id": "2026-12-15_run01",
-        "batch_date": "2026-12-15",
-        "round_no": 3,
-        "recorded_at_utc": "2026-12-15T10:03:30Z",
-        "evidence_status": "exploratory",
-        "spec_sha256": "sha256:8ca64074f7a144878f1461a2373e2e91bcf7c841cf063189e41ffd91b554e04d",
-        "spec_key": "{\"direction\":\"long_only\",\"family\":\"asymmetric_semivariance\",\"params\":{\"mode\":\"contrarian\",\"skew_thresh\":0.42,\"window\":60},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"1h\",\"tp_pct\":0.0}",
-        "family": "asymmetric_semivariance",
-        "theme": "innov_semivariance_skew",
-        "hypothesis": "Signal-only realized semivariance skew (60b, thresh=0.42, contrarian) on NASDAQ 1h.",
-        "params": {
-          "window": 60,
-          "skew_thresh": 0.42,
-          "mode": "contrarian"
-        },
-        "symbol": "NASDAQ",
-        "timeframe": "1h",
-        "direction": "long_only",
-        "bar_count": 6059,
-        "window_start_utc": "2026-04-06",
-        "window_end_utc": "2026-12-14",
-        "days_covered": 253.0,
-        "total_return_pct": 11.9692,
-        "cagr_pct": 17.7287,
-        "max_drawdown_pct": 9.3376,
-        "sharpe_daily_ann": 1.2261,
-        "sortino_daily_ann": 1.7657,
-        "calmar_ratio": 1.8986,
-        "psr_vs_zero": 0.8429,
-        "daily_sharpe_raw": 0.064177,
-        "trades": 39,
-        "long_trades": 39,
-        "short_trades": 0,
-        "win_rate_pct": 69.23,
-        "profit_factor": 1.8017,
-        "avg_trade_pct": 0.2997,
-        "avg_hold_bars": 38.82,
-        "exposure_pct": 24.99,
-        "buy_hold_return_pct": 8.017,
-        "excess_vs_buy_hold_pct": 3.9522,
-        "beta_to_underlying": 0.3292,
-        "corr_to_underlying": 0.5951,
-        "is_return_pct": 15.2245,
-        "is_sharpe_ann": 2.3185,
-        "is_max_drawdown_pct": 3.2941,
-        "oos_return_pct": -2.8251,
-        "oos_sharpe_ann": -0.7572,
-        "oos_max_drawdown_pct": 8.2522,
-        "oos_fraction": 0.3,
-        "oos_days": 76,
-        "initial_capital": 10000.0,
-        "ending_equity_usd": 11196.92,
         "cost_bps_per_side": 5.0,
         "sl_pct": 0.0,
         "tp_pct": 0.0,
@@ -3210,7 +3214,7 @@
         "liquidated": false,
         "data_source": "binance_vision:spot:PAXGUSDT",
         "data_is_proxy": true,
-        "dsr_approx": 0.4701,
+        "dsr_approx": 0.4669,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 1
@@ -3279,7 +3283,7 @@
         "liquidated": false,
         "data_source": "binance_vision:spot:PAXGUSDT",
         "data_is_proxy": true,
-        "dsr_approx": 0.0624,
+        "dsr_approx": 0.061,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 2
@@ -3351,7 +3355,7 @@
         "liquidated": false,
         "data_source": "binance_vision:spot:PAXGUSDT",
         "data_is_proxy": true,
-        "dsr_approx": 0.1355,
+        "dsr_approx": 0.1338,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 3
@@ -3431,7 +3435,7 @@
         "liquidated": false,
         "data_source": "binance_vision:spot:PAXGUSDT",
         "data_is_proxy": true,
-        "dsr_approx": 0.0467,
+        "dsr_approx": 0.0456,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 4
@@ -3500,7 +3504,7 @@
         "liquidated": false,
         "data_source": "binance_vision:spot:PAXGUSDT",
         "data_is_proxy": true,
-        "dsr_approx": 0.0985,
+        "dsr_approx": 0.0971,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 5
@@ -3575,7 +3579,7 @@
         "liquidated": false,
         "data_source": "binance_vision:spot:PAXGUSDT",
         "data_is_proxy": true,
-        "dsr_approx": 0.0893,
+        "dsr_approx": 0.088,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 6
@@ -3643,7 +3647,7 @@
         "liquidated": false,
         "data_source": "binance_vision:spot:PAXGUSDT",
         "data_is_proxy": true,
-        "dsr_approx": 0.0356,
+        "dsr_approx": 0.0348,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 7
@@ -3712,7 +3716,7 @@
         "liquidated": false,
         "data_source": "binance_vision:spot:PAXGUSDT",
         "data_is_proxy": true,
-        "dsr_approx": 0.0808,
+        "dsr_approx": 0.0796,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 8
@@ -3787,7 +3791,7 @@
         "liquidated": false,
         "data_source": "binance_vision:spot:PAXGUSDT",
         "data_is_proxy": true,
-        "dsr_approx": 0.0346,
+        "dsr_approx": 0.0339,
         "gate_passed": true,
         "disqualify_reasons": [],
         "rank": 9
@@ -4993,7 +4997,7 @@
       "liquidated": false,
       "data_source": "binance_vision:um:QQQUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.0001,
+      "dsr_approx": 0.0,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30"
@@ -11196,7 +11200,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.0717,
+      "dsr_approx": 0.0706,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30"
@@ -12066,7 +12070,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.0147,
+      "dsr_approx": 0.0143,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30"
@@ -15920,7 +15924,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.007,
+      "dsr_approx": 0.0067,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30"
@@ -15990,7 +15994,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.0069,
+      "dsr_approx": 0.0066,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30"
@@ -20329,7 +20333,7 @@
       "liquidated": false,
       "data_source": "binance_vision:um:ETHUSDT",
       "data_is_proxy": false,
-      "dsr_approx": 0.0014,
+      "dsr_approx": 0.0013,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30"
@@ -20399,7 +20403,7 @@
       "liquidated": false,
       "data_source": "binance_vision:um:ETHUSDT",
       "data_is_proxy": false,
-      "dsr_approx": 0.0014,
+      "dsr_approx": 0.0013,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30"
@@ -20469,7 +20473,7 @@
       "liquidated": false,
       "data_source": "binance_vision:um:ETHUSDT",
       "data_is_proxy": false,
-      "dsr_approx": 0.0014,
+      "dsr_approx": 0.0013,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30"
@@ -20678,7 +20682,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.03,
+      "dsr_approx": 0.0294,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30"
@@ -20748,7 +20752,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.03,
+      "dsr_approx": 0.0294,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30"
@@ -20959,7 +20963,7 @@
       "liquidated": false,
       "data_source": "binance_vision:um:ETHUSDT",
       "data_is_proxy": false,
-      "dsr_approx": 0.0014,
+      "dsr_approx": 0.0013,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30"
@@ -22319,7 +22323,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.0001,
+      "dsr_approx": 0.0,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30"
@@ -23389,7 +23393,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.0026,
+      "dsr_approx": 0.0025,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30"
@@ -24967,7 +24971,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.0023,
+      "dsr_approx": 0.0022,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30"
@@ -28780,7 +28784,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.0017,
+      "dsr_approx": 0.0016,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30"
@@ -30800,7 +30804,7 @@
       "liquidated": false,
       "data_source": "binance_vision:um:ETHUSDT",
       "data_is_proxy": false,
-      "dsr_approx": 0.0007,
+      "dsr_approx": 0.0006,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30"
@@ -34620,7 +34624,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.0156,
+      "dsr_approx": 0.0153,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30"
@@ -38545,7 +38549,7 @@
       "liquidated": false,
       "data_source": "binance_vision:um:ETHUSDT",
       "data_is_proxy": false,
-      "dsr_approx": 0.0005,
+      "dsr_approx": 0.0004,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30"
@@ -43837,7 +43841,7 @@
       "broker_name": "ValetaxIntl-Live5",
       "data_source": "mt5_vault:ValetaxIntl-Live5",
       "data_is_proxy": false,
-      "dsr_approx": 0.0625,
+      "dsr_approx": 0.0621,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30"
@@ -56188,7 +56192,7 @@
       "broker_name": "ValetaxIntl-Live5",
       "data_source": "mt5_vault:ValetaxIntl-Live5",
       "data_is_proxy": false,
-      "dsr_approx": 0.0412,
+      "dsr_approx": 0.0408,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30"
@@ -61234,7 +61238,7 @@
       "broker_name": "ValetaxIntl-Live5",
       "data_source": "mt5_vault:ValetaxIntl-Live5",
       "data_is_proxy": false,
-      "dsr_approx": 0.034,
+      "dsr_approx": 0.0337,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30"
@@ -113953,7 +113957,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.002,
+      "dsr_approx": 0.0019,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30",
@@ -117421,7 +117425,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.002,
+      "dsr_approx": 0.0019,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30",
@@ -119175,7 +119179,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.002,
+      "dsr_approx": 0.0019,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30",
@@ -119776,7 +119780,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.002,
+      "dsr_approx": 0.0019,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30",
@@ -122025,7 +122029,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.002,
+      "dsr_approx": 0.0019,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30",
@@ -122169,7 +122173,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.002,
+      "dsr_approx": 0.0019,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30",
@@ -126141,7 +126145,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.002,
+      "dsr_approx": 0.0019,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30",
@@ -126369,7 +126373,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.002,
+      "dsr_approx": 0.0019,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30",
@@ -128685,7 +128689,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.002,
+      "dsr_approx": 0.0019,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30",
@@ -130353,7 +130357,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.002,
+      "dsr_approx": 0.0019,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30",
@@ -131361,7 +131365,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.002,
+      "dsr_approx": 0.0019,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30",
@@ -132525,7 +132529,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.002,
+      "dsr_approx": 0.0019,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30",
@@ -135803,7 +135807,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.002,
+      "dsr_approx": 0.0019,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30",
@@ -138467,7 +138471,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.002,
+      "dsr_approx": 0.0019,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30",
@@ -138539,7 +138543,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.002,
+      "dsr_approx": 0.0019,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30",
@@ -139691,7 +139695,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.002,
+      "dsr_approx": 0.0019,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30",
@@ -142859,7 +142863,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.002,
+      "dsr_approx": 0.0019,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30",
@@ -143003,7 +143007,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.002,
+      "dsr_approx": 0.0019,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30",
@@ -144519,7 +144523,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.002,
+      "dsr_approx": 0.0019,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30",
@@ -144663,7 +144667,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.002,
+      "dsr_approx": 0.0019,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30",
@@ -145683,7 +145687,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.002,
+      "dsr_approx": 0.0019,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30",
@@ -146958,7 +146962,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.002,
+      "dsr_approx": 0.0019,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30",
@@ -149658,7 +149662,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.002,
+      "dsr_approx": 0.0019,
       "gate_passed": false,
       "disqualify_reasons": [
         "TRADES_LT_30",
@@ -151834,7 +151838,7 @@
       "broker_name": "ValetaxIntl-Live5",
       "data_source": "mt5_vault:ValetaxIntl-Live5",
       "data_is_proxy": false,
-      "dsr_approx": 0.0056,
+      "dsr_approx": 0.0055,
       "gate_passed": false,
       "disqualify_reasons": [
         "RETURN_NOT_PROFITABLE",
@@ -154826,7 +154830,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.0019,
+      "dsr_approx": 0.0018,
       "gate_passed": false,
       "disqualify_reasons": [
         "RETURN_NOT_PROFITABLE",
@@ -158278,7 +158282,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.0018,
+      "dsr_approx": 0.0017,
       "gate_passed": false,
       "disqualify_reasons": [
         "RETURN_NOT_PROFITABLE",
@@ -169267,7 +169271,7 @@
       "broker_name": "ValetaxIntl-Live5",
       "data_source": "mt5_vault:ValetaxIntl-Live5",
       "data_is_proxy": false,
-      "dsr_approx": 0.0039,
+      "dsr_approx": 0.0038,
       "gate_passed": false,
       "disqualify_reasons": [
         "RETURN_NOT_PROFITABLE",
@@ -180853,7 +180857,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.0001,
+      "dsr_approx": 0.0,
       "gate_passed": false,
       "disqualify_reasons": [
         "RETURN_NOT_PROFITABLE",
@@ -186640,7 +186644,7 @@
       "broker_name": "ValetaxIntl-Live5",
       "data_source": "mt5_vault:ValetaxIntl-Live5",
       "data_is_proxy": false,
-      "dsr_approx": 0.0027,
+      "dsr_approx": 0.0026,
       "gate_passed": false,
       "disqualify_reasons": [
         "RETURN_NOT_PROFITABLE",
@@ -193210,7 +193214,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.0011,
+      "dsr_approx": 0.001,
       "gate_passed": false,
       "disqualify_reasons": [
         "RETURN_NOT_PROFITABLE",
@@ -195924,7 +195928,7 @@
       "broker_name": "ValetaxIntl-Live5",
       "data_source": "mt5_vault:ValetaxIntl-Live5",
       "data_is_proxy": false,
-      "dsr_approx": 0.0022,
+      "dsr_approx": 0.0021,
       "gate_passed": false,
       "disqualify_reasons": [
         "RETURN_NOT_PROFITABLE",
@@ -206571,7 +206575,7 @@
       "broker_name": "ValetaxIntl-Live5",
       "data_source": "mt5_vault:ValetaxIntl-Live5",
       "data_is_proxy": false,
-      "dsr_approx": 0.0017,
+      "dsr_approx": 0.0016,
       "gate_passed": false,
       "disqualify_reasons": [
         "RETURN_NOT_PROFITABLE",
@@ -208787,7 +208791,7 @@
       "broker_name": "ValetaxIntl-Live5",
       "data_source": "mt5_vault:ValetaxIntl-Live5",
       "data_is_proxy": false,
-      "dsr_approx": 0.0016,
+      "dsr_approx": 0.0015,
       "gate_passed": false,
       "disqualify_reasons": [
         "RETURN_NOT_PROFITABLE",
@@ -231615,7 +231619,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "dsr_approx": 0.0006,
+      "dsr_approx": 0.0005,
       "gate_passed": false,
       "disqualify_reasons": [
         "RETURN_NOT_PROFITABLE",

@@ -2,25 +2,25 @@
   "schema_version": "2.0.0",
   "track": "xau",
   "prefix": "XAU",
-  "updated_at_utc": "2027-01-01T00:37:02Z",
+  "updated_at_utc": "2027-01-01T01:23:39Z",
   "families": {
     "ASEM": 127,
-    "ASIA": 40,
+    "ASIA": 42,
     "AVWP": 8,
     "BB": 4,
     "CAL": 5,
-    "COMP": 291,
+    "COMP": 292,
     "CVD": 12,
     "DONC": 10,
     "GAP": 28,
-    "GP": 352,
+    "GP": 353,
     "HA": 5,
     "HOOK": 36,
     "HURST": 191,
     "IBS": 5,
     "IMP": 6,
     "JERK": 36,
-    "KLM": 320,
+    "KLM": 325,
     "MAC": 7,
     "ORB": 9,
     "PDHL": 21,
@@ -34,6 +34,6 @@
     "THERM": 36,
     "TIME": 6,
     "VOLB": 3,
-    "VWAP": 228
+    "VWAP": 229
   }
 }
