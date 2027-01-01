@@ -243,6 +243,7 @@ def _describe_alpha_details(spec: dict[str, Any], metrics: dict[str, Any]) -> di
             "single_1x": "Single-Shot ยิง 1 ไม้เต็มกรอบ",
             "equal_3x": "Type-A Equal 3-Tranche (0.33/0.33/0.34 แบ่งเข้าทุก +0.5Z)",
             "pyramid_3x": "Type-A Pyramid 3-Tranche (0.20/0.30/0.50 แบ่งเข้าทุก +0.5Z)",
+            "z_prog_4x": "Type-A Progressive 4-Tranche (0.12/0.19/0.29/0.40 แบ่งเข้าทุก +0.5Z)",
             "grid_4x_tp": "Type-A Grid 4-Tranche Partial-TP (0.25×4 แบ่งเข้าทุก +0.4Z ปิดทำกำไรทีละไม้)",
         }.get(spm, spm)
         avg_scale = float(metrics.get("avg_gross_scale", 1.0) or 1.0)

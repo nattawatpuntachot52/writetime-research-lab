@@ -64,6 +64,7 @@ SPLIT_MODES: tuple[str, ...] = (
     "single_1x",
     "equal_3x",
     "pyramid_3x",
+    "z_prog_4x",
     "grid_4x_tp",
 )
 GSR_LADDER_FAMILIES: tuple[str, ...] = (
@@ -81,6 +82,8 @@ SPLIT_MODE_CONFIGS: dict[str, tuple[tuple[float, ...], float, bool]] = {
     "single_1x": ((1.0,), 0.0, False),
     "equal_3x": ((0.33, 0.33, 0.34), 0.5, False),
     "pyramid_3x": ((0.20, 0.30, 0.50), 0.5, False),
+    # 4-tranche depth-progressive schedule adapted from B-529 DepthProgressiveSize (power 1.25, 3.33x ratio)
+    "z_prog_4x": ((0.120049, 0.190996, 0.288791, 0.400164), 0.5, False),
     "grid_4x_tp": ((0.25, 0.25, 0.25, 0.25), 0.4, True),
 }
 GSR_ALLOWED_TIMEFRAMES: tuple[str, ...] = ("15m", "30m", "1h", "4h", "1d")
@@ -3034,6 +3037,7 @@ def run_gsr_pairs_backtest(
     split_mode: str = DEFAULT_GSR_SPLIT_MODE,
     split_step_z: float | None = None,
     grid_tp_z: float = 0.6,
+    corr_freeze_floor: float = 0.0,
     ladder_context: GsrLadderContext | None = None,
     accounting_mode: str = "inventory_cap_oz",
     max_oz_xau: float = DEFAULT_GSR_MAX_OZ_XAU,
@@ -3071,6 +3075,9 @@ def run_gsr_pairs_backtest(
         raise ValueError(f"unknown accounting_mode {accounting_mode!r}")
     if max_oz_xau <= 0.0 or max_oz_xag <= 0.0:
         raise ValueError("max_oz_xau and max_oz_xag must be > 0")
+    cf_floor = float(corr_freeze_floor or 0.0)
+    if not math.isfinite(cf_floor) or not (0.0 <= cf_floor < 1.0):
+        raise ValueError(f"corr_freeze_floor must be finite in [0.0, 1.0), got {corr_freeze_floor!r}")
 
     w_a_arr, w_b_arr = compute_causal_hedge_weights(pair, hedge_mode=mode, hedge_window=hedge_window)
     base_scales = compute_causal_size_scalars(
@@ -3081,6 +3088,11 @@ def run_gsr_pairs_backtest(
         size_window=size_window,
         target_vol_ann=target_vol_ann,
         min_size=min_size,
+    )
+    corr_ab_arr: list[float] | None = (
+        compute_causal_pair_diagnostics(pair, w_a_arr, w_b_arr, window=size_window)[1]
+        if cf_floor > 0.0
+        else None
     )
     lo_size = max(0.05, min(1.0, float(min_size)))
     specs = pair.broker_specs
@@ -3397,7 +3409,12 @@ def run_gsr_pairs_backtest(
                         eq[j] = 0.0
                         continue
 
-                if not open_lots and want != 0 and cash_usd > 0.0:
+                if (
+                    not open_lots
+                    and want != 0
+                    and cash_usd > 0.0
+                    and (corr_ab_arr is None or corr_ab_arr[j - 1] >= cf_floor)
+                ):
                     raw_wa = w_a_arr[j - 1]
                     raw_wb = w_b_arr[j - 1]
                     scale = _causal_scale(j)
@@ -3510,6 +3527,8 @@ def run_gsr_pairs_backtest(
                             if k_idx in open_k_set:
                                 continue
                             if (not partial_tp) and (k_idx in fired_k_cycle):
+                                continue
+                            if corr_ab_arr is not None and k_idx >= 1 and corr_ab_arr[j - 1] < cf_floor:
                                 continue
                             trig_z = ctx.z_entry + k_idx * step_z
                             triggered = (cand_side == 1 and z_prev <= -trig_z) or (cand_side == -1 and z_prev >= trig_z)
@@ -3777,6 +3796,7 @@ def run_gsr_pairs_backtest(
         "accounting_mode": acct_mode,
         "full_cash_1x": bool(full_cash_1x) if acct_mode == "inventory_cap_oz" else False,
         "split_mode": sp_mode,
+        "corr_freeze_floor": round(cf_floor, 4),
         "max_oz_xau": round(float(max_oz_xau), 4),
         "max_oz_xag": round(float(max_oz_xag), 4),
         "net_pnl_usd": round(net_pnl_usd, 2),

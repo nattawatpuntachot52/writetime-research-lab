@@ -258,7 +258,19 @@ class StrategyRegistryAndUnifiedPortalTests(unittest.TestCase):
                     "mtm_return_pct": 61.0,
                     "active_trading_pct": 88.0,
                     "weekly_count": 50,
+                    "weekly_positive_cf_pct": 84.0,
+                    "weekly_median_cf_usd": 135.0,
                     "closed_trades_count": 1200,
+                    "buy_fills": 620,
+                    "sell_fills": 580,
+                    "buy_volume_eth": 42.5,
+                    "sell_volume_eth": 40.5,
+                    "total_volume_eth": 83.0,
+                    "turnover_usd": 248000.0,
+                    "unrealized_end_usd": -420.0,
+                    "ending_open_qty": 2.0,
+                    "max_open_qty": 2.5,
+                    "max_utilization_pct": 65.9,
                     "would_liquidate": False,
                     "crash_stress": {"max_drawdown_pct": 11.2},
                 },
@@ -324,6 +336,26 @@ class StrategyRegistryAndUnifiedPortalTests(unittest.TestCase):
             ):
                 p = site_dir / rel
                 self.assertTrue(p.is_file(), f"Missing generated file: {rel}")
+
+            # Verify lossless v2.5 metrics & smart library/compare redirect stub
+            grid_doc = json.loads((site_dir / "data" / "tracks" / "grid.json").read_text(encoding="utf-8"))
+            grid_m = grid_doc["models"][0]
+            self.assertEqual(grid_m["ending_open_qty"], 2.0)
+            self.assertEqual(grid_m["unrealized_end_usd"], -420.0)
+            self.assertEqual(grid_m["max_utilization_pct"], 65.9)
+            self.assertEqual(grid_m["buy_volume_eth"], 42.5)
+            self.assertEqual(grid_m["sell_volume_eth"], 40.5)
+            self.assertEqual(grid_m["turnover_usd"], 248000.0)
+
+            lib_stub = (site_dir / "library.html").read_text(encoding="utf-8")
+            self.assertIn("#view=library", lib_stub)
+            self.assertIn("#view=compare", lib_stub)
+            self.assertIn("&compare=", lib_stub)
+
+            app_js = (site_dir / "assets" / "unified_app.js").read_text(encoding="utf-8")
+            self.assertIn("buildCompareWinnerKpisHtml", app_js)
+            self.assertIn("buildHeadToHeadMatrixHtml", app_js)
+            self.assertIn("wt_lab_compare_v1", app_js)
 
             # Verify 100% Zero-CDN across ALL generated HTML, CSS, JS
             for ext in ("*.html", "*.css", "*.js"):
