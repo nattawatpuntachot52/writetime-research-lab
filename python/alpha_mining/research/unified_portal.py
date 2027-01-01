@@ -159,7 +159,7 @@ def _render_index_shell_html() -> str:
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>WRITE TIME · Unified Research Lab v2</title>
   <link rel="icon" type="image/png" href="./writetime_logo.png">
-  <link rel="stylesheet" href="./assets/unified_app.css">
+  <link rel="stylesheet" href="./assets/unified_app.css?_r=2026123103">
 </head>
 <body>
   <header class="topbar" id="topbar">
@@ -192,15 +192,19 @@ def _render_index_shell_html() -> str:
     <aside class="drawer" id="drawerPanel" role="dialog" aria-modal="true" aria-label="Model Tearsheet"></aside>
   </div>
 
+  <div class="col-picker-pop" id="colPickerPop" role="dialog" aria-label="เลือกคอลัมน์แสดงผล" hidden></div>
+  <div class="chart-tooltip" id="chartTooltip" role="tooltip" hidden></div>
   <div class="toast" id="toastBox" role="status" aria-live="polite"></div>
 
-  <script src="./assets/unified_app.js"></script>
+  <script src="./assets/unified_app.js?_r=2026123103"></script>
 </body>
 </html>
 """
 
 
-def _render_redirect_stub(target_rel: str, title: str, *, map_sym_hash: bool = False) -> str:
+def _render_redirect_stub(
+    target_rel: str, title: str, *, map_sym_hash: bool = False, library_route: bool = False
+) -> str:
     if map_sym_hash:
         script = (
             "(function(){var h=location.hash||'';"
@@ -210,8 +214,29 @@ def _render_redirect_stub(target_rel: str, title: str, *, map_sym_hash: bool = F
             f"location.replace('{target_rel}#track='+t);"
             "})();"
         )
+    elif library_route:
+        script = (
+            "(function(){var h=location.hash||'';"
+            "if(/^#compare/i.test(h)){"
+            "var rest=h.slice(8);"
+            "var q='';"
+            "if(rest.charAt(0)==='='&&rest.length>1){q='&compare='+rest.slice(1);}"
+            "else if(rest.charAt(0)==='?'&&rest.length>1){q='&'+rest.slice(1);}"
+            "else if(rest.charAt(0)==='&'&&rest.length>1){q=rest;}"
+            "location.replace('./index.html#view=compare'+q);"
+            "}else if(h&&(h.indexOf('view=')>=0||h.indexOf('track=')>=0||h.indexOf('model=')>=0)){"
+            "location.replace('./index.html'+h);"
+            "}else{"
+            f"location.replace('{target_rel}');"
+            "}})();"
+        )
     else:
-        script = f"location.replace('{target_rel}'+(location.hash||''));"
+        script = (
+            "(function(){var h=location.hash||'';"
+            f"var base='{target_rel}';"
+            "if(!h||base.indexOf('#')>=0){location.replace(base);}else{location.replace(base+h);}"
+            "})();"
+        )
     return (
         f'<!DOCTYPE html><html lang="th"><head><meta charset="UTF-8">'
         f'<link rel="icon" href="data:,">'
@@ -385,6 +410,9 @@ def build_unified_portal(
             sharpe_v = _safe_float(metrics.get("sharpe_daily_ann"), 0.0, 3)
             dd_v = _safe_float(metrics.get("max_drawdown_pct"), 0.0, 2)
             ret_v = _safe_float(metrics.get("total_return_pct"), 0.0, 2)
+            bh_v = _safe_float(metrics.get("buy_hold_return_pct"), 0.0, 2)
+            exc_raw = metrics.get("excess_vs_buy_hold_pct")
+            psr_raw = _opt_float(metrics.get("psr_vs_zero"), 4)
             item: dict[str, Any] = {
                 "id": sid,
                 "alias": short_alias,
@@ -399,22 +427,28 @@ def build_unified_portal(
                 "family_code": fcode,
                 "family_label": _family_label(track, fam),
                 "batch_date": safe_bdate,
+                "round_no": int(metrics.get("round_no") or 0),
                 "trial_number": int(reg.get("trial_number") or 0),
                 "gate_status": str(reg["gate_status"]),
                 "disqualify_reasons": list(reg.get("disqualify_reasons") or []),
                 "liquidated": bool(metrics.get("liquidated", False)),
                 "sharpe": sharpe_v,
                 "_daily_sharpe_raw": _safe_float(metrics.get("daily_sharpe_raw"), 0.0, 6),
+                "psr_pct": round(psr_raw * 100.0, 1) if psr_raw is not None else None,
                 "sortino": _safe_float(metrics.get("sortino_daily_ann"), 0.0, 2),
                 "calmar": _safe_float(metrics.get("calmar_ratio"), 0.0, 2),
                 "return_pct": ret_v,
                 "cagr_pct": _safe_float(metrics.get("cagr_pct"), 0.0, 2),
-                "buy_hold_pct": _safe_float(metrics.get("buy_hold_return_pct"), 0.0, 2),
+                "buy_hold_pct": bh_v,
+                "excess_pct": _safe_float(exc_raw, round(ret_v - bh_v, 2), 2),
+                "ending_equity_usd": _opt_float(metrics.get("ending_equity_usd"), 2),
                 "max_drawdown_pct": dd_v,
                 "ann_vol_pct": _safe_float(stab.get("ann_vol_pct"), 0.0, 2),
                 "ulcer_index_pct": _safe_float(stab.get("ulcer_index_pct"), 0.0, 2),
                 "equity_r2": _safe_float(stab.get("equity_r2"), 0.0, 3),
                 "trades": int(metrics.get("trades") or 0),
+                "long_trades": int(metrics.get("long_trades") or 0),
+                "short_trades": int(metrics.get("short_trades") or 0),
                 "win_rate_pct": _safe_float(metrics.get("win_rate_pct"), 0.0, 1),
                 "profit_factor": _safe_float(metrics.get("profit_factor"), 0.0, 2),
                 "exposure_pct": _safe_float(metrics.get("exposure_pct"), 0.0, 1),
@@ -422,6 +456,10 @@ def build_unified_portal(
                 "corr": _safe_float(metrics.get("corr_to_underlying"), 0.0, 2),
                 "avg_trade_pct": _safe_float(metrics.get("avg_trade_pct"), 0.0, 3),
                 "avg_hold_bars": _safe_float(metrics.get("avg_hold_bars"), 0.0, 1),
+                "sl_pct": _opt_float(metrics.get("sl_pct", params.get("sl_pct")), 2),
+                "tp_pct": _opt_float(metrics.get("tp_pct", params.get("tp_pct")), 2),
+                "time_stop_bars": int(metrics.get("time_stop_bars") or params.get("time_stop_bars") or 0),
+                "cost_bps": _opt_float(metrics.get("cost_bps_per_side"), 2),
                 "window_start": str(metrics.get("window_start_utc") or "")[:10],
                 "window_end": str(metrics.get("window_end_utc") or "")[:10],
                 "days_covered": _safe_float(metrics.get("days_covered"), 0.0, 1),
@@ -435,18 +473,39 @@ def build_unified_portal(
                         "hedge_mode": str(params.get("hedge_mode") or metrics.get("hedge_mode") or ""),
                         "size_mode": str(params.get("size_mode") or metrics.get("size_mode") or ""),
                         "split_mode": str(params.get("split_mode") or metrics.get("split_mode") or ""),
+                        "corr_freeze_floor": _opt_float(
+                            params.get("corr_freeze_floor", metrics.get("corr_freeze_floor")), 2
+                        ),
                         "accounting_mode": str(metrics.get("accounting_mode") or ""),
                         "full_cash_1x": bool(metrics.get("full_cash_1x", False)),
                         "initial_capital": _safe_float(metrics.get("initial_capital"), 8000.0, 2),
+                        "safe_cash_100x_usd": _opt_float(metrics.get("safe_cash_100x_usd"), 0),
+                        "peak_margin_100x_usd": _opt_float(metrics.get("peak_margin_100x_usd"), 0),
                         "net_pnl_usd": _opt_float(metrics.get("net_pnl_usd"), 2),
                         "max_dd_usd": _opt_float(metrics.get("max_dd_usd"), 2),
                         "pnl_to_dd": _opt_float(metrics.get("pnl_to_dd_ratio"), 2),
                         "peak_oz_xau": _opt_float(metrics.get("peak_oz_xau"), 2),
                         "peak_oz_xag": _opt_float(metrics.get("peak_oz_xag"), 1),
+                        "avg_oz_xau": _opt_float(metrics.get("avg_oz_xau"), 3),
+                        "avg_oz_xag": _opt_float(metrics.get("avg_oz_xag"), 2),
+                        "max_oz_xau": _opt_float(metrics.get("max_oz_xau"), 2),
+                        "max_oz_xag": _opt_float(metrics.get("max_oz_xag"), 1),
+                        "avg_w_xau": _opt_float(metrics.get("avg_w_xau"), 1),
+                        "avg_w_xag": _opt_float(metrics.get("avg_w_xag"), 1),
                         "peak_notional_usd": _opt_float(metrics.get("peak_notional_usd"), 0),
                         "peak_entry_leverage": _opt_float(metrics.get("peak_entry_leverage"), 2),
+                        "avg_gross_scale": _opt_float(metrics.get("avg_gross_scale"), 2),
+                        "beta_xau": _opt_float(metrics.get("beta_to_xau"), 3),
+                        "beta_xag": _opt_float(metrics.get("beta_to_xag"), 3),
+                        "corr_xau": _opt_float(metrics.get("corr_to_xau"), 3),
+                        "corr_xag": _opt_float(metrics.get("corr_to_xag"), 3),
+                        "avg_hold_hours": _opt_float(metrics.get("avg_hold_hours"), 1),
+                        "overnight_trades": int(metrics.get("overnight_trades") or 0),
+                        "avg_rt_spread_bps": _opt_float(metrics.get("avg_rt_spread_bps"), 2),
                         "total_spread_usd": _opt_float(metrics.get("total_spread_usd"), 2),
                         "total_swap_usd": _opt_float(metrics.get("total_swap_usd"), 2),
+                        "total_spread_pct": _opt_float(metrics.get("total_spread_cost_pct"), 2),
+                        "total_swap_pct": _opt_float(metrics.get("total_swap_pnl_pct"), 2),
                         "worst_trade_usd": _opt_float(metrics.get("worst_trade_usd"), 2),
                         "cash_scaled_entries": int(metrics.get("cash_scaled_entries") or 0),
                     }
@@ -513,22 +572,33 @@ def build_unified_portal(
                 "family": fam,
                 "family_code": fcode,
                 "family_label": _family_label("grid", fam),
+                "signal_name": sig,
                 "batch_date": safe_bdate,
+                "round_no": int(metrics.get("round_no") or 0),
                 "trial_number": int(reg.get("trial_number") or 0),
                 "gate_status": str(reg["gate_status"]),
                 "disqualify_reasons": list(reg.get("disqualify_reasons") or []),
                 "liquidated": bool(metrics.get("would_liquidate", False)),
                 "avg_weekly_cf_usd": wk_cf,
+                "cashflow_per_30d_usd": _safe_float(metrics.get("cashflow_per_30d_usd"), round(wk_cf * 4.2857, 2), 2),
                 "cashflow_net_usd": cf_usd,
                 "cashflow_pct": _safe_float(metrics.get("cashflow_pct"), 0.0, 2),
                 "cashflow_to_dd": _safe_float(metrics.get("cashflow_to_dd_ratio"), 0.0, 2),
+                "unrealized_end_usd": _safe_float(metrics.get("unrealized_end_usd"), 0.0, 2),
+                "worst_unrealized_usd": _opt_float(metrics.get("worst_unrealized_usd"), 2),
                 "mtm_pnl_usd": _safe_float(metrics.get("mtm_pnl_usd"), 0.0, 2),
                 "return_pct": _safe_float(metrics.get("mtm_return_pct"), 0.0, 2),
                 "max_drawdown_pct": dd_v,
+                "max_drawdown_abs": _safe_float(metrics.get("max_drawdown_abs"), 0.0, 2),
                 "crash_dd_pct": _opt_float(crash.get("max_drawdown_pct"), 2),
                 "active_trading_pct": _safe_float(
                     metrics.get("active_trading_pct", metrics.get("weekly_positive_cf_pct")), 0.0, 1
                 ),
+                "weekly_count": int(metrics.get("weekly_count") or 0),
+                "weekly_positive_cf_pct": _safe_float(metrics.get("weekly_positive_cf_pct"), 0.0, 1),
+                "weekly_median_cf_usd": _safe_float(metrics.get("weekly_median_cf_usd"), 0.0, 2),
+                "weekly_cv": _opt_float(metrics.get("weekly_cv"), 2),
+                "weekly_top5_tail_pct": _opt_float(metrics.get("weekly_top5_tail_pct"), 1),
                 "sharpe": _safe_float(metrics.get("sharpe_daily_ann"), 0.0, 3),
                 "sortino": _safe_float(metrics.get("sortino_daily_ann"), 0.0, 2),
                 "calmar": _safe_float(metrics.get("calmar_ratio"), 0.0, 2),
@@ -536,17 +606,37 @@ def build_unified_portal(
                 "ulcer_index_pct": _safe_float(stab.get("ulcer_index_pct", metrics.get("ulcer_index_pct")), 0.0, 2),
                 "equity_r2": _safe_float(stab.get("equity_r2", metrics.get("equity_r2")), 0.0, 3),
                 "trades": int(metrics.get("closed_trades_count") or 0),
+                "buy_fills": int(metrics.get("buy_fills") or 0),
+                "sell_fills": int(metrics.get("sell_fills") or 0),
+                "buy_volume_eth": _safe_float(metrics.get("buy_volume_eth"), 0.0, 3),
+                "sell_volume_eth": _safe_float(metrics.get("sell_volume_eth"), 0.0, 3),
+                "total_volume_eth": _safe_float(metrics.get("total_volume_eth"), 0.0, 3),
+                "turnover_usd": _safe_float(metrics.get("turnover_usd"), 0.0, 0),
                 "win_rate_pct": _safe_float(metrics.get("win_rate_pct"), 0.0, 1),
                 "profit_factor": _safe_float(metrics.get("profit_factor"), 0.0, 2),
                 "beta": _safe_float(metrics.get("beta_to_eth"), 0.0, 2),
                 "corr": _safe_float(metrics.get("corr_to_eth"), 0.0, 2),
                 "total_fees_paid": _safe_float(metrics.get("total_fees_paid"), 0.0, 2),
                 "total_funding_pnl": _safe_float(metrics.get("total_funding_pnl"), 0.0, 2),
+                "ending_open_qty": _safe_float(metrics.get("ending_open_qty"), 0.0, 4),
                 "max_open_qty": _safe_float(metrics.get("max_open_qty"), 0.0, 3),
+                "max_open_notional": _safe_float(metrics.get("max_open_notional"), 0.0, 2),
+                "max_utilization_pct": _safe_float(metrics.get("max_utilization_pct"), 0.0, 1),
                 "initial_capital": _safe_float(metrics.get("initial_capital"), 10000.0, 2),
+                "zone_high": _opt_float(metrics.get("zone_high"), 0),
+                "zone_low": _opt_float(metrics.get("zone_low"), 0),
+                "spacing_mode": str(metrics.get("spacing_mode") or ""),
                 "spacing_spec": str(metrics.get("spacing_spec") or ""),
+                "eff_spacing_min": _opt_float(metrics.get("effective_spacing_min_pct"), 3),
+                "eff_spacing_avg": _opt_float(metrics.get("effective_spacing_avg_pct"), 3),
+                "eff_spacing_max": _opt_float(metrics.get("effective_spacing_max_pct"), 3),
                 "tp_mode_label": str(metrics.get("tp_mode_label") or ""),
+                "size_mode": str(metrics.get("size_mode") or ""),
                 "size_spec": str(metrics.get("size_spec") or ""),
+                "eff_size_min": _opt_float(metrics.get("effective_size_min_qty"), 4),
+                "eff_size_avg": _opt_float(metrics.get("effective_size_avg_qty"), 4),
+                "eff_size_max": _opt_float(metrics.get("effective_size_max_qty"), 4),
+                "avg_hold_minutes": _opt_float(metrics.get("avg_hold_minutes"), 1),
                 "window_start": str(metrics.get("window_start_utc") or "")[:10],
                 "window_end": str(metrics.get("window_end_utc") or "")[:10],
                 "days_covered": _safe_float(metrics.get("days_covered"), 0.0, 1),
@@ -734,7 +824,10 @@ def build_unified_portal(
     _write_json_compact(data_out / "overview.json", overview_payload)
 
     # 6. Write lightweight zero-CDN legacy bookmark redirect stubs
-    _write_text_atomic(out_dir / "library.html", _render_redirect_stub("./index.html#view=overview", "Unified Research Lab v2"))
+    _write_text_atomic(
+        out_dir / "library.html",
+        _render_redirect_stub("./index.html#view=library", "Model Library — Unified Lab v2.5", library_route=True),
+    )
     _write_text_atomic(
         out_dir / "alpha" / "index.html",
         _render_redirect_stub("../index.html", "Alpha Research — Unified Lab v2", map_sym_hash=True),
