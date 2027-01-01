@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_16074_gsr_4h_gsr_zscore_reversion_kf_36_1_6_0_1_0_0_0_hw40",
+  "trial_number": 16074,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"gsr_zscore_reversion\",\"params\":{\"hedge_mode\":\"kalman_beta\",\"hedge_window\":40,\"trend_window\":0,\"window\":36,\"z_entry\":1.6,\"z_exit\":0.1,\"z_stop\":0.0},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "4h",
+  "family": "gsr_zscore_reversion",
+  "params": {
+    "window": 36,
+    "z_entry": 1.6,
+    "z_exit": 0.1,
+    "z_stop": 0.0,
+    "trend_window": 0,
+    "hedge_mode": "kalman_beta",
+    "hedge_window": 40
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_gsr_zscore_kalman_beta",
+  "hypothesis": "GSR log-ratio Z-score reversion (36b, z=1.6/0.1, z_stop=0.0, tw=0) using kalman_beta 1.0x gross exposure on 4h.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2027-01-01",
+  "updated_at_utc": "2027-01-01T08:22:52Z",
+  "spec_sha256": "sha256:b36363109a871887b8b810396a8a7909ff7c9b6aec3343d0b6a2393c68f935d9"
+}
