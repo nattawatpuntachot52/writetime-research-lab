@@ -73,6 +73,13 @@ const requiredIds = [
   "anaScopeTabs",
   "anaSummaryStrip",
   "chartDailyCf",
+  "anaMonthlyVolCard",
+  "anaMonthlyVolTitle",
+  "anaMonthlyVolSub",
+  "anaMonthlyVolBadge",
+  "anaMonthlyVolHead",
+  "anaMonthlyVolRows",
+  "anaMonthlyVolFoot",
   "anaAttributionCard",
   "anaAttrRows",
 ];
@@ -93,6 +100,8 @@ assert.match(script, /\/api\/portfolio\/sleeves/);
 assert.match(script, /\/api\/portfolio\/sleeves\/budget/);
 assert.match(script, /\/api\/portfolio\/sleeves\/drain/);
 assert.match(script, /\/api\/portfolio\/sleeves\/archive/);
+assert.match(script, /function drawMonthlyVolumeBars\(/);
+assert.match(script, /function renderMonthlyVolumeCard\(/);
 
 // 4. Verify CONVEX OS Institutional Desk branding & decluttered defaults (collapsible drawers + archived hidden by default).
 assert.equal(html.includes("<title>CONVEX OS"), true, "CONVEX OS title must exist");

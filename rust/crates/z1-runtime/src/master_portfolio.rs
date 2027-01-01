@@ -356,6 +356,17 @@ struct ClosedEvent {
     hold_hours: Option<f64>,
 }
 
+#[derive(Debug, Clone, Default)]
+struct MonthlyVolumeAccum {
+    buy_turnover_usdc: f64,
+    sell_turnover_usdc: f64,
+    buy_vol_qty: f64,
+    sell_vol_qty: f64,
+    total_fees_usd: f64,
+    matched_trade_count: usize,
+    maker_trade_count: usize,
+}
+
 #[derive(Debug, Clone)]
 struct SleeveAnalyticsInput {
     is_archived: bool,
@@ -370,6 +381,7 @@ struct SleeveAnalyticsInput {
     total_fees_usd: f64,
     matched_trade_count: usize,
     maker_trade_count: usize,
+    monthly_volume: BTreeMap<String, MonthlyVolumeAccum>,
 }
 
 #[derive(Debug, Clone)]
@@ -403,6 +415,7 @@ struct SleeveStats {
     sell_vol_qty: f64,
     matched_trade_count: usize,
     maker_trade_count: usize,
+    monthly_volume: BTreeMap<String, MonthlyVolumeAccum>,
     last_price: f64,
     running: bool,
     drain_only: bool,
@@ -443,6 +456,7 @@ impl Default for SleeveStats {
             sell_vol_qty: 0.0,
             matched_trade_count: 0,
             maker_trade_count: 0,
+            monthly_volume: BTreeMap::new(),
             last_price: 0.0,
             running: false,
             drain_only: false,
@@ -2433,6 +2447,7 @@ impl PortfolioRegistry {
                     total_fees_usd: stats.total_fees_usd,
                     matched_trade_count: stats.matched_trade_count,
                     maker_trade_count: stats.maker_trade_count,
+                    monthly_volume: stats.monthly_volume.clone(),
                 };
                 let mut grand_ana_in = ana_in.clone();
                 grand_ana_in.is_benchmark_source = master.symbol.eq_ignore_ascii_case("ETHUSDC");
@@ -3291,25 +3306,36 @@ fn compute_stats_from_ledger(
     let mut sell_vol_qty = 0.0;
     let mut total_fees_usd = 0.0;
     let mut maker_trade_count = 0usize;
+    let mut monthly_volume: BTreeMap<String, MonthlyVolumeAccum> = BTreeMap::new();
     for t in &trades {
-        let turn = if t.quote_qty > 0.0 {
-            t.quote_qty
-        } else {
-            notional_usd(t.qty, t.price, contract_size_usd)
+        let turn = match contract_size_usd {
+            Some(cs) if cs.is_finite() && cs > 0.0 => t.qty * cs,
+            _ if t.quote_qty > 0.0 => t.quote_qty,
+            _ => notional_usd(t.qty, t.price, contract_size_usd),
         };
-        if t.side.eq_ignore_ascii_case("BUY") {
-            buy_vol_qty += t.qty;
-            buy_turnover_usdc += turn;
-        } else if t.side.eq_ignore_ascii_case("SELL") {
-            sell_vol_qty += t.qty;
-            sell_turnover_usdc += turn;
-        }
-        total_fees_usd += match contract_size_usd {
+        let fee_usd = match contract_size_usd {
             Some(_) if t.price > 0.0 => t.commission * t.price,
             _ => t.commission,
         };
+        let ym = trade_year_month(t.trade_time_ms, &t.recorded_utc);
+        let me = monthly_volume.entry(ym).or_default();
+        if t.side.eq_ignore_ascii_case("BUY") {
+            buy_vol_qty += t.qty;
+            buy_turnover_usdc += turn;
+            me.buy_vol_qty += t.qty;
+            me.buy_turnover_usdc += turn;
+        } else if t.side.eq_ignore_ascii_case("SELL") {
+            sell_vol_qty += t.qty;
+            sell_turnover_usdc += turn;
+            me.sell_vol_qty += t.qty;
+            me.sell_turnover_usdc += turn;
+        }
+        total_fees_usd += fee_usd;
+        me.total_fees_usd += fee_usd;
+        me.matched_trade_count += 1;
         if t.is_maker != 0 {
             maker_trade_count += 1;
+            me.maker_trade_count += 1;
         }
     }
     let matched_trade_count = trades.len();
@@ -3372,8 +3398,25 @@ fn compute_stats_from_ledger(
         sell_vol_qty,
         matched_trade_count,
         maker_trade_count,
+        monthly_volume,
         ..SleeveStats::default()
     }
+}
+
+fn trade_year_month(trade_time_ms: i64, recorded_utc: &str) -> String {
+    if trade_time_ms > 0 {
+        if let Some(dt) = DateTime::<Utc>::from_timestamp_millis(trade_time_ms) {
+            return format!("{:04}-{:02}", dt.year(), dt.month());
+        }
+    }
+    if let Ok(dt) = DateTime::parse_from_rfc3339(recorded_utc) {
+        let u = dt.with_timezone(&Utc);
+        return format!("{:04}-{:02}", u.year(), u.month());
+    }
+    if recorded_utc.len() >= 7 && recorded_utc.as_bytes()[4] == b'-' {
+        return recorded_utc[..7].to_string();
+    }
+    "UNKNOWN".into()
 }
 
 fn parse_iso_week(ts_str: &str) -> String {
@@ -3549,6 +3592,47 @@ fn build_consolidated_analytics(
     } else {
         0.0
     };
+    let mut merged_monthly: BTreeMap<String, MonthlyVolumeAccum> = BTreeMap::new();
+    for s in sleeves {
+        for (ym, m) in &s.monthly_volume {
+            let acc = merged_monthly.entry(ym.clone()).or_default();
+            acc.buy_turnover_usdc += m.buy_turnover_usdc;
+            acc.sell_turnover_usdc += m.sell_turnover_usdc;
+            acc.buy_vol_qty += m.buy_vol_qty;
+            acc.sell_vol_qty += m.sell_vol_qty;
+            acc.total_fees_usd += m.total_fees_usd;
+            acc.matched_trade_count += m.matched_trade_count;
+            acc.maker_trade_count += m.maker_trade_count;
+        }
+    }
+    let monthly_volume_json: Vec<Value> = merged_monthly
+        .into_iter()
+        .map(|(month, m)| {
+            let m_turn = m.buy_turnover_usdc + m.sell_turnover_usdc;
+            let m_qty = m.buy_vol_qty + m.sell_vol_qty;
+            let m_maker_pct = if m.matched_trade_count > 0 {
+                round_dp(
+                    (m.maker_trade_count as f64 / m.matched_trade_count as f64) * 100.0,
+                    1,
+                )
+            } else {
+                0.0
+            };
+            json!({
+                "month": month,
+                "buy_turnover_usdc": round_dp(m.buy_turnover_usdc, 2),
+                "sell_turnover_usdc": round_dp(m.sell_turnover_usdc, 2),
+                "total_turnover_usdc": round_dp(m_turn, 2),
+                "buy_vol_qty": round_dp(m.buy_vol_qty, 6),
+                "sell_vol_qty": round_dp(m.sell_vol_qty, 6),
+                "total_vol_qty": round_dp(m_qty, 6),
+                "total_fees_usdc": round_dp(m.total_fees_usd, 6),
+                "matched_trade_count": m.matched_trade_count,
+                "maker_trade_count": m.maker_trade_count,
+                "maker_ratio_pct": m_maker_pct,
+            })
+        })
+        .collect();
 
     // 3. Chronologically aligned Equity Curve & Capital Utilization across all sleeves.
     // Bucket timestamps to 60s resolution and carry forward each sleeve's latest snapshot.
@@ -3853,6 +3937,7 @@ fn build_consolidated_analytics(
             "matched_trade_count": matched_cnt,
             "maker_trade_count": maker_cnt,
             "maker_ratio_pct": maker_ratio_pct,
+            "monthly": monthly_volume_json,
         },
         "profit_metrics": {
             "closed_lots": closed_cnt,

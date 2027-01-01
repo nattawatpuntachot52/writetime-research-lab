@@ -212,6 +212,20 @@ pub struct CapitalUtilization {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MonthlyVolumePoint {
+    pub month: String,
+    pub buy_volume_eth: f64,
+    pub sell_volume_eth: f64,
+    pub total_volume_eth: f64,
+    pub buy_turnover_usdc: f64,
+    pub sell_turnover_usdc: f64,
+    pub total_turnover_usdc: f64,
+    pub total_fees_usdc: f64,
+    pub matched_trade_count: usize,
+    pub maker_trade_count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ExecutedVolumeSummary {
     pub buy_volume_eth: f64,
     pub sell_volume_eth: f64,
@@ -222,6 +236,8 @@ pub struct ExecutedVolumeSummary {
     pub total_fees_usdc: f64,
     pub matched_trade_count: usize,
     pub maker_trade_count: usize,
+    #[serde(default)]
+    pub monthly: Vec<MonthlyVolumePoint>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

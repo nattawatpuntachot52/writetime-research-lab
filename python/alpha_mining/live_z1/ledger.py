@@ -1158,27 +1158,73 @@ class Z1Ledger:
             ]
             weekly_mean_cf = round(sum(w["net_cf"] for w in weekly_list) / len(weekly_list), 4) if weekly_list else 0.0
 
-            # 2) Executed Trading Volume from real Binance seen_trades
+            # 2) Executed Trading Volume from real Binance seen_trades (total + monthly UTC YYYY-MM)
             buy_vol_eth = 0.0
             sell_vol_eth = 0.0
             buy_turn_usdc = 0.0
             sell_turn_usdc = 0.0
             total_fees = 0.0
             maker_count = 0
+            monthly_vol_map: dict[str, dict[str, Any]] = {}
             for t in trades:
                 qty = float(t["qty"] or 0.0)
                 px = float(t["price"] or 0.0)
                 turn = float(t["quote_qty"] or (qty * px))
                 side = str(t["side"] or "").upper()
+                fee_usd = float(t["commission"] or 0.0)
+                is_mk = int(t["is_maker"] if "is_maker" in t.keys() else 1) == 1
+                t_ms = int(t["trade_time_ms"] or 0) if "trade_time_ms" in t.keys() else 0
+                rec_utc = str(t["recorded_utc"] or "") if "recorded_utc" in t.keys() else ""
+                if t_ms > 0:
+                    ym = datetime.fromtimestamp(t_ms / 1000.0, tz=timezone.utc).strftime("%Y-%m")
+                elif len(rec_utc) >= 7 and rec_utc[4] == "-":
+                    ym = rec_utc[:7]
+                else:
+                    ym = "UNKNOWN"
+                mb = monthly_vol_map.setdefault(
+                    ym,
+                    {
+                        "buy_volume_eth": 0.0,
+                        "sell_volume_eth": 0.0,
+                        "buy_turnover_usdc": 0.0,
+                        "sell_turnover_usdc": 0.0,
+                        "total_fees_usdc": 0.0,
+                        "matched_trade_count": 0,
+                        "maker_trade_count": 0,
+                    },
+                )
                 if side == "BUY":
                     buy_vol_eth += qty
                     buy_turn_usdc += turn
+                    mb["buy_volume_eth"] += qty
+                    mb["buy_turnover_usdc"] += turn
                 elif side == "SELL":
                     sell_vol_eth += qty
                     sell_turn_usdc += turn
-                total_fees += float(t["commission"] or 0.0)
-                if int(t["is_maker"] if "is_maker" in t.keys() else 1) == 1:
+                    mb["sell_volume_eth"] += qty
+                    mb["sell_turnover_usdc"] += turn
+                total_fees += fee_usd
+                mb["total_fees_usdc"] += fee_usd
+                mb["matched_trade_count"] += 1
+                if is_mk:
                     maker_count += 1
+                    mb["maker_trade_count"] += 1
+
+            monthly_vol_list = [
+                {
+                    "month": ym,
+                    "buy_volume_eth": round(v["buy_volume_eth"], 6),
+                    "sell_volume_eth": round(v["sell_volume_eth"], 6),
+                    "total_volume_eth": round(v["buy_volume_eth"] + v["sell_volume_eth"], 6),
+                    "buy_turnover_usdc": round(v["buy_turnover_usdc"], 2),
+                    "sell_turnover_usdc": round(v["sell_turnover_usdc"], 2),
+                    "total_turnover_usdc": round(v["buy_turnover_usdc"] + v["sell_turnover_usdc"], 2),
+                    "total_fees_usdc": round(v["total_fees_usdc"], 6),
+                    "matched_trade_count": int(v["matched_trade_count"]),
+                    "maker_trade_count": int(v["maker_trade_count"]),
+                }
+                for ym, v in sorted(monthly_vol_map.items())
+            ]
 
             # 3) Equity vs ETH Benchmark + Inception-to-Date Beta & Correlation
             eq_series: list[dict[str, Any]] = []
@@ -1294,6 +1340,7 @@ class Z1Ledger:
                     "total_fees_usdc": round(total_fees, 6),
                     "matched_trade_count": len(trades),
                     "maker_trade_count": maker_count,
+                    "monthly": monthly_vol_list,
                 },
                 "beta": {
                     "realized_beta_vs_eth": round(beta_vs_eth, 4),

@@ -1482,6 +1482,49 @@ def render_dashboard_html(csrf_token: str = "") -> str:
     }
   }
 
+  function drawMonthlyVolumeBars(canvasId, items, emptyText) {
+    var box = prepCanvas(canvasId, 240, 150);
+    if (!box) return;
+    var ctx = box.ctx, w = box.w, h = box.h;
+    if (!items || items.length === 0) { drawEmpty(ctx, w, h, emptyText); return; }
+    var slice = items.length > 12 ? items.slice(items.length - 12) : items;
+    var maxY = 0;
+    for (var i = 0; i < slice.length; i++) {
+      maxY = Math.max(maxY, Number(slice[i].total_volume_eth || 0));
+    }
+    if (maxY <= 1e-12) { drawEmpty(ctx, w, h, emptyText); return; }
+    var topY = maxY * 1.18;
+    var padL = 52, padR = 12, padT = 22, padB = 24;
+    var plotW = w - padL - padR, plotH = h - padT - padB;
+    var baseY = padT + plotH;
+
+    ctx.strokeStyle = "rgba(214,224,238,0.16)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(padL, baseY); ctx.lineTo(w - padR, baseY); ctx.stroke();
+    ctx.fillStyle = "#7f8fa6"; ctx.font = "10px ui-monospace, monospace"; ctx.textAlign = "right";
+    ctx.fillText(topY.toFixed(2), padL - 6, padT + 6);
+    ctx.fillText("0.00", padL - 6, baseY + 3);
+
+    var step = plotW / slice.length;
+    var barW = Math.max(12, Math.min(42, step * 0.58));
+    for (var j = 0; j < slice.length; j++) {
+      var m = slice[j];
+      var bVal = Math.max(0, Number(m.buy_volume_eth || 0));
+      var sVal = Math.max(0, Number(m.sell_volume_eth || 0));
+      var tVal = Math.max(bVal + sVal, Number(m.total_volume_eth || 0));
+      var bx = padL + j * step + (step - barW) / 2;
+      var totH = tVal > 0 ? Math.max(2, (tVal / topY) * plotH) : 0;
+      var buyH = (bVal > 0 && tVal > 0) ? (bVal / tVal) * totH : 0;
+      var sellH = Math.max(0, totH - buyH);
+      if (buyH > 0) { ctx.fillStyle = "#2ec27e"; ctx.fillRect(bx, baseY - buyH, barW, buyH); }
+      if (sellH > 0) { ctx.fillStyle = "#e5a93c"; ctx.fillRect(bx, baseY - totH, barW, sellH); }
+      ctx.fillStyle = "#eef2f7"; ctx.font = "10px ui-monospace, monospace"; ctx.textAlign = "center";
+      ctx.fillText(tVal.toFixed(3) + "E", bx + barW / 2, Math.max(11, baseY - totH - 4));
+      ctx.fillStyle = "#a9b6c9";
+      var ym = String(m.month || "");
+      ctx.fillText((slice.length > 5 && ym.length === 7) ? ym.slice(2) : ym, bx + barW / 2, h - 7);
+    }
+  }
+
   /* ==================== SECTOR HEATMAP COMPUTATION & RENDERING ==================== */
   function buildClientSectorProfile(state, step) {
     var ana = (state && state.analytics) || {};
@@ -2043,16 +2086,20 @@ def render_dashboard_html(csrf_token: str = "") -> str:
       );
 
       var vol = ana.executed_volume || {};
-      $("subVol").textContent = fmt(vol.total_volume_eth, 3) + " ETH ($" + fmtComma(vol.total_turnover_usdc, 2) + ")";
-      drawBars(
-        "chartVolume",
-        [
-          { label: "BUY ETH", val: Number(vol.buy_volume_eth || 0), color: "#2ec27e" },
-          { label: "SELL ETH", val: Number(vol.sell_volume_eth || 0), color: "#e5a93c" }
-        ],
-        null,
-        "ยังไม่มี Match Volume"
-      );
+      $("subVol").textContent = "รวม " + fmt(vol.total_volume_eth, 3) + " ETH ($" + fmtComma(vol.total_turnover_usdc, 2) + ")";
+      if (Array.isArray(vol.monthly) && vol.monthly.length > 0) {
+        drawMonthlyVolumeBars("chartVolume", vol.monthly, "ยังไม่มี Match Volume");
+      } else {
+        drawBars(
+          "chartVolume",
+          [
+            { label: "BUY ETH", val: Number(vol.buy_volume_eth || 0), color: "#2ec27e" },
+            { label: "SELL ETH", val: Number(vol.sell_volume_eth || 0), color: "#e5a93c" }
+          ],
+          null,
+          "ยังไม่มี Match Volume"
+        );
+      }
 
       $("kpiRealBeta").textContent = fmt(betaInfo.realized_beta_vs_eth, 3);
       $("kpiSamples").textContent = betaInfo.inception_date

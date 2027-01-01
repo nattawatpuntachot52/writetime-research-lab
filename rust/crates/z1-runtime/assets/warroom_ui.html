@@ -1550,6 +1550,18 @@
   }
   .pf-table tr:hover td { background: var(--bg-hover); }
   .pf-table tr.is-archived td { opacity: 0.72; background: rgba(4,6,9,0.65); }
+  .pf-table.vol-table th { color: var(--text-secondary); }
+  .pf-table.vol-table th.num, .pf-table.vol-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .pf-table.vol-table th.col-buy { color: var(--bull-text); }
+  .pf-table.vol-table th.col-sell { color: var(--amber-text); }
+  .pf-table.vol-table th.col-tot { color: var(--accent-text); }
+  .pf-table.vol-table tr.vol-total-row td {
+    background: #0c131f;
+    border-top: 1px solid var(--border-strong);
+    border-bottom: none;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
   .pf-badge {
     display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 99px;
     font: 700 10.5px var(--font-mono); border: 1px solid transparent;
@@ -2916,6 +2928,23 @@
           <div class="metric-box"><div class="metric-lbl">Instant Exposure Beta</div><div id="kpiInstBeta" class="metric-val">0.000</div><div id="kpiCorr" class="metric-sub">Corr vs ETH: 0.000</div></div>
           <div class="metric-box"><div class="metric-lbl">Turnover &amp; Fees</div><div id="kpiVolFees" class="metric-sub" style="margin-top:4px;font-size:11px;color:var(--text-primary);white-space:normal;">-</div></div>
           <div class="metric-box"><div id="lblZoneOrDd" class="metric-lbl">Zone Corridor</div><div id="kpiZoneRange" class="metric-val">$1,000 – $2,000</div><div id="botBetaLine" class="metric-sub">Signal: -</div></div>
+        </div>
+      </div>
+
+      <div id="anaMonthlyVolCard" class="card" style="margin-top:12px;">
+        <div class="pane-head" style="margin-bottom:8px;">
+          <div>
+            <h2 id="anaMonthlyVolTitle" class="pane-title">สรุปปริมาณซื้อขายรายเดือน (Monthly Matched Volume)</h2>
+            <div id="anaMonthlyVolSub" class="pane-sub">แยกยอดปริมาณซื้อขายที่จับคู่แล้วตามเดือน (UTC) พร้อมแถวสรุปยอดรวมทั้งหมด</div>
+          </div>
+          <span id="anaMonthlyVolBadge" class="pane-sub mono">0 เดือน</span>
+        </div>
+        <div class="pf-table-wrap">
+          <table class="pf-table vol-table">
+            <thead id="anaMonthlyVolHead"></thead>
+            <tbody id="anaMonthlyVolRows"></tbody>
+            <tfoot id="anaMonthlyVolFoot"></tfoot>
+          </table>
         </div>
       </div>
 
@@ -4678,6 +4707,225 @@
       ctx.beginPath(); ctx.moveTo(padL, my); ctx.lineTo(w - padR, my); ctx.stroke(); ctx.restore();
     }
   }
+  var THAI_MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+  function fmtMonthLabel(ym) {
+    var s = String(ym || "");
+    var m = /^(\d{4})-(\d{2})$/.exec(s);
+    if (!m) return s || "-";
+    var idx = parseInt(m[2], 10) - 1;
+    var th = (idx >= 0 && idx < 12) ? THAI_MONTHS[idx] : "";
+    return th ? (s + " (" + th + ")") : s;
+  }
+  function fmtVolCompact(val, opts) {
+    var v = Number(val || 0);
+    var pfx = (opts && opts.prefix) || "";
+    var sfx = (opts && opts.suffix) || "";
+    var dec = (opts && opts.dec != null) ? opts.dec : 2;
+    if (!isFinite(v)) return pfx + "0" + sfx;
+    var av = Math.abs(v);
+    if (av >= 1000000) return pfx + (v / 1000000).toFixed(2) + "M" + sfx;
+    if (av >= 10000) return pfx + (v / 1000).toFixed(1) + "k" + sfx;
+    if (av >= 1000) return pfx + (v / 1000).toFixed(2) + "k" + sfx;
+    if (dec === 0) return pfx + Math.round(v) + sfx;
+    if (av >= 100) return pfx + v.toFixed(0) + sfx;
+    if (av >= 10) return pfx + v.toFixed(Math.min(dec, 1)) + sfx;
+    return pfx + v.toFixed(dec) + sfx;
+  }
+  function drawMonthlyVolumeBars(id, items, emptyMsg, opts) {
+    var box = prepCanvas(id);
+    if (!box) return;
+    var ctx = box.ctx, w = box.w, h = box.h;
+    var list = Array.isArray(items) ? items : [];
+    if (!list.length) { drawEmpty(ctx, w, h, emptyMsg); return; }
+    var slice = list.length > 12 ? list.slice(list.length - 12) : list;
+    var maxY = 0;
+    for (var i = 0; i < slice.length; i++) {
+      var tot = Number(slice[i].total != null ? slice[i].total : (Number(slice[i].buy || 0) + Number(slice[i].sell || 0)));
+      if (tot > maxY) maxY = tot;
+    }
+    if (maxY <= 1e-12) { drawEmpty(ctx, w, h, emptyMsg); return; }
+    var topY = maxY * 1.2;
+    var padL = 52, padR = 14, padT = 26, padB = 24;
+    var pw = w - padL - padR, ph = h - padT - padB;
+    var baseY = Math.round(padT + ph) + 0.5;
+
+    // Compact BUY / SELL legend top-right
+    ctx.font = "600 10px Consolas, monospace";
+    ctx.textAlign = "left";
+    var legY = 8;
+    var legSellX = w - padR - 42;
+    var legBuyX = legSellX - 46;
+    ctx.fillStyle = PALETTE.bull;
+    ctx.fillRect(legBuyX, legY, 8, 8);
+    ctx.fillStyle = PALETTE.labelText;
+    ctx.fillText("BUY", legBuyX + 11, legY + 7.5);
+    ctx.fillStyle = PALETTE.amber;
+    ctx.fillRect(legSellX, legY, 8, 8);
+    ctx.fillStyle = PALETTE.labelText;
+    ctx.fillText("SELL", legSellX + 11, legY + 7.5);
+
+    ctx.strokeStyle = PALETTE.grid;
+    ctx.lineWidth = 1;
+    ctx.font = "10px Consolas, monospace";
+    ctx.fillStyle = PALETTE.axisText;
+    ctx.textAlign = "right";
+    for (var g = 0; g <= 3; g++) {
+      var gy = Math.round(padT + (ph * g / 3)) + 0.5;
+      var gv = topY * (1 - g / 3);
+      ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(w - padR, gy); ctx.stroke();
+      ctx.fillText(fmtVolCompact(gv, { prefix: opts && opts.prefix, suffix: "", dec: opts && opts.axisDec != null ? opts.axisDec : (opts && opts.dec != null ? opts.dec : 2) }), padL - 6, gy + 3);
+    }
+
+    var step = pw / slice.length;
+    var bw = Math.max(12, Math.min(40, step * 0.56));
+    var shortAxis = slice.length > 5;
+    for (var j = 0; j < slice.length; j++) {
+      var row = slice[j];
+      var bVal = Math.max(0, Number(row.buy || 0));
+      var sVal = Math.max(0, Number(row.sell || 0));
+      var tVal = Math.max(bVal + sVal, Number(row.total || 0));
+      var bx = padL + j * step + (step - bw) / 2;
+      var totH = tVal > 0 ? Math.max(2, (tVal / topY) * ph) : 0;
+      var buyH = (bVal > 0 && tVal > 0) ? (bVal / tVal) * totH : 0;
+      var sellH = Math.max(0, totH - buyH);
+
+      if (buyH > 0) {
+        ctx.fillStyle = PALETTE.bull;
+        ctx.fillRect(bx, baseY - buyH, bw, buyH);
+      }
+      if (sellH > 0) {
+        ctx.fillStyle = PALETTE.amber;
+        ctx.fillRect(bx, baseY - totH, bw, sellH);
+      }
+      if (buyH >= 2 && sellH >= 2) {
+        ctx.fillStyle = PALETTE.canvasBg;
+        ctx.fillRect(bx, Math.round(baseY - buyH), bw, 1);
+      }
+
+      if (tVal > 0 && (step >= 34 || j === slice.length - 1 || j % 2 === 0)) {
+        ctx.fillStyle = PALETTE.primaryText;
+        ctx.font = "600 10px Consolas, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(fmtVolCompact(tVal, opts), bx + bw / 2, Math.max(padT - 3, baseY - totH - 5));
+      }
+      ctx.fillStyle = PALETTE.labelText;
+      ctx.font = "10px Consolas, monospace";
+      ctx.textAlign = "center";
+      var rawYm = String(row.month || "");
+      var mLbl = (shortAxis && rawYm.length === 7) ? rawYm.slice(2) : rawYm;
+      ctx.fillText(mLbl, bx + bw / 2, h - 7);
+    }
+  }
+  function renderMonthlyVolumeCard(vol, opts) {
+    var headEl = $("anaMonthlyVolHead");
+    var bodyEl = $("anaMonthlyVolRows");
+    var footEl = $("anaMonthlyVolFoot");
+    var badgeEl = $("anaMonthlyVolBadge");
+    var titleEl = $("anaMonthlyVolTitle");
+    if (!headEl || !bodyEl || !footEl) return;
+
+    var v = vol || {};
+    var o = opts || {};
+    var showQty = !!o.showQty && !!o.qtyUnit;
+    var qUnit = o.qtyUnit || "";
+    var qDec = o.qtyDec != null ? o.qtyDec : 3;
+    var monthly = Array.isArray(v.monthly) ? v.monthly : [];
+
+    var totBuyQ = Number(v.buy_volume_eth != null ? v.buy_volume_eth : (v.buy_vol_qty || 0));
+    var totSellQ = Number(v.sell_volume_eth != null ? v.sell_volume_eth : (v.sell_vol_qty || 0));
+    var totVolQ = Number(v.total_volume_eth != null ? v.total_volume_eth : (v.total_vol_qty || (totBuyQ + totSellQ)));
+    var totBuyUsd = Number(v.buy_turnover_usdc || 0);
+    var totSellUsd = Number(v.sell_turnover_usdc || 0);
+    var totTurnUsd = Number(v.total_turnover_usdc || (totBuyUsd + totSellUsd));
+    var totFees = Number(v.total_fees_usdc || 0);
+    var totFills = Number(v.matched_trade_count || 0);
+    var totMaker = Number(v.maker_trade_count || 0);
+    var totMakerPct = totFills > 0 ? (totMaker / totFills) * 100 : 0;
+
+    if (titleEl) {
+      titleEl.textContent = o.scopeLabel
+        ? ("สรุปปริมาณซื้อขายรายเดือน · " + o.scopeLabel)
+        : "สรุปปริมาณซื้อขายรายเดือน (Monthly Matched Volume)";
+    }
+    if (badgeEl) {
+      badgeEl.textContent = showQty
+        ? (monthly.length + " เดือน · รวมทั้งหมด " + fmt(totVolQ, qDec) + " " + qUnit + " ($" + fmtComma(totTurnUsd, 2) + ")")
+        : (monthly.length + " เดือน · รวมทั้งหมด $" + fmtComma(totTurnUsd, 2) + " (" + totFills + " fills)");
+    }
+
+    if (showQty) {
+      headEl.innerHTML = '<tr>' +
+        '<th>เดือน (UTC)</th>' +
+        '<th class="num col-buy">BUY (' + esc(qUnit) + ')</th>' +
+        '<th class="num col-sell">SELL (' + esc(qUnit) + ')</th>' +
+        '<th class="num col-tot">รวม (' + esc(qUnit) + ')</th>' +
+        '<th class="num col-buy">BUY ($)</th>' +
+        '<th class="num col-sell">SELL ($)</th>' +
+        '<th class="num col-tot">รวม Turnover ($)</th>' +
+        '<th class="num">Fills · Maker%</th>' +
+        '<th class="num">Fees ($)</th>' +
+      '</tr>';
+    } else {
+      headEl.innerHTML = '<tr>' +
+        '<th>เดือน (UTC)</th>' +
+        '<th class="num col-buy">BUY ($)</th>' +
+        '<th class="num col-sell">SELL ($)</th>' +
+        '<th class="num col-tot">รวม Turnover ($)</th>' +
+        '<th class="num">Fills · Maker%</th>' +
+        '<th class="num">Fees ($)</th>' +
+      '</tr>';
+    }
+
+    var colSpan = showQty ? 9 : 6;
+    if (!monthly.length) {
+      bodyEl.innerHTML = '<tr><td colspan="' + colSpan + '" class="dim" style="text-align:center;padding:14px;">ยังไม่มีรายการซื้อขายที่จับคู่แล้วในขอบเขตนี้ — เมื่อมี Fill ระบบจะสรุปแยกตามเดือน (UTC) ให้อัตโนมัติ</td></tr>';
+      footEl.innerHTML = "";
+      return;
+    }
+
+    var newestFirst = monthly.slice().reverse();
+    bodyEl.innerHTML = newestFirst.map(function (m) {
+      var bq = Number(m.buy_volume_eth != null ? m.buy_volume_eth : (m.buy_vol_qty || 0));
+      var sq = Number(m.sell_volume_eth != null ? m.sell_volume_eth : (m.sell_vol_qty || 0));
+      var tq = Number(m.total_volume_eth != null ? m.total_volume_eth : (m.total_vol_qty || (bq + sq)));
+      var bu = Number(m.buy_turnover_usdc || 0);
+      var su = Number(m.sell_turnover_usdc || 0);
+      var tu = Number(m.total_turnover_usdc || (bu + su));
+      var fees = Number(m.total_fees_usdc || 0);
+      var fills = Number(m.matched_trade_count || 0);
+      var mk = Number(m.maker_trade_count || 0);
+      var mkPct = m.maker_ratio_pct != null ? Number(m.maker_ratio_pct) : (fills > 0 ? (mk / fills) * 100 : 0);
+      var qtyCells = showQty
+        ? ('<td class="mono num pos">' + fmt(bq, qDec) + '</td>' +
+           '<td class="mono num amber">' + fmt(sq, qDec) + '</td>' +
+           '<td class="mono num"><b>' + fmt(tq, qDec) + '</b></td>')
+        : '';
+      return '<tr>' +
+        '<td class="mono"><b>' + esc(fmtMonthLabel(m.month)) + '</b></td>' +
+        qtyCells +
+        '<td class="mono num pos">$' + fmtComma(bu, 2) + '</td>' +
+        '<td class="mono num amber">$' + fmtComma(su, 2) + '</td>' +
+        '<td class="mono num"><b>$' + fmtComma(tu, 2) + '</b></td>' +
+        '<td class="mono num">' + fills + ' <span class="dim">(' + fmt(mkPct, 1) + '%)</span></td>' +
+        '<td class="mono num muted">$' + fmt(fees, 4) + '</td>' +
+      '</tr>';
+    }).join("");
+
+    var footQtyCells = showQty
+      ? ('<td class="mono num pos">' + fmt(totBuyQ, qDec) + '</td>' +
+         '<td class="mono num amber">' + fmt(totSellQ, qDec) + '</td>' +
+         '<td class="mono num accent">' + fmt(totVolQ, qDec) + '</td>')
+      : '';
+    footEl.innerHTML = '<tr class="vol-total-row">' +
+      '<td>รวมทั้งหมด (All-Time · ' + monthly.length + ' เดือน)</td>' +
+      footQtyCells +
+      '<td class="mono num pos">$' + fmtComma(totBuyUsd, 2) + '</td>' +
+      '<td class="mono num amber">$' + fmtComma(totSellUsd, 2) + '</td>' +
+      '<td class="mono num accent">$' + fmtComma(totTurnUsd, 2) + '</td>' +
+      '<td class="mono num">' + totFills + ' <span class="dim">(' + fmt(totMakerPct, 1) + '%)</span></td>' +
+      '<td class="mono num muted">$' + fmt(totFees, 4) + '</td>' +
+    '</tr>';
+  }
   function drawLines(id, seriesList, emptyMsg) {
     var box = prepCanvas(id);
     if (!box) return;
@@ -5313,11 +5561,24 @@
           { color: PALETTE.amber, dashed: true, points: eqSer.map(function (p, i) { return { x: i, y: Number(p.inventory_cost_usd || 0) + Number(p.pending_buy_usd || 0) }; }) }
         ], "Capital Base $" + fmt(capBase, 0));
         var vol = ana.executed_volume || {};
-        $("subVol").textContent = fmt(vol.total_volume_eth || 0, u.qtyDec) + " " + u.qtyUnit + " ($" + fmtComma(vol.total_turnover_usdc || 0, 2) + ")";
-        drawBars("chartVolume", [
-          { label: "BUY " + u.qtyUnit, val: Number(vol.buy_volume_eth || 0), color: PALETTE.bull, valLabel: fmt(vol.buy_volume_eth || 0, u.qtyDec) + u.shortQty },
-          { label: "SELL " + u.qtyUnit, val: Number(vol.sell_volume_eth || 0), color: PALETTE.amber, valLabel: fmt(vol.sell_volume_eth || 0, u.qtyDec) + u.shortQty }
-        ], null, "ยังไม่มี Match Volume", "", u.shortQty);
+        $("subVol").textContent = "รวม " + fmt(vol.total_volume_eth || 0, u.qtyDec) + " " + u.qtyUnit + " ($" + fmtComma(vol.total_turnover_usdc || 0, 2) + ")";
+        var volMonthly = Array.isArray(vol.monthly) ? vol.monthly : [];
+        if (volMonthly.length > 0) {
+          drawMonthlyVolumeBars("chartVolume", volMonthly.map(function (m) {
+            return {
+              month: m.month,
+              buy: Number(m.buy_volume_eth || 0),
+              sell: Number(m.sell_volume_eth || 0),
+              total: Number(m.total_volume_eth || 0)
+            };
+          }), "ยังไม่มี Match Volume", { suffix: u.shortQty, dec: u.qtyDec, axisDec: u.isCoinM ? 0 : 2 });
+        } else {
+          drawBars("chartVolume", [
+            { label: "BUY " + u.qtyUnit, val: Number(vol.buy_volume_eth || 0), color: PALETTE.bull, valLabel: fmt(vol.buy_volume_eth || 0, u.qtyDec) + u.shortQty },
+            { label: "SELL " + u.qtyUnit, val: Number(vol.sell_volume_eth || 0), color: PALETTE.amber, valLabel: fmt(vol.sell_volume_eth || 0, u.qtyDec) + u.shortQty }
+          ], null, "ยังไม่มี Match Volume", "", u.shortQty);
+        }
+        renderMonthlyVolumeCard(vol, { showQty: true, qtyUnit: u.qtyUnit, qtyDec: u.qtyDec, scopeLabel: activeEngineLabel() });
         var beta = ana.beta || {};
         if ($("lblZoneOrDd")) $("lblZoneOrDd").textContent = "Zone Corridor";
         $("kpiRealBeta").textContent = fmt(beta.realized_beta_vs_eth || 0, 3);
@@ -6198,20 +6459,45 @@
     if ($("subDailyCf")) $("subDailyCf").textContent = "Mean: $" + fmt(ana.daily_mean_cf || 0, 2) + "/day" + bestTxt;
     drawBars("chartDailyCf", dSlice.map(function (d) { return { label: String(d.day || "").slice(5), val: Number(d.net_cf || 0) }; }), Number(ana.daily_mean_cf || 0), "รอปิดไม้เพื่อสร้าง Daily CF", "$", "");
 
+    var volMonthly = Array.isArray(vol.monthly) ? vol.monthly : [];
     if (!isGrand && ana.qty_unit) {
       var qDec = target.product_type === "COIN_M" ? 0 : 3;
       var qShort = target.product_type === "COIN_M" ? "c" : "E";
-      $("subVol").textContent = fmt(vol.total_vol_qty || 0, qDec) + " " + ana.qty_unit + " ($" + fmtComma(vol.total_turnover_usdc || 0, 0) + ")";
-      drawBars("chartVolume", [
-        { label: "BUY " + ana.qty_unit, val: Number(vol.buy_vol_qty || 0), color: PALETTE.bull, valLabel: fmt(vol.buy_vol_qty || 0, qDec) + qShort },
-        { label: "SELL " + ana.qty_unit, val: Number(vol.sell_vol_qty || 0), color: PALETTE.amber, valLabel: fmt(vol.sell_vol_qty || 0, qDec) + qShort }
-      ], null, "ยังไม่มี Match Volume", "", qShort);
+      $("subVol").textContent = "รวม " + fmt(vol.total_vol_qty || 0, qDec) + " " + ana.qty_unit + " ($" + fmtComma(vol.total_turnover_usdc || 0, 0) + ")";
+      if (volMonthly.length > 0) {
+        drawMonthlyVolumeBars("chartVolume", volMonthly.map(function (m) {
+          return {
+            month: m.month,
+            buy: Number(m.buy_vol_qty || 0),
+            sell: Number(m.sell_vol_qty || 0),
+            total: Number(m.total_vol_qty || 0)
+          };
+        }), "ยังไม่มี Match Volume", { suffix: qShort, dec: qDec, axisDec: target.product_type === "COIN_M" ? 0 : 2 });
+      } else {
+        drawBars("chartVolume", [
+          { label: "BUY " + ana.qty_unit, val: Number(vol.buy_vol_qty || 0), color: PALETTE.bull, valLabel: fmt(vol.buy_vol_qty || 0, qDec) + qShort },
+          { label: "SELL " + ana.qty_unit, val: Number(vol.sell_vol_qty || 0), color: PALETTE.amber, valLabel: fmt(vol.sell_vol_qty || 0, qDec) + qShort }
+        ], null, "ยังไม่มี Match Volume", "", qShort);
+      }
+      renderMonthlyVolumeCard(vol, { showQty: true, qtyUnit: ana.qty_unit, qtyDec: qDec, scopeLabel: target.label });
     } else {
-      $("subVol").textContent = "Total $" + fmtComma(vol.total_turnover_usdc || 0, 2) + " (" + (vol.matched_trade_count || 0) + " fills)";
-      drawBars("chartVolume", [
-        { label: "BUY ($)", val: Number(vol.buy_turnover_usdc || 0), color: PALETTE.bull, valLabel: "$" + fmtComma(vol.buy_turnover_usdc || 0, 0) },
-        { label: "SELL ($)", val: Number(vol.sell_turnover_usdc || 0), color: PALETTE.amber, valLabel: "$" + fmtComma(vol.sell_turnover_usdc || 0, 0) }
-      ], null, "ยังไม่มี Match Volume", "$", "");
+      $("subVol").textContent = "รวม $" + fmtComma(vol.total_turnover_usdc || 0, 2) + " (" + (vol.matched_trade_count || 0) + " fills)";
+      if (volMonthly.length > 0) {
+        drawMonthlyVolumeBars("chartVolume", volMonthly.map(function (m) {
+          return {
+            month: m.month,
+            buy: Number(m.buy_turnover_usdc || 0),
+            sell: Number(m.sell_turnover_usdc || 0),
+            total: Number(m.total_turnover_usdc || 0)
+          };
+        }), "ยังไม่มี Match Volume", { prefix: "$", dec: 0, axisDec: 0 });
+      } else {
+        drawBars("chartVolume", [
+          { label: "BUY ($)", val: Number(vol.buy_turnover_usdc || 0), color: PALETTE.bull, valLabel: "$" + fmtComma(vol.buy_turnover_usdc || 0, 0) },
+          { label: "SELL ($)", val: Number(vol.sell_turnover_usdc || 0), color: PALETTE.amber, valLabel: "$" + fmtComma(vol.sell_turnover_usdc || 0, 0) }
+        ], null, "ยังไม่มี Match Volume", "$", "");
+      }
+      renderMonthlyVolumeCard(vol, { showQty: false, qtyUnit: "", qtyDec: 0, scopeLabel: "Grand Total" });
     }
 
     // 3. Bottom 4 Quant Metric Boxes

@@ -5,7 +5,7 @@ use chrono::{DateTime, Datelike, Utc};
 use crate::models::{
     AccumulatedCfPoint, BetaMetrics, CapitalEventRow, CapitalUtilization, EquityCurvePoint,
     EquitySnapshotRow, ExecutedVolumeSummary, LedgerAnalytics, LotRecord, MatchedTradeRow,
-    PriceZoneBin, PriceZoneOrderPoint, PriceZoneProfile, WeeklyCashflowPoint,
+    MonthlyVolumePoint, PriceZoneBin, PriceZoneOrderPoint, PriceZoneProfile, WeeklyCashflowPoint,
 };
 
 fn round_dp(val: f64, decimals: i32) -> f64 {
@@ -31,6 +31,22 @@ fn parse_iso_week(ts_str: &str) -> String {
     }
     if ts_str.len() >= 10 {
         return ts_str[..10].to_string();
+    }
+    "UNKNOWN".into()
+}
+
+fn trade_year_month(trade_time_ms: i64, recorded_utc: &str) -> String {
+    if trade_time_ms > 0 {
+        if let Some(dt) = DateTime::<Utc>::from_timestamp_millis(trade_time_ms) {
+            return format!("{:04}-{:02}", dt.year(), dt.month());
+        }
+    }
+    if let Ok(dt) = DateTime::parse_from_rfc3339(recorded_utc) {
+        let u = dt.with_timezone(&Utc);
+        return format!("{:04}-{:02}", u.year(), u.month());
+    }
+    if recorded_utc.len() >= 7 && recorded_utc.as_bytes()[4] == b'-' {
+        return recorded_utc[..7].to_string();
     }
     "UNKNOWN".into()
 }
@@ -407,33 +423,70 @@ pub fn compute_ledger_analytics_with_contract(
         )
     };
 
+    #[derive(Default)]
+    struct MonthlyVolAccum {
+        buy_qty: f64,
+        sell_qty: f64,
+        buy_turn: f64,
+        sell_turn: f64,
+        fees: f64,
+        matched_cnt: usize,
+        maker_cnt: usize,
+    }
+
     let mut buy_vol_eth = 0.0;
     let mut sell_vol_eth = 0.0;
     let mut buy_turn_usdc = 0.0;
     let mut sell_turn_usdc = 0.0;
     let mut total_fees = 0.0;
     let mut maker_count = 0usize;
+    let mut monthly_vol_map: BTreeMap<String, MonthlyVolAccum> = BTreeMap::new();
     for t in trades {
-        let turn = if t.quote_qty > 0.0 {
-            t.quote_qty
-        } else {
-            notional_usd(t.qty, t.price, contract_size_usd)
+        let turn = match contract_size_usd {
+            Some(cs) if cs.is_finite() && cs > 0.0 => t.qty * cs,
+            _ if t.quote_qty > 0.0 => t.quote_qty,
+            _ => notional_usd(t.qty, t.price, contract_size_usd),
         };
-        if t.side.eq_ignore_ascii_case("BUY") {
-            buy_vol_eth += t.qty;
-            buy_turn_usdc += turn;
-        } else if t.side.eq_ignore_ascii_case("SELL") {
-            sell_vol_eth += t.qty;
-            sell_turn_usdc += turn;
-        }
-        total_fees += match contract_size_usd {
+        let fee_usd = match contract_size_usd {
             Some(_) if t.price > 0.0 => t.commission * t.price,
             _ => t.commission,
         };
+        let ym = trade_year_month(t.trade_time_ms, &t.recorded_utc);
+        let me = monthly_vol_map.entry(ym).or_default();
+        if t.side.eq_ignore_ascii_case("BUY") {
+            buy_vol_eth += t.qty;
+            buy_turn_usdc += turn;
+            me.buy_qty += t.qty;
+            me.buy_turn += turn;
+        } else if t.side.eq_ignore_ascii_case("SELL") {
+            sell_vol_eth += t.qty;
+            sell_turn_usdc += turn;
+            me.sell_qty += t.qty;
+            me.sell_turn += turn;
+        }
+        total_fees += fee_usd;
+        me.fees += fee_usd;
+        me.matched_cnt += 1;
         if t.is_maker != 0 {
             maker_count += 1;
+            me.maker_cnt += 1;
         }
     }
+    let monthly_volume: Vec<MonthlyVolumePoint> = monthly_vol_map
+        .into_iter()
+        .map(|(month, acc)| MonthlyVolumePoint {
+            month,
+            buy_volume_eth: round_dp(acc.buy_qty, 6),
+            sell_volume_eth: round_dp(acc.sell_qty, 6),
+            total_volume_eth: round_dp(acc.buy_qty + acc.sell_qty, 6),
+            buy_turnover_usdc: round_dp(acc.buy_turn, 2),
+            sell_turnover_usdc: round_dp(acc.sell_turn, 2),
+            total_turnover_usdc: round_dp(acc.buy_turn + acc.sell_turn, 2),
+            total_fees_usdc: round_dp(acc.fees, 6),
+            matched_trade_count: acc.matched_cnt,
+            maker_trade_count: acc.maker_cnt,
+        })
+        .collect();
 
     let mut eq_series = Vec::with_capacity(snaps.len());
     let mut bot_rets = Vec::new();
@@ -571,6 +624,7 @@ pub fn compute_ledger_analytics_with_contract(
             total_fees_usdc: round_dp(total_fees, 6),
             matched_trade_count: trades.len(),
             maker_trade_count: maker_count,
+            monthly: monthly_volume,
         },
         beta: BetaMetrics {
             realized_beta_vs_eth: round_dp(beta_vs_eth, 4),

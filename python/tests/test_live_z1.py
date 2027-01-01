@@ -1113,6 +1113,56 @@ class LiveZ1Tests(unittest.TestCase):
         engine.close()
         ledger.close()
 
+    def test_executed_volume_monthly_breakdown_matches_totals(self) -> None:
+        ledger = Z1Ledger(self.tmp_dir / "monthly_vol.db")
+        lot_id = ledger.create_buy_lot(client_buy_id="Z1B218_B529_E1500_1_BUY", buy_order_id="1001", price=1500.0, qty=0.05)
+        ledger.record_trade_once(
+            trade_id="PY-1",
+            order_id="1001",
+            client_order_id="Z1B218_B529_E1500_1_BUY",
+            lot_id=lot_id,
+            side="BUY",
+            qty=0.02,
+            price=1500.0,
+            commission=0.006,
+            realized_pnl=0.0,
+            is_maker=True,
+            trade_time_ms=1_797_336_000_000,  # 2026-12-15T12:00:00Z
+        )
+        ledger.record_trade_once(
+            trade_id="PY-2",
+            order_id="1002",
+            client_order_id="Z1B218_B529_E1500_1_TP",
+            lot_id=lot_id,
+            side="SELL",
+            qty=0.02,
+            price=1550.0,
+            commission=0.0062,
+            realized_pnl=1.0,
+            is_maker=True,
+            trade_time_ms=1_798_790_400_000,  # 2027-01-01T08:00:00Z
+        )
+        ana = ledger.analytics(current_price=1550.0, max_open_qty=0.30, zone_low=1000.0, zone_high=2000.0)
+        vol = ana["executed_volume"]
+        monthly = vol["monthly"]
+        self.assertEqual([m["month"] for m in monthly], ["2026-12", "2027-01"])
+        self.assertAlmostEqual(monthly[0]["buy_volume_eth"], 0.02, places=6)
+        self.assertAlmostEqual(monthly[0]["total_turnover_usdc"], 30.0, places=2)
+        self.assertAlmostEqual(monthly[1]["sell_volume_eth"], 0.02, places=6)
+        self.assertAlmostEqual(monthly[1]["total_turnover_usdc"], 31.0, places=2)
+        self.assertAlmostEqual(
+            sum(m["total_volume_eth"] for m in monthly),
+            vol["total_volume_eth"],
+            places=6,
+        )
+        self.assertAlmostEqual(
+            sum(m["total_turnover_usdc"] for m in monthly),
+            vol["total_turnover_usdc"],
+            places=2,
+        )
+        self.assertEqual(sum(m["matched_trade_count"] for m in monthly), vol["matched_trade_count"])
+        ledger.close()
+
 
 if __name__ == "__main__":
     unittest.main()

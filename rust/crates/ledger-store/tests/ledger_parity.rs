@@ -252,6 +252,117 @@ fn sum_order_commission_qty_and_has_seen_trade_aggregate_strictly_by_order_and_s
 }
 
 #[test]
+fn executed_volume_breaks_down_by_utc_month_and_matches_all_time_totals() {
+    let dir = tempdir().unwrap();
+    let store = LedgerStore::open(dir.path().join("monthly_vol.db"), "Z1B218").unwrap();
+    let lot_id = store
+        .create_open_buy("Z1B218_B529_E1500_1_BUY", "ORD-M1", 1500.0, 0.05, "B529")
+        .unwrap();
+
+    // 2026-11-28T10:00:00Z = 1795773600000 ms
+    // 2026-12-15T12:00:00Z = 1797336000000 ms
+    // 2027-01-01T08:00:00Z = 1798790400000 ms
+    let trades = [
+        (
+            "TM-1",
+            "BUY",
+            0.020,
+            1500.0,
+            30.0,
+            0.006,
+            true,
+            1_795_773_600_000_i64,
+        ),
+        (
+            "TM-2",
+            "SELL",
+            0.020,
+            1550.0,
+            31.0,
+            0.0062,
+            true,
+            1_797_336_000_000_i64,
+        ),
+        (
+            "TM-3",
+            "BUY",
+            0.030,
+            1600.0,
+            48.0,
+            0.0192,
+            false,
+            1_797_336_600_000_i64,
+        ),
+        (
+            "TM-4",
+            "SELL",
+            0.030,
+            1650.0,
+            49.5,
+            0.0099,
+            true,
+            1_798_790_400_000_i64,
+        ),
+    ];
+    for (tid, side, qty, price, quote_qty, fee, is_maker, ts_ms) in trades {
+        assert!(store
+            .record_seen_trade(&SeenTradeInput {
+                trade_id: tid.into(),
+                order_id: format!("ORD-{tid}"),
+                client_order_id: "Z1B218_B529_E1500_1_BUY".into(),
+                lot_id,
+                side: side.into(),
+                qty,
+                price,
+                quote_qty,
+                commission: fee,
+                realized_pnl: 0.0,
+                is_maker,
+                trade_time_ms: ts_ms,
+            })
+            .unwrap());
+    }
+
+    let ana = store.analytics(1650.0, 0.30, 1000.0, 2000.0, 20.0).unwrap();
+    let vol = &ana.executed_volume;
+    assert_eq!(vol.monthly.len(), 3);
+    assert_eq!(vol.monthly[0].month, "2026-11");
+    assert_eq!(vol.monthly[1].month, "2026-12");
+    assert_eq!(vol.monthly[2].month, "2027-01");
+
+    // 2026-11: BUY 0.020 ($30)
+    assert!((vol.monthly[0].buy_volume_eth - 0.020).abs() < 1e-9);
+    assert!((vol.monthly[0].sell_volume_eth - 0.0).abs() < 1e-9);
+    assert!((vol.monthly[0].total_turnover_usdc - 30.0).abs() < 1e-6);
+    assert_eq!(vol.monthly[0].matched_trade_count, 1);
+    assert_eq!(vol.monthly[0].maker_trade_count, 1);
+
+    // 2026-12: BUY 0.030 ($48) + SELL 0.020 ($31) = 0.050 ($79), 1 maker / 2 fills
+    assert!((vol.monthly[1].buy_volume_eth - 0.030).abs() < 1e-9);
+    assert!((vol.monthly[1].sell_volume_eth - 0.020).abs() < 1e-9);
+    assert!((vol.monthly[1].total_volume_eth - 0.050).abs() < 1e-9);
+    assert!((vol.monthly[1].total_turnover_usdc - 79.0).abs() < 1e-6);
+    assert_eq!(vol.monthly[1].matched_trade_count, 2);
+    assert_eq!(vol.monthly[1].maker_trade_count, 1);
+
+    // 2027-01: SELL 0.030 ($49.50)
+    assert!((vol.monthly[2].sell_volume_eth - 0.030).abs() < 1e-9);
+    assert!((vol.monthly[2].total_turnover_usdc - 49.5).abs() < 1e-6);
+
+    // Exact sum parity between monthly rows and all-time ExecutedVolumeSummary totals
+    let sum_qty: f64 = vol.monthly.iter().map(|m| m.total_volume_eth).sum();
+    let sum_turn: f64 = vol.monthly.iter().map(|m| m.total_turnover_usdc).sum();
+    let sum_fees: f64 = vol.monthly.iter().map(|m| m.total_fees_usdc).sum();
+    let sum_fills: usize = vol.monthly.iter().map(|m| m.matched_trade_count).sum();
+    let sum_maker: usize = vol.monthly.iter().map(|m| m.maker_trade_count).sum();
+    assert!((sum_qty - vol.total_volume_eth).abs() < 1e-6);
+    assert!((sum_turn - vol.total_turnover_usdc).abs() < 1e-2);
+    assert!((sum_fees - vol.total_fees_usdc).abs() < 1e-6);
+    assert_eq!(sum_fills, vol.matched_trade_count);
+    assert_eq!(sum_maker, vol.maker_trade_count);
+}
+
+#[test]
 #[ignore = "reads temp copy of live data/live_z1/state.db supplied via Z1_PARITY_DB_COPY"]
 fn live_db_copy_parity_summary_prints_json() {
     let db_path = std::env::var("Z1_PARITY_DB_COPY").expect("Z1_PARITY_DB_COPY env var required");
