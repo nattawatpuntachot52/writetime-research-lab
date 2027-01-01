@@ -43,7 +43,8 @@ use crate::dispatcher::{
 use crate::engine::{validate_o12_loss_cap, Z1RuntimeEngine};
 use crate::master_portfolio::{BinancePmHealth, CashflowKind, PortfolioRegistry, TransferEndpoint};
 use crate::options_advisor::{
-    aggregate_eth_bot_inventory, evaluate_inventory_option_advice, OptionsAdvisorStore,
+    aggregate_eth_bot_inventory, evaluate_inventory_option_advice, ClosePaperPositionInput,
+    ManualPaperOrderInput, OptionsAdvisorStore, PaperConfigUpdateInput, ResetPaperPortfolioInput,
 };
 
 const WARROOM_HTML_TEMPLATE: &str = include_str!("../assets/warroom_ui.html");
@@ -4465,6 +4466,13 @@ async fn get_options_advisor(
     };
 
     let inv = aggregate_eth_bot_inventory(&state.engines, fallback_spot);
+    let paper_portfolio = state.options_advisor.evaluate_paper_portfolio_cycle(
+        &state.engines,
+        &state.portfolio,
+        &inv,
+        board_opt.as_ref(),
+        underlying == "ETH",
+    );
     let advice = evaluate_inventory_option_advice(
         &state.options_advisor,
         &state.engines,
@@ -4483,7 +4491,224 @@ async fn get_options_advisor(
                 "board_warning": board_warning,
                 "held_options": held_options,
                 "advice": advice,
+                "paper_portfolio": paper_portfolio,
             })),
+        )
+            .into_response(),
+        false,
+    )
+}
+
+async fn resolve_board_and_eth_inv_for_paper(
+    state: &Arc<AppState>,
+    underlying_hint: &str,
+    expiry_hint: Option<&str>,
+) -> (
+    Option<BinanceOptionBoardSnapshot>,
+    crate::options_advisor::BotInventoryAggregate,
+) {
+    let fallback_spot = {
+        let primary = state.primary_slot();
+        let eng = primary.engine.lock().expect("engine mutex");
+        if eng.telemetry.mark_price > 0.0 {
+            eng.telemetry.mark_price
+        } else if eng.telemetry.last_price > 0.0 {
+            eng.telemetry.last_price
+        } else {
+            2200.0
+        }
+    };
+    let endpoints = state
+        .options_endpoints
+        .lock()
+        .expect("options_endpoints mutex")
+        .clone();
+    let cached = {
+        let guard = state.options_board_cache.lock().await;
+        guard
+            .as_ref()
+            .filter(|e| {
+                e.fetched_at.elapsed() < OPTION_BOARD_CACHE_TTL
+                    && e.snapshot.underlying.eq_ignore_ascii_case(underlying_hint)
+                    && expiry_hint.is_none_or(|ex| e.snapshot.selected_expiry == ex)
+            })
+            .map(|e| e.snapshot.clone())
+    };
+    let board_opt = match cached {
+        Some(b) => Some(b),
+        None => fetch_binance_option_board(
+            &state.options_public_client,
+            &endpoints,
+            underlying_hint,
+            expiry_hint,
+            expiry_hint.is_none(),
+            fallback_spot,
+        )
+        .await
+        .ok(),
+    };
+    let inv = aggregate_eth_bot_inventory(&state.engines, fallback_spot);
+    (board_opt, inv)
+}
+
+async fn post_options_paper_config(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: PaperConfigUpdateInput = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    if let Err(msg) = state.options_advisor.update_paper_config(&req) {
+        return control_error(StatusCode::BAD_REQUEST, &msg);
+    }
+    let (board_opt, inv) = resolve_board_and_eth_inv_for_paper(&state, "ETH", None).await;
+    let paper = state.options_advisor.evaluate_paper_portfolio_cycle(
+        &state.engines,
+        &state.portfolio,
+        &inv,
+        board_opt.as_ref(),
+        true,
+    );
+    with_security_headers(
+        (
+            StatusCode::OK,
+            Json(json!({ "ok": true, "paper_portfolio": paper })),
+        )
+            .into_response(),
+        false,
+    )
+}
+
+async fn post_options_paper_order(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: ManualPaperOrderInput = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let Some(parsed) =
+        exchange_binance::options_board::parse_binance_option_symbol(req.symbol.trim())
+    else {
+        return control_error(StatusCode::BAD_REQUEST, "รูปแบบชื่อสัญญา Option ไม่ถูกต้อง");
+    };
+    let (board_opt, inv) = resolve_board_and_eth_inv_for_paper(
+        &state,
+        &parsed.underlying,
+        Some(parsed.expiry_code.as_str()),
+    )
+    .await;
+    let Some(board) = board_opt else {
+        return control_error(
+            StatusCode::BAD_GATEWAY,
+            "ไม่สามารถดึงราคา Ask สดจากกระดาน Binance Options ได้ในขณะนี้",
+        );
+    };
+    match state.options_advisor.place_manual_paper_option_order(
+        &state.engines,
+        &state.portfolio,
+        &inv,
+        &board,
+        &req,
+    ) {
+        Ok(pid) => {
+            let paper = state.options_advisor.evaluate_paper_portfolio_cycle(
+                &state.engines,
+                &state.portfolio,
+                &inv,
+                Some(&board),
+                false,
+            );
+            with_security_headers(
+                (
+                    StatusCode::OK,
+                    Json(json!({ "ok": true, "position_id": pid, "paper_portfolio": paper })),
+                )
+                    .into_response(),
+                false,
+            )
+        }
+        Err(msg) => control_error(StatusCode::BAD_REQUEST, &msg),
+    }
+}
+
+async fn post_options_paper_close(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: ClosePaperPositionInput = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let (board_opt, inv) = resolve_board_and_eth_inv_for_paper(&state, "ETH", None).await;
+    match state.options_advisor.close_paper_position(
+        &state.engines,
+        &state.portfolio,
+        &inv,
+        board_opt.as_ref(),
+        &req.position_id,
+    ) {
+        Ok(closed) => {
+            let paper = state.options_advisor.evaluate_paper_portfolio_cycle(
+                &state.engines,
+                &state.portfolio,
+                &inv,
+                board_opt.as_ref(),
+                false,
+            );
+            with_security_headers(
+                (
+                    StatusCode::OK,
+                    Json(json!({ "ok": true, "closed": closed, "paper_portfolio": paper })),
+                )
+                    .into_response(),
+                false,
+            )
+        }
+        Err(msg) => control_error(StatusCode::BAD_REQUEST, &msg),
+    }
+}
+
+async fn post_options_paper_reset(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: ResetPaperPortfolioInput = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    if let Err(msg) = state.options_advisor.reset_paper_portfolio(req.confirm) {
+        return control_error(StatusCode::BAD_REQUEST, &msg);
+    }
+    let (board_opt, inv) = resolve_board_and_eth_inv_for_paper(&state, "ETH", None).await;
+    let paper = state.options_advisor.evaluate_paper_portfolio_cycle(
+        &state.engines,
+        &state.portfolio,
+        &inv,
+        board_opt.as_ref(),
+        false,
+    );
+    with_security_headers(
+        (
+            StatusCode::OK,
+            Json(json!({ "ok": true, "paper_portfolio": paper })),
         )
             .into_response(),
         false,
@@ -4802,6 +5027,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/o12", post(post_o12))
         .route("/api/kill-switch", post(post_kill_switch))
         .route("/api/options/advisor", get(get_options_advisor))
+        .route("/api/options/paper/config", post(post_options_paper_config))
+        .route("/api/options/paper/order", post(post_options_paper_order))
+        .route("/api/options/paper/close", post(post_options_paper_close))
+        .route("/api/options/paper/reset", post(post_options_paper_reset))
         .route("/api/history/transisquant", get(get_history_transisquant))
         .route(
             "/api/history/transisquant/mark",

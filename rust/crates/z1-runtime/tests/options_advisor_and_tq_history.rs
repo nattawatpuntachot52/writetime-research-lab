@@ -723,3 +723,230 @@ async fn unified_trade_history_pull_security_and_transisquant_10col_csv_contract
 
     server_task.abort();
 }
+
+#[tokio::test]
+async fn katherine_bot_coupled_option_paper_trading_lifecycle_and_security() {
+    let now_ms = Utc::now().timestamp_millis();
+    // Seed legacy Binance held options in the mock account to verify Two-System Separation:
+    // Katherine's Paper Portfolio must ignore legacy Binance options and only trade her own CF-funded paper book.
+    let mock = MockVenueState {
+        dated_future_bid: Arc::new(Mutex::new(2020.0)),
+        held_positions: Arc::new(Mutex::new(json!([
+            {
+                "symbol": "ETH-270326-2000-C",
+                "side": "LONG",
+                "quantity": "9.0",
+                "entryPrice": "150.0",
+                "markPrice": "150.0",
+                "markValue": "1350.0",
+                "unrealizedPNL": "0.0"
+            }
+        ]))),
+        trade_ts_ms: now_ms,
+    };
+    let (base_url, server_task) = spawn_mock_binance_server(mock.clone()).await;
+
+    // Bot holds 0.45 ETH out of 2.00 ETH max (22.5% -> State 1: 3P : 0C) with +$200.00 realized CF (38% budget = $76.00)
+    let dir = tempfile::tempdir().unwrap();
+    let state = build_test_app_state(dir.path(), 0.45, Decimal::from(2), 200.0);
+    attach_mock_venue(&state, &base_url);
+
+    // 1. First advisor cycle triggers Autonomous Katherine Auto-Pilot Put Floor at live Ask ($52.00) + Binance fee ($0.30)
+    let (code, adv) = get_json(
+        &state,
+        "/api/options/advisor?underlying=ETH&only_quarterly=true&refresh=true",
+    )
+    .await;
+    assert_eq!(code, StatusCode::OK);
+    let pp = &adv["paper_portfolio"];
+    assert_eq!(pp["paper_only"], true);
+    assert_eq!(pp["auto_pilot"], true);
+    assert_eq!(pp["wallet"]["bot_total_realized_cf_usd"], 200.0);
+    assert_eq!(pp["wallet"]["cf_funded_allowance_usd"], 76.0);
+
+    let open = pp["open_positions"].as_array().unwrap();
+    assert_eq!(open.len(), 1);
+    assert_eq!(open[0]["position_id"], "KP-0001");
+    assert_eq!(open[0]["source"], "KATHERINE_AUTO");
+    assert_eq!(open[0]["symbol"], "ETH-270326-1750-P");
+    assert_eq!(open[0]["option_type"], "PUT");
+    assert_eq!(open[0]["quantity_eth"], 0.5);
+    assert_eq!(open[0]["entry_price_usd"], 52.0); // Live Ask, NOT mid $50.0!
+    assert_eq!(open[0]["entry_fee_usd"], 0.3);
+    assert_eq!(open[0]["entry_cost_total_usd"], 26.3);
+    assert_eq!(pp["wallet"]["available_cash_usd"], 49.7);
+    assert_eq!(pp["combined"]["spot_le_paper_lp_ok"], true);
+    assert_eq!(pp["combined"]["paper_long_put_eth"], 0.5);
+    assert_eq!(pp["combined"]["bot_held_eth"], 0.45);
+    assert_eq!(pp["bot_pulse"]["open_holding_lots"], 1);
+    assert_eq!(pp["bot_pulse"]["closed_lots_total"], 1);
+
+    // Paper OI Skew is isolated from the 9.0 ETH legacy Binance Call
+    assert_eq!(pp["paper_skew_positions"]["total_long_put_qty"], 0.5);
+    assert_eq!(pp["paper_skew_positions"]["total_long_call_qty"], 0.0);
+    assert_eq!(adv["held_options"]["total_long_call_qty"], 9.0);
+
+    // 13-point Stress Curve (-30%..+30%) cushions -30% crash relative to Bot-only
+    let stress = pp["stress_curve"].as_array().unwrap();
+    assert_eq!(stress.len(), 13);
+    assert_eq!(stress[0]["shock_pct"], -30.0);
+    let bot_crash = stress[0]["bot_only_pnl_change_usd"].as_f64().unwrap();
+    let comb_crash = stress[0]["combined_expiry_pnl_change_usd"]
+        .as_f64()
+        .unwrap();
+    assert!(
+        comb_crash > bot_crash + 100.0,
+        "0.5 ETH 1750P at $1400 spot must pay +$175 intrinsic minus cost, cushioning crash ({comb_crash} vs {bot_crash})"
+    );
+
+    // 2. Negative Security & CF-Budget Guardrails
+    let no_csrf = Request::post("/api/options/paper/order")
+        .header("host", "127.0.0.1:8789")
+        .header("origin", "http://127.0.0.1:8789")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({"symbol": "ETH-270326-2250-C", "quantity_eth": 0.1}).to_string(),
+        ))
+        .unwrap();
+    assert_eq!(
+        build_router(Arc::clone(&state))
+            .oneshot(no_csrf)
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+
+    let (unknown_field_code, _) = post_json(
+        &state,
+        "/api/options/paper/order",
+        json!({"symbol": "ETH-270326-2250-C", "quantity_eth": 0.1, "extra_field": true}),
+    )
+    .await;
+    assert_eq!(unknown_field_code, StatusCode::BAD_REQUEST);
+
+    // Over-budget manual order (2.0 ETH * $54 Ask = $108 > $49.70 available CF allowance) rejected
+    let (over_budget_code, over_budget_err) = post_json(
+        &state,
+        "/api/options/paper/order",
+        json!({"symbol": "ETH-270326-2250-C", "quantity_eth": 2.0}),
+    )
+    .await;
+    assert_eq!(over_budget_code, StatusCode::BAD_REQUEST);
+    assert!(over_budget_err["error"]
+        .as_str()
+        .unwrap_or_default()
+        .contains("งบพอร์ตจำลองไม่พอ"));
+
+    // 3. Manual Lab Paper Call (+0.30 ETH at Ask $54.00 + Fee $0.18 = $16.38)
+    let (ord_code, ord_res) = post_json(
+        &state,
+        "/api/options/paper/order",
+        json!({
+            "symbol": "ETH-270326-2250-C",
+            "quantity_eth": 0.3,
+            "rationale": "ทดสอบซื้อ Call ลุ้นดีดกลับ"
+        }),
+    )
+    .await;
+    assert_eq!(ord_code, StatusCode::OK);
+    assert_eq!(ord_res["position_id"], "KP-0002");
+    assert_eq!(
+        ord_res["paper_portfolio"]["wallet"]["available_cash_usd"],
+        33.32
+    );
+
+    // 4. Rally Dated Quarterly Future Bid to $2,420.00 (> Tranche 1 breakeven $2,386.50)
+    //    -> Auto-Pilot locks 0.12 ETH (40% of 0.30 ETH Call) Short Dated Future at Bid $2,420.00!
+    *mock.dated_future_bid.lock().unwrap() = 2420.0;
+    let (_, adv_locked) = get_json(
+        &state,
+        "/api/options/advisor?underlying=ETH&only_quarterly=true&refresh=true",
+    )
+    .await;
+    let pp_locked = &adv_locked["paper_portfolio"];
+    assert_eq!(pp_locked["combined"]["paper_long_call_eth"], 0.3);
+    assert_eq!(pp_locked["combined"]["paper_short_future_eth"], 0.12);
+    assert!(
+        pp_locked["combined"]["paper_short_future_eth"]
+            .as_f64()
+            .unwrap()
+            <= pp_locked["combined"]["paper_long_call_eth"]
+                .as_f64()
+                .unwrap()
+    );
+
+    // 5. Manually close KP-0002 (Call) at live Bid ($50.00):
+    //    - Books exact Bid-Ask + double-fee realized P/L: (50 - 54)*0.3 - 0.18 - 0.18 = -$1.56
+    //    - Automatically unwinds linked Short Dated Future (KP-0003) so naked short future is impossible!
+    let (cls_code, cls_res) = post_json(
+        &state,
+        "/api/options/paper/close",
+        json!({ "position_id": "KP-0002" }),
+    )
+    .await;
+    assert_eq!(cls_code, StatusCode::OK);
+    assert_eq!(cls_res["closed"]["exit_price_usd"], 50.0);
+    assert_eq!(cls_res["closed"]["realized_pnl_usd"], -1.56);
+    assert_eq!(
+        cls_res["paper_portfolio"]["combined"]["paper_long_call_eth"],
+        0.0
+    );
+    assert_eq!(
+        cls_res["paper_portfolio"]["combined"]["paper_short_future_eth"],
+        0.0
+    );
+    assert_eq!(
+        cls_res["paper_portfolio"]["closed_positions"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+
+    // Verify local JSON persistence on disk (zero mutation of SQLite bot state.db)
+    let persisted_raw =
+        std::fs::read_to_string(dir.path().join("options_advisor_state.json")).unwrap();
+    let persisted_json: Value = serde_json::from_str(&persisted_raw).unwrap();
+    assert_eq!(persisted_json["schema_version"], 3);
+    assert_eq!(
+        persisted_json["paper_portfolio"]["open_positions"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+
+    // 6. Reset confirmation guard & clean reset
+    let (bad_rst, _) = post_json(
+        &state,
+        "/api/options/paper/reset",
+        json!({ "confirm": false }),
+    )
+    .await;
+    assert_eq!(bad_rst, StatusCode::BAD_REQUEST);
+
+    let (ok_rst, rst_res) = post_json(
+        &state,
+        "/api/options/paper/reset",
+        json!({ "confirm": true }),
+    )
+    .await;
+    assert_eq!(ok_rst, StatusCode::OK);
+    assert_eq!(
+        rst_res["paper_portfolio"]["open_positions"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
+    assert_eq!(
+        rst_res["paper_portfolio"]["closed_positions"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
+
+    server_task.abort();
+}

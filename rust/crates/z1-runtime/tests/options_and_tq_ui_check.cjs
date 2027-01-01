@@ -10,7 +10,7 @@ const html = fs.readFileSync(path.join(__dirname, "../assets/warroom_ui.html"), 
 const script = html.split("<script>")[1].split("</script>")[0];
 new vm.Script(script);
 
-// 1. Verify all distilled Release 2.8 DOM IDs exist uniquely in warroom_ui.html.
+// 1. Verify all Release 2.8 Katherine Paper Option Portfolio + Symmetric ±1.5 EM Board + TQ History DOM IDs exist uniquely in warroom_ui.html.
 const requiredIds = [
   "navOptions",
   "navTqhistory",
@@ -19,9 +19,13 @@ const requiredIds = [
   "optWarnBanner",
   "optStateTitle",
   "optStateRationale",
+  "btnPaperAutoToggle",
+  "btnPaperReset",
   "optUnderlyingSel",
   "optExpirySel",
   "btnOptRefreshBoard",
+  "paperCombinedPnlVal",
+  "paperCombinedSub",
   "optInvQtyVal",
   "optInvCostSub",
   "optRatioVal",
@@ -30,8 +34,14 @@ const requiredIds = [
   "optCfBudgetSub",
   "optEmVal",
   "optEmSub",
-  "optReportTableBody",
-  "optFootnoteBox",
+  "paperBotPulseBox",
+  "paperChartModeTabs",
+  "chartPaperCombined",
+  "paperOpenCountPill",
+  "paperOpenBody",
+  "paperJournalList",
+  "paperClosedBody",
+  "optSkewSourceTabs",
   "optSkewSubtitle",
   "optSkewExpiryTabs",
   "optSkewKpis",
@@ -63,9 +73,11 @@ for (const id of requiredIds) {
   assert.equal(count, 1, `Expected unique id="${id}", found ${count}`);
 }
 
-// 2. Verify removed CF Ledger & raw held-list elements are completely absent, OI Skew chart exists, and symmetric ±1.5 EM T-board headers exist.
+// 2. Verify removed CF Ledger, static buy-prescription table, & raw held-list elements are completely absent, while Paper Portfolio & OI Skew canvases exist.
 assert.equal(html.includes('id="optCfForm"'), false, "CF ledger form must be removed");
+assert.equal(html.includes('id="optReportTableBody"'), false, "Static buy-prescription table must be replaced by Paper Portfolio");
 assert.equal(html.includes('id="optHeldBody"'), false, "Raw held-options list table must be replaced by OI Skew chart");
+assert.equal(html.includes('id="chartPaperCombined"'), true, "Combined Paper Portfolio canvas must exist");
 assert.equal(html.includes('id="chartOptOiSkew"'), true, "OI Skew canvas must exist");
 assert.equal(html.includes("ระยะ EM (Call)"), true, "Call-side EM column header must exist");
 assert.equal(html.includes("ระยะ EM (Put)"), true, "Put-side EM column header must exist");
