@@ -1,12 +1,12 @@
 # Alpha_mining — Alpha Mining Daily Summary (2027-01-02)
 
-- **Generated (UTC):** `2027-01-02T01:13:33Z`
-- **Models Tested Today:** `38` (`ETHUSDT`: 13, `NASDAQ`: 5, `XAUUSD`: 20) | **Rounds:** `[1, 2]` | **Cumulative Trials (`N_trials`):** `17227`
+- **Generated (UTC):** `2027-01-02T01:59:32Z`
+- **Models Tested Today:** `44` (`ETHUSDT`: 13, `GSR`: 6, `NASDAQ`: 5, `XAUUSD`: 20) | **Rounds:** `[1, 2]` | **Cumulative Trials (`N_trials`):** `17300`
 - **Top-9 Rule:** `Full Sharpe DESC -> Max DD ASC` (Full Backtest — No IS/OOS) | **Hard Gates:** `no liquidation`, `trades >= 30`, `Total Return > 0`, `Sharpe > 0`, `Max DD <= 50%`
-- **Multiple-testing:** expected max daily Sharpe under H0 for `N=17227` trials = `0.234525`; `DSR≈` is the probability a model beats that haircut.
+- **Multiple-testing:** expected max daily Sharpe under H0 for `N=17300` trials = `0.23425`; `DSR≈` is the probability a model beats that haircut.
 - **Asset feeds:** XAUUSD uses `PAXGUSDT` spot proxy (2 bps/side); ETHUSDT uses Binance USD-M perp (5 bps/side); NASDAQ uses Binance USD-M `QQQUSDT` perp proxy (5 bps/side); GSR uses real Valetax MT5 `XAUUSD.vxc` + `XAGUSD.vxc` 2-leg pairs (4-year lookback, 1x Full-Cash $8,000 Gross Collateral + Box Cap Max 1 oz XAU / 100 oz XAG, Zero Leverage, per-bar spread + asymmetric overnight swap).
 
-## 1. โมเดลที่ Mine วันนี้ (2027-01-02 — 38 โมเดล)
+## 1. โมเดลที่ Mine วันนี้ (2027-01-02 — 44 โมเดล)
 
 | Model ID | Sym | TF | Dir | Return | PnL ($) | CAGR | Max DD | Sharpe | Sortino | Trades | Win% | PF | B&H |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -48,6 +48,12 @@
 | `alpha_17118_ethusdt_5m_asia_range_breakout_0_8_20_1_2_lo_eod20` | ETHUSDT | 5m | long_only | +9.2% | $+921 | +6.1% | 10.8% | 0.59 | 1.15 | 75 | 48.0% | 1.33 | -45.8% |
 | `alpha_17134_ethusdt_30m_asia_range_breakout_0_7_17_1_2_ls_eod17` | ETHUSDT | 30m | long_short | +12.1% | $+1,213 | +3.9% | 14.4% | 0.38 | 0.70 | 168 | 44.0% | 1.18 | -32.1% |
 | `alpha_17190_nasdaq_30m_overnight_gap_intraday_6_13_21_0_3_4_5_0` | NASDAQ | 30m | long_only | +9.2% | $+923 | +12.7% | 4.9% | 1.46 | 1.96 | 76 | 63.2% | 1.45 | +12.6% |
+| `alpha_17247_gsr_1h_gsr_ou_halflife_ols_ddt_pyr3_240_1_9_0_2_6_0` | GSR | 1h | long_short | +5.9% | $+474 | +1.5% | 2.0% | 0.89 | 1.60 | 284 | 38.4% | 1.72 | +14.3% |
+| `alpha_17253_gsr_4h_gsr_squeeze_breakout_dn_cvd_20_2_0_1_5_4_12_2` | GSR | 4h | long_short | +2.3% | $+183 | +0.6% | 2.8% | 0.27 | 0.51 | 45 | 37.8% | 1.30 | +15.1% |
+| `alpha_17257_gsr_1h_gsr_nuclear_decay_cascade_atr_cvd_pyr3_240_48` | GSR | 1h | short_only | +2.5% | $+199 | +0.6% | 2.2% | 0.54 | 1.04 | 154 | 45.5% | 1.54 | +14.3% |
+| `alpha_17267_gsr_4h_damped_oscillator_reversion_tls_24_14_1_0_1_5` | GSR | 4h | long_only | +1.7% | $+137 | +0.4% | 6.0% | 0.16 | 0.21 | 124 | 58.1% | 1.09 | +15.1% |
+| `alpha_17279_gsr_1h_gsr_nuclear_decay_cascade_ols_ddt_pyr3_240_48` | GSR | 1h | long_only | +1.1% | $+88 | +0.3% | 3.1% | 0.26 | 0.41 | 200 | 37.0% | 1.20 | +14.3% |
+| `alpha_17287_gsr_4h_gsr_ou_halflife_kf_72_1_6_0_15_2_0_30_0_hw72` | GSR | 4h | short_only | +2.3% | $+184 | +0.6% | 4.3% | 0.23 | 0.33 | 45 | 46.7% | 1.21 | +15.1% |
 
 ## 2. Cumulative Top-9 Ranking Board (Full Sharpe สูงสุด → DD ต่ำสุด)
 
