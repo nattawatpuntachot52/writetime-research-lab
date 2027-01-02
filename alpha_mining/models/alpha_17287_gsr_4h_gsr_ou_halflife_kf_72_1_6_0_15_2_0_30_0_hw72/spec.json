@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_17287_gsr_4h_gsr_ou_halflife_kf_72_1_6_0_15_2_0_30_0_hw72",
+  "trial_number": 17287,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"family\":\"gsr_ou_halflife\",\"params\":{\"hedge_mode\":\"kalman_beta\",\"hedge_window\":72,\"max_halflife\":30.0,\"min_halflife\":2.0,\"window\":72,\"z_entry\":1.6,\"z_exit\":0.15},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "GSR",
+  "timeframe": "4h",
+  "family": "gsr_ou_halflife",
+  "params": {
+    "window": 72,
+    "z_entry": 1.6,
+    "z_exit": 0.15,
+    "min_halflife": 2.0,
+    "max_halflife": 30.0,
+    "hedge_mode": "kalman_beta",
+    "hedge_window": 72
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_gsr_ou_kalman_beta",
+  "hypothesis": "GSR Ornstein-Uhlenbeck AR(1) stationary reversion (72b, HL<=30.0, z=1.6/0.15) using kalman_beta on 4h.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2027-01-02",
+  "updated_at_utc": "2027-01-02T01:59:26Z",
+  "spec_sha256": "sha256:b7216fefe3a3c185b4540300059d695fa1168dcc6912248d46dd17e709fc028c"
+}
