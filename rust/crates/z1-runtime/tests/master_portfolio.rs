@@ -2043,3 +2043,134 @@ async fn concurrent_state_polling_and_unified_transfers_never_deadlock() {
         "Deadlock detected between /api/state polling and unified transfers!"
     );
 }
+
+#[tokio::test]
+async fn consolidated_analytics_aggregates_monthly_matched_volume_across_sleeves_and_masters() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = build_four_slot_fleet(dir.path(), ExecutionMode::Paper);
+
+    // Seed seen trades across 2026-12 and 2027-01 across ETH sleeves (eth_z1 + eth_02) and SOL (sol_b428)
+    let ts_dec = 1_797_336_000_000_i64; // 2026-12-15T12:00:00Z
+    let ts_jan = 1_798_790_400_000_i64; // 2027-01-01T08:00:00Z
+    {
+        let s1 = state.slot("eth_z1").unwrap();
+        let eng = s1.engine.lock().unwrap();
+        eng.ledger
+            .record_seen_trade(&ledger_store::SeenTradeInput {
+                trade_id: "E1-DEC-B".into(),
+                order_id: "OE1-1".into(),
+                client_order_id: "Z1B218_B206_E1_BUY".into(),
+                lot_id: 1,
+                side: "BUY".into(),
+                qty: 0.10,
+                price: 2000.0,
+                quote_qty: 200.0,
+                commission: 0.04,
+                realized_pnl: 0.0,
+                is_maker: true,
+                trade_time_ms: ts_dec,
+            })
+            .unwrap();
+        eng.ledger
+            .record_seen_trade(&ledger_store::SeenTradeInput {
+                trade_id: "E1-JAN-S".into(),
+                order_id: "OE1-2".into(),
+                client_order_id: "Z1B218_B206_E1_TP".into(),
+                lot_id: 1,
+                side: "SELL".into(),
+                qty: 0.10,
+                price: 2425.30,
+                quote_qty: 242.53,
+                commission: 0.0485,
+                realized_pnl: 42.53,
+                is_maker: true,
+                trade_time_ms: ts_jan,
+            })
+            .unwrap();
+    }
+    {
+        let s2 = state.slot("eth_02").unwrap();
+        let eng = s2.engine.lock().unwrap();
+        eng.ledger
+            .record_seen_trade(&ledger_store::SeenTradeInput {
+                trade_id: "E2-DEC-B".into(),
+                order_id: "OE2-1".into(),
+                client_order_id: "Z1E002_B560_E1_BUY".into(),
+                lot_id: 1,
+                side: "BUY".into(),
+                qty: 0.05,
+                price: 2000.0,
+                quote_qty: 100.0,
+                commission: 0.04,
+                realized_pnl: 0.0,
+                is_maker: false,
+                trade_time_ms: ts_dec + 60_000,
+            })
+            .unwrap();
+    }
+    {
+        let s_sol = state.slot("sol_b428").unwrap();
+        let eng = s_sol.engine.lock().unwrap();
+        // COIN-M 3 contracts @ $10/contract = $30 turnover
+        eng.ledger
+            .record_seen_trade(&ledger_store::SeenTradeInput {
+                trade_id: "SOL-JAN-B".into(),
+                order_id: "OS1-1".into(),
+                client_order_id: "Z1S428_B428_E1_BUY".into(),
+                lot_id: 1,
+                side: "BUY".into(),
+                qty: 3.0,
+                price: 100.0,
+                quote_qty: 30.0,
+                commission: 0.0001,
+                realized_pnl: 0.0,
+                is_maker: true,
+                trade_time_ms: ts_jan + 60_000,
+            })
+            .unwrap();
+    }
+
+    let (st, ov) = get_json(&state, "/api/portfolio/overview").await;
+    assert_eq!(st, StatusCode::OK);
+
+    // 1. ETH Master consolidated monthly volume merges eth_z1 + eth_02 in 2026-12 and keeps 2027-01 separate
+    let eth_master = ov["masters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["master_id"] == "master_eth")
+        .unwrap();
+    let eth_vol = &eth_master["analytics"]["executed_volume"];
+    let eth_m = eth_vol["monthly"].as_array().unwrap();
+    assert_eq!(eth_m.len(), 2);
+    assert_eq!(eth_m[0]["month"], "2026-12");
+    assert_eq!(eth_m[1]["month"], "2027-01");
+    assert!((eth_m[0]["buy_vol_qty"].as_f64().unwrap() - 0.15).abs() < 1e-6);
+    assert!((eth_m[0]["total_turnover_usdc"].as_f64().unwrap() - 300.0).abs() < 1e-2);
+    assert_eq!(eth_m[0]["matched_trade_count"].as_u64().unwrap(), 2);
+    assert_eq!(eth_m[0]["maker_trade_count"].as_u64().unwrap(), 1);
+    assert!((eth_m[1]["sell_vol_qty"].as_f64().unwrap() - 0.10).abs() < 1e-6);
+    assert!((eth_m[1]["total_turnover_usdc"].as_f64().unwrap() - 242.53).abs() < 1e-2);
+
+    // Exact sum parity for ETH Master
+    let eth_turn_sum: f64 = eth_m
+        .iter()
+        .map(|r| r["total_turnover_usdc"].as_f64().unwrap())
+        .sum();
+    assert!((eth_turn_sum - eth_vol["total_turnover_usdc"].as_f64().unwrap()).abs() < 1e-2);
+
+    // 2. Grand Total merges ETH + SOL across months ($300 in 2026-12, $242.53 + $30 = $272.53 in 2027-01)
+    let gt_vol = &ov["grand_total"]["analytics"]["executed_volume"];
+    let gt_m = gt_vol["monthly"].as_array().unwrap();
+    assert_eq!(gt_m.len(), 2);
+    assert_eq!(gt_m[0]["month"], "2026-12");
+    assert_eq!(gt_m[1]["month"], "2027-01");
+    assert!((gt_m[0]["total_turnover_usdc"].as_f64().unwrap() - 300.0).abs() < 1e-2);
+    assert!((gt_m[1]["total_turnover_usdc"].as_f64().unwrap() - 272.53).abs() < 1e-2);
+    assert_eq!(gt_m[1]["matched_trade_count"].as_u64().unwrap(), 2);
+    let gt_turn_sum: f64 = gt_m
+        .iter()
+        .map(|r| r["total_turnover_usdc"].as_f64().unwrap())
+        .sum();
+    assert!((gt_turn_sum - gt_vol["total_turnover_usdc"].as_f64().unwrap()).abs() < 1e-2);
+}

@@ -469,6 +469,7 @@ fn p1_2_ws_multifill_buy_and_sell_preserve_exact_per_trade_qty_and_total_commiss
 struct StubVenueState {
     next_oid: u64,
     next_submit_error: Option<i64>,
+    next_cancel_error: Option<ExchangeError>,
     fail_cancel: bool,
     open_orders: HashMap<String, ExchangeOrder>,
     all_orders: HashMap<String, ExchangeOrder>,
@@ -590,6 +591,9 @@ impl ExchangeVenue for StubVenue {
     }
     async fn cancel_owned_order(&self, _: &str, cid: &str) -> ExchangeResult<OrderReceipt> {
         let mut st = self.inner.lock().unwrap();
+        if let Some(err) = st.next_cancel_error.take() {
+            return Err(err);
+        }
         if st.fail_cancel {
             return Err(ExchangeError::InvalidConfig(
                 "simulated cancel failure".into(),
@@ -1495,4 +1499,340 @@ fn p1_and_feature_b_warroom_ui_exposes_size_multiplier_and_stop_cancel_feedback(
             "warroom_ui.html should not contain removed redundant element {removed}"
         );
     }
+    assert!(
+        html.contains("activeDashAlert"),
+        "warroom_ui.html must include live feed outage banner helper activeDashAlert"
+    );
+}
+
+// ============================================================================
+// Release 2.7 — Transient cancel error auto-clear + -2011 cancel/replace reconciliation
+// ============================================================================
+
+#[tokio::test]
+async fn release_2_7_transient_cancel_error_shows_red_while_active_and_clears_on_success() {
+    let dir = tempdir().unwrap();
+    let ledger = Arc::new(LedgerStore::open(dir.path().join("r27_cancel.db"), "Z1B218").unwrap());
+    let cfg = RuntimeConfig {
+        mode: ExecutionMode::Live,
+        ..RuntimeConfig::default()
+    };
+    let mut raw = Z1RuntimeEngine::new(cfg, ethusdc_filters(), Arc::clone(&ledger)).unwrap();
+    let t0 = 1_798_700_000_000i64;
+    raw.telemetry.running = true;
+    raw.telemetry.signal_value = -1; // Signal paused -> engine wants to cancel resting BUY
+    raw.telemetry.ws_connected = true;
+    seed_signed_risk(&mut raw, t0);
+
+    let cid = "Z1B218_B206_E1500_R27_BUY";
+    let lot_id = ledger
+        .create_open_buy(cid, "7001", 1500.0, 0.020, "B206")
+        .unwrap();
+    let engine = Mutex::new(raw);
+    let venue = StubVenue::new("Z1B218");
+    {
+        let mut st = venue.inner.lock().unwrap();
+        let ex = ExchangeOrder {
+            order_id: "7001".into(),
+            client_order_id: cid.into(),
+            symbol: "ETHUSDC".into(),
+            side: "BUY".into(),
+            status: "NEW".into(),
+            price: dec("1500.00"),
+            orig_qty: dec("0.020"),
+            executed_qty: Decimal::ZERO,
+            avg_price: Decimal::ZERO,
+            reduce_only: false,
+        };
+        st.open_orders.insert(cid.into(), ex.clone());
+        st.all_orders.insert(cid.into(), ex);
+        st.next_cancel_error = Some(ExchangeError::Http(
+            "request error on https://papi.binance.com/papi/v1/um/order (connection reset)".into(),
+        ));
+    }
+
+    let bt = BookTicker {
+        symbol: "ETHUSDC".into(),
+        bid: dec("1520.00"),
+        ask: dec("1520.01"),
+        event_time_ms: t0,
+    };
+
+    // 1. First cancel attempt hits transport error -> MUST show red banner & record BUY_CANCEL_ERR
+    assert!(execute_live_buy_tick(&engine, &venue, &bt, t0)
+        .await
+        .is_err());
+    {
+        let eng = engine.lock().unwrap();
+        assert!(
+            eng.active_error().contains("Cancel failed"),
+            "active cancel error must remain visible while unresolved: {}",
+            eng.active_error()
+        );
+        assert!(
+            eng.telemetry.last_error.is_empty(),
+            "cancel error must not pollute sticky telemetry.last_error"
+        );
+        assert!(!eng.active_error().contains("signature="));
+    }
+
+    // 2. Next tick cancels cleanly -> active_error MUST auto-clear while permanent event stays!
+    let res = execute_live_buy_tick(&engine, &venue, &bt, t0 + 1_000)
+        .await
+        .unwrap();
+    assert_eq!(res, format!("CANCELED:{cid}"));
+    assert_eq!(ledger.get_lot(lot_id).unwrap().unwrap().status, "CANCELED");
+    assert!(
+        engine.lock().unwrap().active_error().is_empty(),
+        "red banner must auto-clear once BUY cancel succeeds"
+    );
+    assert!(ledger
+        .recent_events(20)
+        .unwrap()
+        .iter()
+        .any(|e| e.code == "BUY_CANCEL_ERR"));
+}
+
+#[tokio::test]
+async fn release_2_7_replace_cancel_2011_on_filled_buy_reconciles_attaches_tp_without_red_error() {
+    let dir = tempdir().unwrap();
+    let ledger =
+        Arc::new(LedgerStore::open(dir.path().join("r27_2011_fill.db"), "Z1B218").unwrap());
+    let cfg = RuntimeConfig {
+        mode: ExecutionMode::Live,
+        ..RuntimeConfig::default()
+    };
+    let mut raw = Z1RuntimeEngine::new(cfg, ethusdc_filters(), Arc::clone(&ledger)).unwrap();
+    let t0 = 1_798_701_000_000i64;
+    raw.telemetry.running = true;
+    raw.telemetry.signal_value = 1;
+    raw.telemetry.ws_connected = true;
+    raw.telemetry.best_bid = 1580.0;
+    raw.telemetry.best_ask = 1580.01;
+    seed_signed_risk(&mut raw, t0);
+
+    // Resting BUY far below current target so plan_live_buy_action emits ReplaceOrder
+    let cid = "Z1B218_B206_E1500_56bfd_BUY";
+    let lot_id = ledger
+        .create_open_buy(cid, "8746", 1500.0, 0.020, "B206")
+        .unwrap();
+
+    let engine = Mutex::new(raw);
+    let venue = StubVenue::new("Z1B218");
+    {
+        let mut st = venue.inner.lock().unwrap();
+        // Order already FILLED on Binance right before ReplaceOrder tried to cancel it!
+        st.all_orders.insert(
+            cid.into(),
+            ExchangeOrder {
+                order_id: "8746".into(),
+                client_order_id: cid.into(),
+                symbol: "ETHUSDC".into(),
+                side: "BUY".into(),
+                status: "FILLED".into(),
+                price: dec("1500.00"),
+                orig_qty: dec("0.020"),
+                executed_qty: dec("0.020"),
+                avg_price: dec("1500.00"),
+                reduce_only: false,
+            },
+        );
+        st.trades.push(UserTrade {
+            trade_id: "T-8746-1".into(),
+            order_id: "8746".into(),
+            symbol: "ETHUSDC".into(),
+            side: "BUY".into(),
+            qty: dec("0.020"),
+            price: dec("1500.00"),
+            quote_qty: dec("30.00"),
+            base_qty: None,
+            commission: dec("0.006"),
+            realized_pnl: Decimal::ZERO,
+            is_maker: true,
+            time_ms: t0 - 100,
+        });
+        st.next_cancel_error = Some(ExchangeError::Api {
+            status: 400,
+            code: Some(-2011),
+            msg: "Unknown order sent.".into(),
+            path: "/papi/v1/um/order".into(),
+        });
+    }
+
+    let bt = BookTicker {
+        symbol: "ETHUSDC".into(),
+        bid: dec("1580.00"),
+        ask: dec("1580.01"),
+        event_time_ms: t0,
+    };
+
+    let res = execute_live_buy_tick(&engine, &venue, &bt, t0)
+        .await
+        .expect("-2011 on already-filled BUY must reconcile cleanly instead of erroring");
+    assert_eq!(res, format!("FILLED_ON_REPLACE_2011:{cid}"));
+
+    let lot = ledger.get_lot(lot_id).unwrap().unwrap();
+    assert_eq!(
+        lot.status, "OPEN_TP",
+        "filled BUY discovered via -2011 must immediately receive protective TP"
+    );
+    assert!((lot.filled_buy_qty - 0.020).abs() < 1e-9);
+    assert_eq!(venue.inner.lock().unwrap().submitted_sells.len(), 1);
+    assert!(
+        ledger
+            .list_lots(Some(&[LotStatus::OpenBuy]))
+            .unwrap()
+            .is_empty(),
+        "must not immediately place replacement BUY on same tick when old lot filled"
+    );
+    assert!(
+        engine.lock().unwrap().active_error().is_empty(),
+        "resolved -2011 fill must not leave a stuck red error"
+    );
+    assert!(ledger
+        .recent_events(20)
+        .unwrap()
+        .iter()
+        .any(|e| e.code == "BUY_CANCEL_2011_RECONCILED"));
+}
+
+#[tokio::test]
+async fn release_2_7_replace_cancel_2011_on_canceled_buy_places_replacement_and_keeps_error_clear()
+{
+    let dir = tempdir().unwrap();
+    let ledger = Arc::new(LedgerStore::open(dir.path().join("r27_2011_cxl.db"), "Z1B218").unwrap());
+    let cfg = RuntimeConfig {
+        mode: ExecutionMode::Live,
+        ..RuntimeConfig::default()
+    };
+    let mut raw = Z1RuntimeEngine::new(cfg, ethusdc_filters(), Arc::clone(&ledger)).unwrap();
+    let t0 = 1_798_702_000_000i64;
+    raw.telemetry.running = true;
+    raw.telemetry.signal_value = 1;
+    raw.telemetry.ws_connected = true;
+    seed_signed_risk(&mut raw, t0);
+
+    let cid = "Z1B218_B206_E1500_CXL_BUY";
+    let old_lot = ledger
+        .create_open_buy(cid, "8801", 1500.0, 0.020, "B206")
+        .unwrap();
+
+    let engine = Mutex::new(raw);
+    let venue = StubVenue::new("Z1B218");
+    {
+        let mut st = venue.inner.lock().unwrap();
+        st.all_orders.insert(
+            cid.into(),
+            ExchangeOrder {
+                order_id: "8801".into(),
+                client_order_id: cid.into(),
+                symbol: "ETHUSDC".into(),
+                side: "BUY".into(),
+                status: "CANCELED".into(),
+                price: dec("1500.00"),
+                orig_qty: dec("0.020"),
+                executed_qty: Decimal::ZERO,
+                avg_price: Decimal::ZERO,
+                reduce_only: false,
+            },
+        );
+        st.next_cancel_error = Some(ExchangeError::Api {
+            status: 400,
+            code: Some(-2011),
+            msg: "Unknown order sent.".into(),
+            path: "/papi/v1/um/order".into(),
+        });
+    }
+
+    let bt = BookTicker {
+        symbol: "ETHUSDC".into(),
+        bid: dec("1580.00"),
+        ask: dec("1580.01"),
+        event_time_ms: t0,
+    };
+
+    let res = execute_live_buy_tick(&engine, &venue, &bt, t0)
+        .await
+        .expect("-2011 on already-canceled BUY should proceed to place replacement");
+    assert!(res.starts_with("PLACED:"), "got {res}");
+    assert_eq!(ledger.get_lot(old_lot).unwrap().unwrap().status, "CANCELED");
+    assert_eq!(
+        ledger.list_lots(Some(&[LotStatus::OpenBuy])).unwrap().len(),
+        1
+    );
+    assert!(engine.lock().unwrap().active_error().is_empty());
+}
+
+#[tokio::test]
+async fn release_2_7_cancel_2011_when_order_not_found_stays_red_until_reconciled() {
+    let dir = tempdir().unwrap();
+    let ledger =
+        Arc::new(LedgerStore::open(dir.path().join("r27_2011_none.db"), "Z1B218").unwrap());
+    let cfg = RuntimeConfig {
+        mode: ExecutionMode::Live,
+        ..RuntimeConfig::default()
+    };
+    let mut raw = Z1RuntimeEngine::new(cfg, ethusdc_filters(), Arc::clone(&ledger)).unwrap();
+    let t0 = 1_798_703_000_000i64;
+    raw.telemetry.running = true;
+    raw.telemetry.signal_value = -1; // wants to cancel
+    raw.telemetry.ws_connected = true;
+    seed_signed_risk(&mut raw, t0);
+
+    let cid = "Z1B218_B206_E1500_MISS_BUY";
+    let lot_id = ledger
+        .create_open_buy(cid, "8899", 1500.0, 0.020, "B206")
+        .unwrap();
+
+    let engine = Mutex::new(raw);
+    let venue = StubVenue::new("Z1B218");
+    // Order is absent from venue.all_orders -> fetch_order_by_client_id returns Ok(None)
+    venue.inner.lock().unwrap().next_cancel_error = Some(ExchangeError::Api {
+        status: 400,
+        code: Some(-2011),
+        msg: "Unknown order sent.".into(),
+        path: "/papi/v1/um/order".into(),
+    });
+
+    let bt = BookTicker {
+        symbol: "ETHUSDC".into(),
+        bid: dec("1520.00"),
+        ask: dec("1520.01"),
+        event_time_ms: t0,
+    };
+
+    // Fail-closed: cannot silently hide unresolved -2011 when order isn't confirmed
+    assert!(execute_live_buy_tick(&engine, &venue, &bt, t0)
+        .await
+        .is_err());
+    assert_eq!(ledger.get_lot(lot_id).unwrap().unwrap().status, "OPEN_BUY");
+    assert!(
+        engine.lock().unwrap().active_error().contains("-2011"),
+        "unresolved -2011 must stay visible in active_error"
+    );
+
+    // Once exchange status is confirmed CANCELED and reconcile runs -> auto-clears!
+    venue.inner.lock().unwrap().all_orders.insert(
+        cid.into(),
+        ExchangeOrder {
+            order_id: "8899".into(),
+            client_order_id: cid.into(),
+            symbol: "ETHUSDC".into(),
+            side: "BUY".into(),
+            status: "CANCELED".into(),
+            price: dec("1500.00"),
+            orig_qty: dec("0.020"),
+            executed_qty: Decimal::ZERO,
+            avg_price: Decimal::ZERO,
+            reduce_only: false,
+        },
+    );
+    reconcile_with_venue(&engine, &venue, t0 + 5_000)
+        .await
+        .unwrap();
+    assert_eq!(ledger.get_lot(lot_id).unwrap().unwrap().status, "CANCELED");
+    assert!(
+        engine.lock().unwrap().active_error().is_empty(),
+        "red error must clear automatically once reconcile confirms order CANCELED"
+    );
 }

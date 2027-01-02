@@ -9,12 +9,20 @@ new vm.Script(script);
 const nodes = {};
 const $ = id => {
   assert.equal(html.split('id="' + id + '"').length, 2, id);
-  return nodes[id] ||= {style:{},classList:{toggle(){}}};
+  return nodes[id] ||= {
+    style: {},
+    hiddenClass: true,
+    classList: {
+      toggle(cls, force) {
+        if (cls === "hidden") nodes[id].hiddenClass = force === undefined ? !nodes[id].hiddenClass : !!force;
+      }
+    }
+  };
 };
 const now = 1797309827000;
 const context = { $, Date: class extends Date { static now() {return now;} } };
 vm.createContext(context);
-for (const fn of ["fmt","fmtComma","engineUnits","quoteHealth","monitorState"]) {
+for (const fn of ["fmt","fmtComma","engineUnits","quoteHealth","activeDashAlert","monitorState"]) {
   const start = script.indexOf("  function " + fn + "(");
   assert.ok(start >= 0,fn);
   vm.runInContext(script.slice(start,script.indexOf("\n  }",start)+4),context);
@@ -51,4 +59,17 @@ show({...snap,config:{symbol:"SOLUSD_PERP"},product_type:"COIN_M",feed:{...snap.
 assert.equal(nodes.budgetQty.textContent,"25 CTS");
 assert.match(nodes.budgetNext.textContent,/56\.012/);
 assert.equal(nodes.quoteStatus.textContent,"ราคาสด");
-console.log("Dashboard checks passed: budget, cap, clock expiry, stale account, unavailable ledger, SOL.");
+assert.equal(nodes.dashErr.textContent,"");
+assert.equal(nodes.dashErr.hiddenClass,true);
+
+// Release 2.7 live connectivity / feed outage banner checks
+show({...snap,feed:{...snap.feed,connected:false,fresh:false,age_ms:120000,last_event_ms:now-120000}});
+assert.match(nodes.dashErr.textContent,/ฟีดราคา Binance ขัดข้อง/);
+assert.equal(nodes.dashErr.hiddenClass,false);
+show({...snap,logged_in:true,rust_runtime:{kill_switch:"Normal",mode:"LIVE",user_ws_connected:false}});
+assert.match(nodes.dashErr.textContent,/User Data Stream/);
+assert.equal(nodes.dashErr.hiddenClass,false);
+show({...snap,logged_in:true,rust_runtime:{kill_switch:"Normal",mode:"LIVE",user_ws_connected:true}});
+assert.equal(nodes.dashErr.textContent,"");
+assert.equal(nodes.dashErr.hiddenClass,true);
+console.log("Dashboard checks passed: budget, cap, clock expiry, stale account, unavailable ledger, SOL, live outage banner.");

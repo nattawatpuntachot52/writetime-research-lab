@@ -10,6 +10,7 @@
 
 pub mod client;
 pub mod error;
+pub mod options_board;
 pub mod signing;
 pub mod venue;
 pub mod ws;

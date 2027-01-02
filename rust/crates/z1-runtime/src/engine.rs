@@ -371,6 +371,9 @@ pub struct Z1RuntimeEngine {
     last_decay_bucket: Option<i64>,
     pub telemetry: RuntimeTelemetry,
     pub(crate) buy_submit_error: Option<String>,
+    /// Active BUY cancel/replace errors keyed by `lot_id`; auto-cleared once the lot is
+    /// resolved (canceled, filled, or confirmed resting cleanly) while permanent audit logs remain.
+    pub(crate) buy_cancel_errors: BTreeMap<i64, String>,
     pub(crate) partial_cancel_attempt: Option<(i64, std::time::Instant)>,
     /// Tracks unacknowledged `OPEN_BUY` lots returning persistent `Ok(None)` (`-2013`):
     /// `lot_id -> (consecutive_misses, first_miss_ms)`.
@@ -557,6 +560,7 @@ impl Z1RuntimeEngine {
             portfolio_equity_usd: 0.0,
             last_decay_bucket: None,
             buy_submit_error: None,
+            buy_cancel_errors: BTreeMap::new(),
             partial_cancel_attempt: None,
             unacked_buy_missing: BTreeMap::new(),
             tp_submit_errors: BTreeMap::new(),
@@ -1222,6 +1226,7 @@ impl Z1RuntimeEngine {
         self.telemetry.shadow_would_tp_count = 0;
         self.telemetry.risk_rejections_count = 0;
         self.buy_submit_error = None;
+        self.buy_cancel_errors.clear();
         self.partial_cancel_attempt = None;
         self.unacked_buy_missing.clear();
         self.tp_submit_errors.clear();
@@ -1803,13 +1808,25 @@ impl Z1RuntimeEngine {
     }
 
     pub fn active_error(&self) -> &str {
-        if self.telemetry.last_error.is_empty() {
-            if let Some(error) = self.tp_submit_errors.values().next() {
-                return error;
-            }
-            return self.buy_submit_error.as_deref().unwrap_or("");
+        if !self.telemetry.last_error.is_empty() {
+            return &self.telemetry.last_error;
         }
-        &self.telemetry.last_error
+        if let Some(error) = self.tp_submit_errors.values().next() {
+            return error;
+        }
+        if let Some(error) = self.buy_submit_error.as_deref() {
+            return error;
+        }
+        self.buy_cancel_errors
+            .values()
+            .next()
+            .map_or("", String::as_str)
+    }
+
+    pub(crate) fn clear_resolved_buy_errors(&mut self) {
+        self.buy_cancel_errors.retain(
+            |id, _| matches!(self.ledger.get_lot(*id), Ok(Some(lot)) if lot.status == "OPEN_BUY"),
+        );
     }
 
     pub(crate) fn clear_resolved_tp_errors(&mut self) {

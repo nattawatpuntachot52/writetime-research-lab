@@ -10,6 +10,12 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::{SecondsFormat, Utc};
+use exchange_binance::options_board::{
+    fetch_binance_option_board, fetch_dated_quarterly_futures, fetch_open_option_positions,
+    fetch_unified_trade_history, format_transisquant_canonical_csv,
+    normalize_symbol_for_transisquant, BinanceOptionBoardSnapshot, CanonicalTradeHistoryRow,
+    HeldOptionsSummary, OptionsBoardEndpoints, UnifiedTradeHistoryQuery,
+};
 use exchange_binance::{
     spawn_diff_depth_accumulator, spawn_shared_user_data_stream, AccountSummary, AccountType,
     BinanceClient, BinanceEndpoints, ExchangeOrder, ExchangeVenue, MarketKind, OrderBookLevel,
@@ -36,6 +42,11 @@ use crate::dispatcher::{
 };
 use crate::engine::{validate_o12_loss_cap, Z1RuntimeEngine};
 use crate::master_portfolio::{BinancePmHealth, CashflowKind, PortfolioRegistry, TransferEndpoint};
+use crate::options_advisor::{
+    aggregate_eth_bot_inventory, evaluate_inventory_option_advice, ClosePaperPositionInput,
+    ManualPaperOrderInput, OptionsAdvisorStore, PaperConfigUpdateInput, ResetPaperPortfolioInput,
+    WritePaperDiaryInput,
+};
 
 const WARROOM_HTML_TEMPLATE: &str = include_str!("../assets/warroom_ui.html");
 const CSRF_PLACEHOLDER: &str = "__Z1_CSRF_TOKEN__";
@@ -383,12 +394,24 @@ pub const fn resolve_slot_account_type(
     }
 }
 
+struct CachedOptionBoardEntry {
+    key: String,
+    fetched_at: Instant,
+    snapshot: BinanceOptionBoardSnapshot,
+}
+
+const OPTION_BOARD_CACHE_TTL: Duration = Duration::from_secs(12);
+
 pub struct AppState {
     /// Primary engine mutex alias preserved for backward compatibility with single-engine callers/tests.
     pub engine: Arc<Mutex<Z1RuntimeEngine>>,
     pub primary_engine_id: String,
     pub engines: Vec<Arc<EngineSlot>>,
     pub portfolio: Arc<PortfolioRegistry>,
+    pub options_advisor: Arc<OptionsAdvisorStore>,
+    pub options_endpoints: Mutex<OptionsBoardEndpoints>,
+    options_public_client: Arc<BinanceClient>,
+    options_board_cache: tokio::sync::Mutex<Option<CachedOptionBoardEntry>>,
     pub csrf_token: String,
     pub account_type: Mutex<AccountType>,
     pub signed_client: Mutex<Option<Arc<BinanceClient>>>,
@@ -435,11 +458,20 @@ impl AppState {
         let primary_engine_id = slots[0].engine_id.clone();
         let primary_engine = Arc::clone(&slots[0].engine);
         let portfolio = PortfolioRegistry::load_or_bootstrap(&slots);
+        let options_advisor = OptionsAdvisorStore::load_for_slots(&slots);
+        let options_public_client = Arc::new(
+            BinanceClient::new_public(AccountType::Standard, "Z1OPT_READONLY")
+                .expect("public read-only Binance client"),
+        );
         Arc::new(Self {
             engine: primary_engine,
             primary_engine_id,
             engines: slots,
             portfolio,
+            options_advisor,
+            options_endpoints: Mutex::new(OptionsBoardEndpoints::default()),
+            options_public_client,
+            options_board_cache: tokio::sync::Mutex::new(None),
             csrf_token,
             account_type: Mutex::new(account_type),
             signed_client: Mutex::new(None),
@@ -2140,6 +2172,7 @@ async fn post_login(
                 {
                     let mut eng = slot.engine.lock().expect("engine mutex");
                     eng.telemetry.last_error.clear();
+                    eng.buy_cancel_errors.clear();
                     let _ = eng.ledger.log_event(
                         "INFO",
                         "LOGIN_OK",
@@ -2564,6 +2597,18 @@ async fn post_start(
             );
         }
         eng.telemetry.running = true;
+        eng.clear_resolved_tp_errors();
+        eng.clear_resolved_buy_errors();
+        if eng.telemetry.last_error.starts_with("Failed to cancel ")
+            || eng.telemetry.last_error.starts_with("BUY cancel failed")
+            || eng
+                .telemetry
+                .last_error
+                .starts_with("fetch_owned_open_orders failed")
+            || eng.telemetry.last_error.starts_with("Partial BUY ")
+        {
+            eng.telemetry.last_error.clear();
+        }
     }
     let drain_now = slot.engine.lock().expect("engine mutex").config.drain_only;
     state
@@ -2645,6 +2690,19 @@ async fn post_stop(
                 });
                 let mut eng = slot.engine.lock().expect("engine mutex");
                 eng.telemetry.last_error = msg;
+            } else {
+                let mut eng = slot.engine.lock().expect("engine mutex");
+                eng.clear_resolved_buy_errors();
+                if eng.telemetry.last_error.starts_with("Failed to cancel ")
+                    || eng.telemetry.last_error.starts_with("BUY cancel failed")
+                    || eng
+                        .telemetry
+                        .last_error
+                        .starts_with("fetch_owned_open_orders failed")
+                    || eng.telemetry.last_error.starts_with("Partial BUY ")
+                {
+                    eng.telemetry.last_error.clear();
+                }
             }
             report
         } else {
@@ -4251,6 +4309,731 @@ async fn post_portfolio_cashflow_opening(
 }
 
 /// Build the complete Axum router with embedded War Room UI and CSRF-protected control routes.
+#[derive(Deserialize)]
+struct OptionsAdvisorQuery {
+    underlying: Option<String>,
+    expiry: Option<String>,
+    only_quarterly: Option<bool>,
+    refresh: Option<bool>,
+}
+
+async fn get_options_advisor(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<OptionsAdvisorQuery>,
+) -> Response {
+    let underlying = q
+        .underlying
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("ETH")
+        .to_ascii_uppercase();
+    let only_q = q.only_quarterly.unwrap_or(true);
+    let force_refresh = q.refresh.unwrap_or(false);
+    let req_exp = q
+        .expiry
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+
+    let fallback_spot = {
+        let primary = state.primary_slot();
+        let eng = primary.engine.lock().expect("engine mutex");
+        if eng.telemetry.mark_price > 0.0 {
+            eng.telemetry.mark_price
+        } else if eng.telemetry.last_price > 0.0 {
+            eng.telemetry.last_price
+        } else {
+            2200.0
+        }
+    };
+
+    let endpoints = state
+        .options_endpoints
+        .lock()
+        .expect("options_endpoints mutex")
+        .clone();
+    let cache_key = format!(
+        "{underlying}|{}|{only_q}",
+        req_exp.as_deref().unwrap_or("AUTO")
+    );
+
+    let (board_opt, board_warning) = {
+        let mut cache_guard = state.options_board_cache.lock().await;
+        if !force_refresh {
+            if let Some(ref entry) = *cache_guard {
+                if entry.key == cache_key && entry.fetched_at.elapsed() < OPTION_BOARD_CACHE_TTL {
+                    (Some(entry.snapshot.clone()), None)
+                } else {
+                    match fetch_binance_option_board(
+                        &state.options_public_client,
+                        &endpoints,
+                        &underlying,
+                        req_exp.as_deref(),
+                        only_q,
+                        fallback_spot,
+                    )
+                    .await
+                    {
+                        Ok(snap) => {
+                            *cache_guard = Some(CachedOptionBoardEntry {
+                                key: cache_key,
+                                fetched_at: Instant::now(),
+                                snapshot: snap.clone(),
+                            });
+                            (Some(snap), None)
+                        }
+                        Err(err) => (
+                            None,
+                            Some(format!("ดึงกระดาน Binance Options ไม่สำเร็จ: {err}")),
+                        ),
+                    }
+                }
+            } else {
+                match fetch_binance_option_board(
+                    &state.options_public_client,
+                    &endpoints,
+                    &underlying,
+                    req_exp.as_deref(),
+                    only_q,
+                    fallback_spot,
+                )
+                .await
+                {
+                    Ok(snap) => {
+                        *cache_guard = Some(CachedOptionBoardEntry {
+                            key: cache_key,
+                            fetched_at: Instant::now(),
+                            snapshot: snap.clone(),
+                        });
+                        (Some(snap), None)
+                    }
+                    Err(err) => (
+                        None,
+                        Some(format!("ดึงกระดาน Binance Options ไม่สำเร็จ: {err}")),
+                    ),
+                }
+            }
+        } else {
+            match fetch_binance_option_board(
+                &state.options_public_client,
+                &endpoints,
+                &underlying,
+                req_exp.as_deref(),
+                only_q,
+                fallback_spot,
+            )
+            .await
+            {
+                Ok(snap) => {
+                    *cache_guard = Some(CachedOptionBoardEntry {
+                        key: cache_key,
+                        fetched_at: Instant::now(),
+                        snapshot: snap.clone(),
+                    });
+                    (Some(snap), None)
+                }
+                Err(err) => (
+                    None,
+                    Some(format!("ดึงกระดาน Binance Options ไม่สำเร็จ: {err}")),
+                ),
+            }
+        }
+    };
+
+    let signed_opt = state
+        .primary_slot()
+        .signed_client
+        .lock()
+        .expect("slot client mutex")
+        .clone()
+        .or_else(|| {
+            state
+                .signed_client
+                .lock()
+                .expect("app client mutex")
+                .clone()
+        });
+
+    let held_options = if let Some(ref sc) = signed_opt {
+        fetch_open_option_positions(sc, &endpoints, &underlying).await
+    } else {
+        HeldOptionsSummary {
+            logged_in: false,
+            underlying: underlying.clone(),
+            ..HeldOptionsSummary::default()
+        }
+    };
+
+    let eth_ref_spot = if underlying == "ETH" {
+        board_opt
+            .as_ref()
+            .map(|b| b.spot_index_price)
+            .filter(|p| *p > 0.0)
+            .unwrap_or(fallback_spot)
+    } else {
+        fallback_spot
+    };
+    let inv = aggregate_eth_bot_inventory(&state.engines, &state.portfolio, eth_ref_spot);
+    let paper_portfolio = state.options_advisor.evaluate_paper_portfolio_cycle(
+        &state.engines,
+        &state.portfolio,
+        &inv,
+        board_opt.as_ref(),
+        underlying == "ETH",
+    );
+    let advice = evaluate_inventory_option_advice(
+        &state.options_advisor,
+        &state.engines,
+        &state.portfolio,
+        inv,
+        &held_options,
+        board_opt.as_ref(),
+    );
+
+    with_security_headers(
+        (
+            StatusCode::OK,
+            Json(json!({
+                "advisory_only": true,
+                "board": board_opt,
+                "board_warning": board_warning,
+                "held_options": held_options,
+                "advice": advice,
+                "paper_portfolio": paper_portfolio,
+            })),
+        )
+            .into_response(),
+        false,
+    )
+}
+
+async fn resolve_board_and_eth_inv_for_paper(
+    state: &Arc<AppState>,
+    underlying_hint: &str,
+    expiry_hint: Option<&str>,
+) -> (
+    Option<BinanceOptionBoardSnapshot>,
+    crate::options_advisor::BotInventoryAggregate,
+) {
+    let fallback_spot = {
+        let primary = state.primary_slot();
+        let eng = primary.engine.lock().expect("engine mutex");
+        if eng.telemetry.mark_price > 0.0 {
+            eng.telemetry.mark_price
+        } else if eng.telemetry.last_price > 0.0 {
+            eng.telemetry.last_price
+        } else {
+            2200.0
+        }
+    };
+    let endpoints = state
+        .options_endpoints
+        .lock()
+        .expect("options_endpoints mutex")
+        .clone();
+    let cached = {
+        let guard = state.options_board_cache.lock().await;
+        guard
+            .as_ref()
+            .filter(|e| {
+                e.fetched_at.elapsed() < OPTION_BOARD_CACHE_TTL
+                    && e.snapshot.underlying.eq_ignore_ascii_case(underlying_hint)
+                    && expiry_hint.is_none_or(|ex| e.snapshot.selected_expiry == ex)
+            })
+            .map(|e| e.snapshot.clone())
+    };
+    let board_opt = match cached {
+        Some(b) => Some(b),
+        None => fetch_binance_option_board(
+            &state.options_public_client,
+            &endpoints,
+            underlying_hint,
+            expiry_hint,
+            expiry_hint.is_none(),
+            fallback_spot,
+        )
+        .await
+        .ok(),
+    };
+    let eth_ref_spot = if underlying_hint.eq_ignore_ascii_case("ETH") {
+        board_opt
+            .as_ref()
+            .map(|b| b.spot_index_price)
+            .filter(|p| *p > 0.0)
+            .unwrap_or(fallback_spot)
+    } else {
+        fallback_spot
+    };
+    let inv = aggregate_eth_bot_inventory(&state.engines, &state.portfolio, eth_ref_spot);
+    (board_opt, inv)
+}
+
+async fn post_options_paper_config(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: PaperConfigUpdateInput = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    if let Err(msg) = state.options_advisor.update_paper_config(&req) {
+        return control_error(StatusCode::BAD_REQUEST, &msg);
+    }
+    let (board_opt, inv) = resolve_board_and_eth_inv_for_paper(&state, "ETH", None).await;
+    let paper = state.options_advisor.evaluate_paper_portfolio_cycle(
+        &state.engines,
+        &state.portfolio,
+        &inv,
+        board_opt.as_ref(),
+        true,
+    );
+    with_security_headers(
+        (
+            StatusCode::OK,
+            Json(json!({ "ok": true, "paper_portfolio": paper })),
+        )
+            .into_response(),
+        false,
+    )
+}
+
+async fn post_options_paper_order(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: ManualPaperOrderInput = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let Some(parsed) =
+        exchange_binance::options_board::parse_binance_option_symbol(req.symbol.trim())
+    else {
+        return control_error(StatusCode::BAD_REQUEST, "รูปแบบชื่อสัญญา Option ไม่ถูกต้อง");
+    };
+    let (board_opt, inv) = resolve_board_and_eth_inv_for_paper(
+        &state,
+        &parsed.underlying,
+        Some(parsed.expiry_code.as_str()),
+    )
+    .await;
+    let Some(board) = board_opt else {
+        return control_error(
+            StatusCode::BAD_GATEWAY,
+            "ไม่สามารถดึงราคา Ask สดจากกระดาน Binance Options ได้ในขณะนี้",
+        );
+    };
+    match state.options_advisor.place_manual_paper_option_order(
+        &state.engines,
+        &state.portfolio,
+        &inv,
+        &board,
+        &req,
+    ) {
+        Ok(pid) => {
+            let paper = state.options_advisor.evaluate_paper_portfolio_cycle(
+                &state.engines,
+                &state.portfolio,
+                &inv,
+                Some(&board),
+                false,
+            );
+            with_security_headers(
+                (
+                    StatusCode::OK,
+                    Json(json!({ "ok": true, "position_id": pid, "paper_portfolio": paper })),
+                )
+                    .into_response(),
+                false,
+            )
+        }
+        Err(msg) => control_error(StatusCode::BAD_REQUEST, &msg),
+    }
+}
+
+async fn post_options_paper_close(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: ClosePaperPositionInput = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let (board_opt, inv) = resolve_board_and_eth_inv_for_paper(&state, "ETH", None).await;
+    match state.options_advisor.close_paper_position(
+        &state.engines,
+        &state.portfolio,
+        &inv,
+        board_opt.as_ref(),
+        &req.position_id,
+    ) {
+        Ok(closed) => {
+            let paper = state.options_advisor.evaluate_paper_portfolio_cycle(
+                &state.engines,
+                &state.portfolio,
+                &inv,
+                board_opt.as_ref(),
+                false,
+            );
+            with_security_headers(
+                (
+                    StatusCode::OK,
+                    Json(json!({ "ok": true, "closed": closed, "paper_portfolio": paper })),
+                )
+                    .into_response(),
+                false,
+            )
+        }
+        Err(msg) => control_error(StatusCode::BAD_REQUEST, &msg),
+    }
+}
+
+async fn post_options_paper_reset(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: ResetPaperPortfolioInput = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    if let Err(msg) = state.options_advisor.reset_paper_portfolio(req.confirm) {
+        return control_error(StatusCode::BAD_REQUEST, &msg);
+    }
+    let (board_opt, inv) = resolve_board_and_eth_inv_for_paper(&state, "ETH", None).await;
+    let paper = state.options_advisor.evaluate_paper_portfolio_cycle(
+        &state.engines,
+        &state.portfolio,
+        &inv,
+        board_opt.as_ref(),
+        false,
+    );
+    with_security_headers(
+        (
+            StatusCode::OK,
+            Json(json!({ "ok": true, "paper_portfolio": paper })),
+        )
+            .into_response(),
+        false,
+    )
+}
+
+async fn post_options_paper_diary(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: WritePaperDiaryInput = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let (board_opt, inv) = resolve_board_and_eth_inv_for_paper(&state, "ETH", None).await;
+    match state.options_advisor.write_paper_diary_entry(
+        &state.engines,
+        &state.portfolio,
+        &inv,
+        board_opt.as_ref(),
+        &req,
+    ) {
+        Ok(entry) => {
+            let paper = state.options_advisor.evaluate_paper_portfolio_cycle(
+                &state.engines,
+                &state.portfolio,
+                &inv,
+                board_opt.as_ref(),
+                false,
+            );
+            with_security_headers(
+                (
+                    StatusCode::OK,
+                    Json(json!({ "ok": true, "entry": entry, "paper_portfolio": paper })),
+                )
+                    .into_response(),
+                false,
+            )
+        }
+        Err(msg) => control_error(StatusCode::BAD_REQUEST, &msg),
+    }
+}
+
+#[derive(Deserialize)]
+struct HistoryTransisQuantQuery {
+    underlying: Option<String>,
+    days: Option<i64>,
+    start_ms: Option<i64>,
+    end_ms: Option<i64>,
+    spot: Option<bool>,
+    future: Option<bool>,
+    option: Option<bool>,
+    include_local_z1: Option<bool>,
+}
+
+async fn get_history_transisquant(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<HistoryTransisQuantQuery>,
+) -> Response {
+    let underlying = q
+        .underlying
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("ETH")
+        .to_ascii_uppercase();
+    let now_ms = Utc::now().timestamp_millis();
+    let start_ms = q.start_ms.or_else(|| {
+        let days = q.days.unwrap_or(90).clamp(1, 3650);
+        Some(now_ms - days * 86_400_000)
+    });
+    let end_ms = q.end_ms;
+    let inc_spot = q.spot.unwrap_or(true);
+    let inc_fut = q.future.unwrap_or(true);
+    let inc_opt = q.option.unwrap_or(true);
+    let inc_local = q.include_local_z1.unwrap_or(true);
+
+    let endpoints = state
+        .options_endpoints
+        .lock()
+        .expect("options_endpoints mutex")
+        .clone();
+
+    let signed_opt = state
+        .primary_slot()
+        .signed_client
+        .lock()
+        .expect("slot client mutex")
+        .clone()
+        .or_else(|| {
+            state
+                .signed_client
+                .lock()
+                .expect("app client mutex")
+                .clone()
+        });
+
+    let mut rows: Vec<CanonicalTradeHistoryRow> = Vec::new();
+    let mut warnings: Vec<String> = Vec::new();
+    let mut seen_order_keys: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+
+    if let Some(ref sc) = signed_opt {
+        let dated_syms: Vec<String> = fetch_dated_quarterly_futures(
+            &state.options_public_client,
+            &endpoints,
+            &underlying,
+            0.0,
+        )
+        .await
+        .into_iter()
+        .map(|d| d.symbol)
+        .collect();
+
+        let hq = UnifiedTradeHistoryQuery {
+            underlying: underlying.clone(),
+            start_ms,
+            end_ms,
+            include_spot: inc_spot,
+            include_future: inc_fut,
+            include_option: inc_opt,
+        };
+        match fetch_unified_trade_history(sc, &endpoints, &hq, &dated_syms).await {
+            Ok(rep) => {
+                for r in rep.rows {
+                    seen_order_keys.insert(r.external_trade_id.clone());
+                    rows.push(r);
+                }
+                warnings.extend(rep.warnings);
+            }
+            Err(err) => warnings.push(format!("Binance History: {err}")),
+        }
+    } else {
+        warnings.push(
+            "ยังไม่ได้ Login API Key ของ Binance — แสดงเฉพาะประวัติออเดอร์ที่บันทึกในฐานข้อมูลบอท Z1 ในเครื่องค่ะ"
+                .into(),
+        );
+    }
+
+    // Supplement with local Z1 SQLite Ledger lots when offline or when local Z1 bot fills are requested
+    if inc_local && inc_fut && signed_opt.is_none() {
+        for slot in &state.engines {
+            let (sym, lots) = {
+                let eng = slot.engine.lock().expect("engine mutex");
+                if !eng.is_configured() {
+                    continue;
+                }
+                let s = eng.config.symbol.clone();
+                let l = eng
+                    .ledger
+                    .list_lots(Some(&[
+                        LotStatus::Holding,
+                        LotStatus::OpenTp,
+                        LotStatus::Closed,
+                    ]))
+                    .unwrap_or_default();
+                (s, l)
+            };
+            let (tq_sym, und) = normalize_symbol_for_transisquant(&sym);
+            if underlying != "ALL" && und != underlying {
+                continue;
+            }
+            for lot in lots {
+                if lot.filled_buy_qty > 0.0 && lot.avg_entry_price > 0.0 {
+                    let ts_ms = chrono::DateTime::parse_from_rfc3339(&lot.created_utc)
+                        .map(|d| d.timestamp_millis())
+                        .unwrap_or(now_ms);
+                    let in_win =
+                        start_ms.is_none_or(|s| ts_ms >= s) && end_ms.is_none_or(|e| ts_ms <= e);
+                    let ext_buy = format!("z1-buy-{}-{}", slot.engine_id, lot.lot_id);
+                    if in_win && seen_order_keys.insert(ext_buy.clone()) {
+                        rows.push(CanonicalTradeHistoryRow {
+                            executed_at: lot.created_utc.clone(),
+                            time_ms: ts_ms,
+                            month_ym: lot.created_utc.chars().take(7).collect(),
+                            venue: "binance".into(),
+                            raw_symbol: sym.clone(),
+                            tq_symbol: tq_sym.clone(),
+                            underlying: und.clone(),
+                            market_type: "future".into(),
+                            side: "BUY".into(),
+                            price: lot.avg_entry_price,
+                            quantity: lot.filled_buy_qty,
+                            notional_usd: (lot.avg_entry_price * lot.filled_buy_qty * 100.0)
+                                .round()
+                                / 100.0,
+                            fee: lot.buy_fee_usd.abs(),
+                            fee_asset: "USDC".into(),
+                            external_trade_id: ext_buy,
+                            expiry_code: None,
+                            strike: None,
+                            option_type: None,
+                        });
+                    }
+                }
+                if LotStatus::parse(&lot.status) == LotStatus::Closed
+                    && lot.filled_sell_qty > 0.0
+                    && lot.avg_exit_price > 0.0
+                {
+                    let ts_ms = chrono::DateTime::parse_from_rfc3339(&lot.updated_utc)
+                        .map(|d| d.timestamp_millis())
+                        .unwrap_or(now_ms);
+                    let in_win =
+                        start_ms.is_none_or(|s| ts_ms >= s) && end_ms.is_none_or(|e| ts_ms <= e);
+                    let ext_sell = format!("z1-sell-{}-{}", slot.engine_id, lot.lot_id);
+                    if in_win && seen_order_keys.insert(ext_sell.clone()) {
+                        rows.push(CanonicalTradeHistoryRow {
+                            executed_at: lot.updated_utc.clone(),
+                            time_ms: ts_ms,
+                            month_ym: lot.updated_utc.chars().take(7).collect(),
+                            venue: "binance".into(),
+                            raw_symbol: sym.clone(),
+                            tq_symbol: tq_sym.clone(),
+                            underlying: und.clone(),
+                            market_type: "future".into(),
+                            side: "SELL".into(),
+                            price: lot.avg_exit_price,
+                            quantity: lot.filled_sell_qty,
+                            notional_usd: (lot.avg_exit_price * lot.filled_sell_qty * 100.0)
+                                .round()
+                                / 100.0,
+                            fee: lot.sell_fee_usd.abs(),
+                            fee_asset: "USDC".into(),
+                            external_trade_id: ext_sell,
+                            expiry_code: None,
+                            strike: None,
+                            option_type: None,
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    rows.sort_by(|a, b| {
+        b.time_ms
+            .cmp(&a.time_ms)
+            .then_with(|| a.external_trade_id.cmp(&b.external_trade_id))
+    });
+
+    let spot_count = rows.iter().filter(|r| r.market_type == "spot").count();
+    let future_count = rows.iter().filter(|r| r.market_type == "future").count();
+    let option_count = rows.iter().filter(|r| r.market_type == "option").count();
+    let csv = format_transisquant_canonical_csv(&rows);
+    let marked_ids = state.options_advisor.transisquant_marked_list();
+
+    with_security_headers(
+        (
+            StatusCode::OK,
+            Json(json!({
+                "logged_in": signed_opt.is_some(),
+                "fetched_utc": Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true),
+                "underlying_filter": underlying,
+                "spot_count": spot_count,
+                "future_count": future_count,
+                "option_count": option_count,
+                "total_count": rows.len(),
+                "rows": rows,
+                "transisquant_csv": csv,
+                "warnings": warnings,
+                "transisquant_marked_ids": marked_ids,
+            })),
+        )
+            .into_response(),
+        false,
+    )
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MarkTransisQuantReq {
+    external_trade_id: String,
+    marked: bool,
+}
+
+async fn post_history_transisquant_mark(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: MarkTransisQuantReq = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    match state
+        .options_advisor
+        .set_transisquant_marked(&req.external_trade_id, req.marked)
+    {
+        Ok(marked_ids) => with_security_headers(
+            (
+                StatusCode::OK,
+                Json(json!({ "ok": true, "transisquant_marked_ids": marked_ids })),
+            )
+                .into_response(),
+            false,
+        ),
+        Err(msg) => control_error(StatusCode::BAD_REQUEST, &msg),
+    }
+}
+
 pub fn build_router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/", get(get_index))
@@ -4303,6 +5086,17 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/capital", post(post_capital))
         .route("/api/o12", post(post_o12))
         .route("/api/kill-switch", post(post_kill_switch))
+        .route("/api/options/advisor", get(get_options_advisor))
+        .route("/api/options/paper/config", post(post_options_paper_config))
+        .route("/api/options/paper/order", post(post_options_paper_order))
+        .route("/api/options/paper/close", post(post_options_paper_close))
+        .route("/api/options/paper/reset", post(post_options_paper_reset))
+        .route("/api/options/paper/diary", post(post_options_paper_diary))
+        .route("/api/history/transisquant", get(get_history_transisquant))
+        .route(
+            "/api/history/transisquant/mark",
+            post(post_history_transisquant_mark),
+        )
         .with_state(state)
 }
 
