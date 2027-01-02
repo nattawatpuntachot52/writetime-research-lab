@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_17321_xauusd_5m_comp_daily_anch_session_ga_dip_in_ls_eod21",
+  "trial_number": 17321,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"eod_flat_hour_utc\":21,\"family\":\"compositional_signal\",\"params\":{\"combine\":\"dip_in_regime\",\"entry_family\":\"session_gated_reversal\",\"entry_params\":{\"end_hour_utc\":20,\"hold_bars\":10,\"ibs_confirm\":0.35,\"overbought\":72.0,\"oversold\":28.0,\"rsi_period\":10,\"start_hour_utc\":7},\"gate_family\":\"daily_anchored_vwap\",\"gate_params\":{\"anchor_hour_utc\":0,\"eod_hour_utc\":21,\"mode\":\"trend_pullback\",\"session_start_hour_utc\":7,\"z_entry\":1.6,\"z_exit\":0.2}},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"5m\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "5m",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "daily_anchored_vwap",
+    "gate_params": {
+      "anchor_hour_utc": 0,
+      "session_start_hour_utc": 7,
+      "eod_hour_utc": 21,
+      "z_entry": 1.6,
+      "z_exit": 0.2,
+      "mode": "trend_pullback"
+    },
+    "entry_family": "session_gated_reversal",
+    "entry_params": {
+      "start_hour_utc": 7,
+      "end_hour_utc": 20,
+      "rsi_period": 10,
+      "oversold": 28.0,
+      "overbought": 72.0,
+      "ibs_confirm": 0.35,
+      "hold_bars": 10
+    },
+    "combine": "dip_in_regime"
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_intraday_compositional",
+  "hypothesis": "Intraday EOD-flat Compositional (daily_anchored_vwap [dip_in_regime] session_gated_reversal) on XAUUSD 5m, flat at 21:00 UTC.",
+  "eod_flat_hour_utc": 21,
+  "evidence_status": "exploratory",
+  "created_batch_date": "2027-01-02",
+  "updated_at_utc": "2027-01-02T05:58:57Z",
+  "spec_sha256": "sha256:3a945fc94215407075ae584aa5c4e408f6725a1c4005f0c420ce862d0da53e01"
+}
