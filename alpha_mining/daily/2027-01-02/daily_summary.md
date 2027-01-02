@@ -1,12 +1,12 @@
 # Alpha_mining — Alpha Mining Daily Summary (2027-01-02)
 
-- **Generated (UTC):** `2027-01-02T05:59:45Z`
-- **Models Tested Today:** `64` (`ETHUSDT`: 21, `GSR`: 6, `NASDAQ`: 7, `XAUUSD`: 30) | **Rounds:** `[1, 2, 3]` | **Cumulative Trials (`N_trials`):** `17522`
+- **Generated (UTC):** `2027-01-02T07:46:25Z`
+- **Models Tested Today:** `70` (`ETHUSDT`: 21, `GSR`: 12, `NASDAQ`: 7, `XAUUSD`: 30) | **Rounds:** `[1, 2, 3]` | **Cumulative Trials (`N_trials`):** `17597`
 - **Top-9 Rule:** `Full Sharpe DESC -> Max DD ASC` (Full Backtest — No IS/OOS) | **Hard Gates:** `no liquidation`, `trades >= 30`, `Total Return > 0`, `Sharpe > 0`, `Max DD <= 50%`
-- **Multiple-testing:** expected max daily Sharpe under H0 for `N=17522` trials = `0.234264`; `DSR≈` is the probability a model beats that haircut.
+- **Multiple-testing:** expected max daily Sharpe under H0 for `N=17597` trials = `0.234146`; `DSR≈` is the probability a model beats that haircut.
 - **Asset feeds:** XAUUSD uses `PAXGUSDT` spot proxy (2 bps/side); ETHUSDT uses Binance USD-M perp (5 bps/side); NASDAQ uses Binance USD-M `QQQUSDT` perp proxy (5 bps/side); GSR uses real Valetax MT5 `XAUUSD.vxc` + `XAGUSD.vxc` 2-leg pairs (4-year lookback, 1x Full-Cash $8,000 Gross Collateral + Box Cap Max 1 oz XAU / 100 oz XAG, Zero Leverage, per-bar spread + asymmetric overnight swap).
 
-## 1. โมเดลที่ Mine วันนี้ (2027-01-02 — 64 โมเดล)
+## 1. โมเดลที่ Mine วันนี้ (2027-01-02 — 70 โมเดล)
 
 | Model ID | Sym | TF | Dir | Return | PnL ($) | CAGR | Max DD | Sharpe | Sortino | Trades | Win% | PF | B&H |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -74,6 +74,12 @@
 | `alpha_17436_ethusdt_1h_gp_ema20_min2_sub_ret_32_vo_0_35_so` | ETHUSDT | 1h | short_only | +34.7% | $+3,469 | +7.7% | 33.4% | 0.40 | 0.62 | 120 | 40.0% | 1.24 | +31.6% |
 | `alpha_17491_nasdaq_5m_overnight_gap_intraday_20_13_21_0_3_4_5_0` | NASDAQ | 5m | short_only | +3.4% | $+336 | +4.6% | 8.8% | 0.41 | 0.75 | 90 | 42.2% | 1.12 | +12.7% |
 | `alpha_17509_nasdaq_30m_overnight_gap_intraday_6_13_21_0_5_4_5_16` | NASDAQ | 30m | long_only | +6.8% | $+683 | +9.4% | 5.1% | 1.28 | 1.76 | 44 | 59.1% | 1.52 | +12.6% |
+| `alpha_17536_gsr_1h_gp_ema20_add_ret_32_sub_vsu_0_3_mv_lo` | GSR | 1h | long_only | +1.9% | $+148 | +0.5% | 4.9% | 0.19 | 0.28 | 126 | 46.0% | 1.12 | +14.3% |
+| `alpha_17544_gsr_1h_gsr_ou_halflife_ols_ddt_pyr3_240_1_7_0_15_6_0` | GSR | 1h | long_only | +2.8% | $+222 | +0.7% | 3.2% | 0.47 | 0.78 | 199 | 36.2% | 1.47 | +14.3% |
+| `alpha_17552_gsr_4h_damped_oscillator_reversion_tls_36_14_1_0_1_8` | GSR | 4h | long_only | +3.5% | $+281 | +0.9% | 7.1% | 0.27 | 0.37 | 117 | 61.5% | 1.18 | +15.1% |
+| `alpha_17554_gsr_4h_gsr_macro_percentile_grid_kf_cvd_eq3_240_0_15` | GSR | 4h | short_only | +0.1% | $+7 | +0.0% | 4.1% | 0.02 | 0.03 | 49 | 59.2% | 1.02 | +15.1% |
+| `alpha_17578_gsr_4h_gsr_modern_math_manifold_ols_20_96_1_4_0_25_0` | GSR | 4h | long_short | +5.9% | $+474 | +1.5% | 7.5% | 0.31 | 0.48 | 59 | 64.4% | 1.32 | +15.1% |
+| `alpha_17580_gsr_1h_gsr_ou_halflife_kf_vt_pyr3_240_1_7_0_15_6_0_1` | GSR | 1h | long_only | +2.4% | $+195 | +0.6% | 3.1% | 0.41 | 0.71 | 199 | 35.2% | 1.34 | +14.3% |
 
 ## 2. Cumulative Top-9 Ranking Board (Full Sharpe สูงสุด → DD ต่ำสุด)
 
