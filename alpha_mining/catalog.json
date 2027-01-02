@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "updated_at_utc": "2027-01-02T12:09:48Z",
-  "total_trials": 17818,
+  "updated_at_utc": "2027-01-02T13:47:49Z",
+  "total_trials": 17898,
   "models": {
     "alpha_001_xauusd_1h_momentum_roc_14_lo": {
       "model_id": "alpha_001_xauusd_1h_momentum_roc_14_lo",
@@ -163746,6 +163746,86 @@
       "evidence_status": "exploratory",
       "spec_sha256": "sha256:0fe762bf8ae9e989b49a035cff23f5c5ff524a67823b900ac8ec16a22b149c01",
       "updated_at_utc": "2027-01-02T12:09:43Z"
+    },
+    "alpha_17842_gsr_1h_gsr_nuclear_decay_cascade_ols_ddt_pyr3_240_48": {
+      "model_id": "alpha_17842_gsr_1h_gsr_nuclear_decay_cascade_ols_ddt_pyr3_240_48",
+      "trial_number": 17842,
+      "folder": "models/alpha_17842_gsr_1h_gsr_nuclear_decay_cascade_ols_ddt_pyr3_240_48",
+      "spec_key": "{\"direction\":\"short_only\",\"family\":\"gsr_nuclear_decay_cascade\",\"params\":{\"fast_vol_win\":48,\"hedge_mode\":\"ols_beta\",\"hedge_window\":240,\"k_crit\":2.0,\"max_halflife\":140.0,\"min_halflife\":6.0,\"min_size\":0.25,\"mode\":\"subcritical_scram\",\"size_mode\":\"dd_throttle\",\"size_window\":240,\"split_mode\":\"pyramid_3x\",\"split_step_z\":0.5,\"target_vol_ann\":10.0,\"window\":240,\"z_entry\":1.7,\"z_exit\":0.15},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"1h\",\"tp_pct\":0.0}",
+      "symbol": "GSR",
+      "timeframe": "1h",
+      "family": "gsr_nuclear_decay_cascade",
+      "direction": "short_only",
+      "created_batch_date": "2027-01-02",
+      "latest_batch_date": "2027-01-02",
+      "latest_run_id": "2027-01-02_run01",
+      "evidence_status": "exploratory",
+      "spec_sha256": "sha256:edec66ac143dfe5fc4e1e47cc36d7385bfbbc33baf2a4a921d6b9c8014558138",
+      "updated_at_utc": "2027-01-02T13:47:36Z"
+    },
+    "alpha_17864_gsr_4h_gsr_ou_halflife_kf_72_1_6_0_15_2_0_30_0_hw72": {
+      "model_id": "alpha_17864_gsr_4h_gsr_ou_halflife_kf_72_1_6_0_15_2_0_30_0_hw72",
+      "trial_number": 17864,
+      "folder": "models/alpha_17864_gsr_4h_gsr_ou_halflife_kf_72_1_6_0_15_2_0_30_0_hw72",
+      "spec_key": "{\"direction\":\"long_only\",\"family\":\"gsr_ou_halflife\",\"params\":{\"hedge_mode\":\"kalman_beta\",\"hedge_window\":72,\"max_halflife\":30.0,\"min_halflife\":2.0,\"window\":72,\"z_entry\":1.6,\"z_exit\":0.15},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+      "symbol": "GSR",
+      "timeframe": "4h",
+      "family": "gsr_ou_halflife",
+      "direction": "long_only",
+      "created_batch_date": "2027-01-02",
+      "latest_batch_date": "2027-01-02",
+      "latest_run_id": "2027-01-02_run01",
+      "evidence_status": "exploratory",
+      "spec_sha256": "sha256:4395d1f1c9897cd0f94b6d47f1cb62e6a82c5725ff555b1a5ac6e6452b9a5724",
+      "updated_at_utc": "2027-01-02T13:47:41Z"
+    },
+    "alpha_17872_gsr_4h_gsr_quantum_potential_well_vp_80_1_7_0_2_0_15": {
+      "model_id": "alpha_17872_gsr_4h_gsr_quantum_potential_well_vp_80_1_7_0_2_0_15",
+      "trial_number": 17872,
+      "folder": "models/alpha_17872_gsr_4h_gsr_quantum_potential_well_vp_80_1_7_0_2_0_15",
+      "spec_key": "{\"direction\":\"long_short\",\"family\":\"gsr_quantum_potential_well\",\"params\":{\"anharmonic_alpha\":0.15,\"hedge_mode\":\"vol_parity\",\"hedge_window\":60,\"min_size\":0.25,\"mode\":\"bound_well\",\"size_mode\":\"fixed_1x\",\"target_vol_ann\":10.0,\"tunnel_max\":0.45,\"window\":80,\"z_entry\":1.7,\"z_exit\":0.2},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+      "symbol": "GSR",
+      "timeframe": "4h",
+      "family": "gsr_quantum_potential_well",
+      "direction": "long_short",
+      "created_batch_date": "2027-01-02",
+      "latest_batch_date": "2027-01-02",
+      "latest_run_id": "2027-01-02_run01",
+      "evidence_status": "exploratory",
+      "spec_sha256": "sha256:3094d880a61057d13f7a2e4dc6f27b8865e7ac18e3908d517fde2d46a3a29dd9",
+      "updated_at_utc": "2027-01-02T13:47:42Z"
+    },
+    "alpha_17880_gsr_1h_gsr_ou_halflife_ols_ddt_pyr3_240_1_7_0_15_6_0": {
+      "model_id": "alpha_17880_gsr_1h_gsr_ou_halflife_ols_ddt_pyr3_240_1_7_0_15_6_0",
+      "trial_number": 17880,
+      "folder": "models/alpha_17880_gsr_1h_gsr_ou_halflife_ols_ddt_pyr3_240_1_7_0_15_6_0",
+      "spec_key": "{\"direction\":\"short_only\",\"family\":\"gsr_ou_halflife\",\"params\":{\"hedge_mode\":\"ols_beta\",\"hedge_window\":240,\"max_halflife\":140.0,\"min_halflife\":6.0,\"min_size\":0.25,\"size_mode\":\"dd_throttle\",\"size_window\":240,\"split_mode\":\"pyramid_3x\",\"split_step_z\":0.5,\"target_vol_ann\":10.0,\"window\":240,\"z_entry\":1.7,\"z_exit\":0.15},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"1h\",\"tp_pct\":0.0}",
+      "symbol": "GSR",
+      "timeframe": "1h",
+      "family": "gsr_ou_halflife",
+      "direction": "short_only",
+      "created_batch_date": "2027-01-02",
+      "latest_batch_date": "2027-01-02",
+      "latest_run_id": "2027-01-02_run01",
+      "evidence_status": "exploratory",
+      "spec_sha256": "sha256:19071fa440b6c725217cdbabc6d7a1378f477e57a69cf403ad1587e12902b0b3",
+      "updated_at_utc": "2027-01-02T13:47:44Z"
+    },
+    "alpha_17892_gsr_4h_gsr_nuclear_decay_cascade_mv_72_16_1_7_0_2_1": {
+      "model_id": "alpha_17892_gsr_4h_gsr_nuclear_decay_cascade_mv_72_16_1_7_0_2_1",
+      "trial_number": 17892,
+      "folder": "models/alpha_17892_gsr_4h_gsr_nuclear_decay_cascade_mv_72_16_1_7_0_2_1",
+      "spec_key": "{\"direction\":\"long_only\",\"family\":\"gsr_nuclear_decay_cascade\",\"params\":{\"fast_vol_win\":16,\"hedge_mode\":\"min_var\",\"hedge_window\":60,\"k_crit\":1.35,\"max_halflife\":40.0,\"min_halflife\":2.0,\"min_size\":0.25,\"mode\":\"subcritical_scram\",\"size_mode\":\"fixed_1x\",\"target_vol_ann\":10.0,\"window\":72,\"z_entry\":1.7,\"z_exit\":0.2},\"sl_pct\":0.0,\"symbol\":\"GSR\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+      "symbol": "GSR",
+      "timeframe": "4h",
+      "family": "gsr_nuclear_decay_cascade",
+      "direction": "long_only",
+      "created_batch_date": "2027-01-02",
+      "latest_batch_date": "2027-01-02",
+      "latest_run_id": "2027-01-02_run01",
+      "evidence_status": "exploratory",
+      "spec_sha256": "sha256:a5724945692580570f2a52b60462765c18180dcb1f40a2d66118e0644b60b998",
+      "updated_at_utc": "2027-01-02T13:47:47Z"
     }
   }
 }
