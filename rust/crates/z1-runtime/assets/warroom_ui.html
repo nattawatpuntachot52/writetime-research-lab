@@ -1867,6 +1867,53 @@
     color: var(--accent-text);
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
   }
+  .opt-range-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+    padding: 4px 6px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-panel);
+    border: 1px solid var(--border-subtle);
+  }
+  .opt-range-bar .opt-seg-group { padding: 2px; gap: 2px; }
+  .opt-range-bar .opt-seg-btn { padding: 2.5px 7px; font: 600 11px var(--font-mono); }
+  .opt-range-custom {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font: 600 11px var(--font-mono);
+    color: var(--text-secondary);
+  }
+  .opt-range-slider {
+    width: 78px;
+    accent-color: var(--accent);
+    cursor: pointer;
+    margin: 0;
+  }
+  .opt-range-num {
+    width: 48px;
+    padding: 2px 5px;
+    border-radius: 5px;
+    border: 1px solid var(--border-default);
+    background: var(--bg-inset);
+    color: var(--accent-text);
+    font: 700 11.5px var(--font-mono);
+    text-align: right;
+  }
+  .opt-range-num:focus { outline: none; border-color: var(--accent); }
+  .opt-payoff-hover {
+    font: 11px var(--font-mono);
+    color: var(--text-secondary);
+    margin-top: 5px;
+    min-height: 16px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .opt-skew-legend {
     display: flex;
     justify-content: space-between;
@@ -3251,7 +3298,25 @@
                 <button type="button" class="opt-seg-btn" data-paper-chart="time">ตามเวลา</button>
               </div>
             </div>
+            <div id="paperRangeBar" class="opt-range-bar">
+              <div id="paperRangePresets" class="opt-seg-group" role="group" aria-label="ปรับระยะเปอร์เซ็นต์กราฟ Payoff">
+                <button type="button" class="opt-seg-btn" data-payoff-range="15">±15%</button>
+                <button type="button" class="opt-seg-btn active" data-payoff-range="30">±30%</button>
+                <button type="button" class="opt-seg-btn" data-payoff-range="50">±50%</button>
+                <button type="button" class="opt-seg-btn" data-payoff-range="75">±75%</button>
+                <button type="button" class="opt-seg-btn" data-payoff-range="100">±100%</button>
+                <button type="button" class="opt-seg-btn" data-payoff-range="150">±150%</button>
+              </div>
+              <div class="opt-range-custom" title="ปรับระยะ % ที่ต้องการดู (5% – 200%)">
+                <span>ระยะ</span>
+                <input id="paperRangeSlider" class="opt-range-slider" type="range" min="5" max="150" step="5" value="30" aria-label="สไลเดอร์ปรับระยะเปอร์เซ็นต์" />
+                <span>±</span>
+                <input id="paperRangeInput" class="opt-range-num" type="number" min="5" max="200" step="5" value="30" aria-label="กำหนดระยะเปอร์เซ็นต์เอง" />
+                <span>%</span>
+              </div>
+            </div>
             <div class="pf-canvas-wrap" style="height:220px;"><canvas id="chartPaperCombined"></canvas></div>
+            <div id="paperPayoffHover" class="opt-payoff-hover">ชี้เมาส์บนกราฟเพื่อดู Payoff รายจุด</div>
           </div>
 
           <div class="pf-card" style="padding:10px 12px;background:var(--bg-inset);">
@@ -7809,8 +7874,145 @@
   var lastOptionsAdvisorData = null;
   var lastTqHistoryData = null;
   var paperChartMode = "stress"; // "stress" | "time"
+  var paperPayoffRangePct = (function () {
+    try {
+      var saved = Number(window.localStorage.getItem("convex_payoff_range_pct"));
+      if (isFinite(saved) && saved >= 5 && saved <= 200) return Math.round(saved);
+    } catch (_) {}
+    return 30;
+  })();
+  var paperPayoffHoverPct = null;
+  var paperPayoffMeta = null;
   var optSkewSource = "paper"; // "paper" | "real"
   var localChatHistory = [];
+
+  function normCdf(x) {
+    if (!isFinite(x)) return 0.5;
+    var a1 = 0.254829592, a2 = -0.284496736, a3 = 1.421413741, a4 = -1.453152027, a5 = 1.061405429;
+    var p = 0.3275911;
+    var sign = x < 0 ? -1.0 : 1.0;
+    var ax = Math.abs(x) / Math.SQRT2;
+    var t = 1.0 / (1.0 + p * ax);
+    var y = 1.0 - (((((a5 * t + a4) * t) + a3) * t + a2) * t + a1) * t * Math.exp(-ax * ax);
+    return 0.5 * (1.0 + sign * y);
+  }
+
+  function bsZeroRatePrice(isCall, spot, strike, tYears, sigma) {
+    var intrinsic = isCall ? Math.max(0, spot - strike) : Math.max(0, strike - spot);
+    if (spot <= 0 || strike <= 0 || tYears <= 1e-5 || sigma <= 1e-4) return intrinsic;
+    var volSqrtT = sigma * Math.sqrt(tYears);
+    var d1 = (Math.log(spot / strike) + 0.5 * sigma * sigma * tYears) / volSqrtT;
+    var d2 = d1 - volSqrtT;
+    var val = isCall
+      ? (spot * normCdf(d1) - strike * normCdf(d2))
+      : (strike * normCdf(-d2) - spot * normCdf(-d1));
+    return Math.max(intrinsic, val);
+  }
+
+  function evalCombinedPayoffPoint(pp, spot, shockPct) {
+    var comb = (pp && pp.combined) || {};
+    var botHeldEth = Number(comb.bot_held_eth || 0);
+    var openPos = (pp && Array.isArray(pp.open_positions)) ? pp.open_positions : [];
+    var sShock = Math.max(0, spot * (1 + shockPct / 100));
+    var botDelta = botHeldEth * (sShock - spot);
+    var optMidlifeDelta = 0;
+    var optExpiryDelta = 0;
+
+    for (var i = 0; i < openPos.length; i++) {
+      var pos = openPos[i];
+      var qty = Number(pos.quantity_eth || 0);
+      if (qty <= 0) continue;
+      if (pos.instrument_kind === "DATED_FUTURE_LOCK") {
+        var futChg = -qty * (sShock - spot);
+        optMidlifeDelta += futChg;
+        optExpiryDelta += futChg;
+      } else {
+        var isCall = pos.option_type === "CALL";
+        var strike = Number(pos.strike || 0);
+        var curMark = Number(pos.live_mark_usd || 0) > 0 ? Number(pos.live_mark_usd) : Number(pos.entry_price_usd || 0);
+        var rawIv = Number(pos.live_iv_pct || 0);
+        var sigma = Math.min(2.50, Math.max(0.15, (rawIv > 0 ? rawIv : 65) / 100));
+        var dte = Number(pos.dte_days || 0);
+        var tYr = Math.max(0.01, Math.max(7.0, dte > 0 ? dte : 60.0) / 365.0);
+        var bsNow = bsZeroRatePrice(isCall, spot, strike, tYr, sigma);
+        var bsShock = bsZeroRatePrice(isCall, sShock, strike, tYr, sigma);
+        var intrinsicShock = isCall ? Math.max(0, sShock - strike) : Math.max(0, strike - sShock);
+        var shockedMidlife = Math.max(intrinsicShock, curMark + (bsShock - bsNow));
+        var dir = pos.side === "SHORT" ? -1 : 1;
+        optMidlifeDelta += dir * qty * (shockedMidlife - curMark);
+        optExpiryDelta += dir * qty * (intrinsicShock - curMark);
+      }
+    }
+
+    return {
+      shock_pct: shockPct,
+      shocked_spot_usd: Math.round(sShock * 100) / 100,
+      bot_only_pnl_change_usd: Math.round(botDelta * 100) / 100,
+      combined_midlife_pnl_change_usd: Math.round((botDelta + optMidlifeDelta) * 100) / 100,
+      combined_expiry_pnl_change_usd: Math.round((botDelta + optExpiryDelta) * 100) / 100
+    };
+  }
+
+  function buildDynamicPayoffCurve(pp, spot, rangePct) {
+    if (!spot || spot <= 0) return { minPct: -30, maxPct: 30, points: [] };
+    var r = Math.min(200, Math.max(5, Number(rangePct) || 30));
+    var minPct = -Math.min(100, r);
+    var maxPct = r;
+    var pctSet = {};
+    var pcts = [];
+    function addPct(v) {
+      var rounded = Math.round(v * 100) / 100;
+      if (rounded < minPct - 1e-6 || rounded > maxPct + 1e-6) return;
+      var k = rounded.toFixed(2);
+      if (!pctSet[k]) { pctSet[k] = true; pcts.push(rounded); }
+    }
+    var steps = 48;
+    for (var i = 0; i <= steps; i++) {
+      addPct(minPct + ((maxPct - minPct) * i) / steps);
+    }
+    addPct(0);
+    // Include exact active Option strikes so expiry kinks render sharply at every zoom level
+    var openPos = (pp && Array.isArray(pp.open_positions)) ? pp.open_positions : [];
+    for (var j = 0; j < openPos.length; j++) {
+      var kPx = Number(openPos[j].strike || 0);
+      if (kPx > 0) addPct(((kPx / spot) - 1) * 100);
+    }
+    pcts.sort(function (a, b) { return a - b; });
+    return {
+      minPct: minPct,
+      maxPct: maxPct,
+      points: pcts.map(function (pct) { return evalCombinedPayoffPoint(pp, spot, pct); })
+    };
+  }
+
+  function syncPaperRangeControls() {
+    var r = Math.min(200, Math.max(5, Math.round(Number(paperPayoffRangePct) || 30)));
+    paperPayoffRangePct = r;
+    if ($("paperRangePresets")) {
+      $("paperRangePresets").querySelectorAll("[data-payoff-range]").forEach(function (el) {
+        el.classList.toggle("active", Number(el.getAttribute("data-payoff-range")) === r);
+      });
+    }
+    if ($("paperRangeSlider")) $("paperRangeSlider").value = String(Math.min(150, r));
+    if ($("paperRangeInput") && document.activeElement !== $("paperRangeInput")) {
+      $("paperRangeInput").value = String(r);
+    }
+  }
+
+  function setPaperPayoffRange(nextPct) {
+    var val = Number(nextPct);
+    if (!isFinite(val)) return;
+    paperPayoffRangePct = Math.min(200, Math.max(5, Math.round(val)));
+    paperPayoffHoverPct = null;
+    try { window.localStorage.setItem("convex_payoff_range_pct", String(paperPayoffRangePct)); } catch (_) {}
+    syncPaperRangeControls();
+    if (lastOptionsAdvisorData) {
+      var b = lastOptionsAdvisorData.board;
+      var inv = (lastOptionsAdvisorData.advice && lastOptionsAdvisorData.advice.inventory) || {};
+      var sp = Number((b && b.spot_index_price) || inv.current_spot_usd || 0);
+      renderPaperCombinedCanvas(lastOptionsAdvisorData.paper_portfolio, sp);
+    }
+  }
 
   async function fetchOptionsAdvisor(forceRefresh) {
     try {
@@ -7846,33 +8048,24 @@
     var curve = pp.stress_curve || [];
 
     var numMatch = q.match(/([+-]?\d+(?:\.\d+)?)\s*(%)?/);
-    if (numMatch && numMatch[2] === "%") {
-      var targetPct = Number(numMatch[1]);
-      var bestPt = curve.reduce(function (best, c) {
-        return (!best || Math.abs(c.shock_pct - targetPct) < Math.abs(best.shock_pct - targetPct)) ? c : best;
-      }, null);
-      if (bestPt) {
-        var diff = Number(bestPt.combined_expiry_pnl_change_usd || 0) - Number(bestPt.bot_only_pnl_change_usd || 0);
-        return "ที่ระยะ " + (bestPt.shock_pct > 0 ? "+" : "") + fmt(bestPt.shock_pct, 0) + "% (ETH $" + fmtComma(bestPt.shocked_spot_usd, 0)
-          + ") พอร์ตรวมวันนี้จะเปลี่ยน " + fmtSignedUsd(bestPt.combined_midlife_pnl_change_usd, 1)
-          + " (วันหมดอายุ " + fmtSignedUsd(bestPt.combined_expiry_pnl_change_usd, 1)
-          + ") เทียบกับบอทเพียว " + fmtSignedUsd(bestPt.bot_only_pnl_change_usd, 1)
-          + " (ส่วนต่างจาก Option " + fmtSignedUsd(diff, 1) + ") ค่ะ";
-      }
+    if (numMatch && numMatch[2] === "%" && spot > 0) {
+      var targetPct = Math.max(-100, Math.min(500, Number(numMatch[1])));
+      var exactPt = evalCombinedPayoffPoint(pp, spot, targetPct);
+      var diff = Number(exactPt.combined_expiry_pnl_change_usd || 0) - Number(exactPt.bot_only_pnl_change_usd || 0);
+      return "ที่ระยะ " + (exactPt.shock_pct > 0 ? "+" : "") + fmt(exactPt.shock_pct, 1) + "% (ETH $" + fmtComma(exactPt.shocked_spot_usd, 0)
+        + ") พอร์ตรวมวันนี้จะเปลี่ยน " + fmtSignedUsd(exactPt.combined_midlife_pnl_change_usd, 1)
+        + " (วันหมดอายุ " + fmtSignedUsd(exactPt.combined_expiry_pnl_change_usd, 1)
+        + ") เทียบกับบอทเพียว " + fmtSignedUsd(exactPt.bot_only_pnl_change_usd, 1)
+        + " (ส่วนต่างจาก Option " + fmtSignedUsd(diff, 1) + ") ค่ะ";
     }
-    if (numMatch && !numMatch[2] && Number(numMatch[1]) >= 400 && spot > 0) {
+    if (numMatch && !numMatch[2] && Number(numMatch[1]) >= 100 && spot > 0) {
       var targetPx = Number(numMatch[1]);
       var impliedPct = ((targetPx / spot) - 1) * 100;
-      var nearest = curve.reduce(function (best, c) {
-        return (!best || Math.abs(c.shock_pct - impliedPct) < Math.abs(best.shock_pct - impliedPct)) ? c : best;
-      }, null);
-      if (nearest) {
-        return "ถ้า ETH ไปแถว $" + fmtComma(targetPx, 0) + " (~" + (impliedPct >= 0 ? "+" : "") + fmt(impliedPct, 1)
-          + "% · จุดใกล้สุด $" + fmtComma(nearest.shocked_spot_usd, 0) + ") พอร์ตรวมจะเปลี่ยนราว "
-          + fmtSignedUsd(nearest.combined_midlife_pnl_change_usd, 1)
-          + " (วันหมดอายุ " + fmtSignedUsd(nearest.combined_expiry_pnl_change_usd, 1)
-          + " vs บอทเพียว " + fmtSignedUsd(nearest.bot_only_pnl_change_usd, 1) + ") ค่ะ";
-      }
+      var pxPt = evalCombinedPayoffPoint(pp, spot, impliedPct);
+      return "ถ้า ETH ไปแถว $" + fmtComma(targetPx, 0) + " (" + (impliedPct >= 0 ? "+" : "") + fmt(impliedPct, 1)
+        + "%) พอร์ตรวมวันนี้จะเปลี่ยน " + fmtSignedUsd(pxPt.combined_midlife_pnl_change_usd, 1)
+        + " (วันหมดอายุ " + fmtSignedUsd(pxPt.combined_expiry_pnl_change_usd, 1)
+        + " vs บอทเพียว " + fmtSignedUsd(pxPt.bot_only_pnl_change_usd, 1) + ") ค่ะ";
     }
     if (q.indexOf("future") >= 0 || q.indexOf("ล็อก") >= 0 || q.indexOf("short") >= 0) {
       var openCalls = (pp.open_positions || []).filter(function (p) { return p.option_type === "CALL"; });
@@ -7976,6 +8169,9 @@
     }
 
     if (paperChartMode === "time") {
+      paperPayoffMeta = null;
+      if ($("paperRangeBar")) $("paperRangeBar").classList.add("hidden");
+      if ($("paperPayoffHover")) $("paperPayoffHover").classList.add("hidden");
       var hist = pp.equity_history || [];
       if (hist.length < 2) {
         drawEmpty(ctx, w, h, "เริ่มเก็บข้อมูลเวลา (" + hist.length + " จุด) · สลับดูกราฟตามราคาได้ด้านบนค่ะ");
@@ -8027,11 +8223,24 @@
       return;
     }
 
-    var curve = pp.stress_curve || [];
+    if ($("paperRangeBar")) $("paperRangeBar").classList.remove("hidden");
+    if ($("paperPayoffHover")) $("paperPayoffHover").classList.remove("hidden");
+    syncPaperRangeControls();
+
+    var effSpot = Number(spot || 0);
+    if (effSpot <= 0 && pp.stress_curve && pp.stress_curve.length) {
+      var midSeed = pp.stress_curve[Math.floor(pp.stress_curve.length / 2)];
+      effSpot = Number((midSeed && midSeed.shocked_spot_usd) || 0);
+    }
+    var dyn = buildDynamicPayoffCurve(pp, effSpot, paperPayoffRangePct);
+    var curve = dyn.points;
     if (!curve.length) {
+      paperPayoffMeta = null;
       drawEmpty(ctx, w, h, "รอราคา Spot สด...");
       return;
     }
+    var minPct = dyn.minPct, maxPct = dyn.maxPct;
+    var pctSpan = Math.max(1, maxPct - minPct);
     var vals = [0];
     curve.forEach(function (c) {
       vals.push(
@@ -8045,10 +8254,15 @@
     var vPad = (maxV - minV) * 0.14;
     minV -= vPad; maxV += vPad;
 
-    var pL = 56, pR = 16, pT = 18, pB = 26;
+    var pL = 58, pR = 16, pT = 22, pB = 26;
     var plotW = Math.max(30, w - pL - pR), plotH = Math.max(30, h - pT - pB);
     var yFor = function (v) { return pT + plotH - ((v - minV) / (maxV - minV)) * plotH; };
-    var xFor = function (i) { return pL + (i / (curve.length - 1)) * plotW; };
+    var xForPct = function (pct) { return pL + ((pct - minPct) / pctSpan) * plotW; };
+
+    paperPayoffMeta = {
+      pp: pp, spot: effSpot, minPct: minPct, maxPct: maxPct,
+      pL: pL, plotW: plotW, pT: pT, plotH: plotH
+    };
 
     ctx.strokeStyle = PALETTE.grid;
     ctx.lineWidth = 1;
@@ -8062,14 +8276,47 @@
       ctx.fillText(fmtSignedUsd(vv, 0), pL - 6, yy + 3.5);
     }
 
+    // Subtle strike markers for active Options visible inside selected % range
+    var openPos = Array.isArray(pp.open_positions) ? pp.open_positions : [];
+    var seenStrikes = {};
+    var lastBadgeX = -999;
+    var strikeMarkers = [];
+    for (var oi = 0; oi < openPos.length; oi++) {
+      var op = openPos[oi];
+      if (op.instrument_kind === "DATED_FUTURE_LOCK") continue;
+      var stK = Number(op.strike || 0);
+      if (stK <= 0) continue;
+      var kPct = ((stK / effSpot) - 1) * 100;
+      if (kPct < minPct + 1 || kPct > maxPct - 1) continue;
+      var kKey = op.option_type + ":" + stK;
+      if (seenStrikes[kKey]) continue;
+      seenStrikes[kKey] = true;
+      strikeMarkers.push({ pct: kPct, strike: stK, isCall: op.option_type === "CALL" });
+    }
+    strikeMarkers.sort(function (a, b) { return a.pct - b.pct; });
+    strikeMarkers.forEach(function (sm) {
+      var sx = Math.round(xForPct(sm.pct)) + 0.5;
+      ctx.save();
+      ctx.strokeStyle = sm.isCall ? "rgba(56, 189, 248, 0.28)" : "rgba(34, 197, 94, 0.28)";
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath(); ctx.moveTo(sx, pT); ctx.lineTo(sx, pT + plotH); ctx.stroke();
+      ctx.restore();
+      if (sx - lastBadgeX >= 44) {
+        ctx.fillStyle = sm.isCall ? "#5ccbff" : "#4ade80";
+        ctx.font = "600 9.5px Consolas, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText((sm.isCall ? "C " : "P ") + fmtComma(sm.strike, 0), sx, pT - 6);
+        lastBadgeX = sx;
+      }
+    });
+
     var y0 = Math.round(yFor(0)) + 0.5;
     ctx.strokeStyle = "rgba(246, 249, 253, 0.25)";
     ctx.beginPath(); ctx.moveTo(pL, y0); ctx.lineTo(pL + plotW, y0); ctx.stroke();
 
-    var midIdx = Math.floor(curve.length / 2);
-    var xMid = Math.round(xFor(midIdx)) + 0.5;
+    var xMid = Math.round(xForPct(0)) + 0.5;
     ctx.save();
-    ctx.strokeStyle = "rgba(246, 249, 253, 0.35)";
+    ctx.strokeStyle = "rgba(246, 249, 253, 0.38)";
     ctx.setLineDash([3, 3]);
     ctx.beginPath(); ctx.moveTo(xMid, pT); ctx.lineTo(xMid, pT + plotH); ctx.stroke();
     ctx.restore();
@@ -8080,7 +8327,7 @@
     ctx.setLineDash([5, 4]);
     ctx.beginPath();
     curve.forEach(function (pt, idx) {
-      var x = xFor(idx), y = yFor(Number(pt.bot_only_pnl_usd || pt.bot_only_pnl_change_usd || 0));
+      var x = xForPct(pt.shock_pct), y = yFor(Number(pt.bot_only_pnl_change_usd || 0));
       if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     });
     ctx.stroke();
@@ -8090,7 +8337,7 @@
     ctx.lineWidth = 2.0;
     ctx.beginPath();
     curve.forEach(function (pt, idx) {
-      var x = xFor(idx), y = yFor(Number(pt.combined_expiry_pnl_change_usd || 0));
+      var x = xForPct(pt.shock_pct), y = yFor(Number(pt.combined_expiry_pnl_change_usd || 0));
       if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     });
     ctx.stroke();
@@ -8099,22 +8346,71 @@
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     curve.forEach(function (pt, idx) {
-      var x = xFor(idx), y = yFor(Number(pt.combined_midlife_pnl_change_usd || 0));
+      var x = xForPct(pt.shock_pct), y = yFor(Number(pt.combined_midlife_pnl_change_usd || 0));
       if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     });
     ctx.stroke();
     ctx.restore();
 
-    [0, 3, 6, 9, 12].forEach(function (idx) {
-      if (!curve[idx]) return;
-      var c = curve[idx];
-      ctx.fillStyle = idx === 6 ? "#5ccbff" : PALETTE.axisText;
-      ctx.font = idx === 6 ? "700 10.5px Consolas, monospace" : "10.5px Consolas, monospace";
-      ctx.textAlign = idx === 0 ? "left" : (idx === 12 ? "right" : "center");
-      var lbl = idx === 6
-        ? ("SPOT $" + fmtComma(spot || c.shocked_spot_usd, 0))
-        : ((c.shock_pct > 0 ? "+" : "") + fmt(c.shock_pct, 0) + "% ($" + fmtComma(c.shocked_spot_usd, 0) + ")");
-      ctx.fillText(lbl, xFor(idx), h - 7);
+    // Interactive hover crosshair & exact readout
+    var hoverEl = $("paperPayoffHover");
+    if (paperPayoffHoverPct != null && isFinite(paperPayoffHoverPct)) {
+      var hPct = Math.max(minPct, Math.min(maxPct, paperPayoffHoverPct));
+      var hPt = evalCombinedPayoffPoint(pp, effSpot, hPct);
+      var hx = Math.round(xForPct(hPct)) + 0.5;
+      ctx.save();
+      ctx.strokeStyle = "rgba(92, 203, 255, 0.55)";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 2]);
+      ctx.beginPath(); ctx.moveTo(hx, pT); ctx.lineTo(hx, pT + plotH); ctx.stroke();
+      ctx.setLineDash([]);
+      [
+        { v: hPt.bot_only_pnl_change_usd, col: "#facc15" },
+        { v: hPt.combined_expiry_pnl_change_usd, col: "#22c55e" },
+        { v: hPt.combined_midlife_pnl_change_usd, col: "#38bdf8" }
+      ].forEach(function (dot) {
+        ctx.fillStyle = dot.col;
+        ctx.beginPath();
+        ctx.arc(hx, yFor(dot.v), 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.restore();
+      if (hoverEl) {
+        hoverEl.innerHTML = '<span class="accent">ETH $' + fmtComma(hPt.shocked_spot_usd, 0)
+          + ' (' + (hPt.shock_pct >= 0 ? "+" : "") + fmt(hPt.shock_pct, 1) + '%)</span>'
+          + ' · วันนี้ <b class="accent">' + fmtSignedUsd(hPt.combined_midlife_pnl_change_usd, 1) + '</b>'
+          + ' · หมดอายุ <b class="pos">' + fmtSignedUsd(hPt.combined_expiry_pnl_change_usd, 1) + '</b>'
+          + ' · บอทเพียว <b class="amber">' + fmtSignedUsd(hPt.bot_only_pnl_change_usd, 1) + '</b>';
+      }
+    } else if (hoverEl) {
+      var loPx = effSpot * (1 + minPct / 100);
+      var hiPx = effSpot * (1 + maxPct / 100);
+      var spanLbl = (Math.abs(minPct) === maxPct)
+        ? ("±" + fmt(maxPct, 0) + "%")
+        : (fmt(minPct, 0) + "% ถึง +" + fmt(maxPct, 0) + "%");
+      hoverEl.textContent = "ชี้เมาส์บนกราฟเพื่อดู Payoff รายจุด · ระยะ " + spanLbl + " ($" + fmtComma(loPx, 0) + " – $" + fmtComma(hiPx, 0) + ")";
+    }
+
+    var axisTicks = [
+      { pct: minPct, align: "left", isSpot: false },
+      { pct: minPct / 2, align: "center", isSpot: false },
+      { pct: 0, align: "center", isSpot: true },
+      { pct: maxPct / 2, align: "center", isSpot: false },
+      { pct: maxPct, align: "right", isSpot: false }
+    ];
+    axisTicks.forEach(function (tk) {
+      var tx = xForPct(tk.pct);
+      if (!tk.isSpot && tk.align === "center" && (Math.abs(tx - xMid) < 62 || tx - pL < 58 || (pL + plotW) - tx < 58)) {
+        return;
+      }
+      var pxVal = Math.max(0, effSpot * (1 + tk.pct / 100));
+      ctx.fillStyle = tk.isSpot ? "#5ccbff" : PALETTE.axisText;
+      ctx.font = tk.isSpot ? "700 10.5px Consolas, monospace" : "10.5px Consolas, monospace";
+      ctx.textAlign = tk.align;
+      var lbl = tk.isSpot
+        ? ("SPOT $" + fmtComma(effSpot, 0))
+        : ((tk.pct > 0 ? "+" : "") + fmt(tk.pct, 0) + "% ($" + fmtComma(pxVal, 0) + ")");
+      ctx.fillText(lbl, tx, h - 7);
     });
   }
 
@@ -8717,11 +9013,58 @@
     var b = ev.target.closest("[data-paper-chart]");
     if (!b) return;
     paperChartMode = b.getAttribute("data-paper-chart");
+    paperPayoffHoverPct = null;
     $("paperChartModeTabs").querySelectorAll("[data-paper-chart]").forEach(function (el) {
       el.classList.toggle("active", el === b);
     });
     if (lastOptionsAdvisorData) renderOptionsAdvisor(lastOptionsAdvisorData);
   });
+
+  if ($("paperRangePresets")) $("paperRangePresets").addEventListener("click", function (ev) {
+    var b = ev.target.closest("[data-payoff-range]");
+    if (!b) return;
+    setPaperPayoffRange(Number(b.getAttribute("data-payoff-range")));
+  });
+  if ($("paperRangeSlider")) $("paperRangeSlider").addEventListener("input", function () {
+    setPaperPayoffRange(Number(this.value));
+  });
+  if ($("paperRangeInput")) {
+    $("paperRangeInput").addEventListener("change", function () {
+      setPaperPayoffRange(Number(this.value));
+      this.value = String(paperPayoffRangePct);
+    });
+    $("paperRangeInput").addEventListener("input", function () {
+      var v = Number(this.value);
+      if (isFinite(v) && v >= 5 && v <= 200) setPaperPayoffRange(v);
+    });
+  }
+  (function bindPaperPayoffHover() {
+    var cv = $("chartPaperCombined");
+    if (!cv) return;
+    cv.addEventListener("mousemove", function (ev) {
+      if (paperChartMode !== "stress" || !paperPayoffMeta) return;
+      var rect = cv.getBoundingClientRect();
+      var mx = ev.clientX - rect.left;
+      var meta = paperPayoffMeta;
+      if (mx < meta.pL || mx > meta.pL + meta.plotW) {
+        if (paperPayoffHoverPct != null) {
+          paperPayoffHoverPct = null;
+          renderPaperCombinedCanvas(meta.pp, meta.spot);
+        }
+        return;
+      }
+      var frac = (mx - meta.pL) / Math.max(1, meta.plotW);
+      paperPayoffHoverPct = meta.minPct + frac * (meta.maxPct - meta.minPct);
+      renderPaperCombinedCanvas(meta.pp, meta.spot);
+    });
+    cv.addEventListener("mouseleave", function () {
+      if (paperPayoffHoverPct != null && paperPayoffMeta) {
+        var meta = paperPayoffMeta;
+        paperPayoffHoverPct = null;
+        renderPaperCombinedCanvas(meta.pp, meta.spot);
+      }
+    });
+  })();
 
   if ($("btnPaperAutoToggle")) $("btnPaperAutoToggle").onclick = async function () {
     var cur = !!(lastOptionsAdvisorData && lastOptionsAdvisorData.paper_portfolio && lastOptionsAdvisorData.paper_portfolio.auto_pilot !== false);

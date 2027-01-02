@@ -42,7 +42,12 @@ const requiredIds = [
   "optDiaryInput",
   "optDiaryList",
   "paperChartModeTabs",
+  "paperRangeBar",
+  "paperRangePresets",
+  "paperRangeSlider",
+  "paperRangeInput",
   "chartPaperCombined",
+  "paperPayoffHover",
   "paperOpenCountPill",
   "paperOpenBody",
   "paperClosedCountSub",
@@ -91,6 +96,9 @@ assert.equal(html.includes(">พอร์ต Option</button>"), true, "navOption
 const optionJsBlock = script.split("KATHERINE BOT × OPTION DESK")[1].split("UNIFIED TRADE HISTORY -> TRANSISQUANT")[0];
 assert.equal(optionJsBlock.includes("จำลอง"), false, "Option JS renderer must not contain the word จำลอง");
 assert.match(script, /\/api\/options\/paper\/diary/);
+assert.match(script, /function evalCombinedPayoffPoint\(/);
+assert.match(script, /function buildDynamicPayoffCurve\(/);
+assert.match(script, /function setPaperPayoffRange\(/);
 assert.match(script, /isGlobalRoute/);
 
 // 3. Cross-repo contract verification against real TransisQuant `trade-ingest-canonical.js` if present on machine.

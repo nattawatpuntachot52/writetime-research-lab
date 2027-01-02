@@ -387,6 +387,8 @@ pub struct PaperOpenPositionView {
     pub live_ask_usd: f64,
     pub live_mark_usd: f64,
     pub live_iv_pct: f64,
+    #[serde(default)]
+    pub dte_days: f64,
     pub live_delta_eth: f64,
     pub live_theta_per_day_usd: f64,
     pub mark_value_usd: f64,
@@ -1832,6 +1834,7 @@ impl OptionsAdvisorStore {
                 live_ask_usd: round_dp(p.last_ask_usd, 2),
                 live_mark_usd: round_dp(p.last_mark_usd, 2),
                 live_iv_pct: round_dp(p.last_iv_pct, 1),
+                dte_days: round_dp(p.dte_days, 2),
                 live_delta_eth: round_dp(delta_pos, 3),
                 live_theta_per_day_usd: round_dp(theta_pos, 3),
                 mark_value_usd: round_dp(mark_val, 2),

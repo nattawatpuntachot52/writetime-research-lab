@@ -790,6 +790,12 @@ async fn katherine_bot_coupled_option_paper_trading_lifecycle_and_security() {
     assert_eq!(adv["held_options"]["total_long_call_qty"], 9.0);
 
     // 13-point Stress Curve (-30%..+30%) cushions -30% crash relative to Bot-only
+    let open_pos = pp["open_positions"].as_array().unwrap();
+    assert!(!open_pos.is_empty());
+    assert!(
+        open_pos[0]["dte_days"].as_f64().unwrap_or(0.0) > 0.0,
+        "open_positions must expose dte_days for dynamic client-side % payoff range"
+    );
     let stress = pp["stress_curve"].as_array().unwrap();
     assert_eq!(stress.len(), 13);
     assert_eq!(stress[0]["shock_pct"], -30.0);
